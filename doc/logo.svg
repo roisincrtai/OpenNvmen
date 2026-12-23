@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 240" width="760" height="240" role="img" aria-label="Open Numen">
+  <title>Open Numen</title>
+  <defs>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#A78BFA"/>
+      <stop offset="0.5" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <radialGradient id="field" cx="0.45" cy="0.38" r="0.7">
+      <stop offset="0" stop-color="#2A2470"/>
+      <stop offset="0.55" stop-color="#141236"/>
+      <stop offset="1" stop-color="#080B18"/>
+    </radialGradient>
+    <linearGradient id="letter" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#DDD6FE"/>
+      <stop offset="0.5" stop-color="#818CF8"/>
+      <stop offset="1" stop-color="#67E8F9"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#A78BFA" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#E0F2FE" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="core" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.3" stop-color="#E0F2FE" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="word" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#C4B5FD"/>
+      <stop offset="0.5" stop-color="#A5B4FC"/>
+      <stop offset="1" stop-color="#67E8F9"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="4.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <clipPath id="inside">
+      <path d="M110 22 L190 68 Q196 72 196 79 L196 171 Q196 178 190 182 L110 228 Q104 231 98 228 L18 182 Q12 178 12 171 L12 79 Q12 72 18 68 L98 22 Q104 19 110 22 Z"/>
+    </clipPath>
+  </defs>
+
+  <g>
+    <path d="M110 22 L190 68 Q196 72 196 79 L196 171 Q196 178 190 182 L110 228 Q104 231 98 228 L18 182 Q12 178 12 171 L12 79 Q12 72 18 68 L98 22 Q104 19 110 22 Z" fill="url(#field)"/>
+    <g clip-path="url(#inside)">
+      <circle cx="62" cy="64" r="1.6" fill="#E0E7FF" opacity="0.7"/>
+      <circle cx="160" cy="92" r="1.2" fill="#E0E7FF" opacity="0.6"/>
+      <circle cx="146" cy="196" r="1.4" fill="#A5F3FC" opacity="0.6"/>
+      <circle cx="40" cy="150" r="1.1" fill="#E0E7FF" opacity="0.5"/>
+      <circle cx="176" cy="148" r="1.0" fill="#E0E7FF" opacity="0.5"/>
+      <ellipse cx="104" cy="125" rx="88" ry="26" transform="rotate(-32 104 125)" fill="none" stroke="#67E8F9" stroke-opacity="0.35" stroke-width="1.5"/>
+      <ellipse cx="104" cy="125" rx="88" ry="26" transform="rotate(32 104 125)" fill="none" stroke="#A78BFA" stroke-opacity="0.25" stroke-width="1.2"/>
+      <line x1="24" y1="36" x2="184" y2="214" stroke="url(#beam)" stroke-width="26" filter="url(#soft)"/>
+    </g>
+    <path d="M110 22 L190 68 Q196 72 196 79 L196 171 Q196 178 190 182 L110 228 Q104 231 98 228 L18 182 Q12 178 12 171 L12 79 Q12 72 18 68 L98 22 Q104 19 110 22 Z" fill="none" stroke="url(#rim)" stroke-width="5"/>
+    <path d="M104 36 L176 77 L176 173 L104 214 L32 173 L32 77 Z" fill="none" stroke="#818CF8" stroke-opacity="0.18" stroke-width="1.2"/>
+    <polyline points="64,172 64,78 144,172 144,78" fill="none" stroke="url(#letter)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+    <polyline points="64,172 64,78 144,172 144,78" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="104" cy="125" r="30" fill="url(#core)"/>
+    <path d="M104 99 L108.5 120.5 L130 125 L108.5 129.5 L104 151 L99.5 129.5 L78 125 L99.5 120.5 Z" fill="#FFFFFF"/>
+    <path d="M104 111 L106 123 L118 125 L106 127 L104 139 L102 127 L90 125 L102 123 Z" fill="#E0F2FE" transform="rotate(45 104 125)"/>
+  </g>
+
+  <g font-family="Avenir Next, Futura, Helvetica Neue, Arial, sans-serif">
+    <text x="236" y="98" font-size="30" font-weight="500" letter-spacing="14" fill="#94A3B8">OPEN</text>
+    <text x="230" y="178" font-size="82" font-weight="700" letter-spacing="7" fill="url(#word)">NUMEN</text>
+    <rect x="236" y="196" width="300" height="3" rx="1.5" fill="url(#rim)" opacity="0.7"/>
+  </g>
+</svg>

@@ -1,0 +1,6 @@
+module NumenControl {
+    header "message.hpp"
+    header "server.hpp"
+    requires cplusplus
+    export *
+}

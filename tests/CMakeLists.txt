@@ -1,0 +1,15 @@
+add_executable(numen_math_tests core/math_tests.cpp)
+target_link_libraries(numen_math_tests PRIVATE numen_core)
+add_test(NAME numen.core.math COMMAND numen_math_tests)
+
+add_executable(numen_control_tests control/control_tests.cpp)
+target_link_libraries(numen_control_tests PRIVATE numen_control)
+add_test(NAME numen.control COMMAND numen_control_tests)
+
+if(APPLE)
+    add_executable(numen_program_tests programs/program_tests.cpp)
+    foreach(graphics metal opengl)
+        add_test(NAME numen.example.hello.${graphics}
+                 COMMAND numen_program_tests $<TARGET_FILE:numen_hello> $<TARGET_FILE:numen> ${graphics})
+    endforeach()
+endif()
