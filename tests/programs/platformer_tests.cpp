@@ -283,7 +283,8 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"key", "down", "right", "shift"});
     p.ask({"step", "1.5"});
     Image replay = p.shot("replay");
-    check(!first.empty() && first.width == 1280 && first.height == 720, "a screenshot is the whole 1280x720 picture");
+    const long scale = scaleOf(status.out);
+    check(!first.empty() && first.width == 1280 * scale && first.height == 720 * scale, "a screenshot is the whole picture at full pixel density");
     check(compare(first, same).largest <= 1, "a paused game draws the same picture twice");
     check(compare(first, replay).largest <= 1, "the same keys over the same steps replay the same game");
     p.ask({"step", "0.5"});

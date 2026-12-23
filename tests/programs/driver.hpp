@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <crt_externs.h>
 #include <csignal>
 #include <cstdio>
@@ -118,6 +120,10 @@ inline std::optional<double> decimal(const std::string &json, const std::string 
     auto at = json.find("\"" + key + "\":");
     if (at == std::string::npos) return std::nullopt;
     return std::strtod(json.c_str() + at + key.size() + 3, nullptr);
+}
+
+inline long scaleOf(const std::string &status) {
+    return std::max(1L, std::lround(decimal(status, "scale").value_or(1)));
 }
 
 inline std::filesystem::path programLock() {

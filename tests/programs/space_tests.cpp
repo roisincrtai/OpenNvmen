@@ -188,7 +188,8 @@ int play(const std::string &program, const std::string &numen, const std::string
     const char *keep = std::getenv("NUMEN_SPACE_SHOTS");
     std::string kept = keep ? std::string(keep) + "/" + example + "-" + graphics + ".png" : "";
     Image first = p.shot("first", kept);
-    check(!first.empty() && first.width == 1280 && first.height == 720, "a screenshot is the whole 1280x720 picture");
+    const long scale = scaleOf(status.out);
+    check(!first.empty() && first.width == 1280 * scale && first.height == 720 * scale, "a screenshot is the whole picture at full pixel density");
     for (const Feature &feature : look.features) {
         double part = share(first, feature.test);
         std::printf("%s %s: %s cover %.4f of the picture\n", example.c_str(), graphics.c_str(), feature.name.c_str(), part);

@@ -191,7 +191,8 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(status.out.find("\"visible\":true") != std::string::npos, "the window is shown");
     check(shown(status.out), "the window is shown at the normal level: " + status.out);
     check(numbers(status.out, "size") == std::vector<long>{1280, 720}, "the window is 1280x720 points");
-    check(numbers(status.out, "pixels") == std::vector<long>{1280, 720}, "a scene draws one pixel per point by default");
+    const long scale = scaleOf(status.out);
+    check(numbers(status.out, "pixels") == std::vector<long>{1280 * scale, 720 * scale}, "a scene draws at the display's full pixel density by default: " + status.out);
     check(number(status.out, "triangles").value_or(0) > 1000, "the scene has meshes: " + status.out);
     check(status.out.find("\"paused\":false") != std::string::npos, "the scene plays from the start");
 
@@ -250,7 +251,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(p.ask({"overlay", "off"}).out.find("\"overlay\":false") != std::string::npos, "the frame rate overlay can be hidden");
     Image again = p.shot("again");
     check(p.ask({"overlay", "on"}).out.find("\"overlay\":true") != std::string::npos, "the frame rate overlay can be shown again");
-    check(!first.empty() && first.width == 1280 && first.height == 720, "a screenshot is the whole 1280x720 picture");
+    check(!first.empty() && first.width == 1280 * scale && first.height == 720 * scale, "a screenshot is the whole picture at full pixel density");
     check(compare(first, again).largest <= 1, "the same instant draws the same picture, and the frame rate overlay is not in it");
     p.ask({"time", look.later});
     Image later = p.shot("later");

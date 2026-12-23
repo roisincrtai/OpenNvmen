@@ -96,7 +96,7 @@ An unknown mode, a sample count outside 1 to 64, and a negative time are errors.
 | `--session NAME` | the session name, `default` when left out |
 | `--graphics metal` or `opengl` | the back end, Metal when left out |
 | `--size WIDTHxHEIGHT` | the window's content size in points, 960x540 when left out |
-| `--resolution points` or `retina` | one pixel per point, or the display's full pixel density; a scene draws one pixel per point and a picture at full density when left out |
+| `--resolution points` or `retina` | one pixel per point, or the display's full pixel density; when left out, pictures, scenes and canvases draw at full density and light-traced stages one pixel per point |
 
 ## Audio commands
 

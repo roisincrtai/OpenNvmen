@@ -190,7 +190,9 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         let frame = NSRect(x: 0, y: 0, width: options.width, height: options.height)
-        let retina = (options.resolution ?? (picture ? .retina : .points)) == .retina
+        let traced: Bool
+        if case .custom = stage { traced = true } else { traced = false }
+        let retina = (options.resolution ?? (traced ? .points : .retina)) == .retina
         guard let graphics = makeGraphics(options.graphics, frame: frame, retina: retina) else {
             fail("\(options.graphics.rawValue) graphics could not start")
         }
