@@ -179,6 +179,60 @@ bool Engine::synthesize(const std::string &name, const Tones &tones, int maxVoic
     return true;
 }
 
+bool Engine::store(const std::string &name, const std::vector<float> &samples, int maxVoices) {
+    State &s = *state_;
+    auto sound = makeSound(s.rate(), 1, samples);
+    if (!sound) {
+        s.error = "the sound could not be made";
+        return false;
+    }
+    sound->name = name;
+    sound->maxVoices = std::max(maxVoices, 0);
+    s.sounds[name] = sound;
+    return true;
+}
+
+std::uint32_t Engine::loop(const std::string &name, const std::string &bus, float volume, float fadeIn) {
+    State &s = *state_;
+    auto found = s.sounds.find(name);
+    const auto target = busNamed(bus.empty() ? "ambience" : bus);
+    if (!s.mixer || found == s.sounds.end() || !target) return 0;
+    PlayOptions options;
+    options.bus = *target;
+    options.volume = volume;
+    options.loop = true;
+    options.fadeIn = std::max(fadeIn, 0.0f);
+    return s.mixer->play(found->second, options);
+}
+
+std::uint32_t Engine::emit(const std::string &name, const std::string &bus, float volume, float x, float y, float z, bool loop, float near, float far) {
+    State &s = *state_;
+    auto found = s.sounds.find(name);
+    const auto target = busNamed(bus.empty() ? "effects" : bus);
+    if (!s.mixer || found == s.sounds.end() || !target) return 0;
+    PlayOptions options;
+    options.bus = *target;
+    options.volume = volume;
+    options.loop = loop;
+    options.emitter.enabled = true;
+    options.emitter.position = {x, y, z};
+    options.emitter.minDistance = std::max(near, 0.001f);
+    options.emitter.maxDistance = std::max(far, options.emitter.minDistance * 1.01f);
+    return s.mixer->play(found->second, options);
+}
+
+void Engine::stop(std::uint32_t voice, float fade) {
+    if (state_->mixer && voice != 0) state_->mixer->stop(voice, std::max(fade, 0.0f));
+}
+
+void Engine::setVolume(std::uint32_t voice, float volume) {
+    if (state_->mixer && voice != 0) state_->mixer->setVolume(voice, volume);
+}
+
+void Engine::setPitch(std::uint32_t voice, float pitch) {
+    if (state_->mixer && voice != 0) state_->mixer->setPitch(voice, pitch);
+}
+
 bool Engine::loadMusic(const std::string &name, const std::string &path, bool loop) {
     State &s = *state_;
     std::string problem;

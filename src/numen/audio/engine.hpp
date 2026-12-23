@@ -29,6 +29,12 @@ public:
     bool load(const std::string &name, const std::string &path, int maxVoices);
     bool loadMusic(const std::string &name, const std::string &path, bool loop);
     bool synthesize(const std::string &name, const Tones &tones, int maxVoices);
+    bool store(const std::string &name, const std::vector<float> &samples, int maxVoices);
+    std::uint32_t loop(const std::string &name, const std::string &bus, float volume, float fadeIn);
+    std::uint32_t emit(const std::string &name, const std::string &bus, float volume, float x, float y, float z, bool loop, float near, float far);
+    void stop(std::uint32_t voice, float fade);
+    void setVolume(std::uint32_t voice, float volume);
+    void setPitch(std::uint32_t voice, float pitch);
     std::uint32_t play(const std::string &name, const std::string &bus, float volume);
     std::uint32_t playAt(const std::string &name, const std::string &bus, float volume, float x, float y, float z, bool loop);
     void move(std::uint32_t voice, float x, float y, float z, float vx, float vy, float vz);

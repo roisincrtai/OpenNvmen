@@ -11,7 +11,9 @@ add_library(numen_audio STATIC
     stream.cpp
     mixer.cpp
     engine.cpp
-    synth.cpp)
+    synth.cpp
+    sounds.cpp
+    music.cpp)
 target_include_directories(numen_audio PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(numen_audio PUBLIC numen_core nxformat nxcodec nxresample nxdevice nxutil)
 target_compile_features(numen_audio PUBLIC cxx_std_20)
