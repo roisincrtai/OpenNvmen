@@ -6,6 +6,24 @@ Open Numen is a general-purpose, open-source game engine for 2D and 3D games, wr
 
 The project is at its very beginning. This first version holds the build, the layout, the design, the core math, the control socket with its command-line tool, and a windowed example drawn with Metal or OpenGL. Everything else is planned in [doc/architecture.md](doc/architecture.md).
 
+## Gallery
+
+Every picture is a `numen screenshot` of a running example at 1280x720 points, Metal on the left and OpenGL on the right. A scene was paused at the same instant on both, so the two back ends show the same picture. The scenes are live: every frame is simulated and drawn again.
+
+| Example | Metal | OpenGL |
+|---|---|---|
+| **ocean**: wind waves at many scales with foam that builds and fades, sun glitter, buoys riding the waves and rippling the water, drifting clouds, a moving sun | <img src="doc/screenshots/ocean-metal.png" width="400"> | <img src="doc/screenshots/ocean-opengl-small.png" width="400"> |
+| **mountains**: snow peaks in a 22 km range under a day's sun, drifting clouds with moving shadows, haze, a slow flight through the valleys | <img src="doc/screenshots/mountains-metal.png" width="400"> | <img src="doc/screenshots/mountains-opengl-small.png" width="400"> |
+| **soundscape**: spatial audio | <img src="doc/screenshots/soundscape-metal.png" width="400"> | <img src="doc/screenshots/soundscape-opengl.png" width="400"> |
+| **hello**: a 2D picture | <img src="doc/screenshots/hello-metal.png" width="400"> | <img src="doc/screenshots/hello-opengl.png" width="400"> |
+
+Live frame rate while playing at 1280x720, measured through `numen status` on an Apple silicon Mac:
+
+| Example | Metal | OpenGL |
+|---|---|---|
+| ocean | 60 fps (GPU 8.9 ms a frame) | 60 fps (GPU 10.0 ms) |
+| mountains | 60 fps (GPU 11.8 ms) | 56 to 60 fps (GPU 13.2 ms) |
+
 ## Principles
 
 - **One engine for 2D and 3D.** Sprites, tile maps and 2D light share the renderer, scene and tools with full 3D.
