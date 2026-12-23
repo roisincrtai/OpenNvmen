@@ -23,6 +23,8 @@ public final class LightShow {
     private var opengl: OpenGLLight?
     private var lastMilliseconds = 0.0
     private var lastDraw: Date?
+    private var shownWidth = 0
+    private var shownHeight = 0
     private var interval = 0.0
     public var mode = LightMode.hybrid
     public var samples: Int32 = 1
@@ -72,6 +74,13 @@ public final class LightShow {
     public func draw(into texture: MTLTexture, commands: MTLCommandBuffer) {
         if metal == nil { metal = MetalLight(device: texture.device) }
         guard let metal else { return }
+        let same = texture.width == shownWidth && texture.height == shownHeight && metal.hasFrame
+        if same && ((texture.storageMode == .shared && drawn == time) || metal.framesInFlight >= 2) {
+            metal.present(into: texture, commands: commands)
+            return
+        }
+        shownWidth = texture.width
+        shownHeight = texture.height
         metal.hardware = hardware
         prepare(width: texture.width, height: texture.height)
         let started = Date()

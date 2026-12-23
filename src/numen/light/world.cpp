@@ -355,7 +355,7 @@ void World::commit() {
     for (int r = 0; r < 4; ++r) scene[F_VIEW_PROJECTION + r] = {vp.at(r, 0), vp.at(r, 1), vp.at(r, 2), vp.at(r, 3)};
     scene[F_SIZES] = {static_cast<float>(p.triangleCount), static_cast<float>(p.instanceCount), static_cast<float>(p.nodes.size() / NODE_TEXELS),
                       static_cast<float>(p.topNodes)};
-    scene[F_DENOISE] = {settings.denoise ? 1.0f : 0.0f, static_cast<float>(settings.denoiseUntil), 0, 0};
+    scene[F_DENOISE] = {settings.denoise ? 1.0f : 0.0f, static_cast<float>(settings.denoiseUntil), settings.indirectLimit, 0};
 
     bool changed = s.topology || s.geometry || s.touched || scene != s.lastScene;
     if (changed) {

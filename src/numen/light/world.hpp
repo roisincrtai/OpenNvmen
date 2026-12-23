@@ -74,6 +74,7 @@ struct Settings {
     std::uint32_t seed = 0;
     int denoiseUntil = 64;
     bool denoise = true;
+    float indirectLimit = 0;
 };
 
 struct Packed {

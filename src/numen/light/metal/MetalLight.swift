@@ -167,6 +167,14 @@ public final class MetalLight {
         textures[b] = t
     }
 
+    public var framesInFlight: Int {
+        slotLock.lock()
+        defer { slotLock.unlock() }
+        return slots.filter { $0.busy }.count
+    }
+
+    public var hasFrame: Bool { textures["display"] != nil }
+
     private func claim(_ commands: MTLCommandBuffer) {
         slotLock.lock()
         let chosen = slots.first { !$0.busy } ?? {

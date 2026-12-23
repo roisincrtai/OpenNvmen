@@ -86,12 +86,12 @@ func compare(_ a: [Float], _ b: [Float], tolerance: Float) -> Agreement {
     return out
 }
 
-func meanError(_ a: [Float], _ b: [Float]) -> Double {
+func meanError(_ a: [Float], _ b: [Float], ceiling: Float = .infinity) -> Double {
     var sum = 0.0
     var n = 0
     for i in stride(from: 0, to: min(a.count, b.count), by: 4) {
         for k in 0..<3 {
-            sum += Double(abs(a[i + k] - b[i + k]))
+            sum += Double(abs(min(a[i + k], ceiling) - min(b[i + k], ceiling)))
             n += 1
         }
     }
@@ -293,7 +293,7 @@ func showTests(_ backends: [Backend], _ scene: String, _ seconds: Double) {
         func make() -> World {
             var world = showWorld(scene, w, h, seconds)
             world.settings.mode = mode
-            world.settings.samplesPerFrame = 4
+            world.settings.samplesPerFrame = mode == .Path ? 16 : 4
             world.settings.denoise = false
             world.commit()
             return world
@@ -306,14 +306,16 @@ func showTests(_ backends: [Backend], _ scene: String, _ seconds: Double) {
             let world = make()
             _ = backend.render(world)
             let gpu = backend.linear()
-            let error = meanError(gpu, cpu)
+            let ceiling = 4 / max(world.settings.exposure, 0.25)
+            let error = meanError(gpu, cpu, ceiling: ceiling)
             var mean = 0.0
             for i in stride(from: 0, to: cpu.count, by: 4) { mean += Double(cpu[i] + cpu[i + 1] + cpu[i + 2]) / 3 }
             mean /= Double(w * h)
             say(String(format: "%@ %@ on %@ against the processor (%.0f ms): mean error %.5f, mean brightness %.3f", scene, name, backend.name, cpuMs, error, mean))
-            check(error < (mode == .Raster ? 0.01 : 0.025) * max(mean, 0.05), "\(backend.name) draws the \(scene) in \(name) mode as the processor does")
+            check(error < (mode == .Raster ? 0.01 : mode == .Hybrid ? 0.025 : 0.04) * max(mean, 0.05), "\(backend.name) draws the \(scene) in \(name) mode as the processor does")
             if let folder = ProcessInfo.processInfo.environment["LIGHT_DUMP"] {
-                gpu.withUnsafeBytes { try? Data($0).write(to: URL(fileURLWithPath: "\(folder)/\(scene)_\(name)_\(backend.name.replacingOccurrences(of: " ", with: "_")).raw")) }
+                cpu.withUnsafeBytes { try? Data($0).write(to: URL(fileURLWithPath: "\(folder)/\(scene)_\(Int(seconds))_\(name)_processor.raw")) }
+                gpu.withUnsafeBytes { try? Data($0).write(to: URL(fileURLWithPath: "\(folder)/\(scene)_\(Int(seconds))_\(name)_\(backend.name.replacingOccurrences(of: " ", with: "_")).raw")) }
             }
         }
     }

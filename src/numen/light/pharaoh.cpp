@@ -841,7 +841,8 @@ void animatePharaoh(World &world, const Pharaoh &scene, double seconds, bool cam
     if (cameraWalk) walkCamera(world, t);
     float inside = std::clamp((kHallFront + 2.0f - world.camera.position.z) / 8.0f, 0.0f, 1.0f);
     float adapt = inside * inside * (3 - 2 * inside);
-    world.settings.exposure = 1.1f + 2.2f * adapt;
+    world.settings.exposure = 1.1f + 2.9f * adapt;
+    world.settings.indirectLimit = 6.0f / world.settings.exposure;
     world.sky.ambient = 0.25f - 0.23f * adapt;
 }
 

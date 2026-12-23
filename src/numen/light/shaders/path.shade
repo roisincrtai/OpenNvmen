@@ -272,6 +272,11 @@ FN Guide primaryGuide(Scene s, int2 pixel, bool followSpecular) {
     return skyGuide(s, primary);
 }
 
+FN float3 limited(float3 c, float limit) {
+    float peak = maxOf(c);
+    return limit > 0.0f && peak > limit ? c * (limit / peak) : c;
+}
+
 FN float3 tracePath(Scene s, float3 origin, float3 direction, INOUT(Rng) rng) {
     float3 radiance = float3(0.0f);
     float3 through = float3(1.0f);
@@ -283,15 +288,18 @@ FN float3 tracePath(Scene s, float3 origin, float3 direction, INOUT(Rng) rng) {
     int maxBounces = int(frameAt(s, F_SAMPLING).y);
     int roulette = int(frameAt(s, F_CONTROL).y);
     float totalPower = frameAt(s, F_COUNTS).y;
+    float limit = frameAt(s, F_DENOISE).z;
     for (int bounce = 0; bounce < MAX_PATH; ++bounce) {
+        float cap = bounce > 0 ? limit : 0.0f;
         Hit h = traceClosest(s, origin, direction, BIG);
         if (h.triangle < 0) {
-            radiance += through * skyRadiance(s, direction);
+            float3 sky = through * skyRadiance(s, direction);
             float3 sun = sunRadiance(s, direction);
             if (maxOf(sun) > 0.0f && !skipLights) {
                 float w = specular ? 1.0f : powerHeuristic(lastPdf, sunPdf(s));
-                radiance += through * sun * w;
+                sky += through * sun * w;
             }
+            radiance += limited(sky, cap);
             break;
         }
         Shade sh = shadeHit(s, direction, h);
@@ -299,7 +307,7 @@ FN float3 tracePath(Scene s, float3 origin, float3 direction, INOUT(Rng) rng) {
         if (maxOf(m.emission) > 0.0f && sh.front && !skipLights) {
             float w = 1.0f;
             if (!specular && totalPower > 0.0f) w = powerHeuristic(lastPdf, emitterPdf(s, m, sh, lastOrigin));
-            radiance += through * m.emission * w;
+            radiance += limited(through * m.emission * w, cap);
         }
         if (bounce >= maxBounces) break;
         float3 n = sh.front ? sh.normal : -sh.normal;
@@ -324,7 +332,7 @@ FN float3 tracePath(Scene s, float3 origin, float3 direction, INOUT(Rng) rng) {
             basis(n, t, b);
             float3 v = toLocal(-direction, t, b, n);
             if (v.z <= 1.0e-4f) v = normalize(float3(v.x, v.y, 1.0e-4f));
-            radiance += through * directLight(s, sh.position, ng, t, b, n, v, m, rng, true);
+            radiance += limited(through * directLight(s, sh.position, ng, t, b, n, v, m, rng, true), cap);
             lit = true;
             skipLights = false;
             float3 l;
@@ -376,7 +384,7 @@ FN float3 skyAmbient(Scene s, float3 n) {
 
 FN float3 shadeSecondary(Scene s, float3 origin, float3 direction, INOUT(Rng) rng, bool emitted) {
     Hit h = traceClosest(s, origin, direction, BIG);
-    if (h.triangle < 0) return skyRadiance(s, direction) + sunRadiance(s, direction);
+    if (h.triangle < 0) return emitted ? skyRadiance(s, direction) + sunRadiance(s, direction) : skyRadiance(s, direction);
     Shade sh = shadeHit(s, direction, h);
     Surface m = materialOf(s, sh.material);
     float3 result = sh.front && emitted ? m.emission : float3(0.0f);

@@ -577,6 +577,7 @@ Palace buildPalace(World &world) {
     world.sun.angularRadius = 0.035f;
     world.camera.verticalFov = 1.0f;
     world.settings.exposure = 1.5f;
+    world.settings.indirectLimit = 4.0f;
     animatePalace(world, scene, 0);
     return scene;
 }
