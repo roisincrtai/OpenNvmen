@@ -72,7 +72,7 @@ public final class Input {
 
     private func heldList() -> String { "[" + held.sorted().map { json($0) }.joined(separator: ",") + "]" }
 
-    func answer(_ arguments: [String]) -> String {
+    public func answer(_ arguments: [String]) -> String {
         guard let verb = arguments.first else { return success([("held", heldList())]) }
         switch verb {
         case "down", "up":

@@ -37,3 +37,16 @@ if(APPLE)
                  COMMAND numen_example_tests --match $<TARGET_FILE:numen_${example}> $<TARGET_FILE:numen> ${example})
     endforeach()
 endif()
+
+if(APPLE)
+    add_executable(numen_platformer_tests programs/platformer_tests.cpp)
+    target_link_libraries(numen_platformer_tests PRIVATE "-framework CoreFoundation" "-framework CoreGraphics" "-framework ImageIO")
+    target_compile_options(numen_platformer_tests PRIVATE -Wall -Wextra -Wpedantic)
+    foreach(graphics metal opengl)
+        add_test(NAME numen.example.platformer.${graphics}
+                 COMMAND numen_platformer_tests $<TARGET_FILE:numen_platformer> $<TARGET_FILE:numen> ${graphics})
+    endforeach()
+    add_test(NAME numen.example.platformer.match COMMAND numen_platformer_tests --match $<TARGET_FILE:numen_platformer> $<TARGET_FILE:numen>)
+    set_tests_properties(numen.example.platformer.metal numen.example.platformer.opengl numen.example.platformer.match
+                         PROPERTIES ENVIRONMENT "NUMEN_AUDIO_SILENT=1")
+endif()

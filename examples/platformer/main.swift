@@ -537,7 +537,7 @@ func paintArt() -> Art {
         d.capsule(v(0.3, 0.48), v(0.33, 0.56), 0.015, fill(hex(0x5aa040)))
     }
     art.glow = frame(&art.sprites, 1, 1) { d in d.glow(v(0.5, 0.5), 0.5, white, 2.2) }
-    art.dot = frame(&art.sprites, 0.25, 0.25) { d in d.circle(v(0.125, 0.125), 0.1, white) }
+    art.dot = frame(&art.sprites, 0.25, 0.25) { d in d.circle(v(0.125, 0.125), 0.1, fill(white)) }
     art.spark = frame(&art.sprites, 0.5, 0.5) { d in
         d.glow(v(0.25, 0.25), 0.25, alpha(white, 0.8), 3)
         d.point(v(0.25, 0.02)); d.point(v(0.29, 0.21)); d.point(v(0.48, 0.25)); d.point(v(0.29, 0.29)); d.point(v(0.25, 0.48))
@@ -676,9 +676,9 @@ let forestRows: [String] = [
     "                                  =====                                                                 ====                   ##",
     "                                                     ooo                          -                oo                          ##",
     "                     ooo                                               oooo                                                    ##",
-    "                            o o          ^        K      S C       |        B                         S     C                  ##",
+    "                            o o   ooooo  ^        Kooo   S C       |   ooo  B                    ooo  S     C                  ##",
     "     ooo                        ##########     ################       ##########                ###############  ooo           ##",
-    "  P      f               B   C  ##########     ################       ##########          xx    ###############             G  ##",
+    "  P      f        oooo   B   C  ##########     ################       ##########  ooooo   xx    ###############     oooooo  G  ##",
     "###############   ########################xxxxx################       ###########################################################",
     "###############   #############################################       ###########################################################",
     "###############   #############################################       ###########################################################",
@@ -838,8 +838,20 @@ final class Game {
             score = 0
             lives = 3
             collected = 0
+            deaths = 0
+            stomps = 0
+            broken = 0
+            bounces = 0
         }
         total = 0
+        clock = 0
+        stride = 0
+        timer = 0
+        event = ""
+        sounds = []
+        rng = Random(UInt32(5 + index))
+        dust = numen.render.Particles2D(2400, UInt32(9 + index))
+        lights = numen.render.Particles2D(1600, UInt32(21 + index))
         let cells: [[Character]] = info.rows.map { Array($0) + Array(repeating: " ", count: columns - $0.count) }
         func at(_ c: Int, _ r: Int) -> Character {
             if c < 0 || c >= columns { return "#" }
@@ -1055,7 +1067,7 @@ final class Game {
         for i in springs.indices {
             let s = springs[i]
             let pad = numen.physics.Box2(low: v(s.position.x - 0.42, s.position.y), high: v(s.position.x + 0.42, s.position.y + 0.55))
-            if hero.body.velocity.y <= 0 && box.overlaps(pad) && hero.body.position.y > s.position.y + 0.2 {
+            if hero.body.velocity.y <= 0 && box.overlaps(pad) && hero.body.position.y > s.position.y - 0.05 {
                 hero.launch(28, false)
                 springs[i].squeeze = 1
                 squash = v(0.75, 1.3)

@@ -25,10 +25,15 @@ Every program has a Dock icon and shows its window at the normal level. Whoever 
 | Command | Answer |
 |---|---|
 | `ping` | `{"ok":true}` |
-| `status` | engine, version, session, title, graphics (`metal` or `opengl`), frames drawn, seconds running, window size in points, picture size in pixels, scale, whether the window is visible, whether the program is the `active` app and its window the `key` window, the window `level` (0, the normal level), the stage (`picture` or `scene`), the frame rate `fps`, the display's `refresh_hz`, whether the frame rate `overlay` is shown, and frame timings: `frame_ms` (time between frames), `cpu_ms` (time to prepare and submit a frame) and `gpu_ms` (time the GPU spends on a frame), each averaged over the last 60 frames. A scene also reports its `time`, whether it is `paused`, and its `meshes` and `triangles` |
+| `status` | engine, version, session, title, graphics (`metal` or `opengl`), frames drawn, seconds running, window size in points, picture size in pixels, scale, whether the window is visible, whether the program is the `active` app and its window the `key` window, the window `level` (0, the normal level), the stage (`picture`, `scene` or `canvas`), the frame rate `fps`, the display's `refresh_hz`, whether the frame rate `overlay` is shown, and frame timings: `frame_ms` (time between frames), `cpu_ms` (time to prepare and submit a frame) and `gpu_ms` (time the GPU spends on a frame), each averaged over the last 60 frames. A scene also reports its `time`, whether it is `paused`, and its `meshes` and `triangles`; a canvas reports its `time`, whether it is `paused`, its fixed-step `ticks`, and its `layers` and `sprites` |
 | `pixel X Y` | `rgba` of the pixel at X, Y, counted in pixels from the top left |
 | `screenshot PATH` | writes the picture as a PNG file at its full pixel size; answers the path and size |
 | `resize WIDTH HEIGHT` | sets the window's content size in points |
+| `key` | answers the keys and gamepad buttons held down, by name |
+| `key down NAME...` | holds keys down, as if pressed, without any real key event; names are those `key names` lists, such as `left`, `right`, `up`, `down`, `space`, `shift`, `z`, `x` or `a` |
+| `key up NAME...` | lets keys go |
+| `key release` | lets every held key go |
+| `key names` | lists every key name |
 | `overlay` | answers whether the frame rate overlay is shown |
 | `overlay on` or `off` | shows or hides the small label in the window's top-left corner with the frame rate, frame time and GPU time; it is on when a program starts, and it is never part of a screenshot or a pixel |
 | `quit` | answers, then ends the program |
@@ -43,6 +48,7 @@ A program that shows a 3D scene plays it in real time: every frame the scene's u
 | `resume` | lets scene time run again |
 | `time` | answers the scene time in seconds and whether it is paused |
 | `time SECONDS` | sets the scene time; with `pause` this picks one instant to look at |
+| `step SECONDS` | moves time on by SECONDS, between 0 and 600, while paused or running |
 | `camera` | answers the camera's `position`, `target`, vertical `fov` in degrees, and whether it follows its `path` |
 | `camera X Y Z TARGET_X TARGET_Y TARGET_Z [FOV]` | places the camera, in metres and degrees, and stops it following its path |
 | `camera path` | lets the camera follow its path again |
@@ -50,7 +56,20 @@ A program that shows a 3D scene plays it in real time: every frame the scene's u
 | `sun AZIMUTH ELEVATION` | places the sun and stops it following its path (its day cycle) |
 | `sun path` | lets the sun follow its path again |
 
-A program that shows a picture answers these with an error. A program adds its own commands with `Host.handle(name) { arguments in ... }`.
+A program that shows a picture answers these with an error.
+
+## Commands every canvas answers
+
+A program that shows a 2D canvas runs its game or animation in fixed steps of 1/120 second, so the same keys over the same steps always give the same picture.
+
+| Command | Answer |
+|---|---|
+| `pause` | stops the canvas; answers `time`, `paused` and `ticks` |
+| `resume` | lets the canvas run again |
+| `time` | answers the canvas time, whether it is paused and its ticks; a canvas cannot jump to a time, since its state depends on everything before |
+| `step SECONDS` | runs the canvas on by SECONDS, between 0 and 600, in fixed steps, while paused or running |
+
+A canvas answers `camera` and `sun` with an error. A program adds its own commands with `Host.handle(name) { arguments in ... }`.
 
 ## Options every program takes
 

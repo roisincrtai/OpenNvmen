@@ -45,7 +45,7 @@ public struct Options {
     }
 }
 
-func json(_ text: String) -> String {
+public func json(_ text: String) -> String {
     var out = "\""
     for scalar in text.unicodeScalars {
         switch scalar {
