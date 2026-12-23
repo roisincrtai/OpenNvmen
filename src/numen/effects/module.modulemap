@@ -1,0 +1,14 @@
+module NumenEffectsCore {
+    header "particles.hpp"
+    header "volume.hpp"
+    header "lightning.hpp"
+    header "flow.hpp"
+    header "aurora.hpp"
+    header "plants.hpp"
+    header "galaxy.hpp"
+    header "meadow.hpp"
+    header "collision.hpp"
+    header "stream.hpp"
+    requires cplusplus
+    export *
+}

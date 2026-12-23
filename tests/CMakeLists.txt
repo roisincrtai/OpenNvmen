@@ -23,6 +23,7 @@ add_subdirectory(procedural)
 add_subdirectory(navigation)
 add_subdirectory(render)
 add_subdirectory(audio)
+add_subdirectory(effects)
 
 if(APPLE)
     add_executable(numen_example_tests programs/example_tests.cpp)
@@ -36,4 +37,8 @@ if(APPLE)
         add_test(NAME numen.example.${example}.match
                  COMMAND numen_example_tests --match $<TARGET_FILE:numen_${example}> $<TARGET_FILE:numen> ${example})
     endforeach()
+endif()
+
+if(APPLE)
+    add_subdirectory(nature)
 endif()
