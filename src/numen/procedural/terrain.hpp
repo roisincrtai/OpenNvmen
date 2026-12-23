@@ -34,6 +34,7 @@ struct Basin {
     float radius = 0;
     float floor = 0;
     float rim = 0.35f;
+    float shape = 2;
 };
 
 struct TerrainRecipe {

@@ -14,6 +14,7 @@ Every picture is a `numen screenshot` of a running example at 1280x720 points, M
 |---|---|---|
 | **ocean**: wind waves at many scales with foam that builds and fades, sun glitter, buoys riding the waves and rippling the water, drifting clouds, a moving sun | <img src="doc/screenshots/ocean-metal.png" width="400"> | <img src="doc/screenshots/ocean-opengl-small.png" width="400"> |
 | **mountains**: snow peaks in a 22 km range under a day's sun, drifting clouds with moving shadows, haze, a slow flight through the valleys | <img src="doc/screenshots/mountains-metal.png" width="400"> | <img src="doc/screenshots/mountains-opengl-small.png" width="400"> |
+| **lake**: a mountain lake mirroring its peaks and clouds, with ripples, wind gusts, rain showers ringing the water and a drifting boat | <img src="doc/screenshots/lake-metal.png" width="400"> | <img src="doc/screenshots/lake-opengl-small.png" width="400"> |
 | **soundscape**: spatial audio | <img src="doc/screenshots/soundscape-metal.png" width="400"> | <img src="doc/screenshots/soundscape-opengl.png" width="400"> |
 | **hello**: a 2D picture | <img src="doc/screenshots/hello-metal.png" width="400"> | <img src="doc/screenshots/hello-opengl.png" width="400"> |
 

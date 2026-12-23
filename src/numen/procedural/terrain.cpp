@@ -104,7 +104,7 @@ Heightfield generate(const TerrainRecipe &recipe) {
             for (const Basin &basin : recipe.basins) {
                 float d = length(p - basin.centre) / std::max(basin.radius, 1e-3f);
                 float carve = 1 - smooth(1 - basin.rim, 1 + basin.rim, d);
-                float bowl = basin.floor + (height - basin.floor) * std::min(1.0f, d * d * 0.85f);
+                float bowl = basin.floor + (height - basin.floor) * std::min(1.0f, std::pow(d, basin.shape) * 0.85f);
                 height = height + (bowl - height) * carve;
             }
             field.set(column, row, height);
