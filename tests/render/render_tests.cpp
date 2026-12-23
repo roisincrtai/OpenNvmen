@@ -3,6 +3,7 @@
 #include "frame.hpp"
 #include "light.hpp"
 #include "mesh.hpp"
+#include "space.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -210,11 +211,157 @@ void frames() {
 
 }
 
+void looks() {
+    Look look;
+    look.kind = LookKind::Ring;
+    look.primary = {0.1f, 0.2f, 0.3f};
+    look.emission = 4;
+    look.point = {7, 8, 9};
+    look.radius = 11;
+    look.start = 2.5f;
+    float packed[kLookFloats];
+    packLook(look, packed);
+    check(packed[0] == 0.1f && packed[1] == 0.2f && packed[2] == 0.3f && packed[3] == 4, "a look packs its main colour and emission first");
+    check(packed[20] == 7 && packed[22] == 9 && packed[23] == 11, "a look packs its point and radius");
+    check(packed[26] == 2.5f, "a look packs its start time");
+    check(packed[30] == static_cast<float>(LookKind::Ring) && packed[31] == static_cast<float>(Blend::Alpha), "a look packs its kind and blend last");
+    check(blendOf(LookKind::Star) == Blend::Opaque && blendOf(LookKind::Machine) == Blend::Opaque, "solid looks are opaque");
+    check(blendOf(LookKind::Glow) == Blend::Additive && blendOf(LookKind::Streak) == Blend::Additive && blendOf(LookKind::Shield) == Blend::Additive,
+          "light-giving looks add to the picture");
+    check(blendOf(LookKind::Ring) == Blend::Alpha, "rings blend over what is behind them");
+    check(billboarded(LookKind::Corona) && billboarded(LookKind::Particles) && !billboarded(LookKind::Streak), "only point-like looks face the camera");
+    Material m;
+    check(m.look.kind == LookKind::None, "a material has no look unless one is given");
+}
+
+void spaces() {
+    Space space;
+    space.enabled = true;
+    space.light.point = true;
+    space.light.position = {0, 0, -100};
+    Sun sun;
+    check(near(lightDirection(space, sun, {0, 0, 0}), Vec3{0, 0, -1}), "a point star lights from where it is");
+    space.light.point = false;
+    check(near(lightDirection(space, sun, {5, 5, 5}), sun.direction()), "a far star lights along the sun's direction");
+    space.light.point = true;
+    Camera camera;
+    camera.position = {0, 0, 0};
+    camera.target = {0, 0, -1};
+    FlareSource ahead = flareSource(space, sun, camera, 16.0f / 9);
+    check(near(ahead.ndc.x, 0, 1e-4f) && near(ahead.ndc.y, 0, 1e-4f) && ahead.facing == 1, "a star straight ahead flares at the centre");
+    camera.target = {0, 0, 1};
+    check(flareSource(space, sun, camera, 16.0f / 9).facing == 0, "a star behind the camera gives no flare");
+    float packed[kSpaceFloats];
+    camera.target = {0, 0, -1};
+    space.bloom.enabled = true;
+    packSpace(space, sun, camera, 1280, 720, packed);
+    check(packed[0] == 1 && packed[27] == 1 && packed[32] == 1, "space packs that it is on, that its star is a point and that bloom is on");
+    check(near(packed[43], 1280.0f / 720), "space packs the picture's aspect");
+    check(bloomLevels(space.bloom, 1280, 720) == 5, "bloom uses its five levels at 1280x720");
+    check(bloomLevels(space.bloom, 20, 20) < 5, "bloom stops before its levels become too small");
+    Extent first = bloomExtent(1280, 720, 0), third = bloomExtent(1280, 720, 2);
+    check(first.width == 640 && first.height == 360 && third.width == 160 && third.height == 90, "each bloom level halves the one before");
+    check(bloomResponse(space.bloom, 0.3f) == 0, "dim light does not bloom");
+    check(bloomResponse(space.bloom, 20) > 0.9f, "bright light blooms almost in full");
+    float last = 0;
+    bool rising = true;
+    for (int i = 0; i < 100; ++i) {
+        float b = static_cast<float>(i) * 0.05f;
+        float r = bloomResponse(space.bloom, b) * b;
+        rising = rising && r + 1e-6f >= last;
+        last = r;
+    }
+    check(rising, "brighter light never blooms less");
+}
+
+void shapes() {
+    MeshData ball = icosphere(3, 3, {1, 1, 1}, 0.5f);
+    check(ball.vertexCount() == 10 * 64 + 2 && ball.triangleCount() == 20 * 64, "an icosphere splits each face in four per level");
+    bool round = true;
+    for (std::size_t i = 0; i < ball.vertexCount(); ++i) {
+        Vertex v = ball.vertex(i);
+        round = round && near(length(v.position), 3, 1e-4f) && near(length(v.normal), 1, 1e-4f);
+    }
+    check(round, "an icosphere's points lie on its radius with unit normals");
+    MeshData a = rock(2, 3, 5, 0.3f, {1, 1, 1}, 0.9f), b = rock(2, 3, 5, 0.3f, {1, 1, 1}, 0.9f), c = rock(2, 3, 6, 0.3f, {1, 1, 1}, 0.9f);
+    check(a.vertices == b.vertices && a.vertices != c.vertices, "a rock depends only on its seed");
+    float low = 1e9f, high = 0;
+    for (std::size_t i = 0; i < a.vertexCount(); ++i) {
+        float r = length(a.vertex(i).position);
+        low = std::min(low, r);
+        high = std::max(high, r);
+    }
+    check(low > 0.8f && high < 4 && high - low > 0.2f, "a rock is lumpy around its radius");
+    MeshData ring = annulus(5, 9, 64, {1, 1, 1});
+    bool inside = true;
+    for (std::size_t i = 0; i < ring.vertexCount(); ++i) {
+        Vec3 p = ring.vertex(i).position;
+        float r = length(p);
+        inside = inside && r > 4.999f && r < 9.001f && p.y == 0;
+    }
+    check(inside && ring.triangleCount() == 128, "an annulus lies flat between its radii");
+    MeshData cog = gear(4, 1, 0.5f, 12, {1, 1, 1}, 0.4f);
+    float reach = 0, hole = 1e9f;
+    for (std::size_t i = 0; i < cog.vertexCount(); ++i) {
+        Vec3 p = cog.vertex(i).position;
+        float r = std::sqrt(p.x * p.x + p.z * p.z);
+        reach = std::max(reach, r);
+        hole = std::min(hole, r);
+    }
+    check(near(reach, 4, 1e-3f) && near(hole, 1, 1e-3f), "a gear's teeth reach its outer radius around its hole");
+    MeshData pipe = tube({{0, 0, 0}, {0, 1, 0}, {0, 2, 0}, {1, 3, 0}}, 0.2f, 8, {1, 1, 1}, 0.5f);
+    check(pipe.vertexCount() == 4 * 9 && pipe.triangleCount() == 3 * 16, "a tube rings each point of its path");
+    check(pipe.vertex(0).depth == 0 && near(pipe.vertex(pipe.vertexCount() - 1).depth, 1), "a tube marks how far along each ring lies");
+    MeshData loop = arc({-5, 0, 0}, {5, 0, 0}, {0, 8, 0}, 16, 0.5f, 6, {1, 1, 1});
+    float top = 0;
+    for (std::size_t i = 0; i < loop.vertexCount(); ++i) top = std::max(top, loop.vertex(i).position.y);
+    check(top > 3.5f && top < 5, "an arc rises toward its lift");
+    MeshData dome = cap(10, {0, 1, 0}, 0.3f, 6, 24, {1, 1, 1}, 0.5f);
+    bool onSphere = true;
+    for (std::size_t i = 0; i < dome.vertexCount(); ++i) {
+        Vec3 p = dome.vertex(i).position;
+        onSphere = onSphere && near(length(p), 10, 1e-3f) && p.y >= 10 * std::cos(0.3f) - 1e-3f;
+    }
+    check(onSphere, "a cap covers its angle of the sphere");
+}
+
+void sprites() {
+    MeshData glow = billboard(3, {1, 0.5f, 0.2f});
+    check(glow.vertexCount() == 4 && glow.vertex(2).normal.z == 3 && glow.vertex(0).normal.x == -1, "a billboard keeps its corners and size");
+    check(near(glow.bounds.upper, Vec3{3, 3, 3}), "a billboard's bounds hold its size");
+    MeshData burst = numen::render::sprites(50, 3, 1, {1, 1, 1});
+    check(burst.vertexCount() == 200 && burst.triangleCount() == 100, "a sprite cloud has a quad for each sprite");
+    check(burst.bounds.empty(), "a sprite cloud is never culled, because it moves on the GPU");
+    bool reach = true;
+    for (std::size_t i = 0; i < burst.vertexCount(); ++i) {
+        float l = length(burst.vertex(i).position);
+        reach = reach && l <= 1.0001f && l >= 0.2499f;
+    }
+    check(reach, "each sprite's direction carries its share of the burst's reach");
+    MeshData bolts;
+    addStreak(bolts, {0, 0, 0}, {0, 0, -10}, 0.3f, {1, 0.2f, 0.1f}, 5);
+    addStreak(bolts, {1, 0, 0}, {1, 0, -10}, 0.3f, {1, 0.2f, 0.1f}, 5);
+    check(bolts.vertexCount() == 8 && bolts.triangleCount() == 4, "streaks add a quad each");
+    Vertex tail = bolts.vertex(0), head = bolts.vertex(2);
+    check(tail.roughness == -1 && head.roughness == 1 && tail.occlusion == 0 && head.occlusion == 1 && near(tail.normal, Vec3{0, 0, -1}),
+          "a streak marks its side, how far along each corner lies and its direction");
+    MeshData trail;
+    addRibbon(trail, {{0, 0, 0}, {0, 0, -1}, {0, 0, -2}, {0, 0, -3}}, 0.5f, {1, 1, 1}, 2);
+    check(trail.vertexCount() == 8 && trail.triangleCount() == 6, "a ribbon joins its points");
+    check(trail.vertex(0).sunlight < trail.vertex(7).sunlight, "a ribbon brightens toward its head");
+    clearMesh(trail);
+    check(trail.vertexCount() == 0 && trail.indexCount() == 0 && trail.bounds.empty(), "a cleared mesh is empty");
+}
+
 int main() {
     cameras();
     paths();
     light();
     meshes();
     frames();
+    looks();
+    spaces();
+    shapes();
+    sprites();
     return numen::testing::finish("render");
 }

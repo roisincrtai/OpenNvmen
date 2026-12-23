@@ -3,6 +3,8 @@ module NumenRender {
     header "light.hpp"
     header "mesh.hpp"
     header "frame.hpp"
+    header "look.hpp"
+    header "space.hpp"
     requires cplusplus
     export *
 }

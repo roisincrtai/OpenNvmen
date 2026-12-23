@@ -1,5 +1,6 @@
 #pragma once
 
+#include "look.hpp"
 #include "math.hpp"
 #include "terrain.hpp"
 
@@ -64,6 +65,7 @@ struct Material {
     float detail = 0;
     float detailScale = 0.1f;
     TerrainPalette palette;
+    Look look;
 };
 
 void append(MeshData &mesh, const MeshData &part, const Transform &transform);
