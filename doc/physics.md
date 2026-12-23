@@ -109,6 +109,20 @@ Joints are solved with the contacts in each substep, with warm starting, and cor
 
 `read(pose)` writes the local pose of every skeleton joint from the bodies, so the skeleton and its skinned mesh follow the simulation; joints without a bone keep their local transforms from the build pose. `modelTransforms` gives the world transforms. `drive(target, frequency, dampingRatio, maxTorque)` sets every joint's drive to the relative rotation of the target pose (a powered ragdoll); `relax` turns them off. `setVelocity`, `applyImpulse`, `setBreakLimits`, `mass`, `centreOfMass`, `linearMomentum`, `kineticEnergy` and `destroy` act on the whole ragdoll. The root transform in the settings places the skeleton's model space in the world; its scale is not used.
 
+## Vehicles
+
+`Vehicle(world, settings)` drives a chassis body on ray-cast wheels (`physics/vehicle.hpp`). Call `setInput` (throttle, brake, steer, handbrake, reverse) and `update(timeStep)` before each `world.step()`; the vehicle only adds forces to the chassis (and equal and opposite ones to a dynamic body under a wheel), so it works with everything else in the world.
+
+- **Suspension.** Each wheel casts a ray from its mount point along the chassis's down axis for `maxLength + radius`, ignoring the chassis. The suspension length is clamped to `minLength`; the spring force is `stiffness × (restLength − length)` plus `compressionDamping` or `reboundDamping` times the compression speed at the contact, never pulling. The tyre's load is that force along the contact normal.
+- **Anti-roll bars** join two wheels and add `stiffness × (compression difference)` to the more compressed side and take it from the other, which stiffens the body in roll without stiffening it in bounce.
+- **Tyres.** The slip ratio `(ωr − vx) / max(|vx|, lowSpeed)` and the slip angle `atan(vy / max(|vx|, lowSpeed))` go through a magic-formula curve `sin(C atan(B s − E (B s − atan(B s))))` for each direction, scaled by `friction × load`, and the two forces are held inside the friction circle. Rolling resistance is `rollingResistance × load` against the motion.
+- **Wheel spin** is integrated implicitly against the tyre's slope (the longitudinal force is linearised in the wheel's spin), so stiff tyres and light wheels are stable at 60 Hz. Brakes take up to `brakeTorque × brake + handbrakeTorque × handbrake` from the spin and never reverse it; a locked wheel slides with the curve's value at full slip.
+- **Standing still.** Below `lowSpeed` the slip model blends into static friction: the side force of each wheel and the braking force of the held wheels together are what would stop the car within the step against gravity on a slope, up to their grip. That keeps a parked car on a slope and a stopped car still, where a slip model alone would creep.
+- **Engine and gearbox.** The engine speed follows the driven wheels through the gear and final drive, never below idle (the clutch slips at a standstill); its torque is the throttle times the interpolated torque curve, minus engine braking when the throttle is closed, cut at the rev limit. The torque is split equally over the driven wheels (an open differential) after `efficiency`, and the engine's inertia is reflected into them through the ratio. The automatic gearbox changes up above `shiftUpRpm`, down below `shiftDownRpm` when the lower gear will not over-rev, cuts the drive for `shiftTime` while it changes, and selects reverse when asked at low speed; `setGear` chooses a gear by hand (0 is neutral, −1 reverse).
+- **Drag** is `drag × |v| v` on the chassis.
+
+`wheel(i)` reports contact, load, compression, slip, forces, spin and a pose for drawing the wheel; `speed`, `rpm`, `gear` and `engineTorque` report the drive line.
+
 ## Queries and triggers
 
 - `rayCast`, `rayCastAll`: the nearest or every hit along a ray.
@@ -149,6 +163,7 @@ Given the same calls in the same order, a world produces bit-identical results o
 | `numen.physics.stress` | 6 | 2000 mixed bodies into a walled box |
 | `numen.physics.compound` | 38 | mass properties of split, turned and offset children against the whole shapes and an L of two bars by hand, rays and overlaps naming the child, a dumbbell and a four-legged table coming to rest level and asleep, a table on a table, two half boxes resting like one box, a table on a triangle mesh, casts, momentum and energy when a compound hits a ball, spin about a principal axis |
 | `numen.physics.constraints` | 34 | cone-twist swing stopping at both elliptical spans and the twist limit, the anchor held while hitting them, energy kept inside the limits and only lost to joint friction, a drive to a target swing; six-axis cantilever holding with its weight and moment as the reported force and torque, a one-axis-free pendulum period within 1.5 %, a sloping limited rail, a 1 Hz spring drive's period, velocity and torque-limited drives; breaking under weight and under a load at a beam's tip, the break event, and the freed body falling |
+| `numen.physics.vehicle` | 21 | a parked car's springs each compressed by a quarter of its weight over the rate, the loads summing to the weight, no creep; full throttle within the grip, through the gears to motorway speed without passing the rev limit, driving straight; braking from 20 m/s with the deceleration the tyres allow and staying stopped; a steady turn within the grip, leaning, and leaning less with anti-roll bars; the handbrake holding on a ten-degree slope and rolling in neutral as gravity and rolling resistance allow; a drop damped without bottoming; bit-identical drives |
 | `numen.physics.ragdoll` | 23 | bones, joints and a person's mass from a test skeleton, capsules from joint to child, reading back the build pose, automatic bones; a fall onto the floor that never gains energy, never sinks, keeps its joints together and its limits, and comes to rest lying down; the skeleton following the bodies; a powered ragdoll bending its elbow and knee to an animation with its momentum unchanged; bit-identical falls |
 
 ### Stress test
@@ -167,7 +182,7 @@ At the peak there are about 41,000 cached pairs, 6,600 touching pairs and 10,300
 ## Not done
 
 - Internal edges of meshes and heightfields are handled only by normal snapping, not by adjacency information.
-- No scaled shapes, no soft bodies, cloth or vehicles.
+- No scaled shapes, no soft bodies or cloth.
 - No gyroscopic term in the angular integration.
 - Continuous collision is linear only; fast-spinning thin bodies can still tunnel.
 - Single-threaded: islands and constraint colouring are not yet used for parallelism.
