@@ -6,6 +6,7 @@ module NumenNavigation {
 
 module NumenNavMesh {
     header "navmesh.hpp"
+    header "query.hpp"
     requires cplusplus
     export *
 }

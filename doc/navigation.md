@@ -78,3 +78,26 @@ mesh.addLink({.start = {8.5f, 0, 5}, .end = {15.5f, -1, 5}, .bidirectional = fal
 auto crate = builder.addObstacle(Obstacle::box({20, 0.5f, 20}, {0.5f, 0.5f, 0.5f}));
 builder.update(mesh);
 ```
+
+## Path queries
+
+`query.hpp` (also in `NumenNavMesh`) has `NavQuery`, which answers questions about a `NavMesh`. A `QueryFilter` decides which polygons may be crossed (`include` and `exclude` flag masks; `kFlagDisabled` is excluded by default, which is what keeps closed doors shut) and what each of the 64 area ids costs per metre (1 by default).
+
+- **`nearest(centre, halfExtents, filter)`** finds the closest point on the mesh inside a box. A point above a polygon is measured by its height above it less the climb height, so an agent standing on a floor finds that floor rather than a ledge beside it.
+- **`findPath(start, end, startPosition, endPosition, filter, maxNodes)`** is A* over polygons. A node sits where the path enters its polygon, at the middle of the opening it came through; the cost of a step is its length times the area cost of the polygon it crosses, and the heuristic is the straight distance times the lowest area cost, so it never overestimates. Nodes reached again more cheaply are reopened. When the goal cannot be reached, or the node limit runs out, the path leads to the polygon closest to the goal and `complete` is false.
+- **`straightPath(start, end, polygons, maxPoints)`** pulls the polygon path tight with the funnel algorithm: an apex and the left and right edges of a funnel are narrowed through each opening, and a corner is added where one side crosses the other. Off-mesh links split the path: the funnel runs to the link's start, the link is walked as a straight jump (its two ends are marked `kPathLinkStart` and `kPathLinkEnd`), and a new funnel starts at its end. The first and last points are marked `kPathStart` and `kPathEnd`. `path(start, end)` does nearest, A* and the funnel in one call.
+- **`raycast(start, from, to, filter)`** walks along the mesh in a straight line, clipping the segment against each convex polygon to find the edge it leaves by and crossing to the polygon on the other side; it stops at the first wall, with the hit point, the wall's normal and the polygons crossed. It answers whether one agent can walk straight to another.
+- **`moveAlongSurface(start, from, to, filter)`** moves a point toward a target over the polygons near the move; when the target is off the mesh the point stops at the closest point on a wall, so a moving agent slides along walls instead of leaving the mesh.
+- **`walls`** and **`wallDistance`** list the wall segments around a point, for avoidance and for finding cover.
+- **`randomPolygon`** and **`randomPoint`** pick a place on the mesh evenly by area, for wandering and spawning.
+
+```cpp
+NavQuery query(mesh);
+QueryFilter careful;
+constexpr std::uint8_t water = 5;
+careful.setCost(water, 10);
+auto route = query.path(agent, target, careful);
+for (const PathPoint &p : route)
+    if (p.flags & kPathLinkStart) startJump(p.position);
+RaycastHit sight = query.raycast(query.nearest(agent, {1, 2, 1}).polygon, agent, enemy);
+```
