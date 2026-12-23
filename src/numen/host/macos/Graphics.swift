@@ -10,6 +10,8 @@ protocol Graphics: AnyObject {
     var view: NSView { get }
     var retina: Bool { get }
     var gpuMilliseconds: Double { get }
+    var frameBudget: Double { get set }
+    var renderScale: Double { get }
     func draw(_ stage: Stage) -> Bool
     func read(_ stage: Stage) -> Pixels?
 }
@@ -48,6 +50,27 @@ struct Recent {
 }
 
 let multisamples = 1
+
+struct RenderScale {
+    private(set) var value = 1.0
+    private var checked = Date()
+
+    mutating func adapt(gpu: Double, budget: Double) {
+        let now = Date()
+        guard now.timeIntervalSince(checked) >= 1, gpu > 0, budget > 0 else { return }
+        checked = now
+        if gpu > budget * 0.8 {
+            value = max(0.6, value - 0.1)
+        } else if gpu < budget * 0.5 {
+            value = min(1, value + 0.1)
+        }
+        value = (value * 10).rounded() / 10
+    }
+}
+
+func scaled(_ size: Int, _ scale: Double) -> Int {
+    max(Int((Double(size) * scale).rounded()), 1)
+}
 
 func makeGraphics(_ kind: GraphicsKind, frame: NSRect, retina: Bool) -> Graphics? {
     switch kind {

@@ -30,6 +30,9 @@ final class MetalGraphics: Graphics {
     private let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
     private var scenery: MetalScenery?
+    var frameBudget = 1000.0 / 60
+    private var scale = RenderScale()
+    var renderScale: Double { scale.value }
     private var sprites: MetalCanvas?
     private let sceneryReady = DispatchSemaphore(value: 0)
     private var madeScenery: MetalScenery?
@@ -203,6 +206,10 @@ final class MetalGraphics: Graphics {
         }
         let ahead = self.ahead
         drawable.addPresentedHandler { _ in ahead.signal() }
+        if case .scene = stage {
+            scale.adapt(gpu: gpuMilliseconds, budget: frameBudget)
+            scenery?.scale = scale.value
+        }
         _ = encode(stage, into: drawable.texture, on: commands)
         let inFlight = self.inFlight
         commands.addCompletedHandler { [weak self] buffer in
@@ -226,8 +233,10 @@ final class MetalGraphics: Graphics {
         if case .scene = stage { waitForScenery() }
         guard let texture = device.makeTexture(descriptor: description), let commands = queue.makeCommandBuffer() else { return nil }
         scenery?.waitForFeatures = true
+        scenery?.scale = 1
         _ = encode(stage, into: texture, on: commands)
         scenery?.waitForFeatures = false
+        scenery?.scale = scale.value
         commands.commit()
         commands.waitUntilCompleted()
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -263,6 +272,9 @@ final class MetalScenery {
     private var colourCopy: MTLTexture?
     private var featureWork: MetalFeatures?
     var waitForFeatures = false
+    var scale = 1.0
+    private var upscale: MTLRenderPipelineState?
+    private var low: MTLTexture?
 
     init(device: MTLDevice) {
         self.device = device
@@ -307,6 +319,7 @@ final class MetalScenery {
         meshReflected = make("mesh_vertex", "mesh_fragment", .rgba16Float, samples: 1, depth: true)
         water = make("mesh_vertex", "water_fragment", .rgba16Float, samples: multisamples, depth: true)
         tone = make("screen_vertex", "tone_fragment", .bgra8Unorm, samples: 1, depth: false)
+        upscale = make("screen_vertex", "upscale_fragment", .bgra8Unorm, samples: 1, depth: false)
         let depthOnly = MTLRenderPipelineDescriptor()
         depthOnly.vertexFunction = library.makeFunction(name: "shadow_vertex")
         depthOnly.depthAttachmentPixelFormat = .depth32Float
@@ -375,6 +388,36 @@ final class MetalScenery {
     }
 
     func encode(_ scene: Scene, into target: MTLTexture, on commands: MTLCommandBuffer) {
+        let width = scaled(target.width, scale), height = scaled(target.height, scale)
+        guard scale < 0.999, let upscale, width < target.width else {
+            encodeScene(scene, into: target, on: commands)
+            return
+        }
+        if low?.width != width || low?.height != height {
+            let description = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+            description.usage = [.renderTarget, .shaderRead]
+            description.storageMode = .private
+            low = device.makeTexture(descriptor: description)
+        }
+        guard let low else {
+            encodeScene(scene, into: target, on: commands)
+            return
+        }
+        encodeScene(scene, into: low, on: commands)
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+        var inverse: [Float] = [1 / Float(target.width), 1 / Float(target.height), 0, 0]
+        encoder.setRenderPipelineState(upscale)
+        encoder.setFragmentBytes(&inverse, length: 16, index: 0)
+        encoder.setFragmentTexture(low, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+    }
+
+    private func encodeScene(_ scene: Scene, into target: MTLTexture, on commands: MTLCommandBuffer) {
         let width = target.width, height = target.height
         prepare(width: width, height: height)
         guard let sky, let skyReflected, let mesh, let meshReflected, let water, let tone, let colour, let depth, let behind,

@@ -724,6 +724,11 @@ enum Shading {
         return float4(colour, 1.0);
     }
 
+    fragment float4 upscale_fragment(Screen in [[stage_in]], constant float4 &inverse [[buffer(0)]], texture2d<float> picture [[texture(0)]]) {
+        constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+        return picture.sample(smooth, in.clip.xy * inverse.xy);
+    }
+
     fragment float4 tone_fragment(Screen in [[stage_in]], constant Frame &frame [[buffer(1)]], texture2d<float> hdr [[texture(0)]]) {
         int2 p = int2(in.clip.xy);
         int2 top = int2(frame.viewport.xy) - 1;
@@ -859,6 +864,16 @@ enum Shading {
         result = vec4(shadeWater(w, vWorld, vBase, vLift, vDepth, sunlight, reflected, behind), 1.0);
     }
     """)
+
+    static let glslUpscaleFragment = """
+    #version 410 core
+    uniform sampler2D picture;
+    uniform vec2 inverse;
+    out vec4 result;
+    void main() {
+        result = texture(picture, gl_FragCoord.xy * inverse);
+    }
+    """
 
     static let glslToneFragment = join(glslPrelude, types, glslBlocks, functions, """
     uniform sampler2D hdr;

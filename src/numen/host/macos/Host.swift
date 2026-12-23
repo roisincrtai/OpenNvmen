@@ -289,6 +289,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func watch() {
         let now = Date()
+        graphics?.frameBudget = 1000 / Double(refreshRate)
         advanceClock(now)
         if drawing, now.timeIntervalSince(lastLink) > 1 {
             lastPresent = nil
@@ -427,6 +428,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("stage", json(stageName)),
             ("fps", String(format: "%.2f", fps)),
             ("refresh_hz", String(refreshRate)),
+            ("render_scale", String(format: "%.2f", graphics.renderScale)),
             ("overlay", overlay ? "true" : "false"),
             ("drawing", drawing ? "true" : "false"),
             ("skipped", String(skipped)),

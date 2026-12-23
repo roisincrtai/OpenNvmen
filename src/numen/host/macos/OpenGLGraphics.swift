@@ -11,6 +11,9 @@ final class OpenGLGraphics: Graphics {
     private var vertexArray: GLuint = 0
     private var vertexBuffer: GLuint = 0
     private var scenery: OpenGLScenery?
+    var frameBudget = 1000.0 / 60
+    private var scale = RenderScale()
+    var renderScale: Double { scale.value }
     private var sprites: OpenGLCanvas?
     private var queries: [GLuint] = [0, 0]
     private var queryUsed = [false, false]
@@ -172,6 +175,10 @@ final class OpenGLGraphics: Graphics {
         guard frameSlotFree() else { return false }
         collectTiming()
         let timed = !queryUsed[queryIndex]
+        if case .scene = stage {
+            scale.adapt(gpu: gpuMilliseconds, budget: frameBudget)
+            scenery?.scale = scale.value
+        }
         if timed { glBeginQuery(GLenum(GL_TIME_ELAPSED), queries[queryIndex]) }
         render(stage)
         if timed {
@@ -190,7 +197,9 @@ final class OpenGLGraphics: Graphics {
     func read(_ stage: Stage) -> Pixels? {
         guard let context = surface.openGLContext else { return nil }
         context.makeCurrentContext()
+        scenery?.scale = 1
         render(stage)
+        scenery?.scale = scale.value
         let (width, height) = pixelSize
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         glBindFramebuffer(GLenum(GL_READ_FRAMEBUFFER), 0)
@@ -234,6 +243,11 @@ final class OpenGLScenery {
     private var meshes: [ObjectIdentifier: (array: GLuint, vertices: GLuint, indices: GLuint, revision: Int)] = [:]
     private var spaceWork: OpenGLSpace?
     private var featureWork: OpenGLFeatures?
+    var scale = 1.0
+    private var upscale: GLuint = 0
+    private var upscaleInverse: GLint = -1
+    private var low = Target()
+    private var lowSize = (width: 0, height: 0)
     private var size = (width: 0, height: 0)
     private var multisampled = Target()
     private var behind = Target()
@@ -251,6 +265,13 @@ final class OpenGLScenery {
         self.mesh = mesh
         self.water = water
         self.tone = tone
+        if let upscale = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslUpscaleFragment) {
+            self.upscale = upscale
+            glUseProgram(upscale)
+            glUniform1i(glGetUniformLocation(upscale, "picture"), 0)
+            upscaleInverse = glGetUniformLocation(upscale, "inverse")
+            glUseProgram(0)
+        }
         for program in [sky, mesh, water, tone, shadow] {
             let frame = glGetUniformBlockIndex(program, "FrameBlock")
             if frame != GLuint(GL_INVALID_INDEX) { glUniformBlockBinding(program, frame, 0) }
@@ -475,6 +496,30 @@ final class OpenGLScenery {
 
     func render(_ scene: Scene, width: Int, height: Int) {
         guard ready else { return }
+        let inner = (scaled(width, scale), scaled(height, scale))
+        guard scale < 0.999, upscale != 0, inner.0 < width else {
+            renderScene(scene, width: width, height: height, output: 0)
+            return
+        }
+        if lowSize.width != inner.0 || lowSize.height != inner.1 {
+            release(&low)
+            low = makeTextured(inner.0, inner.1, depth: false)
+            lowSize = (inner.0, inner.1)
+        }
+        renderScene(scene, width: inner.0, height: inner.1, output: low.framebuffer)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
+        glViewport(0, 0, GLsizei(width), GLsizei(height))
+        glDisable(GLenum(GL_DEPTH_TEST))
+        glDisable(GLenum(GL_BLEND))
+        glUseProgram(upscale)
+        glUniform2f(upscaleInverse, 1 / Float(width), 1 / Float(height))
+        glActiveTexture(GLenum(GL_TEXTURE0))
+        glBindTexture(GLenum(GL_TEXTURE_2D), low.colour)
+        screen(upscale)
+        glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+    }
+
+    private func renderScene(_ scene: Scene, width: Int, height: Int, output: GLuint) {
         prepare(width: width, height: height)
         glDisable(GLenum(GL_CULL_FACE))
         glDisable(GLenum(GL_BLEND))
@@ -581,13 +626,13 @@ final class OpenGLScenery {
             resolve(into: hdr, width: width, height: height)
         }
         glDisable(GLenum(GL_DEPTH_TEST))
-        if spaceWork?.finish(scene, hdr: hdr.colour, width: width, height: height) == true {
+        if spaceWork?.finish(scene, hdr: hdr.colour, width: width, height: height, output: output) == true {
             glActiveTexture(GLenum(GL_TEXTURE2))
             glBindTexture(GLenum(GL_TEXTURE_2D), 0)
             glActiveTexture(GLenum(GL_TEXTURE0))
             return
         }
-        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), output)
         glViewport(0, 0, GLsizei(width), GLsizei(height))
         glActiveTexture(GLenum(GL_TEXTURE0))
         glBindTexture(GLenum(GL_TEXTURE_2D), hdr.colour)

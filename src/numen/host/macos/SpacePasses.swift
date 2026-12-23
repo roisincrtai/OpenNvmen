@@ -417,7 +417,7 @@ final class OpenGLSpace {
         glUniform4f(glGetUniformLocation(program, "step"), 1 / Float(source.0), 1 / Float(source.1), 1 / Float(target.0), 1 / Float(target.1))
     }
 
-    func finish(_ scene: Scene, hdr: GLuint, width: Int, height: Int) -> Bool {
+    func finish(_ scene: Scene, hdr: GLuint, width: Int, height: Int, output: GLuint = 0) -> Bool {
         guard ready, scene.space.enabled || scene.space.bloom.enabled else { return false }
         let count = scene.space.bloom.enabled ? Int(numen.render.bloomLevels(scene.space.bloom, Int32(width), Int32(height))) : 0
         prepare(width: width, height: height, count: count)
@@ -446,7 +446,7 @@ final class OpenGLSpace {
             }
             glDisable(GLenum(GL_BLEND))
         }
-        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), output)
         glViewport(0, 0, GLsizei(width), GLsizei(height))
         glActiveTexture(GLenum(GL_TEXTURE1))
         glBindTexture(GLenum(GL_TEXTURE_2D), levels.first?.texture ?? hdr)
