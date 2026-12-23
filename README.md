@@ -15,6 +15,7 @@ Every picture is a `numen screenshot` of a running example at 1280x720 points, M
 | **ocean**: a fleet of Renaissance ships (two galleons, a carrack and a caravel, all built in code) sailing on wind waves at many scales, pitching and rolling with the swell, with foam that builds and fades, sun glitter, drifting clouds and a moving sun | <img src="doc/screenshots/ocean-metal.png" width="400"> | <img src="doc/screenshots/ocean-opengl-small.png" width="400"> |
 | **mountains**: snow peaks in a 22 km range under a day's sun, drifting clouds with moving shadows, haze, a slow flight through the valleys | <img src="doc/screenshots/mountains-metal.png" width="400"> | <img src="doc/screenshots/mountains-opengl-small.png" width="400"> |
 | **lake**: a mountain lake mirroring its peaks and clouds, with ripples, wind gusts, rain showers ringing the water and a drifting boat | <img src="doc/screenshots/lake-metal.png" width="400"> | <img src="doc/screenshots/lake-opengl-small.png" width="400"> |
+| **platformer**: Sorrel the fox explorer runs, jumps and stomps through a dusk forest and a crystal cave, collecting glowing seeds past rolling beetles, hopping slimes, crates, springs and moving platforms; every sprite, tile and sound is computed, and nothing is stored | <img src="doc/screenshots/platformer-metal.png" width="400"> | <img src="doc/screenshots/platformer-opengl.png" width="400"> |
 | **soundscape**: spatial audio | <img src="doc/screenshots/soundscape-metal.png" width="400"> | <img src="doc/screenshots/soundscape-opengl.png" width="400"> |
 | **hello**: a 2D picture | <img src="doc/screenshots/hello-metal.png" width="400"> | <img src="doc/screenshots/hello-opengl.png" width="400"> |
 
@@ -25,6 +26,7 @@ Live frame rate while playing at 1280x720 on a 60 Hz display, read from `numen s
 | ocean | 60 fps, GPU 7.5 to 11.5 ms | 58 to 60 fps, GPU 11 to 13 ms |
 | mountains | 60 fps, GPU 7 to 10 ms | 59 to 60 fps, GPU 10 to 11.5 ms |
 | lake | 60 fps, GPU 3.5 to 13 ms | 60 fps, GPU 10.5 to 12.5 ms |
+| platformer | 60 fps (GPU 0.5 ms) | 60 fps (GPU 8.7 ms) |
 | hello | 60 fps, GPU 0.3 ms | 60 fps, GPU 0.2 ms |
 
 Each window shows its frame rate in its top-left corner; `numen overlay off` hides it, and it never appears in a screenshot.

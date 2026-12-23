@@ -11,6 +11,7 @@ final class OpenGLGraphics: Graphics {
     private var vertexArray: GLuint = 0
     private var vertexBuffer: GLuint = 0
     private var scenery: OpenGLScenery?
+    private var sprites: OpenGLCanvas?
     private var queries: [GLuint] = [0, 0]
     private var queryUsed = [false, false]
     private var queryIndex = 0
@@ -131,6 +132,10 @@ final class OpenGLGraphics: Graphics {
             if scenery == nil { scenery = OpenGLScenery() }
             let (width, height) = pixelSize
             scenery?.render(scene, width: width, height: height)
+        case .canvas(let canvas):
+            if sprites == nil { sprites = OpenGLCanvas() }
+            let (width, height) = pixelSize
+            sprites?.render(canvas, width: width, height: height)
         }
     }
 

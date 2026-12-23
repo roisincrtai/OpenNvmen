@@ -1,5 +1,7 @@
 #pragma once
 
+#include "synth.hpp"
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -26,6 +28,7 @@ public:
 
     bool load(const std::string &name, const std::string &path, int maxVoices);
     bool loadMusic(const std::string &name, const std::string &path, bool loop);
+    bool synthesize(const std::string &name, const Tones &tones, int maxVoices);
     std::uint32_t play(const std::string &name, const std::string &bus, float volume);
     std::uint32_t playAt(const std::string &name, const std::string &bus, float volume, float x, float y, float z, bool loop);
     void move(std::uint32_t voice, float x, float y, float z, float vx, float vy, float vz);

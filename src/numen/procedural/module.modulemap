@@ -2,6 +2,7 @@ module NumenProcedural {
     header "noise.hpp"
     header "terrain.hpp"
     header "waves.hpp"
+    header "raster.hpp"
     requires cplusplus
     export *
 }

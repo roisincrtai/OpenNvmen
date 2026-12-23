@@ -5,6 +5,7 @@ module NumenRender {
     header "frame.hpp"
     header "look.hpp"
     header "space.hpp"
+    header "sprites.hpp"
     requires cplusplus
     export *
 }

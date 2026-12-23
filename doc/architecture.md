@@ -52,14 +52,17 @@ The interfaces are described in [core.md](core.md).
 - **lighting:** clustered forward and deferred paths, shadow maps with filtering, image-based light, light maps, real-time global light.
 - **ray tracing:** the engine's own bounding volume hierarchy; hybrid mode traces shadows, reflections and transparency over the rasterized picture; path-traced mode traces the whole picture with a denoiser.
 - **2D:** sprites, sprite sheets, tile maps, 2D light and shadow, vector shapes and text, sharing the device, render graph and post-processing with 3D.
+  Built so far: a sprite atlas painted from computed drawings, sprite batches, autotiled tile layers, 2D particles and a 2D camera with look-ahead, smoothing and shake (render/sprites); a canvas stage that runs a game in fixed 1/120 s steps and draws its layers with alpha or additive blending on Metal and OpenGL from ring-buffered vertex memory (host Canvas).
 - **post-processing:** tone mapping, bloom, depth of field, motion blur, temporal and multisample anti-aliasing, and an edge-adaptive scaler with contrast-adaptive sharpening for showing a picture at another size.
 
 ### world
 - **scene:** entities with components, a transform hierarchy, cameras, lights, prefabs, and levels that stream in and out by distance.
 - **animation:** skeletal animation, blend trees, state machines, inverse kinematics, morph targets, vertex animation, timelines for cut scenes.
 - **physics:** rigid bodies, collision shapes, triggers, joints, a character controller, ray and shape queries.
+  Built so far: tile-grid collision with solid, one-way and hazard cells, moving and one-way solids that carry what stands on them (physics/tiles), and a platformer controller with accelerated running, coyote time, jump buffering and variable jump height (physics/platformer).
 - **navigation:** navigation meshes built from level geometry, grid navigation for 2D, path search, steering, crowds.
 - **audio:** a mixer with buses and effects, streamed music, 3D positional sound, reverb zones.
+  Built so far, among the rest: sound effects synthesised from tones with sine, square, triangle, saw and noise waves, sweeps, vibrato and a low-pass filter (audio/synth).
 - **particles:** GPU particle systems with the same results on the processor back end.
 - **effects:** natural phenomena computed from recipes: stateless particles, ray-marched volumes, lightning, lava flows, aurora curtains, plants, galaxies and galaxy encounters; see [effects.md](effects.md).
 

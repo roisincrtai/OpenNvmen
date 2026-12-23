@@ -45,7 +45,7 @@ public struct Options {
     }
 }
 
-func json(_ text: String) -> String {
+public func json(_ text: String) -> String {
     var out = "\""
     for scalar in text.unicodeScalars {
         switch scalar {
@@ -79,6 +79,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     public var stage: Stage
     public let options: Options
+    public let input = Input()
     private let title: String
     private var commands: [String: Command] = [:]
     private var server = numen.control.Server()
@@ -121,6 +122,11 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return nil
     }
 
+    public var canvas: Canvas? {
+        if case .canvas(let canvas) = stage { return canvas }
+        return nil
+    }
+
     public func handle(_ name: String, _ command: @escaping Command) {
         commands[name] = command
     }
@@ -137,7 +143,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         let frame = NSRect(x: 0, y: 0, width: options.width, height: options.height)
-        let retina = (options.resolution ?? (scene == nil ? .retina : .points)) == .retina
+        let retina = (options.resolution ?? (scene == nil && canvas == nil ? .retina : .points)) == .retina
         guard let graphics = makeGraphics(options.graphics, frame: frame, retina: retina) else {
             fail("\(options.graphics.rawValue) graphics could not start")
         }
@@ -169,6 +175,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApplication.shared.activate()
         self.graphics = graphics
         self.window = window
+        input.start()
         let link = graphics.view.displayLink(target: self, selector: #selector(displayed(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -187,6 +194,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     public func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
         link?.invalidate()
+        input.stop()
         server.stop()
     }
 
@@ -222,6 +230,8 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let seconds = now.timeIntervalSince(lastTick)
             intervals.add(seconds * 1000)
             scene?.advance(by: min(seconds, 0.25))
+            input.poll()
+            canvas?.advance(by: min(seconds, 0.25))
         }
         lastTick = now
         scene?.prepare()
@@ -273,7 +283,13 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 return failure("usage: overlay [on | off]")
             }
             return success([("overlay", overlay ? "true" : "false")])
-        case "pause", "resume", "time", "camera", "sun":
+        case "key":
+            return input.answer(arguments)
+        case "pause", "resume", "time", "step":
+            if let canvas { return canvasCommand(name, arguments, canvas) }
+            guard let scene else { return failure("this program shows no scene") }
+            return sceneCommand(name, arguments, scene)
+        case "camera", "sun":
             guard let scene else { return failure("this program shows no scene") }
             return sceneCommand(name, arguments, scene)
         case "quit":
@@ -303,7 +319,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("active", NSApplication.shared.isActive ? "true" : "false"),
             ("level", String(window.level.rawValue)),
             ("key", window.isKeyWindow ? "true" : "false"),
-            ("stage", json(scene == nil ? "picture" : "scene")),
+            ("stage", json(canvas != nil ? "canvas" : (scene == nil ? "picture" : "scene"))),
             ("fps", String(format: "%.2f", fps)),
             ("refresh_hz", String(refreshRate)),
             ("overlay", overlay ? "true" : "false"),
@@ -314,6 +330,15 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func sceneFields() -> [(String, String)] {
+        if let canvas {
+            return [
+                ("time", String(format: "%.4f", canvas.time)),
+                ("paused", canvas.paused ? "true" : "false"),
+                ("ticks", String(canvas.ticks)),
+                ("layers", String(canvas.layers.count)),
+                ("sprites", String(canvas.quads)),
+            ]
+        }
         guard let scene else { return [] }
         return [
             ("time", String(format: "%.4f", scene.time)),
@@ -331,6 +356,26 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         String(format: "[%.3f,%.3f,%.3f]", v.x, v.y, v.z)
     }
 
+    private func canvasCommand(_ name: String, _ arguments: [String], _ canvas: Canvas) -> String {
+        let clock = { success([("time", String(format: "%.4f", canvas.time)), ("paused", canvas.paused ? "true" : "false"), ("ticks", String(canvas.ticks))]) }
+        switch name {
+        case "pause", "resume":
+            guard arguments.isEmpty else { return failure("usage: \(name)") }
+            canvas.paused = name == "pause"
+            return clock()
+        case "time":
+            guard arguments.isEmpty else { return failure("a canvas plays forward only: use step SECONDS") }
+            return clock()
+        default:
+            guard arguments.count == 1, let seconds = Double(arguments[0]), seconds.isFinite, seconds >= 0, seconds <= 600 else {
+                return failure("usage: step SECONDS")
+            }
+            input.poll()
+            canvas.advanceSteps(Int((seconds / canvas.step).rounded()))
+            return clock()
+        }
+    }
+
     private func sceneCommand(_ name: String, _ arguments: [String], _ scene: Scene) -> String {
         switch name {
         case "pause":
@@ -340,6 +385,12 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case "resume":
             guard arguments.isEmpty else { return failure("usage: resume") }
             scene.paused = false
+            return clock(scene)
+        case "step":
+            guard arguments.count == 1, let seconds = Double(arguments[0]), seconds.isFinite, seconds >= 0 else {
+                return failure("usage: step SECONDS")
+            }
+            scene.time += seconds
             return clock(scene)
         case "time":
             if arguments.isEmpty { return clock(scene) }
