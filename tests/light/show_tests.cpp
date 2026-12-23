@@ -48,14 +48,6 @@ Show showNamed(const std::string &name) {
              {"100", "hall", {0.0, 0.0, 0.0, 0.0}, {0.47, 0.55, 0.06, 0.08}, "the gilded throne", {0.30, 0.80, 0.4, 0.15}}}};
 }
 
-void giveUp(pid_t pid) {
-    if (pid <= 0 || exited(pid, 0ms)) return;
-    ::kill(pid, SIGTERM);
-    if (exited(pid, 5s)) return;
-    ::kill(pid, SIGKILL);
-    ::waitpid(pid, nullptr, 0);
-}
-
 struct Program {
     std::string numen, session;
     pid_t pid = 0;
@@ -75,7 +67,7 @@ struct Program {
             if (exited(pid, 0ms)) return false;
             std::this_thread::sleep_for(50ms);
         }
-        giveUp(pid);
+        abandon(pid);
         return false;
     }
 
