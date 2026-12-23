@@ -105,6 +105,11 @@ struct MeshRange {
     std::uint32_t triangleCount = 0;
 };
 
+struct Block {
+    const float *data = nullptr;
+    std::size_t count = 0;
+};
+
 class World {
 public:
     World();
@@ -143,6 +148,20 @@ public:
     Mat4 previousViewProjection() const;
 
     std::uint64_t triangles() const;
+    std::uint64_t meshVersion(int mesh) const;
+    int meshOfInstance(int instance) const;
+
+    Block nodeBlock() const;
+    Block triangleBlock() const;
+    Block normalBlock() const;
+    Block instanceBlock() const;
+    Block materialBlock() const;
+    Block lightBlock() const;
+    Block frameBlock() const;
+    std::uint64_t geometryVersion() const;
+    std::uint64_t topologyVersion() const;
+    int packedInstanceCount() const;
+    std::uint32_t accumulated() const;
     double lastBuildMilliseconds() const;
 
 private:

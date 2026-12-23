@@ -3,6 +3,7 @@
 #include "shaders/layout.shade"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <stdexcept>
@@ -11,12 +12,17 @@ namespace numen::light {
 
 namespace {
 
+std::atomic<std::uint64_t> versions{1};
+
+std::uint64_t nextVersion() { return versions.fetch_add(1) + 1; }
+
 struct MeshEntry {
     Mesh mesh;
     Bvh bvh;
     std::vector<Bounds3> bounds;
     bool rebuild = true;
     bool refit = false;
+    std::uint64_t version = nextVersion();
 };
 
 struct InstanceEntry {
@@ -125,6 +131,7 @@ void World::updateMesh(int mesh, const std::vector<Vec3> &positions, const std::
     } else {
         entry.refit = true;
     }
+    entry.version = nextVersion();
     state_->geometry = true;
 }
 
@@ -141,6 +148,25 @@ MeshRange World::range(int mesh) const { return state_->ranges.at(mesh); }
 std::uint64_t World::changes() const { return state_->changes; }
 void World::touch() { state_->touched = true; }
 double World::lastBuildMilliseconds() const { return state_->buildMilliseconds; }
+
+std::uint64_t World::meshVersion(int mesh) const { return state_->meshes.at(mesh).version; }
+int World::meshOfInstance(int instance) const { return state_->instances.at(instance).mesh; }
+
+namespace {
+Block blockOf(const std::vector<Vec4> &v) { return {v.empty() ? nullptr : &v[0].x, v.size()}; }
+}
+
+Block World::nodeBlock() const { return blockOf(state_->packed.nodes); }
+Block World::triangleBlock() const { return blockOf(state_->packed.triangles); }
+Block World::normalBlock() const { return blockOf(state_->packed.normals); }
+Block World::instanceBlock() const { return blockOf(state_->packed.instances); }
+Block World::materialBlock() const { return blockOf(state_->packed.materials); }
+Block World::lightBlock() const { return blockOf(state_->packed.lights); }
+Block World::frameBlock() const { return blockOf(state_->packed.frame); }
+std::uint64_t World::geometryVersion() const { return state_->packed.geometryVersion; }
+std::uint64_t World::topologyVersion() const { return state_->packed.topologyVersion; }
+int World::packedInstanceCount() const { return static_cast<int>(state_->packed.instanceCount); }
+std::uint32_t World::accumulated() const { return state_->accumulated; }
 
 std::uint64_t World::triangles() const {
     std::uint64_t total = 0;
@@ -168,6 +194,7 @@ void World::commit() {
                 entry.bounds[t] = triangleBounds(m.positions[m.indices[3 * t]], m.positions[m.indices[3 * t + 1]], m.positions[m.indices[3 * t + 2]]);
         }
         if (entry.rebuild) {
+            entry.version = nextVersion();
             entry.bvh = Bvh::build(entry.bounds);
             entry.rebuild = false;
             entry.refit = false;
@@ -218,8 +245,8 @@ void World::commit() {
         }
         entry.refit = false;
     }
-    if (s.topology) ++p.topologyVersion;
-    if (s.topology || s.geometry) ++p.geometryVersion;
+    if (s.topology) p.topologyVersion = nextVersion();
+    if (s.topology || s.geometry) p.geometryVersion = nextVersion();
 
     std::vector<int> visible;
     std::vector<Bounds3> instanceBounds;
@@ -255,7 +282,7 @@ void World::commit() {
         rows(p.instances, entry.fresh ? entry.transform : entry.previous);
         p.instances.push_back({static_cast<float>(range.rootNode), static_cast<float>(range.firstTriangle), static_cast<float>(range.triangleCount),
                                static_cast<float>(visible[k])});
-        p.instances.push_back({});
+        p.instances.push_back({static_cast<float>(entry.mesh), 0, 0, 0});
         p.instances.push_back({});
         const Mesh &m = s.meshes[entry.mesh].mesh;
         for (std::size_t t = 0; t < m.triangles(); ++t) {
