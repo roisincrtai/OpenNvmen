@@ -61,6 +61,7 @@ The interfaces are described in [core.md](core.md).
 - **navigation:** navigation meshes built from level geometry, grid navigation for 2D, path search, steering, crowds.
 - **audio:** a mixer with buses and effects, streamed music, 3D positional sound, reverb zones.
 - **particles:** GPU particle systems with the same results on the processor back end.
+- **effects:** natural phenomena computed from recipes: stateless particles, ray-marched volumes, lightning, lava flows, aurora curtains, plants, galaxies and galaxy encounters; see [effects.md](effects.md).
 
 ### game framework
 - **scripting:** Lua through tiny-lua, with engine types bound through reflection; scripts can be paused and resumed for cut scenes and tests.
