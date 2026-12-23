@@ -16,6 +16,7 @@ add_subdirectory(scene)
 add_subdirectory(animation)
 add_subdirectory(asset)
 add_subdirectory(procedural)
+add_subdirectory(navigation)
 add_subdirectory(render)
 add_subdirectory(audio)
 

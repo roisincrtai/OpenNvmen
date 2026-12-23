@@ -25,6 +25,7 @@ endif()
 
 add_subdirectory(src/numen/core)
 add_subdirectory(src/numen/physics)
+add_subdirectory(src/numen/navigation)
 add_subdirectory(src/numen/control)
 add_subdirectory(src/numen/procedural)
 add_subdirectory(src/numen/render)
