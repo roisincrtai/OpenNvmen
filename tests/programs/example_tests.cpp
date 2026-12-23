@@ -249,6 +249,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     Ran set = p.ask({"time", look.time});
     check(set.status == 0 && std::fabs(decimal(set.out, "time").value_or(-1) - std::stod(look.time)) < 1e-3, "time can be set: " + set.out);
     Image first = p.shot("first");
+    keepPicture(numen, p.session, example, graphics);
     check(p.ask({"overlay", "off"}).out.find("\"overlay\":false") != std::string::npos, "the frame rate overlay can be hidden");
     Image again = p.shot("again");
     check(p.ask({"overlay", "on"}).out.find("\"overlay\":true") != std::string::npos, "the frame rate overlay can be shown again");

@@ -156,6 +156,15 @@ inline void waitForTurn(pid_t pid) {
     }
 }
 
+inline void keepPicture(const std::string &numen, const std::string &session, const std::string &name, const std::string &graphics) {
+    const char *folder = std::getenv("NUMEN_SCREENSHOTS");
+    if (folder == nullptr || *folder == 0) return;
+    std::error_code ignored;
+    std::filesystem::create_directories(folder, ignored);
+    std::string path = (std::filesystem::path(folder) / (name + "-" + graphics + ".png")).string();
+    run({numen, "--session", session, "screenshot", path});
+}
+
 inline void abandon(pid_t pid) {
     if (pid <= 0) return;
     ::kill(pid, SIGTERM);

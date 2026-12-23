@@ -70,6 +70,7 @@ int main(int argc, char **argv) {
             check(outside.status == 1 && outside.out.find("outside") != std::string::npos, "a pixel outside the picture is an error");
             std::string shot = (std::filesystem::temp_directory_path() / (session + " shot.png")).string();
             Ran screenshot = ask({"screenshot", shot});
+            keepPicture(numen, session, "hello", graphics);
             check(screenshot.status == 0 && pngOf(shot, pixels[0], pixels[1]), "a screenshot is a PNG of the whole picture: " + screenshot.out);
             std::filesystem::remove(shot);
         }

@@ -278,6 +278,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"key", "down", "right", "shift"});
     p.ask({"step", "1.5"});
     Image first = p.shot("first");
+    keepPicture(numen, p.session, "platformer", graphics);
     Image same = p.shot("same");
     p.ask({"key", "release"});
     p.ask({"level", "1"});

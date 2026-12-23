@@ -221,6 +221,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     Ran placed = p.ask(with("camera", look.camera));
     check(placed.status == 0 && placed.out.find("\"path\":false") != std::string::npos, "the camera can be placed: " + placed.out);
     Image first = p.shot("first");
+    keepPicture(numen, p.session, name, graphics);
     Image again = p.shot("again");
     check(!first.empty() && first.width == 1280 * scale && first.height == 720 * scale, "a screenshot is the whole picture at full pixel density");
     check(compare(first, again).largest <= 1, "the same instant draws the same picture");

@@ -189,6 +189,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     const char *keep = std::getenv("NUMEN_SPACE_SHOTS");
     std::string kept = keep ? std::string(keep) + "/" + example + "-" + graphics + ".png" : "";
     Image first = p.shot("first", kept);
+    keepPicture(numen, p.session, example, graphics);
     const long scale = scaleOf(status.out);
     check(!first.empty() && first.width == 1280 * scale && first.height == 720 * scale, "a screenshot is the whole picture at full pixel density");
     for (const Feature &feature : look.features) {
