@@ -1,0 +1,319 @@
+#define PI 3.14159265358979f
+#define INV_PI 0.318309886183791f
+#define BIG 1.0e30f
+#define STACK_SIZE 40
+#define MAX_PATH 64
+
+struct Hit {
+    float t;
+    int triangle;
+    int instance;
+    float u;
+    float v;
+};
+
+struct Surface {
+    float3 colour;
+    float roughness;
+    float3 emission;
+    float metallic;
+    float transmission;
+    float ior;
+    float caustics;
+    float specular;
+};
+
+struct Rng {
+    uint index;
+    uint seed;
+    uint dimension;
+};
+
+FN float3 xyz(float4 v) { return float3(v.x, v.y, v.z); }
+FN float sat(float x) { return clamp(x, 0.0f, 1.0f); }
+FN float maxOf(float3 v) { return max(v.x, max(v.y, v.z)); }
+FN float luminance(float3 c) { return 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z; }
+FN float3 lerp3(float3 a, float3 b, float t) { return a + (b - a) * t; }
+FN float3 reflectAbout(float3 d, float3 n) { return d - n * (2.0f * dot(d, n)); }
+FN float squared(float x) { return x * x; }
+
+FN uint hashU(uint x) {
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return x;
+}
+
+FN uint hashCombine(uint seed, uint v) { return seed ^ (v + 0x9e3779b9u + (seed << 6u) + (seed >> 2u)); }
+
+FN uint laineKarras(uint x, uint seed) {
+    x += seed;
+    x ^= x * 0x6c50b47cu;
+    x ^= x * 0xb82f1e52u;
+    x ^= x * 0xc7afe638u;
+    x ^= x * 0x8d22f6e6u;
+    return x;
+}
+
+FN uint nestedUniform(uint x, uint seed) { return reverseBits(laineKarras(reverseBits(x), seed)); }
+
+FN uint sobolSecond(uint index) {
+    uint v = 0x80000000u;
+    uint r = 0u;
+    while (index != 0u) {
+        if ((index & 1u) != 0u) r ^= v;
+        index = index >> 1u;
+        v ^= v >> 1u;
+    }
+    return r;
+}
+
+FN float unitFloat(uint x) { return float(x >> 8u) * (1.0f / 16777216.0f); }
+
+FN float2 sobolPair(uint index, uint seed, uint dimension) {
+    uint s = hashCombine(seed, hashU(dimension + 0x632be5abu));
+    uint i = nestedUniform(index, s);
+    uint a = nestedUniform(reverseBits(i), hashCombine(s, 0xa511e9b3u));
+    uint b = nestedUniform(sobolSecond(i), hashCombine(s, 0x63d83595u));
+    return float2(unitFloat(a), unitFloat(b));
+}
+
+FN float2 next2(INOUT(Rng) rng) {
+    float2 r = sobolPair(rng.index, rng.seed, rng.dimension);
+    rng.dimension += 1u;
+    return r;
+}
+
+FN Rng makeRng(uint index, uint seed, int2 pixel) {
+    Rng rng;
+    rng.index = index;
+    rng.seed = hashU(seed ^ hashU(uint(pixel.x) + 0x9e3779b9u * uint(pixel.y + 1)));
+    rng.dimension = 0u;
+    return rng;
+}
+
+FN void basis(float3 n, OUT(float3) t, OUT(float3) b) {
+    float sgn = n.z >= 0.0f ? 1.0f : -1.0f;
+    float a = -1.0f / (sgn + n.z);
+    float c = n.x * n.y * a;
+    t = float3(1.0f + sgn * n.x * n.x * a, sgn * c, -sgn * n.x);
+    b = float3(c, sgn + n.y * n.y * a, -n.y);
+}
+
+FN float3 toWorld(float3 v, float3 t, float3 b, float3 n) { return t * v.x + b * v.y + n * v.z; }
+FN float3 toLocal(float3 v, float3 t, float3 b, float3 n) { return float3(dot(v, t), dot(v, b), dot(v, n)); }
+
+FN float3 sampleCosine(float2 u) {
+    float r = sqrt(u.x);
+    float phi = 2.0f * PI * u.y;
+    return float3(r * cos(phi), r * sin(phi), sqrt(max(0.0f, 1.0f - u.x)));
+}
+
+FN float3 sampleCone(float2 u, float cosMax) {
+    float c = 1.0f - u.x * (1.0f - cosMax);
+    float s = sqrt(max(0.0f, 1.0f - c * c));
+    float phi = 2.0f * PI * u.y;
+    return float3(s * cos(phi), s * sin(phi), c);
+}
+
+FN float powerHeuristic(float a, float b) {
+    float a2 = a * a;
+    float b2 = b * b;
+    return a2 + b2 > 0.0f ? a2 / (a2 + b2) : 0.0f;
+}
+
+FN float alphaOf(float roughness) { return max(roughness * roughness, 0.0016f); }
+
+FN float ggxD(float nh, float a) {
+    float a2 = a * a;
+    float d = nh * nh * (a2 - 1.0f) + 1.0f;
+    return a2 / (PI * d * d);
+}
+
+FN float ggxLambda(float nv, float a) {
+    float c2 = nv * nv;
+    float t2 = max(0.0f, 1.0f - c2) / max(c2, 1.0e-12f);
+    return 0.5f * (-1.0f + sqrt(1.0f + a * a * t2));
+}
+
+FN float ggxG1(float nv, float a) { return 1.0f / (1.0f + ggxLambda(nv, a)); }
+FN float ggxG2(float nv, float nl, float a) { return 1.0f / (1.0f + ggxLambda(nv, a) + ggxLambda(nl, a)); }
+
+FN float3 sampleGgxVndf(float3 v, float a, float2 u) {
+    float3 vh = normalize(float3(a * v.x, a * v.y, v.z));
+    float lensq = vh.x * vh.x + vh.y * vh.y;
+    float3 t1 = lensq > 0.0f ? float3(-vh.y, vh.x, 0.0f) / sqrt(lensq) : float3(1.0f, 0.0f, 0.0f);
+    float3 t2 = cross(vh, t1);
+    float r = sqrt(u.x);
+    float phi = 2.0f * PI * u.y;
+    float p1 = r * cos(phi);
+    float p2 = r * sin(phi);
+    float s = 0.5f * (1.0f + vh.z);
+    p2 = (1.0f - s) * sqrt(max(0.0f, 1.0f - p1 * p1)) + s * p2;
+    float3 nh = t1 * p1 + t2 * p2 + vh * sqrt(max(0.0f, 1.0f - p1 * p1 - p2 * p2));
+    return normalize(float3(a * nh.x, a * nh.y, max(0.0f, nh.z)));
+}
+
+FN float ggxReflectionPdf(float3 v, float3 l, float a) {
+    if (v.z <= 0.0f || l.z <= 0.0f) return 0.0f;
+    float3 h = normalize(v + l);
+    return ggxG1(v.z, a) * ggxD(h.z, a) / (4.0f * v.z);
+}
+
+FN float3 schlick(float3 f0, float c) {
+    float m = 1.0f - sat(c);
+    float m2 = m * m;
+    float f90 = sat(50.0f * maxOf(f0));
+    return f0 + (float3(f90) - f0) * (m2 * m2 * m);
+}
+
+FN float fresnelDielectric(float cosi, float eta) {
+    float s2 = (1.0f - cosi * cosi) / (eta * eta);
+    if (s2 >= 1.0f) return 1.0f;
+    float ct = sqrt(1.0f - s2);
+    float rs = (cosi - eta * ct) / (cosi + eta * ct);
+    float rp = (eta * cosi - ct) / (eta * cosi + ct);
+    return 0.5f * (rs * rs + rp * rp);
+}
+
+FN float3 refractThrough(float3 v, float3 m, float eta) {
+    float cosi = dot(v, m);
+    float s2 = (1.0f - cosi * cosi) / (eta * eta);
+    float ct = sqrt(max(0.0f, 1.0f - s2));
+    return -v / eta + m * (cosi / eta - ct);
+}
+
+FN Surface materialOf(Scene s, int index) {
+    float4 a = materialAt(s, index * MATERIAL_TEXELS);
+    float4 b = materialAt(s, index * MATERIAL_TEXELS + 1);
+    float4 c = materialAt(s, index * MATERIAL_TEXELS + 2);
+    Surface m;
+    m.colour = xyz(a);
+    m.roughness = a.w;
+    m.emission = xyz(b);
+    m.metallic = b.w;
+    m.transmission = c.x;
+    m.ior = c.y;
+    m.caustics = c.z;
+    m.specular = c.w;
+    return m;
+}
+
+FN float3 specularColour(Surface m) { return lerp3(float3(0.08f * m.specular), m.colour, m.metallic); }
+
+FN float specularChance(Surface m, float nv) {
+    float fs = luminance(schlick(specularColour(m), nv));
+    float fd = luminance(m.colour) * (1.0f - m.metallic);
+    if (fd <= 0.0f) return 1.0f;
+    if (fs <= 0.0f) return 0.0f;
+    return clamp(fs / (fs + fd), 0.1f, 0.9f);
+}
+
+FN float3 evalOpaque(Surface m, float3 v, float3 l, OUT(float) pdf) {
+    pdf = 0.0f;
+    if (v.z <= 0.0f || l.z <= 0.0f) return float3(0.0f);
+    float a = alphaOf(m.roughness);
+    float3 h = normalize(v + l);
+    float3 f = schlick(specularColour(m), dot(v, h));
+    float3 spec = f * (ggxD(h.z, a) * ggxG2(v.z, l.z, a) / (4.0f * v.z));
+    float3 diffuse = (float3(1.0f) - schlick(specularColour(m), v.z)) * m.colour * ((1.0f - m.metallic) * INV_PI * l.z);
+    float ps = specularChance(m, v.z);
+    pdf = ps * ggxReflectionPdf(v, l, a) + (1.0f - ps) * l.z * INV_PI;
+    return spec + diffuse;
+}
+
+FN bool sampleOpaque(Surface m, float3 v, float2 u1, float2 u2, OUT(float3) l, OUT(float3) weight, OUT(float) pdf) {
+    weight = float3(0.0f);
+    pdf = 0.0f;
+    l = float3(0.0f, 0.0f, 1.0f);
+    if (v.z <= 0.0f) return false;
+    float ps = specularChance(m, v.z);
+    if (u1.x < ps) {
+        float3 h = sampleGgxVndf(v, alphaOf(m.roughness), u2);
+        l = reflectAbout(-v, h);
+    } else {
+        l = sampleCosine(u2);
+    }
+    if (l.z <= 0.0f) return false;
+    float3 f = evalOpaque(m, v, l, pdf);
+    if (pdf <= 0.0f) return false;
+    weight = f / pdf;
+    return true;
+}
+
+FN bool sampleDielectric(Surface m, float3 v, float2 u1, float2 u2, OUT(float3) l, OUT(float3) weight, OUT(bool) transmitted) {
+    bool entering = v.z > 0.0f;
+    float eta = entering ? m.ior : 1.0f / m.ior;
+    float3 vf = float3(v.x, v.y, abs(v.z));
+    bool polished = m.roughness < 0.02f;
+    float a = alphaOf(m.roughness);
+    float3 mf = polished ? float3(0.0f, 0.0f, 1.0f) : sampleGgxVndf(vf, a, u2);
+    float cosi = dot(vf, mf);
+    float f = fresnelDielectric(cosi, eta);
+    float3 lf;
+    weight = float3(1.0f);
+    transmitted = false;
+    if (u1.x < f) {
+        lf = reflectAbout(-vf, mf);
+        if (lf.z <= 0.0f) return false;
+    } else {
+        lf = refractThrough(vf, mf, eta);
+        if (lf.z >= 0.0f) return false;
+        weight = m.colour;
+        transmitted = true;
+    }
+    if (!polished) weight = weight * (ggxG2(vf.z, abs(lf.z), a) / ggxG1(vf.z, a));
+    l = float3(lf.x, lf.y, entering ? lf.z : -lf.z);
+    return true;
+}
+
+FN float3 transformPoint(float4 r0, float4 r1, float4 r2, float3 p) {
+    return float3(dot(xyz(r0), p) + r0.w, dot(xyz(r1), p) + r1.w, dot(xyz(r2), p) + r2.w);
+}
+
+FN float3 transformVector(float4 r0, float4 r1, float4 r2, float3 v) { return float3(dot(xyz(r0), v), dot(xyz(r1), v), dot(xyz(r2), v)); }
+
+FN float3 transformNormal(float4 r0, float4 r1, float4 r2, float3 n) {
+    return float3(r0.x * n.x + r1.x * n.y + r2.x * n.z, r0.y * n.x + r1.y * n.y + r2.y * n.z, r0.z * n.x + r1.z * n.y + r2.z * n.z);
+}
+
+FN float3 offsetRay(float3 p, float3 n) {
+    float scale = 1.0f + max(abs(p.x), max(abs(p.y), abs(p.z)));
+    return p + n * (2.0e-4f * scale);
+}
+
+FN float3 skyRadiance(Scene s, float3 d) {
+    float3 zenith = xyz(frameAt(s, F_SKY_ZENITH));
+    float3 horizon = xyz(frameAt(s, F_SKY_HORIZON));
+    float3 ground = xyz(frameAt(s, F_SKY_GROUND));
+    if (d.y < 0.0f) return lerp3(horizon, ground, sat(-d.y * 6.0f));
+    return lerp3(horizon, zenith, sqrt(sat(d.y)));
+}
+
+FN float3 sunRadiance(Scene s, float3 d) {
+    float4 sun = frameAt(s, F_SUN_DIRECTION);
+    float4 rad = frameAt(s, F_SUN_RADIANCE);
+    if (rad.w <= 0.0f || dot(d, xyz(sun)) < sun.w) return float3(0.0f);
+    return xyz(rad);
+}
+
+FN float sunPdf(Scene s) {
+    float c = frameAt(s, F_SUN_DIRECTION).w;
+    return 1.0f / (2.0f * PI * (1.0f - c));
+}
+
+FN float3 acesFitted(float3 x) {
+    float3 n = x * (x * 2.51f + float3(0.03f));
+    float3 d = x * (x * 2.43f + float3(0.59f)) + float3(0.14f);
+    float3 r = n / d;
+    return float3(sat(r.x), sat(r.y), sat(r.z));
+}
+
+FN float srgbEncode(float c) { return c <= 0.0031308f ? 12.92f * c : 1.055f * pow(c, 1.0f / 2.4f) - 0.055f; }
+
+FN float4 displayColour(float3 hdr, float exposure) {
+    float3 m = acesFitted(max(hdr, float3(0.0f)) * exposure);
+    return float4(srgbEncode(m.x), srgbEncode(m.y), srgbEncode(m.z), 1.0f);
+}

@@ -23,6 +23,7 @@ add_subdirectory(procedural)
 add_subdirectory(navigation)
 add_subdirectory(render)
 add_subdirectory(audio)
+add_subdirectory(light)
 
 if(APPLE)
     add_executable(numen_example_tests programs/example_tests.cpp)

@@ -1,0 +1,6 @@
+foreach(suite bvh sampling render)
+    add_executable(numen_light_${suite}_tests ${suite}_tests.cpp)
+    target_link_libraries(numen_light_${suite}_tests PRIVATE numen_light)
+    target_compile_options(numen_light_${suite}_tests PRIVATE -Wall -Wextra -Wpedantic "$<$<NOT:$<CONFIG:Debug>>:-O2>")
+    add_test(NAME numen.light.${suite} COMMAND numen_light_${suite}_tests)
+endforeach()

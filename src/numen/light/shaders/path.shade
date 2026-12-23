@@ -1,0 +1,497 @@
+struct Shade {
+    float3 position;
+    float3 normal;
+    float3 geometric;
+    float3 previous;
+    int material;
+    bool front;
+};
+
+struct Guide {
+    float4 position;
+    float4 normal;
+    float4 motion;
+    float4 modulation;
+};
+
+FN Shade shadeHit(Scene s, float3 direction, Hit h) {
+    int base = h.instance * INSTANCE_TEXELS;
+    float4 o0 = instanceAt(s, base);
+    float4 o1 = instanceAt(s, base + 1);
+    float4 o2 = instanceAt(s, base + 2);
+    float4 w0 = instanceAt(s, base + 3);
+    float4 w1 = instanceAt(s, base + 4);
+    float4 w2 = instanceAt(s, base + 5);
+    float4 p0 = instanceAt(s, base + 6);
+    float4 p1 = instanceAt(s, base + 7);
+    float4 p2 = instanceAt(s, base + 8);
+    float4 ta = triangleAt(s, h.triangle * TRIANGLE_TEXELS);
+    float3 a = xyz(ta);
+    float3 b = xyz(triangleAt(s, h.triangle * TRIANGLE_TEXELS + 1));
+    float3 c = xyz(triangleAt(s, h.triangle * TRIANGLE_TEXELS + 2));
+    float3 na = xyz(normalAt(s, h.triangle * TRIANGLE_TEXELS));
+    float3 nb = xyz(normalAt(s, h.triangle * TRIANGLE_TEXELS + 1));
+    float3 nc = xyz(normalAt(s, h.triangle * TRIANGLE_TEXELS + 2));
+    float w = 1.0f - h.u - h.v;
+    float3 local = a * w + b * h.u + c * h.v;
+    Shade sh;
+    sh.position = transformPoint(o0, o1, o2, local);
+    sh.previous = transformPoint(p0, p1, p2, local);
+    sh.geometric = normalize(transformNormal(w0, w1, w2, cross(b - a, c - a)));
+    float3 n = transformNormal(w0, w1, w2, na * w + nb * h.u + nc * h.v);
+    sh.normal = dot(n, n) > 0.0f ? normalize(n) : sh.geometric;
+    sh.material = int(ta.w);
+    sh.front = dot(sh.geometric, direction) < 0.0f;
+    if (dot(sh.normal, sh.geometric) < 0.0f) sh.normal = -sh.normal;
+    return sh;
+}
+
+FN float3 shadowTransmittance(Scene s, float3 origin, float3 direction, float tMax) {
+    if (frameAt(s, F_COUNTS).w < 0.5f) return traceAny(s, origin, direction, tMax) ? float3(0.0f) : float3(1.0f);
+    float3 through = float3(1.0f);
+    float3 o = origin;
+    float remaining = tMax;
+    for (int i = 0; i < 8; ++i) {
+        Hit h = traceClosest(s, o, direction, remaining);
+        if (h.triangle < 0) return through;
+        Shade sh = shadeHit(s, direction, h);
+        Surface m = materialOf(s, sh.material);
+        if (m.transmission <= 0.0f) return float3(0.0f);
+        float cosi = abs(dot(sh.normal, direction));
+        float eta = sh.front ? m.ior : 1.0f / m.ior;
+        through = through * m.colour * (1.0f - fresnelDielectric(cosi, eta));
+        if (m.caustics > 0.0f && !sh.front) {
+            float3 bent = refractThrough(direction, sh.normal, m.ior);
+            float3 straight = refractThrough(direction, sh.geometric, m.ior);
+            float focus = pow(sat(dot(bent, straight)), 2000.0f * m.caustics);
+            through = through * (0.35f + 2.6f * focus);
+        }
+        o = offsetRay(sh.position, sh.front ? -sh.geometric : sh.geometric);
+        remaining = remaining - h.t;
+        if (remaining <= 0.0f) return through;
+    }
+    return through;
+}
+
+FN float3 lightPoint(Scene s, int index, float3 p) {
+    float4 a = frameAt(s, F_POINT_LIGHTS + 2 * index);
+    return xyz(a) - p;
+}
+
+FN float3 directLight(Scene s, float3 p, float3 ng, float3 t, float3 b, float3 n, float3 v, Surface m, INOUT(Rng) rng, bool soft) {
+    float3 sum = float3(0.0f);
+    float3 origin = offsetRay(p, ng);
+    float4 sun = frameAt(s, F_SUN_DIRECTION);
+    float4 sunRad = frameAt(s, F_SUN_RADIANCE);
+    float2 us = next2(rng);
+    if (sunRad.w > 0.0f) {
+        float3 st;
+        float3 sb;
+        float3 sd = xyz(sun);
+        basis(sd, st, sb);
+        float3 l = soft ? normalize(toWorld(sampleCone(us, sun.w), st, sb, sd)) : sd;
+        if (dot(l, ng) > 0.0f) {
+            float pdfB = 0.0f;
+            float3 f = evalOpaque(m, v, toLocal(l, t, b, n), pdfB);
+            if (maxOf(f) > 0.0f) {
+                float3 vis = shadowTransmittance(s, origin, l, BIG);
+                float pdfL = sunPdf(s);
+                float w = soft ? powerHeuristic(pdfL, pdfB) : 1.0f;
+                float3 e = soft ? xyz(sunRad) / pdfL : xyz(sunRad) / pdfL;
+                sum += f * e * vis * w;
+            }
+        }
+    }
+    int points = int(frameAt(s, F_COUNTS).z);
+    float2 up = next2(rng);
+    float2 uq = next2(rng);
+    if (points > 0) {
+        int i = min(int(up.x * float(points)), points - 1);
+        float4 pl = frameAt(s, F_POINT_LIGHTS + 2 * i);
+        float3 power = xyz(frameAt(s, F_POINT_LIGHTS + 2 * i + 1)) * float(points);
+        float3 toLight = xyz(pl) - p;
+        float d2 = dot(toLight, toLight);
+        float d = sqrt(d2);
+        float radius = pl.w;
+        float3 l = toLight / d;
+        float3 e = power / d2;
+        float tMax = d;
+        if (soft && radius > 0.0f && d > radius * 1.001f) {
+            float sinMax2 = radius * radius / d2;
+            float cosMax = sqrt(max(0.0f, 1.0f - sinMax2));
+            float3 lt;
+            float3 lb;
+            basis(l, lt, lb);
+            l = normalize(toWorld(sampleCone(uq, cosMax), lt, lb, l));
+            float pdfL = 1.0f / (2.0f * PI * (1.0f - cosMax));
+            e = power / (PI * radius * radius) / pdfL;
+            tMax = d - radius;
+        }
+        if (dot(l, ng) > 0.0f) {
+            float pdfB = 0.0f;
+            float3 f = evalOpaque(m, v, toLocal(l, t, b, n), pdfB);
+            if (maxOf(f) > 0.0f) sum += f * e * shadowTransmittance(s, origin, l, tMax);
+        }
+    }
+    int lights = int(frameAt(s, F_COUNTS).x);
+    float2 ua = next2(rng);
+    float2 ub = next2(rng);
+    if (lights > 0) {
+        int lo = 0;
+        int hi = lights - 1;
+        while (lo < hi) {
+            int mid = (lo + hi) / 2;
+            if (lightAt(s, mid * LIGHT_TEXELS).w < ua.x) lo = mid + 1;
+            else hi = mid;
+        }
+        float4 la = lightAt(s, lo * LIGHT_TEXELS);
+        float4 lb = lightAt(s, lo * LIGHT_TEXELS + 1);
+        float4 lc = lightAt(s, lo * LIGHT_TEXELS + 2);
+        float3 emission = xyz(lightAt(s, lo * LIGHT_TEXELS + 3));
+        float su = sqrt(ub.x);
+        float b0 = 1.0f - su;
+        float b1 = ub.y * su;
+        float3 q = xyz(la) * b0 + xyz(lb) * b1 + xyz(lc) * (1.0f - b0 - b1);
+        float3 ln = cross(xyz(lb) - xyz(la), xyz(lc) - xyz(la));
+        ln = normalize(ln);
+        float3 toLight = q - p;
+        float d2 = dot(toLight, toLight);
+        float d = sqrt(d2);
+        float3 l = toLight / d;
+        float cosL = -dot(ln, l);
+        if (cosL > 0.0f && dot(l, ng) > 0.0f) {
+            float pdfB = 0.0f;
+            float3 f = evalOpaque(m, v, toLocal(l, t, b, n), pdfB);
+            if (maxOf(f) > 0.0f) {
+                float pdfL = luminance(emission) / frameAt(s, F_COUNTS).y * d2 / cosL;
+                float w = powerHeuristic(pdfL, pdfB);
+                sum += f * emission * shadowTransmittance(s, origin, l, d * 0.999f) * (w / pdfL);
+            }
+        }
+    }
+    return sum;
+}
+
+FN float emitterPdf(Scene s, Surface m, Shade sh, float3 origin) {
+    float3 toHit = sh.position - origin;
+    float d2 = dot(toHit, toHit);
+    float cosL = abs(dot(sh.geometric, toHit)) / sqrt(d2);
+    if (cosL <= 0.0f) return 0.0f;
+    return luminance(m.emission) / frameAt(s, F_COUNTS).y * d2 / cosL;
+}
+
+FN void cameraRay(Scene s, float2 pixel, OUT(float3) origin, OUT(float3) direction) {
+    float4 position = frameAt(s, F_CAMERA_POSITION);
+    float4 forward = frameAt(s, F_CAMERA_FORWARD);
+    float4 right = frameAt(s, F_CAMERA_RIGHT);
+    float4 up = frameAt(s, F_CAMERA_UP);
+    float x = 2.0f * pixel.x / right.w - 1.0f;
+    float y = 1.0f - 2.0f * pixel.y / up.w;
+    origin = xyz(position);
+    direction = normalize(xyz(forward) + xyz(right) * (x * position.w * forward.w) + xyz(up) * (y * position.w));
+}
+
+FN float2 projectPrevious(Scene s, float3 p, float w) {
+    float4 r0 = frameAt(s, F_PREVIOUS_VIEW_PROJECTION);
+    float4 r1 = frameAt(s, F_PREVIOUS_VIEW_PROJECTION + 1);
+    float4 r3 = frameAt(s, F_PREVIOUS_VIEW_PROJECTION + 3);
+    float cx = dot(xyz(r0), p) + r0.w * w;
+    float cy = dot(xyz(r1), p) + r1.w * w;
+    float cw = dot(xyz(r3), p) + r3.w * w;
+    if (cw <= 1.0e-6f) return float2(-1.0e4f, -1.0e4f);
+    float width = frameAt(s, F_CAMERA_RIGHT).w;
+    float height = frameAt(s, F_CAMERA_UP).w;
+    return float2((cx / cw * 0.5f + 0.5f) * width, (0.5f - cy / cw * 0.5f) * height);
+}
+
+FN float3 albedoOf(Surface m) { return max(m.colour, float3(0.02f)); }
+
+FN Guide skyGuide(Scene s, float3 direction) {
+    Guide g;
+    g.position = float4(direction, -1.0f);
+    g.normal = float4(0.0f, 0.0f, 0.0f, -1.0f);
+    float2 prev = projectPrevious(s, direction, 0.0f);
+    g.motion = float4(prev.x, prev.y, 0.0f, 0.0f);
+    g.modulation = float4(1.0f, 1.0f, 1.0f, 0.0f);
+    return g;
+}
+
+FN Guide primaryGuide(Scene s, int2 pixel, bool followSpecular) {
+    float3 origin;
+    float3 direction;
+    cameraRay(s, float2(float(pixel.x) + 0.5f, float(pixel.y) + 0.5f), origin, direction);
+    float3 start = origin;
+    float3 primary = direction;
+    float3 through = float3(1.0f);
+    float travelled = 0.0f;
+    for (int i = 0; i < 6; ++i) {
+        Hit h = traceClosest(s, origin, direction, BIG);
+        if (h.triangle < 0) {
+            Guide g = skyGuide(s, primary);
+            g.modulation = float4(through, 0.0f);
+            return g;
+        }
+        Shade sh = shadeHit(s, direction, h);
+        Surface m = materialOf(s, sh.material);
+        travelled += h.t;
+        bool delta = m.transmission > 0.0f && m.roughness < 0.02f;
+        delta = delta || (m.metallic > 0.5f && m.roughness < 0.05f);
+        float3 n = sh.front ? sh.normal : -sh.normal;
+        float3 ng = sh.front ? sh.geometric : -sh.geometric;
+        if (!followSpecular || !delta || i == 5) {
+            Guide g;
+            float3 virtualPoint = start + primary * travelled;
+            g.position = float4(virtualPoint, travelled);
+            g.normal = float4(n, float(sh.material));
+            float2 prev = i == 0 ? projectPrevious(s, sh.previous, 1.0f) : projectPrevious(s, virtualPoint, 1.0f);
+            g.motion = float4(prev.x, prev.y, 0.0f, 0.0f);
+            g.modulation = float4(through * albedoOf(m), 1.0f);
+            return g;
+        }
+        if (m.transmission > 0.0f) {
+            float eta = sh.front ? m.ior : 1.0f / m.ior;
+            float cosi = dot(-direction, n);
+            float f = fresnelDielectric(cosi, eta);
+            if (f < 0.5f) {
+                direction = normalize(refractThrough(-direction, n, eta));
+                through = through * m.colour * (1.0f - f);
+                origin = offsetRay(sh.position, -ng);
+            } else {
+                direction = reflectAbout(direction, n);
+                through = through * f;
+                origin = offsetRay(sh.position, ng);
+            }
+        } else {
+            float3 f = schlick(specularColour(m), dot(-direction, n));
+            direction = reflectAbout(direction, n);
+            through = through * f;
+            origin = offsetRay(sh.position, ng);
+        }
+    }
+    return skyGuide(s, primary);
+}
+
+FN float3 tracePath(Scene s, float3 origin, float3 direction, INOUT(Rng) rng) {
+    float3 radiance = float3(0.0f);
+    float3 through = float3(1.0f);
+    bool specular = true;
+    bool skipLights = false;
+    bool lit = false;
+    float lastPdf = 0.0f;
+    float3 lastOrigin = origin;
+    int maxBounces = int(frameAt(s, F_SAMPLING).y);
+    int roulette = int(frameAt(s, F_CONTROL).y);
+    float totalPower = frameAt(s, F_COUNTS).y;
+    for (int bounce = 0; bounce < MAX_PATH; ++bounce) {
+        Hit h = traceClosest(s, origin, direction, BIG);
+        if (h.triangle < 0) {
+            radiance += through * skyRadiance(s, direction);
+            float3 sun = sunRadiance(s, direction);
+            if (maxOf(sun) > 0.0f && !skipLights) {
+                float w = specular ? 1.0f : powerHeuristic(lastPdf, sunPdf(s));
+                radiance += through * sun * w;
+            }
+            break;
+        }
+        Shade sh = shadeHit(s, direction, h);
+        Surface m = materialOf(s, sh.material);
+        if (maxOf(m.emission) > 0.0f && sh.front && !skipLights) {
+            float w = 1.0f;
+            if (!specular && totalPower > 0.0f) w = powerHeuristic(lastPdf, emitterPdf(s, m, sh, lastOrigin));
+            radiance += through * m.emission * w;
+        }
+        if (bounce >= maxBounces) break;
+        float3 n = sh.front ? sh.normal : -sh.normal;
+        float3 ng = sh.front ? sh.geometric : -sh.geometric;
+        float3 t;
+        float3 b;
+        float2 u1 = next2(rng);
+        float2 u2 = next2(rng);
+        if (m.transmission > 0.0f) {
+            basis(sh.normal, t, b);
+            float3 v = toLocal(-direction, t, b, sh.normal);
+            float3 l;
+            float3 weight;
+            bool transmitted = false;
+            if (!sampleDielectric(m, v, u1, u2, l, weight, transmitted)) break;
+            through = through * weight;
+            direction = normalize(toWorld(l, t, b, sh.normal));
+            specular = true;
+            if (transmitted && lit) skipLights = true;
+            origin = offsetRay(sh.position, dot(direction, sh.geometric) > 0.0f ? sh.geometric : -sh.geometric);
+        } else {
+            basis(n, t, b);
+            float3 v = toLocal(-direction, t, b, n);
+            if (v.z <= 1.0e-4f) v = normalize(float3(v.x, v.y, 1.0e-4f));
+            radiance += through * directLight(s, sh.position, ng, t, b, n, v, m, rng, true);
+            lit = true;
+            skipLights = false;
+            float3 l;
+            float3 weight;
+            float pdf = 0.0f;
+            if (!sampleOpaque(m, v, u1, u2, l, weight, pdf)) break;
+            direction = normalize(toWorld(l, t, b, n));
+            if (dot(direction, ng) <= 0.0f) break;
+            through = through * weight;
+            lastPdf = pdf;
+            specular = false;
+            origin = offsetRay(sh.position, ng);
+        }
+        lastOrigin = origin;
+        if (bounce >= roulette) {
+            float p = min(maxOf(through), 0.95f);
+            if (next2(rng).x >= p) break;
+            through = through / p;
+        }
+    }
+    return radiance;
+}
+
+FN float3 pathPixel(Scene s, int2 pixel, uint frameIndex) {
+    float4 sampling = frameAt(s, F_SAMPLING);
+    int samples = int(sampling.w);
+    float3 sum = float3(0.0f);
+    for (int k = 0; k < samples; ++k) {
+        uint index = frameIndex * uint(samples) + uint(k);
+        Rng rng = makeRng(index, uint(sampling.z), pixel);
+        float2 jitter = next2(rng);
+        float3 origin;
+        float3 direction;
+        cameraRay(s, float2(float(pixel.x) + jitter.x, float(pixel.y) + jitter.y), origin, direction);
+        float3 l = tracePath(s, origin, direction, rng);
+        if (!(l.x == l.x && l.y == l.y && l.z == l.z)) l = float3(0.0f);
+        sum += min(l, float3(1000.0f));
+    }
+    return sum / float(samples);
+}
+
+FN float3 skyAmbient(Scene s, float3 n) {
+    float3 up = skyRadiance(s, float3(0.0f, 1.0f, 0.0f));
+    float3 side = skyRadiance(s, normalize(float3(1.0f, 0.15f, 0.0f)));
+    float3 down = skyRadiance(s, float3(0.0f, -1.0f, 0.0f));
+    float k = n.y * 0.5f + 0.5f;
+    return k > 0.5f ? lerp3(side, up, (k - 0.5f) * 2.0f) : lerp3(down, side, k * 2.0f);
+}
+
+FN float3 shadeSecondary(Scene s, float3 origin, float3 direction, INOUT(Rng) rng) {
+    Hit h = traceClosest(s, origin, direction, BIG);
+    if (h.triangle < 0) return skyRadiance(s, direction) + sunRadiance(s, direction);
+    Shade sh = shadeHit(s, direction, h);
+    Surface m = materialOf(s, sh.material);
+    float3 result = sh.front ? m.emission : float3(0.0f);
+    if (m.transmission > 0.0f) return result + skyAmbient(s, reflectAbout(direction, sh.normal)) * 0.5f;
+    float3 n = sh.front ? sh.normal : -sh.normal;
+    float3 ng = sh.front ? sh.geometric : -sh.geometric;
+    float3 t;
+    float3 b;
+    basis(n, t, b);
+    float3 v = toLocal(-direction, t, b, n);
+    if (v.z <= 1.0e-4f) v = normalize(float3(v.x, v.y, 1.0e-4f));
+    result += directLight(s, sh.position, ng, t, b, n, v, m, rng, false);
+    result += skyAmbient(s, n) * m.colour * (1.0f - m.metallic) * 0.6f;
+    return result;
+}
+
+FN float3 hybridPixel(Scene s, Guide g, int2 pixel, uint frameIndex) {
+    float3 origin;
+    float3 view;
+    cameraRay(s, float2(float(pixel.x) + 0.5f, float(pixel.y) + 0.5f), origin, view);
+    Rng rng = makeRng(frameIndex, uint(frameAt(s, F_SAMPLING).z), pixel);
+    if (g.position.w < 0.0f) return skyRadiance(s, view) + sunRadiance(s, view);
+    float3 p = xyz(g.position);
+    float3 n = xyz(g.normal);
+    Surface m = materialOf(s, int(g.normal.w));
+    float3 result = m.emission;
+    if (m.transmission > 0.0f) {
+        float cosi = sat(dot(-view, n));
+        float f = fresnelDielectric(cosi, m.ior);
+        result += shadeSecondary(s, offsetRay(p, n), reflectAbout(view, n), rng) * f;
+        float3 d = normalize(refractThrough(-view, n, m.ior));
+        float3 o = offsetRay(p, -n);
+        float3 through = m.colour * (1.0f - f);
+        for (int i = 0; i < 4; ++i) {
+            Hit h = traceClosest(s, o, d, BIG);
+            if (h.triangle < 0) {
+                result += through * (skyRadiance(s, d) + sunRadiance(s, d));
+                return result;
+            }
+            Shade sh = shadeHit(s, d, h);
+            Surface hm = materialOf(s, sh.material);
+            if (hm.transmission <= 0.0f || i == 3) {
+                result += through * shadeSecondary(s, o, d, rng);
+                return result;
+            }
+            float eta = sh.front ? hm.ior : 1.0f / hm.ior;
+            float3 hn = sh.front ? sh.normal : -sh.normal;
+            float hf = fresnelDielectric(sat(dot(-d, hn)), eta);
+            if (hf >= 1.0f) {
+                d = reflectAbout(d, hn);
+                o = offsetRay(sh.position, sh.front ? sh.geometric : -sh.geometric);
+            } else {
+                d = normalize(refractThrough(-d, hn, eta));
+                o = offsetRay(sh.position, sh.front ? -sh.geometric : sh.geometric);
+                through = through * hm.colour * (1.0f - hf);
+            }
+        }
+        return result;
+    }
+    float3 t;
+    float3 b;
+    basis(n, t, b);
+    float3 v = toLocal(-view, t, b, n);
+    if (v.z <= 1.0e-4f) v = normalize(float3(v.x, v.y, 1.0e-4f));
+    result += directLight(s, p, n, t, b, n, v, m, rng, true);
+    float3 f0 = specularColour(m);
+    float3 ambient = skyAmbient(s, n);
+    result += ambient * m.colour * ((1.0f - m.metallic) * 0.6f);
+    if (m.metallic > 0.5f || m.roughness < 0.45f) {
+        float a = alphaOf(m.roughness);
+        float3 h = sampleGgxVndf(v, a, next2(rng));
+        float3 l = reflectAbout(-v, h);
+        if (l.z > 0.0f) {
+            float3 f = schlick(f0, dot(v, h));
+            float3 weight = f * (ggxG2(v.z, l.z, a) / ggxG1(v.z, a));
+            result += weight * shadeSecondary(s, offsetRay(p, n), normalize(toWorld(l, t, b, n)), rng);
+        }
+    } else {
+        result += ambient * schlick(f0, v.z);
+    }
+    return result;
+}
+
+FN float3 rasterPixel(Scene s, Guide g, int2 pixel) {
+    float3 origin;
+    float3 view;
+    cameraRay(s, float2(float(pixel.x) + 0.5f, float(pixel.y) + 0.5f), origin, view);
+    if (g.position.w < 0.0f) return skyRadiance(s, view) + sunRadiance(s, view);
+    float3 p = xyz(g.position);
+    float3 n = xyz(g.normal);
+    Surface m = materialOf(s, int(g.normal.w));
+    float3 result = m.emission;
+    float3 ambient = skyAmbient(s, n);
+    float3 reflected = skyRadiance(s, reflectAbout(view, n));
+    if (m.transmission > 0.0f) {
+        float f = fresnelDielectric(sat(dot(-view, n)), m.ior);
+        return result + reflected * f + ambient * m.colour * ((1.0f - f) * 0.5f);
+    }
+    float3 t;
+    float3 b;
+    basis(n, t, b);
+    float3 v = toLocal(-view, t, b, n);
+    if (v.z <= 1.0e-4f) v = normalize(float3(v.x, v.y, 1.0e-4f));
+    float4 sun = frameAt(s, F_SUN_DIRECTION);
+    float4 sunRad = frameAt(s, F_SUN_RADIANCE);
+    float pdf = 0.0f;
+    if (sunRad.w > 0.0f) result += evalOpaque(m, v, toLocal(xyz(sun), t, b, n), pdf) * xyz(sunRad) / sunPdf(s);
+    int points = int(frameAt(s, F_COUNTS).z);
+    for (int i = 0; i < MAX_POINT_LIGHTS; ++i) {
+        if (i >= points) break;
+        float3 toLight = xyz(frameAt(s, F_POINT_LIGHTS + 2 * i)) - p;
+        float d2 = dot(toLight, toLight);
+        float3 l = toLight / sqrt(d2);
+        result += evalOpaque(m, v, toLocal(l, t, b, n), pdf) * xyz(frameAt(s, F_POINT_LIGHTS + 2 * i + 1)) / d2;
+    }
+    result += ambient * m.colour * ((1.0f - m.metallic) * 0.6f);
+    result += reflected * schlick(specularColour(m), v.z) * (1.0f - sat(m.roughness * 1.4f)) + ambient * schlick(specularColour(m), v.z) * sat(m.roughness * 1.4f);
+    return result;
+}

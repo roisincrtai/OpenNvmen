@@ -1,0 +1,6 @@
+add_library(numen_light STATIC workers.cpp bvh.cpp world.cpp processor.cpp scenes.cpp)
+target_include_directories(numen_light PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(numen_light PUBLIC numen_core)
+target_compile_features(numen_light PUBLIC cxx_std_20)
+target_compile_options(numen_light PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_options(numen_light PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O2>")
