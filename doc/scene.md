@@ -69,21 +69,21 @@ A level whose prefab cannot be instantiated sends one `Failed` event with the re
 
 `tests/scene/scene_tests.cpp` covers handles and generations, components, queries with exclusion and removal during iteration, the hierarchy, dirty propagation counts, reparenting with and without keeping the world matrix, matrix decomposition, projections in both clip depths, frustum culling, light falloff, the text tokens with exact floats, prefabs, the bit-exact save and load round trip, format errors, and streaming with hysteresis, budgets, priorities and failures.
 
-`tests/scene/stress_tests.cpp` builds 100,000 entities (1,000 roots, each with 9 children of 10 leaves) and checks each step against a budget. On an Apple M4 in the default unoptimised build:
+`tests/scene/stress_tests.cpp` builds 100,000 entities (1,000 roots, each with 9 children of 10 leaves) and checks each step against a budget. The budgets are wall-clock times with room for a machine shared with other builds; the measured column is an Apple M4 in the default unoptimised build, the lower figure when the machine was quiet and the higher when it was heavily loaded:
 
 | Step | Measured | Budget |
 |---|---|---|
-| create 100,000 entities | 220 ms | 1000 ms |
-| first transform update of 100,000 | 78 ms | 250 ms |
-| query 100,000 over two components | 13 to 19 ms | 100 ms |
-| move 50,000 by velocity and mark them dirty | 22 to 39 ms | 250 ms |
-| update after those moved | 69 ms | 250 ms |
-| move 10 roots and update their 1,000 nodes | 1 ms | 5 ms |
-| rotate every root and update all | 69 ms | 250 ms |
-| destroy 500 subtrees, 50,000 entities | 109 ms | 600 ms |
-| save 50,000 entities to text | 190 to 310 ms | 1500 ms |
-| load 50,000 entities from text | 400 to 620 ms | 2500 ms |
-| build and update a chain 20,000 deep | 69 ms | 400 ms |
+| create 100,000 entities | 220 to 950 ms | 2500 ms |
+| first transform update of 100,000 | 78 to 230 ms | 600 ms |
+| query 100,000 over two components | 13 to 30 ms | 250 ms |
+| move 50,000 by velocity and mark them dirty | 22 to 39 ms | 400 ms |
+| update after those moved | 69 to 180 ms | 600 ms |
+| move 10 roots and update their 1,000 nodes | 0.6 to 2 ms | 20 ms |
+| rotate every root and update all | 69 to 200 ms | 600 ms |
+| destroy 500 subtrees, 50,000 entities | 109 ms | 1200 ms |
+| save 50,000 entities to text | 190 to 310 ms | 3000 ms |
+| load 50,000 entities from text | 400 to 620 ms | 5000 ms |
+| build and update a chain 20,000 deep | 63 to 310 ms | 1000 ms |
 
 ## Not done yet
 
