@@ -15,3 +15,4 @@ if(APPLE)
 endif()
 
 add_subdirectory(scene)
+add_subdirectory(animation)
