@@ -1,5 +1,10 @@
 add_library(NumenHost STATIC Host.swift Picture.swift Scene.swift Graphics.swift Shading.swift MetalGraphics.swift OpenGLGraphics.swift PNGFile.swift)
 set_target_properties(NumenHost PROPERTIES XCODE_ATTRIBUTE_SWIFT_VERSION "5.0" XCODE_ATTRIBUTE_LM_SKIP_METADATA_EXTRACTION YES)
+set_target_properties(NumenHost PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
+    string(TOUPPER "${config}" config_upper)
+    set_target_properties(NumenHost PROPERTIES ARCHIVE_OUTPUT_DIRECTORY_${config_upper} "${CMAKE_CURRENT_BINARY_DIR}/${config}")
+endforeach()
 target_link_libraries(NumenHost PUBLIC numen_control numen_render)
 target_compile_options(NumenHost PUBLIC
     "$<$<COMPILE_LANGUAGE:Swift>:-cxx-interoperability-mode=default>"
