@@ -208,9 +208,72 @@ void waves() {
 
 }
 
+void solidNoise() {
+    Noise a(9), b(9), c(10);
+    bool same = true, differ = false, inRange = true;
+    float low = 10, high = -10, valueLow = 10, valueHigh = -10;
+    for (int i = 0; i < 4000; ++i) {
+        Vec3 p{static_cast<float>(i) * 0.137f - 200, static_cast<float>(i % 97) * 0.311f - 15, static_cast<float>(i % 31) * 0.71f + 4};
+        float n = a.solid(p);
+        same = same && n == b.solid(p) && a.solidValue(p) == b.solidValue(p);
+        differ = differ || std::fabs(n - c.solid(p)) > 1e-3f;
+        low = std::min(low, n);
+        high = std::max(high, n);
+        float v = a.solidValue(p);
+        valueLow = std::min(valueLow, v);
+        valueHigh = std::max(valueHigh, v);
+        inRange = inRange && std::fabs(n) <= 1 && std::fabs(v) <= 1.0001f;
+    }
+    check(same, "the same seed gives the same solid noise");
+    check(differ, "another seed gives other solid noise");
+    check(inRange, "solid gradient and value noise stay within [-1, 1]");
+    check(low < -0.4f && high > 0.4f, "solid gradient noise uses its range");
+    check(valueLow < -0.6f && valueHigh > 0.6f, "solid value noise uses its range");
+    check(a.solid(Vec3{3, 7, -2}) == 0 && a.solid(Vec3{-12, 40, 5}) == 0, "solid gradient noise is zero on the lattice");
+    float jump = 0;
+    for (int i = 0; i < 1000; ++i) {
+        Vec3 p{static_cast<float>(i) * 0.0173f, 1.3f, -0.4f};
+        jump = std::max(jump, std::fabs(a.solid(p + Vec3{0, 0, 0.001f}) - a.solid(p)));
+        jump = std::max(jump, std::fabs(a.solidValue(p + Vec3{0.001f, 0, 0}) - a.solidValue(p)));
+    }
+    check(jump < 0.01f, "solid noise is continuous");
+    Fractal f;
+    f.octaves = 5;
+    f.frequency = 0.5f;
+    float spreadLow = 10, spreadHigh = -10, ridgeLow = 10, ridgeHigh = -10;
+    for (int i = 0; i < 3000; ++i) {
+        Vec3 p{std::sin(static_cast<float>(i)) * 40, std::cos(static_cast<float>(i) * 1.3f) * 40, static_cast<float>(i) * 0.05f};
+        float n = a.solidFbm(p, f), r = a.solidRidged(p, f);
+        spreadLow = std::min(spreadLow, n);
+        spreadHigh = std::max(spreadHigh, n);
+        ridgeLow = std::min(ridgeLow, r);
+        ridgeHigh = std::max(ridgeHigh, r);
+    }
+    check(spreadLow >= -1 && spreadHigh <= 1 && spreadHigh - spreadLow > 0.6f, "solid fractal noise spreads within [-1, 1]");
+    check(ridgeLow >= 0 && ridgeHigh <= 1 && ridgeHigh > 0.5f, "solid ridged noise stays within [0, 1]");
+    float sphereSeam = 0;
+    for (int i = 0; i < 360; ++i) {
+        float angle = static_cast<float>(i) * kPi / 180;
+        Vec3 p{std::cos(angle) * 3, 0.2f, std::sin(angle) * 3};
+        Vec3 q{std::cos(angle + 0.001f) * 3, 0.2f, std::sin(angle + 0.001f) * 3};
+        sphereSeam = std::max(sphereSeam, std::fabs(a.solidFbm(p, f) - a.solidFbm(q, f)));
+    }
+    check(sphereSeam < 0.01f, "solid noise on a sphere has no seam");
+    float nearest = 10, farthest = 0;
+    for (int i = 0; i < 2000; ++i) {
+        Vec3 p{static_cast<float>(i) * 0.091f, static_cast<float>(i % 13) * 0.37f, static_cast<float>(i % 7) * 0.53f};
+        float d = a.cells(p);
+        nearest = std::min(nearest, d);
+        farthest = std::max(farthest, d);
+    }
+    check(nearest >= 0 && nearest < 0.1f && farthest < 1.8f && farthest > 0.5f, "cell noise measures the distance to the nearest cell site");
+    check(hash(1, 2, 3, 4u) != hash(1, 2, 4, 4u) && hash(1, 2, 3, 4u) == hash(1, 2, 3, 4u), "a solid lattice hash tells z apart and repeats");
+}
+
 int main() {
     hashing();
     noise();
+    solidNoise();
     fractals();
     terrain();
     shadows();

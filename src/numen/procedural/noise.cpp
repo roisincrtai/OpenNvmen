@@ -1,5 +1,6 @@
 #include "noise.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace numen::procedural {
@@ -9,6 +10,17 @@ namespace {
 constexpr float kRoot2 = 1.41421356f;
 
 Vec2 turn(Vec2 p) { return {0.8f * p.x - 0.6f * p.y, 0.6f * p.x + 0.8f * p.y}; }
+
+Vec3 turn(Vec3 p) {
+    return {0.00f * p.x + 0.80f * p.y + 0.60f * p.z, -0.80f * p.x + 0.36f * p.y - 0.48f * p.z, -0.60f * p.x - 0.48f * p.y + 0.64f * p.z};
+}
+
+Vec3 corner(std::uint32_t bits) {
+    static constexpr float kEdges[12][3] = {{1, 1, 0}, {-1, 1, 0}, {1, -1, 0}, {-1, -1, 0}, {1, 0, 1}, {-1, 0, 1},
+                                            {1, 0, -1}, {-1, 0, -1}, {0, 1, 1}, {0, -1, 1}, {0, 1, -1}, {0, -1, -1}};
+    const float *e = kEdges[bits % 12u];
+    return {e[0], e[1], e[2]};
+}
 
 float fade(float t) { return t * t * t * (t * (t * 6 - 15) + 10); }
 float fadeSlope(float t) { return 30 * t * t * (t * (t - 2) + 1); }
@@ -23,6 +35,10 @@ std::uint32_t hash(std::uint32_t value) {
 
 std::uint32_t hash(std::int32_t x, std::int32_t y, std::uint32_t seed) {
     return hash(static_cast<std::uint32_t>(x) * 1597334677u ^ hash(static_cast<std::uint32_t>(y) * 3812015801u ^ hash(seed)));
+}
+
+std::uint32_t hash(std::int32_t x, std::int32_t y, std::int32_t z, std::uint32_t seed) {
+    return hash(static_cast<std::uint32_t>(z) * 2654435761u ^ hash(x, y, seed));
 }
 
 float unit(std::uint32_t bits) { return static_cast<float>(bits >> 8) * (1.0f / 16777216.0f); }
@@ -119,6 +135,82 @@ Vec2 Noise::warp(Vec2 p, const Fractal &fractal, float strength) const {
     float wx = fbm(p + Vec2{17.3f, 41.9f} * (1 / (f.frequency > 0 ? f.frequency : 1)), f);
     float wy = fbm(p + Vec2{-63.1f, 8.7f} * (1 / (f.frequency > 0 ? f.frequency : 1)), f);
     return p + Vec2{wx, wy} * strength;
+}
+
+float Noise::solidValue(Vec3 p, std::uint32_t layer) const {
+    float fx = std::floor(p.x), fy = std::floor(p.y), fz = std::floor(p.z);
+    auto x = static_cast<std::int32_t>(fx), y = static_cast<std::int32_t>(fy), z = static_cast<std::int32_t>(fz);
+    float u = fade(p.x - fx), v = fade(p.y - fy), w = fade(p.z - fz);
+    std::uint32_t s = seed_ * 7919u + layer + 0x85ebca6bu;
+    float c[8];
+    for (int i = 0; i < 8; ++i) c[i] = unit(hash(x + (i & 1), y + ((i >> 1) & 1), z + (i >> 2), s));
+    float a = c[0] + (c[1] - c[0]) * u, b = c[2] + (c[3] - c[2]) * u;
+    float d = c[4] + (c[5] - c[4]) * u, e = c[6] + (c[7] - c[6]) * u;
+    float front = a + (b - a) * v, back = d + (e - d) * v;
+    return (front + (back - front) * w) * 2 - 1;
+}
+
+float Noise::solid(Vec3 p, std::uint32_t layer) const {
+    float fx = std::floor(p.x), fy = std::floor(p.y), fz = std::floor(p.z);
+    auto x = static_cast<std::int32_t>(fx), y = static_cast<std::int32_t>(fy), z = static_cast<std::int32_t>(fz);
+    Vec3 f{p.x - fx, p.y - fy, p.z - fz};
+    std::uint32_t s = seed_ * 7919u + layer;
+    float c[8];
+    for (int i = 0; i < 8; ++i) {
+        Vec3 o{static_cast<float>(i & 1), static_cast<float>((i >> 1) & 1), static_cast<float>(i >> 2)};
+        c[i] = dot(corner(hash(x + (i & 1), y + ((i >> 1) & 1), z + (i >> 2), s)), f - o);
+    }
+    float u = fade(f.x), v = fade(f.y), w = fade(f.z);
+    float a = c[0] + (c[1] - c[0]) * u, b = c[2] + (c[3] - c[2]) * u;
+    float d = c[4] + (c[5] - c[4]) * u, e = c[6] + (c[7] - c[6]) * u;
+    float front = a + (b - a) * v, back = d + (e - d) * v;
+    float n = front + (back - front) * w;
+    return n < -1 ? -1 : n > 1 ? 1 : n;
+}
+
+float Noise::solidFbm(Vec3 p, const Fractal &fractal) const {
+    float sum = 0, amplitude = 1, total = 0;
+    Vec3 q = p * fractal.frequency;
+    for (int i = 0; i < fractal.octaves; ++i) {
+        sum += amplitude * solid(q, static_cast<std::uint32_t>(i));
+        total += amplitude;
+        amplitude *= fractal.gain;
+        q = turn(q) * fractal.lacunarity;
+    }
+    return total > 0 ? sum / total : 0;
+}
+
+float Noise::solidRidged(Vec3 p, const Fractal &fractal) const {
+    float sum = 0, amplitude = 1, total = 0, weight = 1;
+    Vec3 q = p * fractal.frequency;
+    for (int i = 0; i < fractal.octaves; ++i) {
+        float ridge = 1 - std::fabs(solid(q, static_cast<std::uint32_t>(i)));
+        ridge *= ridge;
+        float signal = ridge * weight;
+        weight = signal * 2 > 1 ? 1 : signal * 2;
+        sum += signal * amplitude;
+        total += amplitude;
+        amplitude *= fractal.gain;
+        q = turn(q) * fractal.lacunarity;
+    }
+    return total > 0 ? sum / total : 0;
+}
+
+float Noise::cells(Vec3 p, std::uint32_t layer) const {
+    float fx = std::floor(p.x), fy = std::floor(p.y), fz = std::floor(p.z);
+    auto x = static_cast<std::int32_t>(fx), y = static_cast<std::int32_t>(fy), z = static_cast<std::int32_t>(fz);
+    std::uint32_t s = seed_ * 7919u + layer + 0x27d4eb2fu;
+    float best = 1e9f;
+    for (int k = -1; k <= 1; ++k)
+        for (int j = -1; j <= 1; ++j)
+            for (int i = -1; i <= 1; ++i) {
+                std::uint32_t h = hash(x + i, y + j, z + k, s);
+                Vec3 site{fx + static_cast<float>(i) + unit(h), fy + static_cast<float>(j) + unit(hash(h)),
+                          fz + static_cast<float>(k) + unit(hash(h ^ 0x9e3779b9u))};
+                Vec3 d = p - site;
+                best = std::min(best, dot(d, d));
+            }
+    return std::sqrt(best);
 }
 
 }
