@@ -1,3 +1,7 @@
-add_executable(numen_ocean main.swift)
-set_target_properties(numen_ocean PROPERTIES OUTPUT_NAME ocean)
+add_executable(numen_ocean MACOSX_BUNDLE main.swift)
+set_target_properties(numen_ocean PROPERTIES OUTPUT_NAME Ocean
+    MACOSX_BUNDLE_BUNDLE_NAME "Ocean"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "org.opennumen.examples.ocean"
+    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.opennumen.examples.ocean")
 target_link_libraries(numen_ocean PRIVATE NumenHost)
+numen_runnable(numen_ocean)

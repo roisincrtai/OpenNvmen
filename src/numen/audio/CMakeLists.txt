@@ -1,6 +1,8 @@
-set(NXMPEG_BUILD_NXPLAYER OFF CACHE BOOL "Build the nxplayer macOS app")
-set(BUILD_TESTING OFF)
-add_subdirectory("${PROJECT_SOURCE_DIR}/submodules/nxmpeg" "${PROJECT_BINARY_DIR}/submodules/nxmpeg")
+if(NOT TARGET nxformat)
+    set(NXMPEG_BUILD_NXPLAYER OFF CACHE BOOL "Build the nxplayer macOS app")
+    set(BUILD_TESTING OFF)
+    add_subdirectory("${PROJECT_SOURCE_DIR}/submodules/nxmpeg" "${PROJECT_BINARY_DIR}/submodules/nxmpeg")
+endif()
 
 add_library(numen_audio STATIC
     dsp.cpp

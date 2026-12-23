@@ -6,9 +6,9 @@
       "name": "default",
       "displayName": "macOS",
       "generator": "Xcode",
-      "binaryDir": "${sourceDir}/build",
+      "binaryDir": "${sourceDir}/build/artifacts",
       "cacheVariables": {
-        "CMAKE_XCODE_ATTRIBUTE_MODULE_CACHE_DIR": "${sourceDir}/build/ModuleCache",
+        "CMAKE_XCODE_ATTRIBUTE_MODULE_CACHE_DIR": "${sourceDir}/build/artifacts/ModuleCache",
         "CMAKE_XCODE_ATTRIBUTE_COMPILER_INDEX_STORE_ENABLE": "NO"
       }
     }

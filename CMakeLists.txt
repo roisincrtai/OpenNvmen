@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.25)
 
+if(POLICY CMP0226)
+    cmake_policy(SET CMP0226 NEW)
+endif()
+
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version")
 endif()
@@ -11,9 +15,21 @@ if(APPLE)
         message(FATAL_ERROR "Open Numen builds with its cmake presets: cmake --preset default")
     endif()
     enable_language(Swift)
-    set(CMAKE_XCODE_ATTRIBUTE_SWIFT_VERSION 5.0)
     list(APPEND CMAKE_Swift_IMPLICIT_LINK_LIBRARIES c++)
 endif()
+
+set(NUMEN_RUNNABLE_DIRECTORY "${CMAKE_SOURCE_DIR}/build/unsigned" CACHE PATH "Where the examples and tools are put")
+
+function(numen_runnable target)
+    set_target_properties(${target} PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${NUMEN_RUNNABLE_DIRECTORY}"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${NUMEN_RUNNABLE_DIRECTORY}"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${NUMEN_RUNNABLE_DIRECTORY}/Debug"
+        RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${NUMEN_RUNNABLE_DIRECTORY}/RelWithDebInfo"
+        RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${NUMEN_RUNNABLE_DIRECTORY}/MinSizeRel"
+        XCODE_ATTRIBUTE_SWIFT_VERSION "5.0"
+        XCODE_ATTRIBUTE_LM_SKIP_METADATA_EXTRACTION YES)
+endfunction()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

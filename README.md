@@ -60,10 +60,10 @@ The tests open real windows: each example is started, driven and checked through
 Every program built with Open Numen listens on a local socket named by its session. The `numen` tool talks to it:
 
 ```
-build/examples/hello/Release/hello --session demo --graphics opengl &
-build/src/numen/tools/Release/numen --session demo status
-build/src/numen/tools/Release/numen --session demo screenshot hello.png
-build/src/numen/tools/Release/numen --session demo quit
+build/unsigned/Hello.app/Contents/MacOS/Hello --session demo --graphics opengl &
+build/unsigned/numen --session demo status
+build/unsigned/numen --session demo screenshot hello.png
+build/unsigned/numen --session demo quit
 ```
 
 The commands and answers are described in [doc/control.md](doc/control.md).

@@ -1,3 +1,7 @@
-add_executable(numen_lake main.swift)
-set_target_properties(numen_lake PROPERTIES OUTPUT_NAME lake)
+add_executable(numen_lake MACOSX_BUNDLE main.swift)
+set_target_properties(numen_lake PROPERTIES OUTPUT_NAME Lake
+    MACOSX_BUNDLE_BUNDLE_NAME "Lake"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "org.opennumen.examples.lake"
+    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.opennumen.examples.lake")
 target_link_libraries(numen_lake PRIVATE NumenHost)
+numen_runnable(numen_lake)

@@ -4,6 +4,10 @@ add_executable(numen_control_tests control/control_tests.cpp)
 target_link_libraries(numen_control_tests PRIVATE numen_control)
 add_test(NAME numen.control COMMAND numen_control_tests)
 
+add_executable(numen_asset_budget_tests assets/budget_tests.cpp)
+target_compile_options(numen_asset_budget_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME numen.assets.budget COMMAND numen_asset_budget_tests "${PROJECT_SOURCE_DIR}/examples")
+
 if(APPLE)
     add_executable(numen_program_tests programs/program_tests.cpp)
     foreach(graphics metal opengl)
