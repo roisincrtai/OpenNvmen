@@ -122,7 +122,7 @@ extension Scene {
     func casters(_ matrix: numen.Mat4) -> [Mesh] {
         meshes.filter { item in
             guard item.indexCount > 0, item.visible, !item.water, item.castsShadow, !item.blended else { return false }
-            return item.material.followsCamera || numen.render.overlaps(item.data.bounds, item.transform, matrix)
+            return item.material.followsCamera || numen.render.overlaps(item.bounds, item.transform, matrix)
         }
     }
 }
