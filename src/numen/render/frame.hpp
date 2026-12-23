@@ -58,5 +58,6 @@ void packFrame(const View &view, const Environment &environment, const WaterLook
 void packDraw(const Material &material, const Transform &transform, const Camera &camera, float *out);
 Vec2 anchor(const Material &material, const Camera &camera);
 bool overlaps(const Bounds3 &bounds, const Transform &transform, const Mat4 &viewProjection);
+float highest(const Bounds3 &bounds, const Transform &transform);
 
 }

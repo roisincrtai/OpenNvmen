@@ -92,6 +92,8 @@ public final class Scene {
             case .shadow: if !item.castsShadow || item.blended { return false }
             case .looks: if !item.looked || item.blended { return false }
             case .blended: if !item.blended { return false }
+            case .reflection:
+                if item.looked || numen.render.highest(item.data.bounds, item.transform) < water.level { return false }
             default: if item.looked { return false }
             }
             return item.material.followsCamera || numen.render.overlaps(item.data.bounds, item.transform, matrix)

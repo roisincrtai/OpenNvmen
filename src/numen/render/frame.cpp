@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace numen::render {
 
@@ -149,6 +150,18 @@ void packDraw(const Material &material, const Transform &transform, const Camera
     put(out, p.snow, p.rockBlend);
     put(out, p.sand, p.snowSlope);
     while (out < start + kDrawFloats) *out++ = 0;
+}
+
+float highest(const Bounds3 &bounds, const Transform &transform) {
+    if (bounds.empty()) return std::numeric_limits<float>::max();
+    Mat4 m = transform.matrix();
+    float top = -std::numeric_limits<float>::max();
+    for (int corner = 0; corner < 8; ++corner) {
+        Vec4 p{corner & 1 ? bounds.upper.x : bounds.lower.x, corner & 2 ? bounds.upper.y : bounds.lower.y,
+               corner & 4 ? bounds.upper.z : bounds.lower.z, 1};
+        top = std::max(top, (m * p).y);
+    }
+    return top;
 }
 
 bool overlaps(const Bounds3 &bounds, const Transform &transform, const Mat4 &viewProjection) {
