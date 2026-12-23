@@ -155,6 +155,7 @@ int main(int argc, char **argv) {
         check(number(status.out, "frames").value_or(0) >= 5, "the program draws frames");
         check(status.out.find("\"visible\":true") != std::string::npos, "the window is shown");
         check(status.out.find("\"active\":false") != std::string::npos, "the program never takes focus from the active window");
+        check(number(status.out, "level").value_or(0) < 0, "the window sits below every normal window, so it never covers another program's window");
         auto size = numbers(status.out, "size");
         auto pixels = numbers(status.out, "pixels");
         check(size == std::vector<long>{320, 240}, "the window has the asked size");

@@ -117,6 +117,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.center()
+        window.level = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1)
         window.order(.below, relativeTo: 0)
         self.graphics = graphics
         self.window = window
@@ -201,6 +202,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("scale", String(format: "%g", window.backingScaleFactor)),
             ("visible", window.isVisible ? "true" : "false"),
             ("active", NSApplication.shared.isActive ? "true" : "false"),
+            ("level", String(window.level.rawValue)),
         ])
     }
 

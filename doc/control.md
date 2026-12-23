@@ -5,7 +5,7 @@ Every program built with Open Numen can be driven from outside while its window 
 ## Sessions and sockets
 
 - A program starts as a named session, `--session NAME`; the name is 1 to 40 letters, digits, `-`, `_` or `.`. The default is `default`.
-- A program never takes focus: its window is put on screen behind the other windows, the program is never activated, and it never becomes the key window. Input for tests comes through control commands.
+- A program never takes focus and never covers another program's window: its window sits at a level below normal windows, the program is never activated, and it never becomes the key window. Input for tests comes through control commands.
 - The program listens on a Unix domain socket at `$TMPDIR/open-numen-UID/NAME.sock`. The folder and the socket can be opened only by the user who started the program.
 - Two programs cannot share a session. A socket file left by a program that ended is replaced.
 
@@ -21,7 +21,7 @@ Every program built with Open Numen can be driven from outside while its window 
 | Command | Answer |
 |---|---|
 | `ping` | `{"ok":true}` |
-| `status` | engine, version, session, title, graphics (`metal` or `opengl`), frames drawn, seconds running, window size in points, picture size in pixels, scale, whether the window is visible, whether the program is active (always false) |
+| `status` | engine, version, session, title, graphics (`metal` or `opengl`), frames drawn, seconds running, window size in points, picture size in pixels, scale, whether the window is visible, whether the program is active (always false), the window level (below normal) |
 | `pixel X Y` | `rgba` of the pixel at X, Y, counted in pixels from the top left |
 | `screenshot PATH` | writes the picture as a PNG file at its full pixel size; answers the path and size |
 | `resize WIDTH HEIGHT` | sets the window's content size in points |
