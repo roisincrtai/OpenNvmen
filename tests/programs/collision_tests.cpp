@@ -35,6 +35,14 @@ bool warm(Pixel p) { return p.red > 140 && p.red > p.blue + 45; }
 bool cool(Pixel p) { return p.blue > 110 && p.blue > p.red + 25; }
 bool bright(Pixel p) { return p.brightest() > 235; }
 
+void giveUp(pid_t pid) {
+    if (pid <= 0 || exited(pid, 0ms)) return;
+    ::kill(pid, SIGTERM);
+    if (exited(pid, 5s)) return;
+    ::kill(pid, SIGKILL);
+    ::waitpid(pid, nullptr, 0);
+}
+
 struct Program {
     std::string numen, session;
     pid_t pid = 0;
@@ -54,6 +62,7 @@ struct Program {
             if (exited(pid, 0ms)) return false;
             std::this_thread::sleep_for(50ms);
         }
+        giveUp(pid);
         return false;
     }
 
