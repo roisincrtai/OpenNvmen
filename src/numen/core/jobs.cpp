@@ -112,6 +112,16 @@ struct Injection {
     std::atomic<std::size_t> count{0};
 };
 
+void nameThread(const std::string &name) {
+#if defined(__APPLE__)
+    pthread_setname_np(name.substr(0, 63).c_str());
+#elif defined(__linux__)
+    pthread_setname_np(pthread_self(), name.substr(0, 15).c_str());
+#else
+    (void)name;
+#endif
+}
+
 thread_local const JobSystem *tlsSystem = nullptr;
 thread_local int tlsIndex = -1;
 
@@ -336,8 +346,7 @@ void helpUntil(JobSystem::State &state, int self, bool main, Done done) {
 void workerLoop(JobSystem *system, JobSystem::State *state, int index) {
     tlsSystem = system;
     tlsIndex = index;
-    std::string name = std::format("{}-worker-{}", state->options.name, index);
-    pthread_setname_np(name.substr(0, 63).c_str());
+    nameThread(std::format("{}-worker-{}", state->options.name, index));
     helpUntil(*state, index, false, [state] { return state->stopping.load(std::memory_order_seq_cst); });
     tlsSystem = nullptr;
     tlsIndex = -1;
@@ -600,9 +609,9 @@ std::size_t JobSystem::mainQueued() const { return state_->mainCount.load(std::m
 void JobSystem::service(std::string name, std::function<void(std::stop_token)> body) {
     auto &state = *state_;
     std::lock_guard lock(state.servicesMutex);
-    std::string threadName = std::format("{}-{}", state.options.name, name).substr(0, 63);
+    std::string threadName = std::format("{}-{}", state.options.name, name);
     state.services.emplace_back([threadName, body = std::move(body)](std::stop_token token) {
-        pthread_setname_np(threadName.c_str());
+        nameThread(threadName);
         try {
             body(token);
         } catch (const std::exception &e) {

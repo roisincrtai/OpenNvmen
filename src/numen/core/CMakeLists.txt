@@ -9,7 +9,8 @@ add_library(numen_core STATIC
     reflect.cpp
     serialize.cpp
     files.cpp
-    package.cpp)
+    package.cpp
+    status.cpp)
 target_include_directories(numen_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 target_compile_features(numen_core PUBLIC cxx_std_20)
 target_compile_options(numen_core PRIVATE -Wall -Wextra -Wpedantic)

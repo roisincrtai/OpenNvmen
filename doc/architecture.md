@@ -28,9 +28,13 @@ Each module may use only the modules below it.
 
 ### core
 - **math:** vectors, matrices, quaternions, transforms, bounding volumes, colour spaces; single and double precision for large worlds.
-- **memory:** frame and scratch allocators, pools, per-module budgets with counters that tests read.
-- **jobs:** one shared worker pool for the whole engine, with task graphs, priorities and a main-thread queue. Nothing else creates threads.
-- **reflection and serialization:** types describe their fields once; saving, loading, the editor and scripting all use that description.
+- **memory:** frame and scratch allocators, pools, per-module budgets with counters that tests read. Budgets are named and count bytes, peak, live allocations and failures; the control `status` command reports them.
+- **jobs:** one shared worker pool for the whole engine, with task graphs, priorities and a main-thread queue. Nothing else creates threads: blocking work such as sockets runs as a service thread owned by the pool. Each thread has work-stealing queues, and a thread that waits runs other work meanwhile.
+- **containers and utilities:** small vectors, slot maps with generation-checked handles, ring buffers, interned names, 64-bit hashing, half floats and fixed-point numbers, logging with sinks, and result types for errors.
+- **reflection and serialization:** types describe their fields once; saving, loading, the editor and scripting all use that description. Objects are saved through a tree of plain values, as a checked binary format or as JSON; fields are matched by name and each type carries a version with an upgrade function, so old saves load into new types.
+- **files and time:** folders and packages joined in one mount table, mapped reading, loading on the worker pool; a high-resolution clock and a fixed-step game clock with interpolation.
+
+The interfaces are described in [core.md](core.md).
 
 ### platform
 - Windows, displays (with their real pixel scale), keyboard, mouse, game controllers, files, timing, threads.

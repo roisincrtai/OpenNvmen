@@ -1,5 +1,8 @@
 #include "../check.hpp"
+#include "json.hpp"
+#include "jobs.hpp"
 #include "memory.hpp"
+#include "status.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -51,6 +54,14 @@ void budgets() {
     check(report.front() == '[' && report.find("\"name\":\"tests.budget\"") != std::string::npos &&
               report.find("\"peak\":") != std::string::npos,
           "the report is JSON for the status command");
+    auto parsedReport = json::parse(report);
+    check(parsedReport && parsedReport->isArray() && parsedReport->size() >= 1, "the report parses as JSON");
+    JobSystem jobs(JobOptions{1});
+    auto status = json::parse(coreStatus(&jobs));
+    check(status && (*status)["memory"].isArray() && (*status)["jobs"]["workers"].asInt() == 1 && (*status)["names"].isObject() &&
+              (*status)["log"].contains("errors"),
+          "the core status is one JSON object with memory, jobs, names and log counts");
+    check(json::parse(coreStatus()).ok() && !(*json::parse(coreStatus())).contains("jobs"), "the core status without a job system");
 }
 
 void containers() {

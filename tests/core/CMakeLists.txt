@@ -10,6 +10,6 @@ function(numen_core_test name)
     set_tests_properties(numen.core.${name} PROPERTIES TIMEOUT 300)
 endfunction()
 
-foreach(name math utility containers log memory jobs clock)
+foreach(name math utility containers log memory jobs clock json reflect serialize files budget)
     numen_core_test(${name})
 endforeach()

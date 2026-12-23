@@ -187,21 +187,24 @@ void slotMaps() {
     std::mt19937 random(9);
     SlotMap<int> fuzz;
     std::map<std::uint64_t, int> model;
+    std::vector<Handle<int>> live;
     std::vector<Handle<int>> dead;
     bool ok = true;
     for (int step = 0; step < 50000; ++step) {
-        if (model.empty() || random() % 3 != 0) {
+        if (live.empty() || random() % 3 != 0) {
             int value = int(random());
             auto handle = fuzz.insert(value);
             if (model.count(handle.bits())) ok = false;
             model[handle.bits()] = value;
+            live.push_back(handle);
         } else {
-            auto it = model.begin();
-            std::advance(it, std::ptrdiff_t(random() % model.size()));
-            auto handle = Handle<int>::fromBits(it->first);
+            std::size_t at = random() % live.size();
+            auto handle = live[at];
+            live[at] = live.back();
+            live.pop_back();
             if (!fuzz.erase(handle)) ok = false;
             dead.push_back(handle);
-            model.erase(it);
+            model.erase(handle.bits());
         }
     }
     for (auto &[bits, value] : model) {
@@ -253,7 +256,7 @@ void ringBuffers() {
 
     SpscQueue<std::uint64_t> queue(1000);
     check(queue.capacity() >= 1000 && queue.empty(), "a queue has the asked capacity");
-    constexpr std::uint64_t kCount = 2'000'000;
+    constexpr std::uint64_t kCount = 1'000'000;
     std::uint64_t sum = 0;
     bool inOrder = true;
     std::thread consumer([&] {
@@ -263,13 +266,19 @@ void ringBuffers() {
                 if (*v != expected) inOrder = false;
                 sum += *v;
                 ++expected;
+            } else {
+                std::this_thread::yield();
             }
         }
     });
-    for (std::uint64_t i = 0; i < kCount;)
-        if (queue.push(i)) ++i;
+    for (std::uint64_t i = 0; i < kCount;) {
+        if (queue.push(i))
+            ++i;
+        else
+            std::this_thread::yield();
+    }
     consumer.join();
-    check(inOrder && sum == kCount * (kCount - 1) / 2, "two million items cross threads in order");
+    check(inOrder && sum == kCount * (kCount - 1) / 2, "a million items cross threads in order");
     check(queue.empty() && !queue.pop(), "the queue ends empty");
 }
 

@@ -203,8 +203,10 @@ public:
         return *this;
     }
 
-    template <class M>
-    TypeBuilder &field(std::string name, M T::*member) {
+    template <class M, class C>
+        requires std::is_class_v<C>
+    TypeBuilder &field(std::string name, M C::*member) {
+        static_assert(std::is_same_v<C, T> || std::is_base_of_v<C, T>, "a field must belong to the type or one of its bases");
         static_assert(!std::is_reference_v<M>);
         FieldInfo field;
         field.name = std::move(name);

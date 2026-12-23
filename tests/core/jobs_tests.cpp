@@ -406,8 +406,8 @@ void stress() {
     check(total == expected, std::format("work from five threads at once is all done ({} of {})", total.load(), expected));
 
     for (int round = 0; round < 200; ++round) {
-        JobSystem shortLived(JobOptions{3});
         std::atomic<int> done{0};
+        JobSystem shortLived(JobOptions{3});
         for (int i = 0; i < 20; ++i) shortLived.submit([&done] { ++done; });
         if (round % 2) shortLived.waitIdle();
         if (round % 2 && done != 20) check(false, "a short-lived job system finished its work");

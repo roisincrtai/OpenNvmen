@@ -47,7 +47,12 @@ int openRetrying(const char *path, int flags, mode_t mode = 0) {
 }
 
 std::int64_t modifiedNanoseconds(const struct stat &info) {
-    return std::int64_t(info.st_mtimespec.tv_sec) * 1'000'000'000 + std::int64_t(info.st_mtimespec.tv_nsec);
+#if defined(__APPLE__)
+    const struct timespec &time = info.st_mtimespec;
+#else
+    const struct timespec &time = info.st_mtim;
+#endif
+    return std::int64_t(time.tv_sec) * 1'000'000'000 + std::int64_t(time.tv_nsec);
 }
 
 }
