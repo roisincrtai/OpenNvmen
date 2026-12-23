@@ -1,0 +1,154 @@
+# Physics
+
+The physics module, `numen_physics` in `src/numen/physics`, simulates rigid bodies with collision, contact, friction, joints and sleeping, answers ray, shape-cast and overlap queries, reports triggers, and moves a capsule character. It depends only on `numen_core` and the standard library, and is single-threaded. `physics/physics.hpp` includes everything. Units are metres, kilograms and seconds; gravity is -9.81 m/s² along Y by default.
+
+## Shapes
+
+`Shape` is a value with shared, immutable data:
+
+| Shape | Made by | Notes |
+| --- | --- | --- |
+| sphere | `Shape::sphere(r)` | |
+| box | `Shape::box(halfExtents)` | |
+| capsule | `Shape::capsule(halfHeight, r)` | segment along local Y |
+| convex hull | `Shape::hull(points)` | quickhull |
+| triangle mesh | `Shape::mesh(vertices, triangles)` | static or kinematic only |
+| heightfield | `Shape::heightfield(columns, rows, heights, scale)` | static or kinematic only |
+
+**Convex hulls** are built with quickhull: an initial tetrahedron from extreme points, conflict lists per face, a visible-face search over a directed-edge map, a horizon, and new faces fanned from the farthest point. Coplanar triangles (normals within 1e-4) are merged into polygon faces, which gives box-like hulls their four-point faces in the manifold code. Volume, centroid and inertia come from the tetrahedra of the faces with the covariance method.
+
+**Triangle meshes** keep a median-split BVH over the triangles for overlap and ray queries. **Heightfields** are a grid of samples, row-major (`z * columns + x`), scaled by `scale`; each cell is two triangles, and rays walk the cells with a 2D DDA.
+
+**Mass properties.** `massProperties(density)` returns mass, centre of mass and the inertia tensor about the centre: closed forms for the sphere, box and capsule (cylinder plus two hemispheres with their parallel-axis terms) and the covariance integral for hulls. A body can also be given a mass, which scales the tensor.
+
+**Rays.** Each shape has an exact ray cast returning distance, point, normal and feature. A ray that starts inside a solid hits at distance zero with the normal facing back along the ray.
+
+## Broad phase
+
+`DynamicTree` is a dynamic bounding-volume hierarchy in the Box2D style: leaves hold bounds enlarged by `fatMargin` (0.1 m) and by twice the step's displacement in the direction of travel; a leaf is reinserted only when the tight bounds leave the fat ones, or when the fat bounds have become much too large. Insertion picks the sibling by the surface-area heuristic with a branch-and-bound descent; rotations keep the tree balanced. Queries and ray casts walk the tree with a fixed stack.
+
+The world caches pairs: after the tree is updated, only moved leaves are queried, and a new pair is added to a flat array with a hash lookup by body pair. A pair is destroyed when the fat bounds stop overlapping. Each step, pairs whose tight bounds (plus the speculative distance) do not overlap skip the narrow phase.
+
+## Narrow phase
+
+**GJK** works on the shapes' cores (a point for a sphere, a segment for a capsule, the box, the hull, a triangle) with the radius as a margin, so rounded shapes converge in a few iterations and distances are exact. The simplex solver uses Voronoi regions; a step that does not reduce the distance is undone, and a flat tetrahedron is treated as a triangle, which keeps it robust for nearly coplanar support points. **EPA** expands the GJK simplex into a polytope on the full shapes to find penetration depth, normal and witness points.
+
+Dedicated routines handle the common pairs: sphere-sphere, sphere-capsule, capsule-capsule (with clipping for parallel segments), sphere-box, box-box (separating axes over 15 axes with a bias toward face axes, then reference/incident face clipping) and sphere-triangle. Every other convex pair runs GJK, or EPA when overlapping, and builds a manifold by clipping the supporting features in the contact normal.
+
+**Meshes and heightfields** gather the triangles under the convex shape's bounds, collide each triangle as a convex, drop duplicate points, and snap a triangle normal to the face normal when the contact normal is within about 37 degrees of it, which removes most bumps on internal edges.
+
+**Manifolds** have at most four points. Reduction keeps the deepest point, the one farthest from it, the one that makes the largest triangle with those two, and the one that makes the largest area on the other side. Points carry local positions on both bodies; the next step's points take the impulses of old points within `matchTolerance` (2 cm) on both bodies, which is what makes warm starting work.
+
+Contacts are created within `speculativeDistance` (2 cm) before touching, so the solver can stop bodies arriving at normal speeds before they penetrate.
+
+## Dynamics
+
+Bodies are static, kinematic (moved by velocity, or by `moveKinematic` toward a target pose) or dynamic. A step at the fixed `timeStep` (1/60 s) does:
+
+1. broad phase update and new pairs;
+2. narrow phase on the cached pairs, triggers' enter and exit, and waking across contacts and joints;
+3. the solver;
+4. continuous collision;
+5. sleeping.
+
+`update(elapsed)` runs as many fixed steps as the elapsed time allows (at most `maxSubSteps`) and keeps the remainder for interpolation.
+
+### Solver
+
+The solver is sequential impulses with soft contacts and substeps, after Box2D 3. The bodies taking part are copied into a packed array of solver states, and the contacts into packed constraints, so the inner loops touch only those. Each step is split into `substeps` (4) substeps; each substep:
+
+1. integrates velocities with gravity, forces and damping (semi-implicit Euler);
+2. warm starts: applies the accumulated contact impulses and prepares the joints, which also applies theirs;
+3. runs `velocityIterations` (2) passes over joints and then contacts. Each contact recomputes its current separation from the bodies' motion so far, so speculative contacts and position correction use up-to-date geometry. Normal impulses come first, then the friction cone (Coulomb, combined friction is the geometric mean), and the point order alternates between passes so that no corner of a face is always solved last;
+4. integrates positions, with a cap on the rotation per substep;
+5. relaxes: one pass without position bias, so position correction does not leave bodies with velocity.
+
+After the substeps, restitution is applied once to points that approached faster than `restitutionThreshold` (1 m/s), using the relative velocity from before the solve (combined restitution is the maximum).
+
+**Position correction** is a setting:
+
+- `PositionCorrection::Baumgarte` (default): a soft-constraint form of Baumgarte stabilisation. Penetration beyond `linearSlop` (5 mm) is pushed out as a spring of `contactHertz` (30 Hz, at most a quarter of the substep rate, twice as stiff against static bodies) with damping ratio `contactDampingRatio` (10), limited to `maxCorrectionSpeed` (3 m/s). The soft form scales the impulse so that the correction is stable at any mass ratio and adds no energy.
+- `PositionCorrection::SplitImpulse`: the velocity pass has no bias; a separate pass of `positionIterations` solves pseudo velocities that push out `baumgarte` (0.2) of the penetration beyond the slop per substep and move only positions.
+
+Both are deterministic and both are tested on the tower.
+
+### Sleeping
+
+A body may rest when its centre and every point of its bounding box move slower than `sleepSpeed` (5 cm/s). Bodies joined by touching contacts or joints form islands (union-find each step), and an island falls asleep when all its bodies have rested for `timeToSleep` (0.5 s). Sleeping bodies are not integrated or collided; a contact with a moving body, a joint, a force, an impulse or a change of pose wakes the island.
+
+### Continuous collision
+
+After integration, a dynamic body that moved more than half its inner radius in the step (or any distance, when `continuous` is set on the body) is swept from its start position along its motion by conservative advancement against everything in the swept bounds. If it hits something it is put back at the time of impact, less the slop, and the next step's speculative contact stops it. Rotation is not swept.
+
+## Joints
+
+| Joint | Constrains | Extras |
+| --- | --- | --- |
+| ball | anchor points coincide | |
+| hinge | anchor points coincide, axes aligned | angle limits, motor (speed, max torque) |
+| slider | the anchor stays on the axis, no relative rotation | position limits, motor (speed, max force) |
+| fixed | anchor points coincide, no relative rotation | |
+| distance | distance between two anchors | rigid, spring (frequency, damping ratio), or a min/max range (rope) |
+
+Joints are solved with the contacts in each substep, with warm starting, and corrected with a Baumgarte bias on the substep. Limits are speculative: a limit only pushes when the joint would pass it in this substep. Bodies joined by a joint do not collide with each other unless `collideConnected` is set (it is set by default for distance joints). `hingeAngle`, `sliderPosition` and `jointDistance` read a joint's state; `setMotor` and `setLimit` change it.
+
+## Queries and triggers
+
+- `rayCast`, `rayCastAll`: the nearest or every hit along a ray.
+- `shapeCast(shape, pose, translation)`: the first time of impact of a moving shape, by conservative advancement; shapes that start overlapping are ignored.
+- `overlap(shape, pose)`, `overlapBounds(bounds)`: bodies touching a shape or bounds.
+
+Every query takes a `QueryFilter`: a layer mask, one body to ignore, and whether triggers count. Bodies collide when each one's layer is in the other's mask.
+
+A body with `trigger` set takes part in no contact. Each step the world reports `TriggerEvent`s for bodies that started or stopped overlapping a trigger, including when either is destroyed.
+
+## Character controller
+
+`CharacterController` moves a capsule through the world kinematically, by shape casts against the static and kinematic bodies its filter accepts:
+
+- **slide:** up to `iterations` (4) sweeps per move; on each hit the remaining motion is projected onto the hit plane, and when two planes meet it slides along their crease. A surface steeper than `maxSlope` (45 degrees) is treated as a wall for horizontal motion, so the character cannot walk up it.
+- **steps:** when horizontal motion is blocked, the controller tries to rise by `stepHeight` (0.35 m), move, and come back down. It keeps the stepped move only if it lands on walkable ground no higher than the step height and gets further.
+- **ground:** after each move, a downward sweep of `snapDistance` (0.2 m) finds the ground, snaps the character to it if it was grounded, and decides `grounded()`. The edge of a walkable surface counts as ground.
+- **gravity and jumps:** `update(dt, walkVelocity)` adds gravity while airborne; `jump(speed)` leaves the ground.
+
+The capsule keeps `skin` (1 cm) from surfaces. The controller does not push dynamic bodies.
+
+## Determinism
+
+Given the same calls in the same order, a world produces bit-identical results on one machine and build: there are no threads, all containers are arrays or ordered by index, the hash map is used only for lookups, and iteration orders depend only on creation order and the data. The determinism test runs a 120-body scene with every shape, a heightfield, a joint and a trigger three times for 10 seconds and compares every position, rotation and velocity bit for bit and every trigger event, for both position correction modes.
+
+## Tests
+
+| Suite | Checks | What |
+| --- | --- | --- |
+| `numen.physics.shapes` | 39 | mass properties against closed forms, hulls of known solids, exact ray distances against every shape, rays from inside |
+| `numen.physics.tree` | 16 | tree consistency and depth through inserts, moves and removals, fat bounds holding tight ones, node reuse, ray traversal visiting exactly the crossed boxes, pair caching |
+| `numen.physics.collision` | 45 | GJK distances and EPA depths on known cases, nearly flat simplices, manifolds for face, edge and corner contacts, reduction to four points, casts |
+| `numen.physics.queries` | 30 | exact ray hits on turned and rounded shapes, nearest and all hits, masks, ignored bodies and triggers in queries, shape casts, overlaps, trigger enter and exit events, collision masks |
+| `numen.physics.dynamics` | 40 | free fall against the semi-implicit formula, projectile range, momentum and energy in elastic collisions, inelastic collisions, a ball bouncing back to its height, a 10-box tower standing for 10 simulated seconds with both correction modes, a pyramid, sleeping, waking and islands, static and sliding friction on a slope, a bullet against a thin wall with and without CCD, resting on heightfields and meshes, kinematic bodies, free spin |
+| `numen.physics.joints` | 23 | hinged pendulum period within 1 % of the physical-pendulum formula, ball chain, hinge limits and motor, slider limits and motor, fixed joint through a fall, rigid, rope and spring distance joints |
+| `numen.physics.character` | 18 | landing, standing and jumping height, climbing a 0.3 m step and refusing a 0.5 m one, stopping at a 60 degree slope and walking a 25 degree one up and down, sliding along walls, walking a heightfield and a triangle mesh |
+| `numen.physics.determinism` | 6 | bit-identical runs as above |
+| `numen.physics.stress` | 6 | 2000 mixed bodies into a walled box |
+
+### Stress test
+
+2000 bodies (spheres, boxes, capsules and hulls, a quarter each) are dropped in 20 layers into a 12 m by 12 m box with walls and simulated for 600 steps (10 s). The test checks that no body leaves the box or falls through the floor, that the pile settles (its top under 6 m) and falls asleep, and that the processor time per step stays within a mean of 50 ms and a worst step of 250 ms. It measures processor time (`std::clock`) as well as wall time, because the build machine is often shared.
+
+Measured on an Apple M4 (10 cores) with Apple clang 21 at `-O2`, while the machine was heavily loaded by other builds (load average 60 to 140), so these figures are pessimistic:
+
+| | mean | median | 95th percentile | worst |
+| --- | --- | --- | --- | --- |
+| processor time | 26 ms | 32 ms | 42 ms | 51 ms |
+| wall time | 37 ms | 35 ms | 90 ms | 239 ms |
+
+At the peak there are about 41,000 cached pairs, 6,600 touching pairs and 10,300 contact points, all 2000 bodies awake in one island; the pile falls asleep after about 8 seconds, after which a step costs about 1 ms. Roughly half of an awake step is the narrow phase and half the solver.
+
+## Not done
+
+- Internal edges of meshes and heightfields are handled only by normal snapping, not by adjacency information.
+- No compound shapes, no scaled shapes, no soft bodies, cloth or vehicles.
+- No gyroscopic term in the angular integration.
+- Continuous collision is linear only; fast-spinning thin bodies can still tunnel.
+- Single-threaded: islands and constraint colouring are not yet used for parallelism.
+- The character controller does not push dynamic bodies or ride moving platforms.
