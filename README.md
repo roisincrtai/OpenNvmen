@@ -2,54 +2,23 @@
 
 # Open Numen
 
-Open Numen is a general-purpose, open-source game engine for 2D and 3D games, written from scratch in C++20. Its aim is the scale and quality of the large commercial engines: physically based rendering, ray-traced light, large streamed worlds, skeletal animation, physics, spatial audio, scripting and tools, in one coherent codebase with no third-party dependencies.
+Open Numen is a general-purpose, open-source engine for 2D and 3D games, written from scratch in C++20 with a Swift host on macOS. One codebase holds:
 
-The project is at its very beginning. This first version holds the build, the layout, the design, the core math, the control socket with its command-line tool, and a windowed example drawn with Metal or OpenGL. Everything else is planned in [doc/architecture.md](doc/architecture.md).
+- **Two graphics back ends**: Metal and OpenGL 4.1 behind one interface, plus a processor tracer that every GPU picture is checked against.
+- **Light tracing**: raster, hybrid (traced shadows, reflections, refraction and one bounce of indirect light) and full path tracing. It uses its own bounding volume hierarchies, Metal hardware ray tracing where the GPU has it, and a spatiotemporal denoiser ([doc/light.md](doc/light.md)).
+- **Procedural worlds and effects**: terrain, wind waves, water, clouds, atmosphere and space scenes, with lava, particles, volumes, lightning, heat haze and galaxy mergers computed from small recipes ([doc/effects.md](doc/effects.md)).
+- **Physics**: rigid bodies with contacts, friction, joints and sleeping, ray, shape-cast and overlap queries, triggers and a capsule character ([doc/physics.md](doc/physics.md)).
+- **Animation**: skeletons, clips, blending and layers, state machines, inverse kinematics and skinning ([doc/animation.md](doc/animation.md)).
+- **Navigation**: steering for agents, including seek, pursue, evade, wander, separation, avoidance, formations, banking and intercept aiming.
+- **Synthesized spatial audio**: a mixer with buses and effects, voice limits, streamed music with crossfades, 3D positional sound, occlusion and reverb zones. The samples compute their sounds in code ([doc/audio.md](doc/audio.md)).
+- **Scenes and assets**: entities, components, transform hierarchies, prefabs, level streaming, and a glTF 2.0 reader with its own JSON reader ([doc/scene.md](doc/scene.md), [doc/assets.md](doc/assets.md)).
+- **Control over a local socket**: every program can be driven, inspected and screenshotted from the `numen` command-line tool. This is how the tests play every sample and game ([doc/control.md](doc/control.md)).
 
-## Gallery
-
-Every picture is a `numen screenshot` of a running example at 1280x720 points, Metal on the left and OpenGL on the right. A scene was paused at the same instant on both, so the two back ends show the same picture. The scenes are live: every frame is simulated and drawn again.
-
-| Example | Metal | OpenGL |
-|---|---|---|
-| **ocean**: a fleet of Renaissance ships (two galleons, a carrack and a caravel, all built in code) sailing on wind waves at many scales, pitching and rolling with the swell, with foam that builds and fades, sun glitter, drifting clouds and a moving sun | <img src="doc/screenshots/ocean-metal.png" width="400"> | <img src="doc/screenshots/ocean-opengl-small.png" width="400"> |
-| **mountains**: snow peaks in a 22 km range under a day's sun, drifting clouds with moving shadows, haze, a slow flight through the valleys | <img src="doc/screenshots/mountains-metal.png" width="400"> | <img src="doc/screenshots/mountains-opengl-small.png" width="400"> |
-| **lake**: a mountain lake mirroring its peaks and clouds, with ripples, wind gusts, rain showers ringing the water and a drifting boat | <img src="doc/screenshots/lake-metal.png" width="400"> | <img src="doc/screenshots/lake-opengl-small.png" width="400"> |
-| **platformer**: Sorrel the fox explorer runs, jumps and stomps through a dusk forest and a crystal cave, collecting glowing seeds past rolling beetles, hopping slimes, crates, springs and moving platforms; every sprite, tile and sound is computed, and nothing is stored | <img src="doc/screenshots/platformer-metal.png" width="400"> | <img src="doc/screenshots/platformer-opengl.png" width="400"> |
-| **soundscape**: spatial audio | <img src="doc/screenshots/soundscape-metal.png" width="400"> | <img src="doc/screenshots/soundscape-opengl.png" width="400"> |
-| **hello**: a 2D picture | <img src="doc/screenshots/hello-metal.png" width="400"> | <img src="doc/screenshots/hello-opengl.png" width="400"> |
-
-Live frame rate while playing at 1280x720 on a 60 Hz display, read from `numen status` (`fps` and `gpu_ms`) on an Apple silicon Mac shared with other work:
-
-| Example | Metal | OpenGL |
-|---|---|---|
-| ocean | 60 fps, GPU 7.5 to 11.5 ms | 58 to 60 fps, GPU 11 to 13 ms |
-| mountains | 60 fps, GPU 7 to 10 ms | 59 to 60 fps, GPU 10 to 11.5 ms |
-| lake | 60 fps, GPU 3.5 to 13 ms | 60 fps, GPU 10.5 to 12.5 ms |
-| platformer | 60 fps (GPU 0.5 ms) | 60 fps (GPU 8.7 ms) |
-| hello | 60 fps, GPU 0.3 ms | 60 fps, GPU 0.2 ms |
-
-Each window shows its frame rate in its top-left corner; `numen overlay off` hides it, and it never appears in a screenshot.
-
-## Principles
-
-- **One engine for 2D and 3D.** Sprites, tile maps and 2D light share the renderer, scene and tools with full 3D.
-- **Several graphics back ends behind one interface.** Metal and OpenGL first, both complete and general purpose, with a processor back end as the exact reference that every picture test compares against.
-- **Light first.** Rasterized physically based shading, hybrid ray-traced shadows, reflections and transparency, and a full path tracer with a denoiser, on every back end.
-- **Tested in full.** Every module has unit tests; every back end must match the reference picture; every example runs as a real windowed program driven from the command line through a local socket, so a whole game can be played and checked by a script.
-- **Nothing borrowed.** Standard C++20, the platform's own system frameworks, and code written for this project. No third-party packages.
-
-## Layout
-
-```
-CMakeLists.txt    build definition (standalone or add_subdirectory)
-src/numen/        the engine, one folder per module
-tests/            unit, picture and program tests
-examples/         small programs that show and test the engine
-doc/              design, guides and the logo
-```
+Nothing is borrowed. Open Numen uses standard C++20, the platform's own system frameworks, and code written for this project. Multimedia decoding comes from nxmpeg, a companion framework included as a git submodule. No sample stores a mesh, texture or sound file: every shape, picture and sound is computed when the program starts.
 
 ## Building
+
+Open Numen builds with CMake alone. It requires CMake 3.25 and a C++20 compiler, and on macOS also Xcode with Swift 5.9 or later. macOS is the first platform; Windows and Linux will follow the same interfaces. Clone with `--recursive`, or run `git submodule update --init` in an existing clone, so that `submodules/nxmpeg` is present. Then:
 
 ```
 cmake --preset default
@@ -57,22 +26,101 @@ cmake --build --preset default
 ctest --preset default
 ```
 
-Open Numen builds with CMake alone: no other build tool is used. It requires CMake 3.25 and a C++20 compiler; on macOS also Xcode with Swift 5.9 or later. macOS is the first platform; Windows and Linux follow the same interfaces.
+| Preset | What it does |
+|---|---|
+| `cmake --preset default` | configures an Xcode build in `build/artifacts` |
+| `cmake --build --preset default` | builds the Release configuration |
+| `cmake --build --preset debug` | builds the Debug configuration |
+| `ctest --preset default` | runs every unit, picture and program test of the Release build |
 
-The tests open real windows: each example is started, driven and checked through its control socket.
+The samples and the `numen` tool are put in `build/unsigned` (the `NUMEN_RUNNABLE_DIRECTORY` cache variable moves them). Open Numen also builds inside another project with `add_subdirectory`.
+
+The program tests open real windows. Each sample is started, driven and checked through its control socket, on Metal and on OpenGL.
+
+## Samples
+
+Every sample is a windowed program that runs live: each frame is simulated and drawn again. Each starts on Metal, or on OpenGL with `--graphics opengl`. Every picture below is a `numen screenshot` taken by the program tests, Metal on the left and OpenGL on the right, from a scene paused at the same instant on both back ends.
+
+| Sample | Metal | OpenGL |
+|---|---|---|
+| **ocean** (`examples/ocean`, Ocean.app): a fleet of Renaissance ships (two galleons, a carrack and a caravel, all built in code) sails on wind waves at many scales. The ships pitch and roll with the swell, and the sea shows foam that builds and fades, sun glitter, drifting clouds and a moving sun | <img src="doc/screenshots/ocean-metal.png" width="400"> | <img src="doc/screenshots/ocean-opengl.png" width="400"> |
+| **mountains** (`examples/mountains`, Mountains.app): snow peaks in a 22 km range under a day's sun, with drifting clouds and their moving shadows, haze, and a slow flight through the valleys | <img src="doc/screenshots/mountains-metal.png" width="400"> | <img src="doc/screenshots/mountains-opengl.png" width="400"> |
+| **lake** (`examples/lake`, Lake.app): a mountain lake mirrors its peaks and clouds, with ripples, wind gusts, rain showers ringing the water and a drifting rowing boat | <img src="doc/screenshots/lake-metal.png" width="400"> | <img src="doc/screenshots/lake-opengl.png" width="400"> |
+| **volcano** (`examples/volcano`, Volcano.app): an island volcano at dusk. Lava runs down five channels into the sea and steams where it meets the water. A fountain of 3,500 sparks, lava bombs and 5,000 drifting embers rise into a lit ash plume, lightning flashes inside the plume, and heat haze shimmers over the crater and flows, all seen from a slow orbit | *screenshot to come* | *screenshot to come* |
+| **alien-star** (`examples/alien-star`, AlienStar.app): an orange star with a pulsing surface, a corona and seven plasma prominences; a banded, ringed gas giant with a rocky moon; a twelve-part asteroid belt; and a nebula and star field with bloom and lens flare | *screenshot to come* | *screenshot to come* |
+| **battle-station** (`examples/battle-station`, BattleStation.app): a moon-sized space station plated in machinery, with an equatorial trench, meridian ribs, thousands of surface blocks and a polar crown whose lens, core and plasma beam pulse as it charges. Patrol ships circle it in front of a planet with an atmosphere. The camera dives into the trench, runs along a rib and climbs over the pole | *screenshot to come* | *screenshot to come* |
+| **machine-world** (`examples/machine-world`, MachineWorld.app): a planet built of machinery under an atmosphere, turning through a two-minute day. It has a city of towers, glowing seams, turning gears, sliding plates and pistons, pipes and beacons, and an orbiting moon. The flight starts in orbit, drops between the towers and climbs back out, and detail appears with altitude | *screenshot to come* | *screenshot to come* |
+| **star-battle** (`examples/star-battle`, StarBattle.app): two fleets of 16 fighters each and their shielded capital ships fight above a planet. The fighters fly in formation, then pursue, evade and weave by steering behaviours and aim with lead. Bolts hit by ray tests, shields ripple where they are struck, and fighters explode into debris and launch again. The camera cuts between chase, over-the-shoulder, orbit and capital-ship shots | *screenshot to come* | *screenshot to come* |
+| **collision** (`examples/collision`, Collision.app): two disc galaxies of 48,000 stars, with gas and massive halos, fall together and merge on the 2D canvas stage, seen from a camera that circles the pair over a star field. It answers `merger` with the time, separation and number of stars thrown loose | *screenshot to come* | *screenshot to come* |
+| **palace** (`examples/palace`, Palace.app): a light-traced Roman atrium with fluted Corinthian columns, a rippling impluvium under an opening in the roof, fresco walls, a marble floor, flickering bronze braziers and cypresses beyond the arches. The sun crosses the sky while the camera walks. It switches between raster, hybrid and path tracing with `light mode` | <img src="doc/screenshots/palace-metal.png" width="400"> | *screenshot to come* |
+| **pharaoh** (`examples/pharaoh`, Pharaoh.app): a light-traced Egyptian temple. Outside, in late-afternoon light, stand pylons with relief friezes, colossi, obelisks, swaying palms and walking figures. The camera then climbs into a hypostyle hall with papyrus columns, a star ceiling, lotus pools and a gilded throne, lit by lamps and by shafts of sun from roof slits | *screenshot to come* | *screenshot to come* |
+| **platformer** (`examples/platformer`, Platformer.app): Sorrel the fox explorer runs, jumps and stomps through a dusk forest and a crystal cave, collecting glowing seeds past rolling beetles, hopping slimes, crates, springs and moving platforms. Every sprite, tile and sound is computed, and nothing is stored. Controls are under [Games](#games) | <img src="doc/screenshots/platformer-metal.png" width="400"> | <img src="doc/screenshots/platformer-opengl.png" width="400"> |
+| **soundscape** (`examples/soundscape`, Soundscape.app): spatial audio. A synthesized drone circles the listener with Doppler and is occluded as it passes behind a wall; chimes ring every four seconds over a wind bed and a looping theme in a reverb zone, and meters show each bus. It answers `audio` and `scene` | <img src="doc/screenshots/soundscape-metal.png" width="400"> | <img src="doc/screenshots/soundscape-opengl.png" width="400"> |
+| **hello** (`examples/hello`, Hello.app): the smallest program, a 2D picture of two triangles | <img src="doc/screenshots/hello-metal.png" width="400"> | <img src="doc/screenshots/hello-opengl.png" width="400"> |
+
+Each window shows its frame rate in its top-left corner. `numen overlay off` hides it, and it never appears in a screenshot.
+
+Live frame rate while playing at 1280x720 points on a 60 Hz display, read from `numen status` (`fps` and `gpu_ms`) on an Apple silicon Mac shared with other work:
+
+| Sample | Metal | OpenGL |
+|---|---|---|
+| ocean | 60 fps, GPU 7.5 to 11.5 ms | 58 to 60 fps, GPU 11 to 13 ms |
+| mountains | 60 fps, GPU 7 to 10 ms | 59 to 60 fps, GPU 10 to 11.5 ms |
+| lake | 60 fps, GPU 3.5 to 13 ms | 60 fps, GPU 10.5 to 12.5 ms |
+| platformer | 60 fps (GPU 0.5 ms) | 60 fps (GPU 8.7 ms) |
+| hello | 60 fps, GPU 0.3 ms | 60 fps, GPU 0.2 ms |
+
+## Games
+
+The demo games show what the engine can do in a whole game: play, physics, effects and synthesized sound together. Like the samples, they compute everything they show and play.
+
+| Game | Controls | Metal | OpenGL |
+|---|---|---|---|
+| **Platformer** (`examples/platformer`): two levels, DUSK FOREST and CRYSTAL HOLLOW, with seeds to collect, enemies to stomp, springs and moving platforms | left and right arrows or A and D move; space, up, W or Z jump; shift or X run; R restarts the level | <img src="doc/screenshots/platformer-metal.png" width="300"> | <img src="doc/screenshots/platformer-opengl.png" width="300"> |
+
+More games are on the way under `games/`: an original 2D side-scroller and three 3D showcase games. Each will be listed here with its controls and screenshots.
 
 ## Driving a program from the command line
 
-Every program built with Open Numen listens on a local socket named by its session. The `numen` tool talks to it:
+Every program built with Open Numen listens on a local Unix socket named by its session, and the `numen` tool talks to it. A request is one line of text and the answer is one line of JSON. Every program answers `status`, `screenshot`, `pixel`, `resize`, `key` and `quit`. Scenes also answer `pause`, `resume`, `time`, `step`, `camera`, `sun` and `features`, canvases answer `pause`, `resume`, `time` and `step`, and the light-traced samples answer `light`.
 
 ```
-build/unsigned/Hello.app/Contents/MacOS/Hello --session demo --graphics opengl &
+build/unsigned/Ocean.app/Contents/MacOS/Ocean --session demo --graphics opengl &
 build/unsigned/numen --session demo status
-build/unsigned/numen --session demo screenshot hello.png
+build/unsigned/numen --session demo pause
+build/unsigned/numen --session demo screenshot ocean.png
 build/unsigned/numen --session demo quit
 ```
 
-The commands and answers are described in [doc/control.md](doc/control.md).
+Programs take `--session NAME`, `--graphics metal|opengl`, `--size WIDTHxHEIGHT`, `--resolution points|retina` and `--render-scale full|adaptive`. The commands, options and answers are described in [doc/control.md](doc/control.md).
+
+## Layout
+
+```
+CMakeLists.txt      build definition (standalone or add_subdirectory)
+CMakePresets.json   the configure, build and test presets
+src/numen/          the engine, one folder per module
+examples/           the samples, each a small program that shows and tests the engine
+tests/              unit, picture and program tests
+doc/                design, guides, the logo and the screenshots
+scripts/            packaging of the built apps
+submodules/nxmpeg   the multimedia framework that audio decodes with
+```
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [architecture.md](doc/architecture.md) | the design: modules, dependencies, rules, testing and build order |
+| [core.md](doc/core.md) | memory, jobs, containers, names, numbers, logging, reflection, serialization, files and time |
+| [scene.md](doc/scene.md) | entities, components, transforms, cameras, lights, prefabs, streaming and the scene format |
+| [assets.md](doc/assets.md) | the glTF 2.0 reader and mesh preparation |
+| [animation.md](doc/animation.md) | clips, poses, blending, state machines, inverse kinematics and skinning |
+| [physics.md](doc/physics.md) | rigid bodies, collision, joints, queries, triggers and the character |
+| [light.md](doc/light.md) | ray tracing, path tracing, the denoiser and the palace and pharaoh samples |
+| [effects.md](doc/effects.md) | natural phenomena computed from recipes |
+| [audio.md](doc/audio.md) | the mixer, sounds, music, spatial sound and reverb |
+| [control.md](doc/control.md) | sessions, the control socket, every command and the `numen` tool |
 
 ## License
 
