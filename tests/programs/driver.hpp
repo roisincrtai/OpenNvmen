@@ -109,9 +109,8 @@ inline bool pngOf(const std::string &path, long width, long height) {
     return big(16) == width && big(20) == height;
 }
 
-inline bool unfocused(const std::string &status) {
-    return status.find("\"active\":false") != std::string::npos && status.find("\"key\":false") != std::string::npos &&
-           number(status, "level").value_or(0) < 0;
+inline bool shown(const std::string &status) {
+    return status.find("\"visible\":true") != std::string::npos && number(status, "level").value_or(-1) == 0;
 }
 
 inline std::optional<double> decimal(const std::string &json, const std::string &key) {

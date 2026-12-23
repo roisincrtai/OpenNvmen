@@ -120,7 +120,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(decimal(status.out, "fps").has_value() && decimal(status.out, "gpu_ms").has_value() && status.out.find("\"overlay\":true") != std::string::npos,
           "status reports fps, GPU time and the overlay, which is on by default: " + status.out);
     check(status.out.find("\"visible\":true") != std::string::npos, "the window is shown");
-    check(unfocused(status.out), "the program does not take focus and its window sits below every normal window: " + status.out);
+    check(shown(status.out), "the window is shown at the normal level: " + status.out);
     check(numbers(status.out, "size") == std::vector<long>{1280, 720}, "the window is 1280x720 points");
     check(numbers(status.out, "pixels") == std::vector<long>{1280, 720}, "a scene draws one pixel per point by default");
     check(number(status.out, "triangles").value_or(0) > 1000, "the scene has meshes: " + status.out);
@@ -151,7 +151,7 @@ int play(const std::string &program, const std::string &numen, const std::string
           std::to_string(rate) + " fps at " + std::to_string(refresh) + " Hz");
     std::printf("%s %s playing at 1280x720: %.1f fps at %.0f Hz, gpu %.2f ms, frame interval %.2f ms\n", example.c_str(), graphics.c_str(), rate, refresh, gpu, frame);
     check(gpu > 0 && gpu < kFrameBudget, "the GPU draws a frame within the 60 Hz budget of 16.7 ms (median of five 60-frame averages): " + std::to_string(gpu));
-    check(frame > 0 && frame < 25, "frames follow each other at close to 60 Hz while another app has focus: " + std::to_string(frame));
+    check(frame > 0 && frame < 25, "frames follow each other at close to 60 Hz: " + std::to_string(frame));
 
     Image moving1 = p.shot("moving1");
     std::this_thread::sleep_for(400ms);
@@ -208,7 +208,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"resize", "1000", "600"});
     p.ask({"resize", "1280", "720"});
     Ran late = p.ask({"status"});
-    check(unfocused(late.out), "the program still has no focus after screenshots, resizes and scene commands: " + late.out);
+    check(shown(late.out), "the window is still shown after screenshots, resizes and scene commands: " + late.out);
     Ran resumed = p.ask({"resume"});
     check(resumed.out.find("\"paused\":false") != std::string::npos, "resume is answered: " + resumed.out);
     double start = decimal(resumed.out, "time").value_or(-1);

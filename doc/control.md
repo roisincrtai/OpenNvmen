@@ -4,12 +4,12 @@ Every program built with Open Numen can be driven from outside while its window 
 
 ## Focus
 
-A program never takes focus and never covers another window. Its window is put on screen at a level below every normal window, ordered behind the others, without activating the program or becoming the key window, so whatever app the person is using keeps the keyboard and stays on top. The program draws one frame for each refresh of the display, and keeps drawing at that rate while it is behind other windows. Tests never rely on focus: input for a program will be sent through control commands, which the host delivers to the engine as key and mouse events.
+Every program has a Dock icon and shows its window at the normal level. Whoever starts it, the window comes to the front, becomes the key window and the program becomes the active app. The program draws one frame for each refresh of the display, and keeps drawing at that rate while it is behind other windows. Tests never rely on focus: input for a program will be sent through control commands, which the host delivers to the engine as key and mouse events.
 
 ## Sessions and sockets
 
 - A program starts as a named session, `--session NAME`; the name is 1 to 40 letters, digits, `-`, `_` or `.`. The default is `default`.
-- A program never takes focus and never covers another program's window: its window sits at a level below normal windows, the program is never activated, and it never becomes the key window. Input for tests comes through control commands.
+- A program always shows its window: it comes to the front at the normal level and becomes the active app. Input for tests comes through control commands.
 - The program listens on a Unix domain socket at `$TMPDIR/open-numen-UID/NAME.sock`. The folder and the socket can be opened only by the user who started the program.
 - Two programs cannot share a session. A socket file left by a program that ended is replaced.
 
@@ -25,7 +25,7 @@ A program never takes focus and never covers another window. Its window is put o
 | Command | Answer |
 |---|---|
 | `ping` | `{"ok":true}` |
-| `status` | engine, version, session, title, graphics (`metal` or `opengl`), frames drawn, seconds running, window size in points, picture size in pixels, scale, whether the window is visible, whether the program is the `active` app and its window the `key` window (both always false unless the person clicks it), the window `level` (below every normal window), the stage (`picture` or `scene`), the frame rate `fps`, the display's `refresh_hz`, whether the frame rate `overlay` is shown, and frame timings: `frame_ms` (time between frames), `cpu_ms` (time to prepare and submit a frame) and `gpu_ms` (time the GPU spends on a frame), each averaged over the last 60 frames. A scene also reports its `time`, whether it is `paused`, and its `meshes` and `triangles` |
+| `status` | engine, version, session, title, graphics (`metal` or `opengl`), frames drawn, seconds running, window size in points, picture size in pixels, scale, whether the window is visible, whether the program is the `active` app and its window the `key` window, the window `level` (0, the normal level), the stage (`picture` or `scene`), the frame rate `fps`, the display's `refresh_hz`, whether the frame rate `overlay` is shown, and frame timings: `frame_ms` (time between frames), `cpu_ms` (time to prepare and submit a frame) and `gpu_ms` (time the GPU spends on a frame), each averaged over the last 60 frames. A scene also reports its `time`, whether it is `paused`, and its `meshes` and `triangles` |
 | `pixel X Y` | `rgba` of the pixel at X, Y, counted in pixels from the top left |
 | `screenshot PATH` | writes the picture as a PNG file at its full pixel size; answers the path and size |
 | `resize WIDTH HEIGHT` | sets the window's content size in points |

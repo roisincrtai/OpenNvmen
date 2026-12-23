@@ -148,8 +148,7 @@ int main(int argc, char **argv) {
         }
         check(shown.out.find("\"visible\":true") != std::string::npos, "the window is shown: " + shown.out);
         check(number(shown.out, "frames").value_or(0) >= 10, "the soundscape draws frames");
-        check(shown.out.find("\"active\":false") != std::string::npos, "the soundscape never takes focus");
-        check(number(shown.out, "level").value_or(0) < 0, "the soundscape's window sits below every normal window");
+        check(number(shown.out, "level").value_or(-1) == 0, "the soundscape's window is shown at the normal level");
 
         Ran first = ask({"audio", "status"});
         std::printf("%s\n", first.out.c_str());
@@ -200,7 +199,6 @@ int main(int argc, char **argv) {
             Ran centre = ask({"pixel", std::to_string(static_cast<long>(pixels[0] / 2)), std::to_string(static_cast<long>(pixels[1] / 2))});
             check(alike(numbers(centre.out, "rgba"), {99, 102, 241, 255}), "the listener is drawn in the middle: " + centre.out);
         }
-        check(ask({"status"}).out.find("\"active\":false") != std::string::npos, "the soundscape has still not taken focus");
         check(ask({"audio", "status"}).out.find("\"output\":0") != std::string::npos, "the soundscape stayed silent to the end");
         check(ask({"quit"}).status == 0, "quit is answered");
     }

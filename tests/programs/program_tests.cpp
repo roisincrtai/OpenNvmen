@@ -49,9 +49,8 @@ int main(int argc, char **argv) {
         check(status.status == 0 && status.out.find("\"graphics\":\"" + graphics + "\"") != std::string::npos, "status names the graphics: " + status.out);
         check(number(status.out, "frames").value_or(0) >= 5, "the program draws frames");
         check(status.out.find("\"visible\":true") != std::string::npos, "the window is shown");
-        check(status.out.find("\"active\":false") != std::string::npos, "the program never takes focus from the active window");
-        check(number(status.out, "level").value_or(0) < 0, "the window sits below every normal window, so it never covers another program's window");
-        check(unfocused(status.out), "the program does not take focus from the app in front: " + status.out);
+        check(number(status.out, "level").value_or(-1) == 0, "the window sits at the normal level, shown behind the active window");
+        check(shown(status.out), "the window is shown at the normal level: " + status.out);
         auto size = numbers(status.out, "size");
         auto pixels = numbers(status.out, "pixels");
         check(size == std::vector<long>{320, 240}, "the window has the asked size");
@@ -80,7 +79,7 @@ int main(int argc, char **argv) {
             std::this_thread::sleep_for(20ms);
         }
         check(numbers(after.out, "size") == std::vector<long>{400, 300}, "the new size is reported: " + after.out);
-        check(unfocused(after.out), "the program still has no focus after a screenshot and a resize");
+        check(shown(after.out), "the window is still shown after a screenshot and a resize");
         auto bigger = numbers(after.out, "pixels");
         if (bigger.size() == 2) {
             Ran centre = ask({"pixel", std::to_string(bigger[0] / 2), std::to_string(bigger[1] / 2)});
@@ -90,12 +89,11 @@ int main(int argc, char **argv) {
         check(unknown.status == 1 && unknown.out.find("unknown command fly") != std::string::npos, "an unknown command is an error");
         Ran bad = ask({"pixel", "x"});
         check(bad.status == 1, "a command with wrong arguments is an error");
-        check(ask({"status"}).out.find("\"active\":false") != std::string::npos, "the program still has not taken focus after every command");
         Ran listed = run({numen, "sessions"});
         check(listed.out.find(session) != std::string::npos, "the running program is listed among sessions");
         Ran last = ask({"status"});
-        check(unfocused(last.out), "the program still has no focus after every command");
-        check(number(last.out, "frames").value_or(0) > number(after.out, "frames").value_or(0), "an unfocused window keeps drawing");
+        check(shown(last.out), "the window is still shown after every command");
+        check(number(last.out, "frames").value_or(0) > number(after.out, "frames").value_or(0), "the window keeps drawing");
         Ran quit = ask({"quit"});
         check(quit.status == 0, "quit is answered: " + quit.out);
     }

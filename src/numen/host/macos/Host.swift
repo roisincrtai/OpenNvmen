@@ -125,11 +125,9 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         commands[name] = command
     }
 
-    private let openedByUser = getppid() == 1 && Bundle.main.bundleIdentifier != nil
-
     public func run() -> Never {
         let application = NSApplication.shared
-        application.setActivationPolicy(openedByUser ? .regular : .accessory)
+        application.setActivationPolicy(.regular)
         awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled],
                                                        reason: "drawing every frame while other windows are in front")
         application.delegate = self
@@ -167,13 +165,8 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.center()
-        if openedByUser {
-            window.makeKeyAndOrderFront(nil)
-            NSApplication.shared.activate()
-        } else {
-            window.level = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1)
-            window.order(.below, relativeTo: 0)
-        }
+        window.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
         self.graphics = graphics
         self.window = window
         let link = graphics.view.displayLink(target: self, selector: #selector(displayed(_:)))
