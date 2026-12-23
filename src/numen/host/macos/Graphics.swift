@@ -54,17 +54,22 @@ let multisamples = 1
 struct RenderScale {
     private(set) var value = 1.0
     private var checked = Date()
+    private var settled = false
 
     mutating func adapt(gpu: Double, budget: Double) {
         let now = Date()
-        guard now.timeIntervalSince(checked) >= 1, gpu > 0, budget > 0 else { return }
+        guard now.timeIntervalSince(checked) >= (settled ? 3 : 1), gpu > 0, budget > 0 else { return }
         checked = now
-        if gpu > budget * 0.8 {
-            value = max(0.6, value - 0.1)
-        } else if gpu < budget * 0.5 {
-            value = min(1, value + 0.1)
+        var next = value
+        if !settled {
+            settled = true
+            if gpu > budget * 0.7 { next = (value * (budget * 0.6 / gpu).squareRoot() * 10).rounded(.down) / 10 }
+        } else if gpu > budget * 0.9 {
+            next = value - 0.1
+        } else if gpu < budget * 0.4 {
+            next = value + 0.1
         }
-        value = (value * 10).rounded() / 10
+        value = min(1, max(0.6, (next * 10).rounded() / 10))
     }
 }
 
