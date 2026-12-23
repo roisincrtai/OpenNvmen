@@ -154,6 +154,7 @@ int main(int argc, char **argv) {
         check(status.status == 0 && status.out.find("\"graphics\":\"" + graphics + "\"") != std::string::npos, "status names the graphics: " + status.out);
         check(number(status.out, "frames").value_or(0) >= 5, "the program draws frames");
         check(status.out.find("\"visible\":true") != std::string::npos, "the window is shown");
+        check(status.out.find("\"active\":false") != std::string::npos, "the program never takes focus from the active window");
         auto size = numbers(status.out, "size");
         auto pixels = numbers(status.out, "pixels");
         check(size == std::vector<long>{320, 240}, "the window has the asked size");
@@ -191,6 +192,7 @@ int main(int argc, char **argv) {
         check(unknown.status == 1 && unknown.out.find("unknown command fly") != std::string::npos, "an unknown command is an error");
         Ran bad = ask({"pixel", "x"});
         check(bad.status == 1, "a command with wrong arguments is an error");
+        check(ask({"status"}).out.find("\"active\":false") != std::string::npos, "the program still has not taken focus after every command");
         Ran listed = run({numen, "sessions"});
         check(listed.out.find(session) != std::string::npos, "the running program is listed among sessions");
         Ran quit = ask({"quit"});

@@ -117,8 +117,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.center()
-        window.makeKeyAndOrderFront(nil)
-        window.orderFrontRegardless()
+        window.order(.below, relativeTo: 0)
         self.graphics = graphics
         self.window = window
         let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
@@ -201,6 +200,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("pixels", "[\(pixels.width),\(pixels.height)]"),
             ("scale", String(format: "%g", window.backingScaleFactor)),
             ("visible", window.isVisible ? "true" : "false"),
+            ("active", NSApplication.shared.isActive ? "true" : "false"),
         ])
     }
 
