@@ -10,14 +10,14 @@ endforeach()
 string(APPEND NUMEN_LIGHT_TEXT "}\n")
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/shader_text.cpp" CONTENT "${NUMEN_LIGHT_TEXT}" @ONLY)
 
-add_library(numen_light STATIC workers.cpp bvh.cpp world.cpp processor.cpp scenes.cpp sources.cpp bridge.cpp "${CMAKE_CURRENT_BINARY_DIR}/shader_text.cpp")
+add_library(numen_light STATIC workers.cpp bvh.cpp world.cpp processor.cpp scenes.cpp pharaoh.cpp sources.cpp bridge.cpp "${CMAKE_CURRENT_BINARY_DIR}/shader_text.cpp")
 target_include_directories(numen_light PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(numen_light PUBLIC numen_core)
 target_compile_features(numen_light PUBLIC cxx_std_20)
 target_compile_options(numen_light PRIVATE -Wall -Wextra -Wpedantic "$<$<NOT:$<CONFIG:Debug>>:-O2>")
 
 if(APPLE)
-    add_library(NumenLight STATIC metal/MetalLight.swift opengl/OpenGLLight.swift)
+    add_library(NumenLight STATIC metal/MetalLight.swift opengl/OpenGLLight.swift LightShow.swift)
     set_target_properties(NumenLight PROPERTIES Swift_MODULE_NAME NumenLight)
     target_link_libraries(NumenLight PUBLIC numen_light "-framework Metal" "-framework OpenGL")
     target_compile_options(NumenLight PUBLIC

@@ -282,11 +282,14 @@ void World::commit() {
         rows(p.instances, entry.fresh ? entry.transform : entry.previous);
         p.instances.push_back({static_cast<float>(range.rootNode), static_cast<float>(range.firstTriangle), static_cast<float>(range.triangleCount),
                                static_cast<float>(visible[k])});
+        std::size_t maskTexel = p.instances.size();
         p.instances.push_back({static_cast<float>(entry.mesh), 0, 0, 0});
         p.instances.push_back({});
         const Mesh &m = s.meshes[entry.mesh].mesh;
+        int mask = 0;
         for (std::size_t t = 0; t < m.triangles(); ++t) {
             const Material &material = s.materials.at(m.materials[t]);
+            mask |= material.transmission > 0 ? MASK_CLEAR : MASK_SOLID;
             if (material.transmission > 0) dielectric = true;
             if (luminance(material.emission) <= 0) continue;
             Vec3 a = entry.transform.transformPoint(m.positions[m.indices[3 * t]]);
@@ -301,6 +304,7 @@ void World::commit() {
             p.lights.push_back(v4(c, power));
             p.lights.push_back(v4(material.emission, 0));
         }
+        p.instances[maskTexel].y = static_cast<float>(mask);
     }
     double totalPower = 0;
     for (float power : powers) totalPower += power;
@@ -335,8 +339,8 @@ void World::commit() {
     bool sunOn = sun.intensity > 0;
     scene[F_SUN_DIRECTION] = v4(normalize(sun.direction), cosSun);
     scene[F_SUN_RADIANCE] = v4(sun.colour * (sun.intensity / std::max(solid, 1e-9f)), sunOn ? 1.0f : 0.0f);
-    scene[F_SKY_ZENITH] = v4(sky.zenith * sky.intensity, 0);
-    scene[F_SKY_HORIZON] = v4(sky.horizon * sky.intensity, 0);
+    scene[F_SKY_ZENITH] = v4(sky.zenith * sky.intensity, sky.clouds);
+    scene[F_SKY_HORIZON] = v4(sky.horizon * sky.intensity, sky.glow);
     scene[F_SKY_GROUND] = v4(sky.ground * sky.intensity, 0);
     int pointCount = std::min<int>(static_cast<int>(points.size()), MAX_POINT_LIGHTS);
     scene[F_COUNTS] = {static_cast<float>(p.lightCount), static_cast<float>(totalPower), static_cast<float>(pointCount), dielectric ? 1.0f : 0.0f};

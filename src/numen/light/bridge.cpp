@@ -69,6 +69,39 @@ std::vector<float> traceBatch(const World &world, const float *rays, std::size_t
     return out;
 }
 
+World palaceWorld(int width, int height, double seconds) {
+    World world;
+    Palace scene = buildPalace(world);
+    animatePalace(world, scene, seconds);
+    world.settings.width = width;
+    world.settings.height = height;
+    world.commit();
+    return world;
+}
+
+World pharaohWorld(int width, int height, double seconds) {
+    World world;
+    Pharaoh scene = buildPharaoh(world);
+    animatePharaoh(world, scene, seconds);
+    world.settings.width = width;
+    world.settings.height = height;
+    world.commit();
+    return world;
+}
+
+Show makeShow(Showcase kind) {
+    Show show;
+    show.kind = kind;
+    if (kind == Showcase::Palace) show.palace = buildPalace(show.world);
+    else show.pharaoh = buildPharaoh(show.world);
+    return show;
+}
+
+void animateShow(Show &show, double seconds) {
+    if (show.kind == Showcase::Palace) animatePalace(show.world, show.palace, seconds);
+    else animatePharaoh(show.world, show.pharaoh, seconds);
+}
+
 World scatterWorld(std::uint32_t seed) {
     World world;
     world.addMaterial({});

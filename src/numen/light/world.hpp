@@ -42,6 +42,8 @@ struct Sky {
     Vec3 horizon{0.75f, 0.85f, 1.0f};
     Vec3 ground{0.3f, 0.28f, 0.25f};
     float intensity = 1;
+    float clouds = 0;
+    float glow = 0;
 };
 
 struct PointLight {

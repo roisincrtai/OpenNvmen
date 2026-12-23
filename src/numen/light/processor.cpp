@@ -17,15 +17,18 @@ thread_local std::uint64_t rayCount = 0;
 #include "shaders/common.shade"
 #include "shaders/trace.shade"
 
-FN Hit traceClosest(Scene s, float3 o, float3 d, float tMax) {
+FN Hit traceMasked(Scene s, float3 o, float3 d, float tMax, int mask) {
     ++rayCount;
-    return walkClosest(s, o, d, tMax);
+    return walkClosest(s, o, d, tMax, mask);
 }
 
-FN bool traceAny(Scene s, float3 o, float3 d, float tMax) {
+FN bool traceAnyMasked(Scene s, float3 o, float3 d, float tMax, int mask) {
     ++rayCount;
-    return walkAny(s, o, d, tMax);
+    return walkAny(s, o, d, tMax, mask);
 }
+
+FN Hit traceClosest(Scene s, float3 o, float3 d, float tMax) { return traceMasked(s, o, d, tMax, MASK_ALL); }
+FN bool traceAny(Scene s, float3 o, float3 d, float tMax) { return traceAnyMasked(s, o, d, tMax, MASK_ALL); }
 
 #include "shaders/path.shade"
 #include "shaders/denoise.shade"
@@ -88,11 +91,11 @@ Surface surfaceOf(const Material &m) {
 }
 
 TraceHit closestHit(const Packed &packed, const Ray &ray, float tMax) {
-    return toTrace(walkClosest(sceneOf(packed), f3(ray.origin), f3(ray.direction), std::min(tMax, BIG)));
+    return toTrace(walkClosest(sceneOf(packed), f3(ray.origin), f3(ray.direction), std::min(tMax, BIG), MASK_ALL));
 }
 
 bool anyHit(const Packed &packed, const Ray &ray, float tMax) {
-    return walkAny(sceneOf(packed), f3(ray.origin), f3(ray.direction), std::min(tMax, BIG));
+    return walkAny(sceneOf(packed), f3(ray.origin), f3(ray.direction), std::min(tMax, BIG), MASK_ALL);
 }
 
 void traceRays(const Packed &packed, std::span<const Ray> rays, std::span<TraceHit> hits, bool any) {
@@ -100,11 +103,11 @@ void traceRays(const Packed &packed, std::span<const Ray> rays, std::span<TraceH
     Workers::shared().run(rays.size(), 256, [&](std::size_t from, std::size_t to) {
         for (std::size_t i = from; i < to; ++i) {
             if (any) {
-                bool blocked = walkAny(s, f3(rays[i].origin), f3(rays[i].direction), BIG);
+                bool blocked = walkAny(s, f3(rays[i].origin), f3(rays[i].direction), BIG, MASK_ALL);
                 hits[i] = TraceHit{};
                 if (blocked) hits[i].triangle = 0;
             } else {
-                hits[i] = toTrace(walkClosest(s, f3(rays[i].origin), f3(rays[i].direction), BIG));
+                hits[i] = toTrace(walkClosest(s, f3(rays[i].origin), f3(rays[i].direction), BIG, MASK_ALL));
             }
         }
     });

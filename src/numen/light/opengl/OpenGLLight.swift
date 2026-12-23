@@ -21,6 +21,7 @@ public final class OpenGLLight {
     private var lastMode: LightMode?
     private static let textureWidth = 4096
     private static let scratchUnit: Int32 = 15
+    private static let halves: Set<String> = ["beauty", "tColour", "tMoments", "history", "historyMoments", "workA", "workB"]
     private static let sceneSamplers = ["nodeTexture", "triangleTexture", "normalTexture", "instanceTexture", "materialTexture", "lightTexture"]
 
     public init?() {
@@ -125,6 +126,8 @@ public final class OpenGLLight {
         glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_T), GL_CLAMP_TO_EDGE)
         if name == "display" {
             glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RGBA8, GLsizei(width), GLsizei(height), 0, GLenum(GL_RGBA), GLenum(GL_UNSIGNED_BYTE), nil)
+        } else if Self.halves.contains(name) {
+            glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RGBA16F, GLsizei(width), GLsizei(height), 0, GLenum(GL_RGBA), GLenum(GL_FLOAT), nil)
         } else {
             glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RGBA32F, GLsizei(width), GLsizei(height), 0, GLenum(GL_RGBA), GLenum(GL_FLOAT), nil)
         }
@@ -232,7 +235,7 @@ public final class OpenGLLight {
         glDisable(GLenum(GL_DEPTH_TEST))
     }
 
-    public func render(_ world: World) {
+    public func render(_ world: World, wait: Bool = false) {
         let started = Date()
         let frame = numen.light.frameOf(world)
         guard let values = frame.data else { return }
@@ -286,7 +289,7 @@ public final class OpenGLLight {
         }
         display = target("display")
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
-        glFinish()
+        if wait { glFinish() }
         milliseconds = Date().timeIntervalSince(started) * 1000
     }
 

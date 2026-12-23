@@ -115,6 +115,8 @@ final class MetalGraphics: Graphics {
         case .scene(let scene):
             if scenery == nil { scenery = MetalScenery(device: device) }
             scenery?.encode(scene, into: texture, on: commands)
+        case .custom(let drawing):
+            drawing.draw(into: texture, commands: commands)
         }
     }
 

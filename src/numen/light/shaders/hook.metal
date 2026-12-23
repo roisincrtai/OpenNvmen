@@ -1,11 +1,11 @@
 #if TRACE_HARDWARE
-FN Hit hardwareTrace(Scene s, float3 origin, float3 direction, float tMax, bool anyHit) {
+FN Hit hardwareTrace(Scene s, float3 origin, float3 direction, float tMax, bool anyHit, int mask) {
     raytracing::ray r(origin, direction, 0.0f, tMax);
     intersector<triangle_data, instancing> finder;
     finder.assume_geometry_type(geometry_type::triangle);
     finder.force_opacity(forced_opacity::opaque);
     finder.accept_any_intersection(anyHit);
-    intersector<triangle_data, instancing>::result_type found = finder.intersect(r, s.accel, 0xffu);
+    intersector<triangle_data, instancing>::result_type found = finder.intersect(r, s.accel, uint(mask));
     Hit h;
     h.t = tMax;
     h.triangle = -1;
@@ -24,9 +24,13 @@ FN Hit hardwareTrace(Scene s, float3 origin, float3 direction, float tMax, bool 
     return h;
 }
 
-FN Hit traceClosest(Scene s, float3 origin, float3 direction, float tMax) { return hardwareTrace(s, origin, direction, tMax, false); }
-FN bool traceAny(Scene s, float3 origin, float3 direction, float tMax) { return hardwareTrace(s, origin, direction, tMax, true).triangle >= 0; }
+FN Hit traceMasked(Scene s, float3 origin, float3 direction, float tMax, int mask) { return hardwareTrace(s, origin, direction, tMax, false, mask); }
+FN bool traceAnyMasked(Scene s, float3 origin, float3 direction, float tMax, int mask) {
+    return hardwareTrace(s, origin, direction, tMax, true, mask).triangle >= 0;
+}
 #else
-FN Hit traceClosest(Scene s, float3 origin, float3 direction, float tMax) { return walkClosest(s, origin, direction, tMax); }
-FN bool traceAny(Scene s, float3 origin, float3 direction, float tMax) { return walkAny(s, origin, direction, tMax); }
+FN Hit traceMasked(Scene s, float3 origin, float3 direction, float tMax, int mask) { return walkClosest(s, origin, direction, tMax, mask); }
+FN bool traceAnyMasked(Scene s, float3 origin, float3 direction, float tMax, int mask) { return walkAny(s, origin, direction, tMax, mask); }
 #endif
+FN Hit traceClosest(Scene s, float3 origin, float3 direction, float tMax) { return traceMasked(s, origin, direction, tMax, MASK_ALL); }
+FN bool traceAny(Scene s, float3 origin, float3 direction, float tMax) { return traceAnyMasked(s, origin, direction, tMax, MASK_ALL); }

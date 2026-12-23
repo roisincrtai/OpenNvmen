@@ -131,6 +131,9 @@ final class OpenGLGraphics: Graphics {
             if scenery == nil { scenery = OpenGLScenery() }
             let (width, height) = pixelSize
             scenery?.render(scene, width: width, height: height)
+        case .custom(let drawing):
+            let (width, height) = pixelSize
+            drawing.drawOpenGL(width: width, height: height)
         }
     }
 

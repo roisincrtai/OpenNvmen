@@ -125,4 +125,5 @@ public final class Scene {
 public enum Stage {
     case picture(Picture)
     case scene(Scene)
+    case custom(Drawing)
 }

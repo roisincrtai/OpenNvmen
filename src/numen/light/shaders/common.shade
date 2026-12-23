@@ -284,12 +284,53 @@ FN float3 offsetRay(float3 p, float3 n) {
     return p + n * (2.0e-4f * scale);
 }
 
+FN float cellNoise(float x, float y) {
+    float ix = floor(x);
+    float iy = floor(y);
+    float fx = x - ix;
+    float fy = y - iy;
+    fx = fx * fx * (3.0f - 2.0f * fx);
+    fy = fy * fy * (3.0f - 2.0f * fy);
+    uint ux = uint(int(ix) + 65536);
+    uint uy = uint(int(iy) + 65536);
+    float a = unitFloat(hashU(hashCombine(ux, uy)));
+    float b = unitFloat(hashU(hashCombine(ux + 1u, uy)));
+    float c = unitFloat(hashU(hashCombine(ux, uy + 1u)));
+    float e = unitFloat(hashU(hashCombine(ux + 1u, uy + 1u)));
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + e) * fx * fy;
+}
+
+FN float cloudCover(float3 d, float cover) {
+    float k = 1.0f / (d.y + 0.12f);
+    float x = d.x * k * 2.2f;
+    float y = d.z * k * 2.2f;
+    float n = 0.5f * cellNoise(x, y) + 0.25f * cellNoise(x * 2.03f + 7.1f, y * 2.03f - 3.4f) + 0.125f * cellNoise(x * 4.1f - 1.7f, y * 4.1f + 9.2f) +
+              0.0625f * cellNoise(x * 8.3f + 4.4f, y * 8.3f + 1.3f);
+    float shape = sat((n - (1.0f - cover)) * 2.5f);
+    return shape * sat(d.y * 5.0f);
+}
+
 FN float3 skyRadiance(Scene s, float3 d) {
-    float3 zenith = xyz(frameAt(s, F_SKY_ZENITH));
-    float3 horizon = xyz(frameAt(s, F_SKY_HORIZON));
+    float4 zenith4 = frameAt(s, F_SKY_ZENITH);
+    float4 horizon4 = frameAt(s, F_SKY_HORIZON);
+    float3 zenith = xyz(zenith4);
+    float3 horizon = xyz(horizon4);
     float3 ground = xyz(frameAt(s, F_SKY_GROUND));
     if (d.y < 0.0f) return lerp3(horizon, ground, sat(-d.y * 6.0f));
-    return lerp3(horizon, zenith, sqrt(sat(d.y)));
+    float3 sky = lerp3(horizon, zenith, sqrt(sat(d.y)));
+    if (zenith4.w <= 0.0f && horizon4.w <= 0.0f) return sky;
+    float4 sun = frameAt(s, F_SUN_DIRECTION);
+    float towards = sat(dot(d, xyz(sun)));
+    float glow = towards * towards;
+    glow = glow * glow;
+    glow = glow * glow;
+    sky = sky + horizon * (horizon4.w * glow);
+    if (zenith4.w > 0.0f) {
+        float c = cloudCover(d, zenith4.w);
+        float3 lit = horizon * (1.25f + 1.5f * glow);
+        sky = lerp3(sky, lit, c * 0.85f);
+    }
+    return sky;
 }
 
 FN float3 sunRadiance(Scene s, float3 d) {

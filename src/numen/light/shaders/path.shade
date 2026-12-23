@@ -47,12 +47,13 @@ FN Shade shadeHit(Scene s, float3 direction, Hit h) {
 }
 
 FN float3 shadowTransmittance(Scene s, float3 origin, float3 direction, float tMax) {
-    if (frameAt(s, F_COUNTS).w < 0.5f) return traceAny(s, origin, direction, tMax) ? float3(0.0f) : float3(1.0f);
+    if (traceAnyMasked(s, origin, direction, tMax, MASK_SOLID)) return float3(0.0f);
+    if (frameAt(s, F_COUNTS).w < 0.5f) return float3(1.0f);
     float3 through = float3(1.0f);
     float3 o = origin;
     float remaining = tMax;
     for (int i = 0; i < 8; ++i) {
-        Hit h = traceClosest(s, o, direction, remaining);
+        Hit h = traceMasked(s, o, direction, remaining, MASK_CLEAR);
         if (h.triangle < 0) return through;
         Shade sh = shadeHit(s, direction, h);
         Surface m = materialOf(s, sh.material);
@@ -136,7 +137,7 @@ FN float3 directLight(Scene s, float3 p, float3 ng, float3 t, float3 b, float3 n
     int lights = int(frameAt(s, F_COUNTS).x);
     float2 ua = next2(rng);
     float2 ub = next2(rng);
-    if (lights > 0) {
+    if (lights > 0 && soft) {
         int lo = 0;
         int hi = lights - 1;
         while (lo < hi) {
@@ -388,7 +389,7 @@ FN float3 shadeSecondary(Scene s, float3 origin, float3 direction, INOUT(Rng) rn
     float3 v = toLocal(-direction, t, b, n);
     if (v.z <= 1.0e-4f) v = normalize(float3(v.x, v.y, 1.0e-4f));
     result += directLight(s, sh.position, ng, t, b, n, v, m, rng, false);
-    result += skyAmbient(s, n) * m.colour * (1.0f - m.metallic) * 0.6f;
+    result += skyAmbient(s, n) * m.colour * (1.0f - m.metallic) * 0.25f;
     return result;
 }
 
@@ -442,20 +443,24 @@ FN float3 hybridPixel(Scene s, Guide g, int2 pixel, uint frameIndex) {
     if (v.z <= 1.0e-4f) v = normalize(float3(v.x, v.y, 1.0e-4f));
     result += directLight(s, p, n, t, b, n, v, m, rng, true);
     float3 f0 = specularColour(m);
-    float3 ambient = skyAmbient(s, n);
-    result += ambient * m.colour * ((1.0f - m.metallic) * 0.6f);
-    if (m.metallic > 0.5f || m.roughness < 0.45f) {
+    float chance = specularChance(m, v.z);
+    float2 u = next2(rng);
+    float2 pick = next2(rng);
+    float3 secondaryOrigin = offsetRay(p, n);
+    int band = pixel.y / 2 + int(frameAt(s, F_PROGRESS).z);
+    if (band % 2 != 0) return result;
+    float3 weight = float3(0.0f);
+    float3 l = float3(0.0f, 0.0f, 1.0f);
+    if (pick.x < chance) {
         float a = alphaOf(m.roughness);
-        float3 h = sampleGgxVndf(v, a, next2(rng));
-        float3 l = reflectAbout(-v, h);
-        if (l.z > 0.0f) {
-            float3 f = schlick(f0, dot(v, h));
-            float3 weight = f * (ggxG2(v.z, l.z, a) / ggxG1(v.z, a));
-            result += weight * shadeSecondary(s, offsetRay(p, n), normalize(toWorld(l, t, b, n)), rng);
-        }
+        float3 h = sampleGgxVndf(v, a, u);
+        l = reflectAbout(-v, h);
+        if (l.z > 0.0f) weight = schlick(f0, dot(v, h)) * (ggxG2(v.z, l.z, a) / ggxG1(v.z, a)) / (0.5f * chance);
     } else {
-        result += ambient * schlick(f0, v.z);
+        l = sampleCosine(u);
+        weight = m.colour * ((1.0f - m.metallic) / (0.5f * (1.0f - chance))) * (float3(1.0f) - schlick(f0, v.z));
     }
+    if (maxOf(weight) > 0.0f) result += weight * shadeSecondary(s, secondaryOrigin, normalize(toWorld(l, t, b, n)), rng);
     return result;
 }
 

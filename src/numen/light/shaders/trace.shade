@@ -121,7 +121,13 @@ FN bool walkInstance(Scene s, int instance, float3 origin, float3 direction, INO
     return walkBottom(s, int(info.x), instance, o, d, best, anyHit);
 }
 
-FN Hit walkScene(Scene s, float3 origin, float3 direction, float tMax, bool anyHit) {
+FN bool admitted(Scene s, int instance, int mask) {
+    if (mask == MASK_ALL) return true;
+    int own = int(instanceAt(s, instance * INSTANCE_TEXELS + 10).y);
+    return (own & mask) != 0;
+}
+
+FN Hit walkScene(Scene s, float3 origin, float3 direction, float tMax, bool anyHit, int mask) {
     Hit best;
     best.t = tMax;
     best.triangle = -1;
@@ -143,7 +149,7 @@ FN Hit walkScene(Scene s, float3 origin, float3 direction, float tMax, bool anyH
         int first = int(lo.w);
         if (count > 0) {
             for (int k = 0; k < count; ++k) {
-                if (walkInstance(s, first + k, origin, direction, best, anyHit) && anyHit) return best;
+                if (admitted(s, first + k, mask) && walkInstance(s, first + k, origin, direction, best, anyHit) && anyHit) return best;
             }
         } else {
             float4 llo = nodeAt(s, first * NODE_TEXELS);
@@ -188,5 +194,5 @@ FN Hit walkScene(Scene s, float3 origin, float3 direction, float tMax, bool anyH
     return best;
 }
 
-FN Hit walkClosest(Scene s, float3 origin, float3 direction, float tMax) { return walkScene(s, origin, direction, tMax, false); }
-FN bool walkAny(Scene s, float3 origin, float3 direction, float tMax) { return walkScene(s, origin, direction, tMax, true).triangle >= 0; }
+FN Hit walkClosest(Scene s, float3 origin, float3 direction, float tMax, int mask) { return walkScene(s, origin, direction, tMax, false, mask); }
+FN bool walkAny(Scene s, float3 origin, float3 direction, float tMax, int mask) { return walkScene(s, origin, direction, tMax, true, mask).triangle >= 0; }

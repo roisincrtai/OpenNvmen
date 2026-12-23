@@ -9,7 +9,7 @@ public enum LightMode: String, CaseIterable {
     case hybrid
     case path
 
-    var code: numen.light.Mode {
+    public var code: numen.light.Mode {
         switch self {
         case .raster: return .Raster
         case .hybrid: return .Hybrid
@@ -46,7 +46,17 @@ public final class MetalLight {
     private var gbuffer: MTLRenderPipelineState?
     private var depthState: MTLDepthStencilState?
     private var blits: [MTLPixelFormat.RawValue: MTLRenderPipelineState] = [:]
-    private var buffers: [Int: MTLBuffer] = [:]
+    private final class Slot {
+        var buffers: [Int: MTLBuffer] = [:]
+        var instanceBuffer: MTLBuffer?
+        var topology: UInt64 = .max
+        var geometry: UInt64 = .max
+        var busy = false
+    }
+
+    private var slots: [Slot] = []
+    private var slot = Slot()
+    private let slotLock = NSLock()
     private var topology: UInt64 = .max
     private var geometry: UInt64 = .max
     private var textures: [String: MTLTexture] = [:]
@@ -57,7 +67,6 @@ public final class MetalLight {
     private var bottomDescriptors: [MTLPrimitiveAccelerationStructureDescriptor] = []
     private var top: MTLAccelerationStructure?
     private var scratch: MTLBuffer?
-    private var instanceBuffer: MTLBuffer?
     private var pending: MTLCommandBuffer?
     private let timing = NSLock()
 
@@ -129,14 +138,16 @@ public final class MetalLight {
     private func upload(_ index: Int, _ block: numen.light.Block) {
         let (pointer, length) = floats(block)
         let size = max(length, 16)
-        if buffers[index] == nil || buffers[index]!.length < size {
-            buffers[index] = device.makeBuffer(length: max(size, (buffers[index]?.length ?? 0) * 3 / 2), options: .storageModeShared)
+        if slot.buffers[index] == nil || slot.buffers[index]!.length < size {
+            slot.buffers[index] = device.makeBuffer(length: max(size, (slot.buffers[index]?.length ?? 0) * 3 / 2), options: .storageModeShared)
         }
-        if let pointer, length > 0 { buffers[index]!.contents().copyMemory(from: pointer, byteCount: length) }
+        if let pointer, length > 0 { slot.buffers[index]!.contents().copyMemory(from: pointer, byteCount: length) }
     }
 
+    private static let halves: Set<String> = ["beauty", "tColour", "tMoments", "history", "historyMoments", "workA", "workB"]
+
     private func formatOf(_ name: String) -> MTLPixelFormat {
-        name == "display" ? .rgba8Unorm : name == "depth" ? .depth32Float : .rgba32Float
+        name == "display" ? .rgba8Unorm : name == "depth" ? .depth32Float : Self.halves.contains(name) ? .rgba16Float : .rgba32Float
     }
 
     private func texture(_ name: String) -> MTLTexture {
@@ -144,7 +155,7 @@ public final class MetalLight {
         if let found = textures[name], found.width == width, found.height == height, found.pixelFormat == format { return found }
         let description = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: width, height: height, mipmapped: false)
         description.usage = format == .depth32Float ? [.renderTarget] : [.shaderRead, .shaderWrite, .renderTarget]
-        description.storageMode = format == .depth32Float ? .private : .shared
+        description.storageMode = .private
         let made = device.makeTexture(descriptor: description)!
         textures[name] = made
         return made
@@ -156,15 +167,34 @@ public final class MetalLight {
         textures[b] = t
     }
 
-    private func prepare(_ world: World) {
-        pending?.waitUntilCompleted()
-        pending = nil
-        if world.topologyVersion() != topology || world.geometryVersion() != geometry {
+    private func claim(_ commands: MTLCommandBuffer) {
+        slotLock.lock()
+        let chosen = slots.first { !$0.busy } ?? {
+            let made = Slot()
+            slots.append(made)
+            return made
+        }()
+        chosen.busy = true
+        slotLock.unlock()
+        slot = chosen
+        commands.addCompletedHandler { [weak self] _ in
+            guard let self else { return }
+            self.slotLock.lock()
+            chosen.busy = false
+            self.slotLock.unlock()
+        }
+    }
+
+    private func prepare(_ world: World, _ commands: MTLCommandBuffer) {
+        claim(commands)
+        if world.topologyVersion() != slot.topology || world.geometryVersion() != slot.geometry {
             upload(0, numen.light.nodesOf(world))
             upload(1, numen.light.trianglesOf(world))
             upload(2, numen.light.normalsOf(world))
             upload(3, numen.light.instancesOf(world))
             upload(5, numen.light.lightsOf(world))
+            slot.topology = world.topologyVersion()
+            slot.geometry = world.geometryVersion()
         }
         upload(4, numen.light.materialsOf(world))
         upload(6, numen.light.frameOf(world))
@@ -173,7 +203,7 @@ public final class MetalLight {
     private func buildAccelerations(_ world: World, _ commands: MTLCommandBuffer) {
         let meshes = Int(world.meshCount())
         let rebuild = world.topologyVersion() != topology || bottom.count != meshes
-        guard let triangles = buffers[1] else { return }
+        guard let triangles = slot.buffers[1] else { return }
         var built: [(MTLAccelerationStructure, MTLPrimitiveAccelerationStructureDescriptor, Bool)] = []
         if rebuild {
             bottom = []
@@ -224,21 +254,21 @@ public final class MetalLight {
                                   MTLPackedFloat3Make(base[2], base[6], base[10]), MTLPackedFloat3Make(base[3], base[7], base[11]))
                 d.transformationMatrix = matrix
                 d.options = .opaque
-                d.mask = 0xff
+                d.mask = UInt32(max(base[41], 0))
                 d.intersectionFunctionTableOffset = 0
                 d.accelerationStructureIndex = UInt32(base[40])
                 descriptors[i] = d
             }
         }
         let instanceLength = descriptors.count * MemoryLayout<MTLAccelerationStructureInstanceDescriptor>.stride
-        if instanceBuffer == nil || instanceBuffer!.length < instanceLength {
-            instanceBuffer = device.makeBuffer(length: instanceLength, options: .storageModeShared)
+        if slot.instanceBuffer == nil || slot.instanceBuffer!.length < instanceLength {
+            slot.instanceBuffer = device.makeBuffer(length: instanceLength, options: .storageModeShared)
         }
-        descriptors.withUnsafeBytes { instanceBuffer!.contents().copyMemory(from: $0.baseAddress!, byteCount: instanceLength) }
+        descriptors.withUnsafeBytes { slot.instanceBuffer!.contents().copyMemory(from: $0.baseAddress!, byteCount: instanceLength) }
         let topDescription = MTLInstanceAccelerationStructureDescriptor()
         topDescription.instancedAccelerationStructures = bottom
         topDescription.instanceCount = instances
-        topDescription.instanceDescriptorBuffer = instanceBuffer
+        topDescription.instanceDescriptorBuffer = slot.instanceBuffer
         let topSizes = device.accelerationStructureSizes(descriptor: topDescription)
         scratchSize = max(scratchSize, topSizes.buildScratchBufferSize)
         if scratch == nil || scratch!.length < scratchSize {
@@ -264,7 +294,7 @@ public final class MetalLight {
     }
 
     private func bindScene(_ encoder: MTLComputeCommandEncoder, hardware: Bool) {
-        for i in 0...6 { encoder.setBuffer(buffers[i], offset: 0, index: i) }
+        for i in 0...6 { encoder.setBuffer(slot.buffers[i], offset: 0, index: i) }
         if hardware, let top {
             encoder.setAccelerationStructure(top, bufferIndex: 7)
             for structure in bottom { encoder.useResource(structure, usage: .read) }
@@ -281,7 +311,7 @@ public final class MetalLight {
     private func run(_ commands: MTLCommandBuffer, _ name: String, hardware: Bool = false, scene: Bool = false, textures names: [String],
                      constants: [(Int, [Float])] = [], integers: [(Int, Int32)] = []) {
         guard let state = pipeline(name, hardware: hardware), let encoder = commands.makeComputeCommandEncoder() else { return }
-        if scene { bindScene(encoder, hardware: hardware) } else { encoder.setBuffer(buffers[6], offset: 0, index: 6) }
+        if scene { bindScene(encoder, hardware: hardware) } else { encoder.setBuffer(slot.buffers[6], offset: 0, index: 6) }
         for (i, name) in names.enumerated() { encoder.setTexture(texture(name), index: i) }
         for (index, values) in constants { values.withUnsafeBytes { encoder.setBytes($0.baseAddress!, length: $0.count, index: index) } }
         for (index, value) in integers {
@@ -311,8 +341,8 @@ public final class MetalLight {
         encoder.setRenderPipelineState(state)
         encoder.setDepthStencilState(depthState)
         encoder.setCullMode(.none)
-        for i in [1, 2, 3, 6] { encoder.setVertexBuffer(buffers[i], offset: 0, index: i) }
-        for i in [4, 6] { encoder.setFragmentBuffer(buffers[i], offset: 0, index: i) }
+        for i in [1, 2, 3, 6] { encoder.setVertexBuffer(slot.buffers[i], offset: 0, index: i) }
+        for i in [4, 6] { encoder.setFragmentBuffer(slot.buffers[i], offset: 0, index: i) }
         let block = numen.light.instancesOf(world)
         if let data = block.data {
             for i in 0..<Int(world.packedInstanceCount()) {
@@ -326,7 +356,7 @@ public final class MetalLight {
     }
 
     public func encode(_ world: World, commands: MTLCommandBuffer) {
-        prepare(world)
+        prepare(world, commands)
         let frame = numen.light.frameOf(world)
         guard let data = frame.data else { return }
         let w = Int(data[2 * 4 + 3]), h = Int(data[3 * 4 + 3])
@@ -405,31 +435,46 @@ public final class MetalLight {
         pending = nil
     }
 
+    private func readBack(_ texture: MTLTexture, bytesPerPixel: Int) -> [UInt8] {
+        let row = texture.width * bytesPerPixel
+        guard let buffer = device.makeBuffer(length: row * texture.height, options: .storageModeShared), let commands = queue.makeCommandBuffer(),
+              let blit = commands.makeBlitCommandEncoder() else { return [] }
+        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                  sourceSize: MTLSize(width: texture.width, height: texture.height, depth: 1), to: buffer, destinationOffset: 0,
+                  destinationBytesPerRow: row, destinationBytesPerImage: row * texture.height)
+        blit.endEncoding()
+        commands.commit()
+        commands.waitUntilCompleted()
+        return Array(UnsafeBufferPointer(start: buffer.contents().assumingMemoryBound(to: UInt8.self), count: row * texture.height))
+    }
+
+    private func readFloats(_ texture: MTLTexture) -> [Float] {
+        let bytes = readBack(texture, bytesPerPixel: 16)
+        return bytes.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+    }
+
     public func readLinear() -> [Float] {
+        pending?.waitUntilCompleted()
         guard let linear else { return [] }
-        var out = [Float](repeating: 0, count: width * height * 4)
-        linear.getBytes(&out, bytesPerRow: width * 16, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
-        return out
+        return readFloats(linear)
     }
 
     public func readTexture(_ name: String) -> [Float] {
+        pending?.waitUntilCompleted()
         guard let t = textures[name], t.pixelFormat == .rgba32Float else { return [] }
-        var out = [Float](repeating: 0, count: width * height * 4)
-        t.getBytes(&out, bytesPerRow: width * 16, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
-        return out
+        return readFloats(t)
     }
 
     public func readDisplay() -> [UInt8] {
+        pending?.waitUntilCompleted()
         guard let display else { return [] }
-        var out = [UInt8](repeating: 0, count: width * height * 4)
-        display.getBytes(&out, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
-        return out
+        return readBack(display, bytesPerPixel: 4)
     }
 
     public func trace(_ world: World, rays: [Float], hardware: Bool) -> (hits: [Float], milliseconds: Double) {
-        prepare(world)
         let count = rays.count / 8
         guard count > 0, let commands = queue.makeCommandBuffer() else { return ([], 0) }
+        prepare(world, commands)
         if hardware { buildAccelerations(world, commands) }
         topology = world.topologyVersion()
         geometry = world.geometryVersion()

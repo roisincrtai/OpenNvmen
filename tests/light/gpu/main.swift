@@ -139,7 +139,7 @@ final class OpenGLBackend: Backend {
     var name: String { "OpenGL" }
     init(_ light: OpenGLLight) { self.light = light }
     func render(_ world: World) -> Double {
-        light.render(world)
+        light.render(world, wait: true)
         return light.milliseconds
     }
     func linear() -> [Float] { light.read() }
@@ -282,6 +282,66 @@ func denoiserTests(_ backends: [Backend]) {
     }
 }
 
+func showWorld(_ scene: String, _ w: Int, _ h: Int, _ seconds: Double) -> World {
+    scene == "palace" ? numen.light.palaceWorld(Int32(w), Int32(h), seconds) : numen.light.pharaohWorld(Int32(w), Int32(h), seconds)
+}
+
+func showTests(_ backends: [Backend], _ scene: String, _ seconds: Double) {
+    let w = 256, h = 144
+    for mode in [numen.light.Mode.Raster, .Hybrid, .Path] {
+        let name = mode == .Raster ? "raster" : mode == .Hybrid ? "hybrid" : "path"
+        func make() -> World {
+            var world = showWorld(scene, w, h, seconds)
+            world.settings.mode = mode
+            world.settings.samplesPerFrame = 4
+            world.settings.denoise = false
+            world.commit()
+            return world
+        }
+        var reference = make()
+        let started = Date()
+        let cpu = Array(numen.light.referenceFrames(&reference, 1))
+        let cpuMs = Date().timeIntervalSince(started) * 1000
+        for backend in backends {
+            let world = make()
+            _ = backend.render(world)
+            let gpu = backend.linear()
+            let error = meanError(gpu, cpu)
+            var mean = 0.0
+            for i in stride(from: 0, to: cpu.count, by: 4) { mean += Double(cpu[i] + cpu[i + 1] + cpu[i + 2]) / 3 }
+            mean /= Double(w * h)
+            say(String(format: "%@ %@ on %@ against the processor (%.0f ms): mean error %.5f, mean brightness %.3f", scene, name, backend.name, cpuMs, error, mean))
+            check(error < (mode == .Raster ? 0.01 : 0.025) * max(mean, 0.05), "\(backend.name) draws the \(scene) in \(name) mode as the processor does")
+            if let folder = ProcessInfo.processInfo.environment["LIGHT_DUMP"] {
+                gpu.withUnsafeBytes { try? Data($0).write(to: URL(fileURLWithPath: "\(folder)/\(scene)_\(name)_\(backend.name.replacingOccurrences(of: " ", with: "_")).raw")) }
+            }
+        }
+    }
+}
+
+func frameTimes(_ backends: [Backend], _ scene: String) {
+    for (mode, denoise) in [(numen.light.Mode.Raster, true), (.Hybrid, true), (.Hybrid, false), (.Path, true)] {
+        let name = mode == .Raster ? "raster" : mode == .Hybrid ? (denoise ? "hybrid" : "hybrid without the denoiser") : "path"
+        for backend in backends {
+            var world = showWorld(scene, 1280, 720, 20)
+            world.settings.mode = mode
+            world.settings.denoise = denoise
+            world.settings.samplesPerFrame = 1
+            world.commit()
+            var best = Double.infinity
+            for frame in 0..<12 {
+                if frame > 0 {
+                    world.advance()
+                    world.commit()
+                }
+                let ms = backend.render(world)
+                if frame >= 2 { best = min(best, ms) }
+            }
+            say(String(format: "%@ %@ at 1280x720 on %@: %.1f ms a frame at best", scene, name, backend.name, best))
+        }
+    }
+}
+
 let which = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "metal"
 var backends: [Backend] = []
 if which == "metal" {
@@ -311,5 +371,24 @@ if which == "metal" {
 traceTests(backends)
 pictureTests(backends)
 denoiserTests(backends)
+if let preview = ProcessInfo.processInfo.environment["LIGHT_PREVIEW"], let folder = ProcessInfo.processInfo.environment["LIGHT_DUMP"] {
+    let parts = preview.split(separator: ":")
+    let scene = String(parts[0])
+    for time in parts[1].split(separator: ",").compactMap({ Double($0) }) {
+        var world = showWorld(scene, 640, 360, time)
+        world.settings.mode = .Path
+        world.settings.samplesPerFrame = 16
+        world.settings.denoise = false
+        world.commit()
+        _ = backends[0].render(world)
+        backends[0].linear().withUnsafeBytes { try? Data($0).write(to: URL(fileURLWithPath: "\(folder)/preview_\(scene)_\(Int(time)).raw")) }
+    }
+    exit(0)
+}
+showTests(backends, "palace", 3)
+showTests(backends, "pharaoh", 3)
+showTests(backends, "pharaoh", 90)
+frameTimes(backends, "palace")
+frameTimes(backends, "pharaoh")
 print("light.\(which): \(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
