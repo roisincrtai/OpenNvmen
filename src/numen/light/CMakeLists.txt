@@ -19,6 +19,11 @@ target_compile_options(numen_light PRIVATE -Wall -Wextra -Wpedantic "$<$<NOT:$<C
 if(APPLE)
     add_library(NumenLight STATIC metal/MetalLight.swift opengl/OpenGLLight.swift LightShow.swift)
     set_target_properties(NumenLight PROPERTIES Swift_MODULE_NAME NumenLight XCODE_ATTRIBUTE_SWIFT_VERSION "5.0" XCODE_ATTRIBUTE_LM_SKIP_METADATA_EXTRACTION YES)
+    set_target_properties(NumenLight PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
+        string(TOUPPER "${config}" config_upper)
+        set_target_properties(NumenLight PROPERTIES ARCHIVE_OUTPUT_DIRECTORY_${config_upper} "${CMAKE_CURRENT_BINARY_DIR}/${config}")
+    endforeach()
     target_link_libraries(NumenLight PUBLIC numen_light "-framework Metal" "-framework OpenGL")
     target_compile_options(NumenLight PUBLIC
         "$<$<COMPILE_LANGUAGE:Swift>:-cxx-interoperability-mode=default>"
