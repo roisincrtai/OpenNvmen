@@ -374,12 +374,12 @@ FN float3 skyAmbient(Scene s, float3 n) {
     return k > 0.5f ? lerp3(side, up, (k - 0.5f) * 2.0f) : lerp3(down, side, k * 2.0f);
 }
 
-FN float3 shadeSecondary(Scene s, float3 origin, float3 direction, INOUT(Rng) rng) {
+FN float3 shadeSecondary(Scene s, float3 origin, float3 direction, INOUT(Rng) rng, bool emitted) {
     Hit h = traceClosest(s, origin, direction, BIG);
     if (h.triangle < 0) return skyRadiance(s, direction) + sunRadiance(s, direction);
     Shade sh = shadeHit(s, direction, h);
     Surface m = materialOf(s, sh.material);
-    float3 result = sh.front ? m.emission : float3(0.0f);
+    float3 result = sh.front && emitted ? m.emission : float3(0.0f);
     if (m.transmission > 0.0f) return result + skyAmbient(s, reflectAbout(direction, sh.normal)) * 0.5f;
     float3 n = sh.front ? sh.normal : -sh.normal;
     float3 ng = sh.front ? sh.geometric : -sh.geometric;
@@ -389,7 +389,7 @@ FN float3 shadeSecondary(Scene s, float3 origin, float3 direction, INOUT(Rng) rn
     float3 v = toLocal(-direction, t, b, n);
     if (v.z <= 1.0e-4f) v = normalize(float3(v.x, v.y, 1.0e-4f));
     result += directLight(s, sh.position, ng, t, b, n, v, m, rng, false);
-    result += skyAmbient(s, n) * m.colour * (1.0f - m.metallic) * 0.25f;
+    result += skyAmbient(s, n) * m.colour * ((1.0f - m.metallic) * frameAt(s, F_SKY_GROUND).w);
     return result;
 }
 
@@ -406,7 +406,7 @@ FN float3 hybridPixel(Scene s, Guide g, int2 pixel, uint frameIndex) {
     if (m.transmission > 0.0f) {
         float cosi = sat(dot(-view, n));
         float f = fresnelDielectric(cosi, m.ior);
-        result += shadeSecondary(s, offsetRay(p, n), reflectAbout(view, n), rng) * f;
+        result += shadeSecondary(s, offsetRay(p, n), reflectAbout(view, n), rng, true) * f;
         float3 d = normalize(refractThrough(-view, n, m.ior));
         float3 o = offsetRay(p, -n);
         float3 through = m.colour * (1.0f - f);
@@ -419,7 +419,7 @@ FN float3 hybridPixel(Scene s, Guide g, int2 pixel, uint frameIndex) {
             Shade sh = shadeHit(s, d, h);
             Surface hm = materialOf(s, sh.material);
             if (hm.transmission <= 0.0f || i == 3) {
-                result += through * shadeSecondary(s, o, d, rng);
+                result += through * shadeSecondary(s, o, d, rng, true);
                 return result;
             }
             float eta = sh.front ? hm.ior : 1.0f / hm.ior;
@@ -460,7 +460,7 @@ FN float3 hybridPixel(Scene s, Guide g, int2 pixel, uint frameIndex) {
         l = sampleCosine(u);
         weight = m.colour * ((1.0f - m.metallic) / (0.5f * (1.0f - chance))) * (float3(1.0f) - schlick(f0, v.z));
     }
-    if (maxOf(weight) > 0.0f) result += weight * shadeSecondary(s, secondaryOrigin, normalize(toWorld(l, t, b, n)), rng);
+    if (maxOf(weight) > 0.0f) result += weight * shadeSecondary(s, secondaryOrigin, normalize(toWorld(l, t, b, n)), rng, pick.x < chance && m.roughness < 0.3f);
     return result;
 }
 

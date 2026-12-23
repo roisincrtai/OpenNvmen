@@ -375,13 +375,21 @@ if let preview = ProcessInfo.processInfo.environment["LIGHT_PREVIEW"], let folde
     let parts = preview.split(separator: ":")
     let scene = String(parts[0])
     for time in parts[1].split(separator: ",").compactMap({ Double($0) }) {
-        var world = showWorld(scene, 640, 360, time)
-        world.settings.mode = .Path
-        world.settings.samplesPerFrame = 16
-        world.settings.denoise = false
-        world.commit()
-        _ = backends[0].render(world)
-        backends[0].linear().withUnsafeBytes { try? Data($0).write(to: URL(fileURLWithPath: "\(folder)/preview_\(scene)_\(Int(time)).raw")) }
+        for (mode, label) in [(numen.light.Mode.Path, "path"), (.Hybrid, "hybrid")] {
+            var world = showWorld(scene, 640, 360, time)
+            world.settings.mode = mode
+            world.settings.samplesPerFrame = mode == .Path ? 16 : 1
+            world.settings.denoise = mode == .Hybrid
+            world.commit()
+            for frame in 0..<(mode == .Path ? 1 : 12) {
+                if frame > 0 {
+                    world.advance()
+                    world.commit()
+                }
+                _ = backends[0].render(world)
+            }
+            backends[0].linear().withUnsafeBytes { try? Data($0).write(to: URL(fileURLWithPath: "\(folder)/preview_\(scene)_\(label)_\(Int(time)).raw")) }
+        }
     }
     exit(0)
 }

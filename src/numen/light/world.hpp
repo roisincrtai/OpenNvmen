@@ -44,6 +44,7 @@ struct Sky {
     float intensity = 1;
     float clouds = 0;
     float glow = 0;
+    float ambient = 0.25f;
 };
 
 struct PointLight {

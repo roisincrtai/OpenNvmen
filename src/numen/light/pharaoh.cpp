@@ -548,8 +548,8 @@ Pharaoh buildPharaoh(World &world) {
     std::vector<float> cuts{kHallBack};
     for (int r = 0; r < 5; ++r) {
         float middle = 0.5f * (kRows[r] + kRows[r + 1]);
-        cuts.push_back(middle - 0.45f);
-        cuts.push_back(middle + 0.45f);
+        cuts.push_back(middle - 0.8f);
+        cuts.push_back(middle + 0.8f);
     }
     cuts.push_back(kHallFront);
     for (std::size_t c = 0; c + 1 < cuts.size(); c += 2) {
@@ -731,10 +731,10 @@ Pharaoh buildPharaoh(World &world) {
     Mesh lamp = cylinderMesh({0, 0, 0}, 0.16f, 0.06f, 1.3f, 12, gold);
     append(lamp, bowlMesh({0, 1.42f, 0}, 0.22f, 0.12f, 20, clay));
     int lampMesh = world.addMesh(lamp);
-    Mesh flame = cylinderMesh({0, 0, 0}, 0.06f, 0.0f, 0.24f, 10, 0, false);
+    Mesh flame = cylinderMesh({0, 0, 0}, 0.1f, 0.0f, 0.38f, 10, 0, false);
     Material flameMaterial;
     flameMaterial.colour = {1, 1, 1};
-    flameMaterial.emission = {60.0f, 26.0f, 7.0f};
+    flameMaterial.emission = {36.0f, 15.0f, 4.0f};
     std::uint32_t flameIndex = static_cast<std::uint32_t>(world.addMaterial(flameMaterial));
     for (auto &m : flame.materials) m = flameIndex;
     int flameMesh = world.addMesh(flame);
@@ -836,11 +836,13 @@ void animatePharaoh(World &world, const Pharaoh &scene, double seconds, bool cam
         computeNormals(cloth);
         world.updateMesh(mesh, cloth.positions, cloth.normals);
     }
-    float azimuth = -1.1f + 0.006f * t, elevation = std::min(0.40f + 0.0025f * t, 0.72f);
+    float azimuth = -1.1f - 0.003f * t, elevation = std::min(0.40f + 0.0035f * t, 0.8f);
     world.sun.direction = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation), std::cos(azimuth) * std::cos(elevation)};
     if (cameraWalk) walkCamera(world, t);
     float inside = std::clamp((kHallFront + 2.0f - world.camera.position.z) / 8.0f, 0.0f, 1.0f);
-    world.settings.exposure = 1.1f + 1.6f * inside * inside * (3 - 2 * inside);
+    float adapt = inside * inside * (3 - 2 * inside);
+    world.settings.exposure = 1.1f + 2.2f * adapt;
+    world.sky.ambient = 0.25f - 0.23f * adapt;
 }
 
 }

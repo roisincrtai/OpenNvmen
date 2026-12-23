@@ -341,7 +341,7 @@ void World::commit() {
     scene[F_SUN_RADIANCE] = v4(sun.colour * (sun.intensity / std::max(solid, 1e-9f)), sunOn ? 1.0f : 0.0f);
     scene[F_SKY_ZENITH] = v4(sky.zenith * sky.intensity, sky.clouds);
     scene[F_SKY_HORIZON] = v4(sky.horizon * sky.intensity, sky.glow);
-    scene[F_SKY_GROUND] = v4(sky.ground * sky.intensity, 0);
+    scene[F_SKY_GROUND] = v4(sky.ground * sky.intensity, sky.ambient);
     int pointCount = std::min<int>(static_cast<int>(points.size()), MAX_POINT_LIGHTS);
     scene[F_COUNTS] = {static_cast<float>(p.lightCount), static_cast<float>(totalPower), static_cast<float>(pointCount), dielectric ? 1.0f : 0.0f};
     scene[F_SAMPLING] = {0, static_cast<float>(settings.maxBounces), 0, static_cast<float>(std::max(settings.samplesPerFrame, 1))};
