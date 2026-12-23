@@ -1,8 +1,9 @@
 #include "../check.hpp"
-#include "camera.hpp"
 #include "merger.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <vector>
 
 using namespace numen;
 using namespace numen::effects;
@@ -10,99 +11,163 @@ using numen::testing::check;
 
 namespace {
 
-Encounter meeting() {
-    Encounter e;
-    e.seed = 5;
-    e.gasShare = 0.22f;
-    e.friction = 0.05f;
-    e.duration = 170;
-    e.period = 200;
-    e.first.position = {-26000, 0, -12000};
-    e.first.velocity = {380, 0, 0};
-    e.first.spin = normalize(Vec3{0.1f, 1, 0.15f});
-    e.first.diskRadius = 9500;
-    e.second.position = {26000, 2000, 12000};
-    e.second.velocity = {-380, 0, 0};
-    e.second.spin = normalize(Vec3{0.8f, 0.6f, -0.3f});
-    e.second.diskRadius = 8500;
-    e.second.mass = 0.8f;
-    e.second.haloMass = 3.2f;
-    return e;
+MergerSetup small(int stars) {
+    MergerSetup s = meeting();
+    s.stars = stars;
+    return s;
 }
 
-void build() {
-    Merger m(meeting(), 3000);
-    check(m.stars() == 3000, "a merger holds the stars it was asked for");
-    std::size_t first = 0;
-    for (std::size_t i = 0; i < m.stars(); ++i) first += m.galaxy(i) == 0 ? 1 : 0;
-    check(first > 1200 && first < 1800, "the stars are shared between the two galaxies: " + std::to_string(first));
-    check(m.loose(1.2f) == 0, "at the start every star lies in its own disc");
-    check(m.time() == 0 && m.steps() == 0, "a merger starts at time zero");
+void potentials() {
+    MergerSetup s = meeting();
+    const GalaxyModel &g = s.first;
+    float inner = circularSpeed(g, g.starScale, s.gravity);
+    float outer = circularSpeed(g, 3 * g.starScale, s.gravity);
+    check(inner > 0.5f && outer > 0.5f, "a disc star needs a real orbital speed: " + std::to_string(inner) + ", " + std::to_string(outer));
+    check(std::fabs(outer / inner - 1) < 0.25f, "halo, disc and bulge together give a flat rotation curve: " + std::to_string(outer / inner));
+    Vec3 n = normalize(g.spin);
+    Vec3 up = galaxyField(g, n * 2.0f, s.gravity), down = galaxyField(g, n * -2.0f, s.gravity);
+    check(dot(up, n) < 0 && dot(down, n) > 0 && std::fabs(length(up) - length(down)) < 1e-4f, "the disc pulls stars back towards its plane from both sides");
+    check(galaxyPotential(g, 1, s.gravity) < galaxyPotential(g, 10, s.gravity), "the potential deepens towards the centre");
+    float centre = bulgeDispersion(g, g.bulgeRadius, s.gravity), edge = bulgeDispersion(g, g.bulgeRadius * 8, s.gravity);
+    check(centre > 0 && edge > 0, "the bulge has a velocity dispersion everywhere: " + std::to_string(centre) + ", " + std::to_string(edge));
+    check(centre < 3 * inner, "the bulge dispersion is of the order of the orbital speed: " + std::to_string(centre));
+}
+
+void layout() {
+    MergerSetup s = small(100000);
+    Populations a = populations(s, 0), b = populations(s, 1);
+    check(a.first == 0 && a.dust == b.first && b.dust == s.stars, "the two galaxies share the star ids without a gap");
+    check(a.first < a.bulge && a.bulge < a.disk && a.disk < a.gas && a.gas < a.dust, "each galaxy has a bulge, an old disc, young stars and gas, and dust");
+    check(std::abs((a.dust - a.first) - 60000) <= 1, "the larger galaxy holds its share of the stars: " + std::to_string(a.dust - a.first));
+    check(galaxyOf(s, a.dust - 1) == 0 && galaxyOf(s, b.first) == 1, "an id names its galaxy");
+    check(populationOf(s, a.first) == 0 && populationOf(s, a.bulge) == 1 && populationOf(s, a.disk) == 2 && populationOf(s, a.gas) == 3,
+          "an id names its population");
+}
+
+void seeds() {
+    MergerSetup s = small(60000);
+    CoreState first{s.first.position, s.first.velocity}, second{s.second.position, s.second.velocity};
+    Populations p = populations(s, 0);
+    Vec3 n = normalize(s.first.spin);
+    int flat = 0, turning = 0, disc = 0, bulgeIn = 0, bulge = 0;
+    for (int id = p.first; id < p.dust; id += 7) {
+        MergerStar star = seedStar(s, id, first, second);
+        Vec3 d = star.position - first.position, v = star.velocity - first.velocity;
+        if (star.population == 0) {
+            ++bulge;
+            if (length(d) <= s.first.bulgeRadius * 8.01f) ++bulgeIn;
+            continue;
+        }
+        ++disc;
+        if (std::fabs(dot(d, n)) < 4 * s.first.thickness) ++flat;
+        if (dot(cross(d, v), n) > 0) ++turning;
+    }
+    check(bulge > 0 && bulgeIn == bulge, "every bulge star starts inside the bulge");
+    check(flat > disc * 0.97, "disc stars start close to the disc plane: " + std::to_string(flat) + " of " + std::to_string(disc));
+    check(turning > disc * 0.97, "disc stars all turn the same way round the spin axis: " + std::to_string(turning) + " of " + std::to_string(disc));
+    MergerStar again = seedStar(s, p.disk + 5, first, second);
+    MergerStar same = seedStar(s, p.disk + 5, first, second);
+    check(again.position == same.position && again.velocity == same.velocity, "a star's start depends only on its id");
+}
+
+void orbit() {
+    MergerSetup s = small(4000);
+    Merger m(s, 3000);
+    float start = m.separation();
+    check(m.time() == 0 && m.steps() == 0 && m.epoch() == 1, "a merger starts at time zero in its first epoch");
+    check(m.loose(1.2f) == 0, "at the start every star lies in its own galaxy");
+    float closest = start, when = 0, farthest = 0;
+    for (int k = 1; k <= 120; ++k) {
+        m.advanceTo(static_cast<float>(k) * 0.5f);
+        float d = m.separation();
+        if (d < closest) closest = d, when = m.time();
+    }
+    check(closest > 6 && closest < 22 && when > 15 && when < 45,
+          "the galaxies pass close on a near-parabolic orbit: " + std::to_string(closest) + " at " + std::to_string(when));
+    float tails = static_cast<float>(m.loose(1.6f)) / static_cast<float>(m.stars());
+    for (int k = 121; k <= 344; ++k) {
+        m.advanceTo(static_cast<float>(k) * 0.5f);
+        if (m.time() > when && m.time() < when + 50) farthest = std::max(farthest, m.separation());
+    }
+    check(farthest > 25, "after the first passage they swing out again: " + std::to_string(farthest));
+    check(tails > 0.03f, "the first passage throws tidal tails out of the discs: " + std::to_string(tails));
+    check(m.separation() < start * 0.1f, "dynamical friction merges the cores by the end: " + std::to_string(m.separation()));
+    check(m.bound(0, 3) > 0.5f, "most stars stay in the merged remnant: " + std::to_string(m.bound(0, 3)));
 }
 
 void chunks() {
-    Merger a(meeting(), 400), b(meeting(), 400);
+    MergerSetup s = small(4000);
+    Merger a(s, 300), b(s, 300);
     for (int k = 1; k <= 240; ++k) a.advanceTo(static_cast<float>(k) / 120);
     b.advanceTo(2);
-    float worst = 0;
-    for (std::size_t i = 0; i < a.stars(); ++i) worst = std::max(worst, length(a.star(i) - b.star(i)));
-    check(a.steps() == b.steps() && worst == 0, "small and large time steps reach the same stars: " + std::to_string(worst));
+    float worst = length(a.core(0) - b.core(0));
+    for (std::size_t i = 0; i < a.sampled(); ++i) worst = std::max(worst, length(a.sample(i).position - b.sample(i).position));
+    check(a.steps() == b.steps() && worst == 0, "small and large time steps reach the same state: " + std::to_string(worst));
     a.advanceTo(1);
     check(a.steps() == b.steps(), "time never runs backwards");
 }
 
-void tails() {
-    Encounter e = meeting();
-    Merger m(e, 2000);
-    float start = m.separation(0);
-    float closest = start, when = 0;
-    for (float t = 0; t < e.duration; t += 0.5f) {
-        float s = m.separation(t);
-        if (s < closest) closest = s, when = t;
+void blocks() {
+    MergerSetup s = small(4000);
+    Merger m(s, 100);
+    std::vector<float> rows(static_cast<std::size_t>(kMergerRows) * 4);
+    int seed = m.nextBlock(rows.data());
+    check(seed == 0 && rows[0] == s.gravity && rows[3] == 1, "the first block seeds the stars without a step, in epoch 1");
+    m.advanceTo(10);
+    int total = 0, largest = 0, count = 0;
+    while (m.pending() > 0) {
+        int n = m.nextBlock(rows.data());
+        total += n;
+        largest = std::max(largest, n);
+        ++count;
     }
-    check(closest < start * 0.4f, "the cores fall together: closest " + std::to_string(closest) + " of " + std::to_string(start));
-    m.advanceTo(when + 35);
-    std::size_t loose = m.loose(1.6f);
-    check(loose > m.stars() / 20, "after the first passage tidal tails throw stars far out of both discs: " + std::to_string(loose));
-    check(m.separation(e.duration) < start * 0.1f, "dynamical friction merges the cores by the end: " + std::to_string(m.separation(e.duration)));
+    check(total == m.steps() && largest <= kMergerBlockSteps && count >= 2, "steps are handed to the GPU in blocks: " + std::to_string(total));
+    float x = rows[static_cast<std::size_t>(kMergerSampleRow + 3 * (total - (count - 1) * kMergerBlockSteps)) * 4];
+    check(std::fabs(x - m.core(0).x) < 1e-4f, "the last instant of the last block is the current core position");
+    check(rows[4 * 4] == m.core(1).x && rows[2 * 4] == m.core(0).x, "a block carries the cores at its end");
+    std::vector<float> draw(static_cast<std::size_t>(kMergerDrawRows) * 4);
+    m.drawRows(draw.data());
+    check(draw[6 * 4] == m.time() && draw[(kMergerHeaderRows + 7) * 4] == 0, "draw rows carry the time and the first galaxy's id range");
+    m.reset();
+    check(m.epoch() == 2 && m.time() == 0 && m.pending() == 0, "a reset starts a new epoch at time zero");
 }
 
-void splats() {
-    Merger m(meeting(), 2000);
-    render::Atlas atlas(64, 64);
-    int dot = atlas.add(8, 8);
-    render::Camera camera;
-    camera.position = {0, 42000, 76000};
-    camera.target = {0, 0, 0};
-    camera.nearPlane = 20;
-    camera.farPlane = 400000;
-    camera.verticalFov = 0.8f;
-    Mat4 vp = camera.viewProjection(16.0f / 9, ClipDepth::ZeroToOne);
-    render::SpriteBatch batch;
-    std::size_t drawn = m.splat(batch, atlas, dot, vp, 2560, 1440, MergerLook{});
-    check(drawn > 1500 && drawn <= m.stars() && batch.quads() == drawn, "most stars are in view and each is one quad: " + std::to_string(drawn));
-    Projected ahead = project(vp, {0, 0, 0});
-    check(ahead.visible && std::fabs(ahead.ndc.x) < 1e-3f && ahead.ndc.y < 0.2f && ahead.ndc.y > -0.2f, "the point looked at is in the middle of the view");
-    Projected behind = project(vp, {0, 60000, 160000});
-    check(!behind.visible, "a point behind the camera is not drawn");
-    const float *v = batch.data();
-    bool lit = true;
-    float brightest = 0;
-    for (std::size_t i = 0; i < batch.quads(); ++i) {
-        const float *c = v + i * render::kSpriteFloats * render::kSpriteVertices + 4;
-        if (!(c[3] > 0 && c[3] <= 1) || c[0] < 0 || c[1] < 0 || c[2] < 0) lit = false;
-        brightest = std::max(brightest, c[0] + c[1] + c[2]);
+void grab() {
+    MergerSetup s = small(4000);
+    Merger m(s, 2000);
+    m.advanceTo(2);
+    Vec3 from = m.core(0);
+    Vec3 to = from + Vec3{0, 0, 20};
+    m.grab(0, to);
+    check(m.grabbed() == 0, "a galaxy can be held");
+    for (int k = 1; k <= 120; ++k) m.advanceTo(2 + static_cast<float>(k) / 40);
+    check(length(m.core(0) - to) < 2, "a held galaxy is pulled to the pointer: " + std::to_string(length(m.core(0) - to)));
+    check(m.bound(0, 1.2f) > 0.75f, "its stars follow it through the dynamics: " + std::to_string(m.bound(0, 1.2f)));
+    m.release();
+    check(m.grabbed() == -1 && length(m.coreVelocity(0)) <= 6.0001f, "a released galaxy keeps a bounded speed");
+}
+
+void stress() {
+    MergerSetup s = small(4000);
+    Merger m(s, 0);
+    float early = m.stress(), most = 0;
+    for (int k = 1; k <= 90; ++k) {
+        m.advanceTo(static_cast<float>(k) * 0.5f);
+        most = std::max(most, m.stress());
     }
-    check(lit, "every star adds light with an opacity between 0 and 1");
-    check(brightest > 1.5f, "stars near the cores shine brighter than the disc: " + std::to_string(brightest));
+    check(early < 0.1f && most > early * 4 && most > 0.2f, "tidal stress swells as the galaxies pass: " + std::to_string(early) + " then " + std::to_string(most));
 }
 
 }
 
 int main() {
-    build();
+    potentials();
+    layout();
+    seeds();
+    orbit();
     chunks();
-    tails();
-    splats();
+    blocks();
+    grab();
+    stress();
     return numen::testing::finish("effects merger");
 }

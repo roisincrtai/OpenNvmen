@@ -1,166 +1,286 @@
 import Foundation
+import NumenAudio
 import NumenEffectsCore
 import NumenHost
-import NumenProcedural
-import NumenRender
 
-typealias V2 = numen.Vec2
 typealias V3 = numen.Vec3
-typealias Rgba = numen.procedural.Rgba
-typealias Drawing = numen.procedural.Drawing
 
-func v(_ x: Float, _ y: Float) -> V2 { V2(x: x, y: y) }
 func v3(_ x: Float, _ y: Float, _ z: Float) -> V3 { V3(x: x, y: y, z: z) }
-func rgba(_ r: Float, _ g: Float, _ b: Float, _ a: Float = 1) -> Rgba { Rgba(r: r, g: g, b: b, a: a) }
+func add(_ a: V3, _ b: V3) -> V3 { v3(a.x + b.x, a.y + b.y, a.z + b.z) }
+func sub(_ a: V3, _ b: V3) -> V3 { v3(a.x - b.x, a.y - b.y, a.z - b.z) }
+func scale(_ a: V3, _ s: Float) -> V3 { v3(a.x * s, a.y * s, a.z * s) }
+func dot3(_ a: V3, _ b: V3) -> Float { a.x * b.x + a.y * b.y + a.z * b.z }
+func mixed(_ a: V3, _ b: V3, _ t: Float) -> V3 { add(a, scale(sub(b, a), t)) }
+func list(_ v: V3) -> String { String(format: "[%.3f,%.3f,%.3f]", v.x, v.y, v.z) }
 
-var encounter = numen.effects.Encounter()
-encounter.seed = 5
-encounter.gasShare = 0.22
-encounter.friction = 0.05
-encounter.duration = 170
-encounter.period = 200
-encounter.first.position = v3(-26000, 0, -12000)
-encounter.first.velocity = v3(380, 0, 0)
-encounter.first.spin = numen.normalize(v3(0.1, 1, 0.15))
-encounter.first.diskRadius = 9500
-encounter.second.position = v3(26000, 2000, 12000)
-encounter.second.velocity = v3(-380, 0, 0)
-encounter.second.spin = numen.normalize(v3(0.8, 0.6, -0.3))
-encounter.second.diskRadius = 8500
-encounter.second.mass = 0.8
-encounter.second.haloMass = 3.2
+var setup = numen.effects.meeting()
+setup.stars = 1_500_000
+let galaxies = GalaxyMerger(setup, sampled: 16000)
+let massFirst = numen.effects.galaxyMass(setup.first), massSecond = numen.effects.galaxyMass(setup.second)
 
-let speed: Float = 1.25
-let starCount: Int32 = 48000
-var merger = numen.effects.Merger(encounter, starCount)
+final class Rig {
+    let baseYaw: Float = 0.3
+    let basePitch: Float = 0.45
+    var yaw: Float = 0
+    var pitch: Float = 0.45
+    var zoom: Float = 1
+    var frozen: numen.render.Camera?
+    var thawed: Float = -10
+    var current = numen.render.Camera()
+
+    func reset() {
+        yaw = 0
+        pitch = basePitch
+        zoom = 1
+        frozen = nil
+        thawed = -10
+    }
+
+    func live(_ merger: numen.effects.Merger, time: Float) -> numen.render.Camera {
+        let a = merger.core(0), b = merger.core(1)
+        let focus = scale(add(scale(a, massFirst), scale(b, massSecond)), 1 / (massFirst + massSecond))
+        let distance = zoom * (32 + 0.85 * merger.separation())
+        let turn = baseYaw + yaw + 0.012 * time
+        var c = numen.render.Camera()
+        c.target = focus
+        c.position = add(focus, v3(cos(pitch) * sin(turn) * distance, sin(pitch) * distance, cos(pitch) * cos(turn) * distance))
+        c.verticalFov = 0.75
+        c.nearPlane = 0.05
+        c.farPlane = 5000
+        return c
+    }
+
+    func update(_ merger: numen.effects.Merger, time: Float) {
+        let target = live(merger, time: time)
+        if let frozen {
+            current = frozen
+            return
+        }
+        let blend = min(max((time - thawed) / 1.5, 0), 1)
+        if blend >= 1 {
+            current = target
+            return
+        }
+        let ease = blend * blend * (3 - 2 * blend)
+        var c = target
+        c.position = mixed(current.position, target.position, ease)
+        c.target = mixed(current.target, target.target, ease)
+        current = c
+    }
+
+    func freeze() { frozen = current }
+
+    func thaw(at time: Float) {
+        frozen = nil
+        thawed = time
+    }
+}
+
+let rig = Rig()
+let scene = Scene()
+scene.space.enabled = true
+scene.space.ambient = v3(0, 0, 0)
+scene.space.stars.density = 0
+scene.space.stars.brightness = 0
+scene.space.stars.bandStrength = 0
+scene.space.nebula.density = 0
+scene.space.nebula.brightness = 0
+scene.space.light.intensity = 0
+scene.space.light.discRadius = 0
+scene.space.bloom.enabled = true
+scene.space.bloom.threshold = 0.9
+scene.space.bloom.knee = 0.7
+scene.space.bloom.strength = 0.16
+scene.space.bloom.levels = 6
+scene.environment.shadows.enabled = false
+scene.environment.tone.exposure = 1
+scene.features.append(galaxies)
+scene.cameraRig = { _ in rig.current }
+rig.update(galaxies.merger, time: 0)
+
+var audio = numen.audio.Engine()
+if !audio.start(std.string(""), 0, 512) {
+    FileHandle.standardError.write("collision: no audio device: \(String(audio.error()))\n".data(using: .utf8)!)
+}
+let rate = audio.sampleRate() > 0 ? audio.sampleRate() : 48000
+_ = audio.store(std.string("deep"), numen.audio.mixed(numen.audio.drone(rate, 24, 36.71, 3), numen.audio.rumble(rate, 24, 5), 0.8, 0.35), 1)
+_ = audio.store(std.string("swell"), numen.audio.mixed(numen.audio.drone(rate, 20, 73.42, 9), numen.audio.drone(rate, 20, 110.0, 13), 0.7, 0.45), 1)
+audio.setBusVolume(std.string("master"), 0.6)
+audio.setBusVolume(std.string("ambience"), 0.7)
+audio.setBusVolume(std.string("effects"), 0.8)
+let deepVoice = audio.loop(std.string("deep"), std.string("ambience"), 0.55, 3)
+let swellVoice = audio.loop(std.string("swell"), std.string("effects"), 0.0, 3)
+var swell: Float = 0
+var heard: Double = 0
+
 var cycle = 0
+var cycleStart: Double = 0
+var resetHeld = false
+var dragging = -1
+var orbiting = false
+var dragPlane = (point: v3(0, 0, 0), normal: v3(0, 0, 1))
 
-var atlas = numen.render.Atlas(256, 256, 2)
-func painted(_ pixels: Int32, _ build: (inout Drawing) -> Void) -> Int32 {
-    let index = atlas.add(pixels, pixels)
-    var d = Drawing()
-    d.origin = v(0, 1)
-    build(&d)
-    atlas.paint(index, Float(pixels), d)
-    return index
-}
-let dot = painted(16) { $0.glow(v(0.5, 0.5), 0.5, rgba(1, 1, 1), 2.6) }
-let halo = painted(128) { $0.glow(v(0.5, 0.5), 0.5, rgba(1, 1, 1), 1.7) }
+func simTime() -> Float { galaxies.merger.time() }
 
-struct Backdrop {
-    var position: V3
-    var colour: Rgba
-    var size: Float
-}
-var backdrop: [Backdrop] = []
-var seed: UInt32 = 0x9e3779b9
-func unit() -> Float {
-    seed ^= seed << 13
-    seed ^= seed >> 17
-    seed ^= seed << 5
-    return Float(seed >> 8) / 16777216
-}
-for _ in 0..<2600 {
-    let z = unit() * 2 - 1, a = unit() * 2 * Float.pi, r = (1 - z * z).squareRoot()
-    let warmth = unit()
-    let level = 0.15 + 0.85 * pow(unit(), 3)
-    let colour = rgba(0.75 + 0.25 * warmth, 0.8 + 0.1 * warmth, 1.0 - 0.3 * warmth, level)
-    backdrop.append(Backdrop(position: v3(cos(a) * r * 300000, z * 300000, sin(a) * r * 300000), colour: colour, size: 0.7 + 1.1 * pow(unit(), 4)))
-}
-var distant: [Backdrop] = []
-for _ in 0..<14 {
-    let z = unit() * 1.6 - 0.8, a = unit() * 2 * Float.pi, r = (1 - z * z).squareRoot()
-    let hue = unit()
-    distant.append(Backdrop(position: v3(cos(a) * r * 300000, z * 300000, sin(a) * r * 300000),
-                            colour: rgba(0.7 + 0.3 * hue, 0.6 + 0.2 * hue, 0.9 - 0.3 * hue, 0.12 + 0.12 * unit()), size: 7 + 16 * unit()))
+func restart(at time: Double) {
+    cycleStart = time
+    galaxies.merger.reset()
+    dragging = -1
+    orbiting = false
 }
 
-let canvas = Canvas()
-canvas.clear = (0.004, 0.005, 0.012)
-let texture = canvas.texture(atlas)
-let skyLayer = canvas.layer(texture, blend: .additive)
-let starLayer = canvas.layer(texture, blend: .additive)
-let glowLayer = canvas.layer(texture, blend: .additive)
+let host = Host(title: "Galaxy Collision - Open Numen", stage: .scene(scene))
 
-func sceneTime(_ canvas: Canvas) -> Float { Float(Double(canvas.ticks) * canvas.step) * speed }
-
-func camera(at t: Float, aspect: Float) -> numen.Mat4 {
-    let u = t / encounter.period
-    let a = merger.core(0, min(t, encounter.duration)), b = merger.core(1, min(t, encounter.duration))
-    let middle = v3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)
-    let apart = numen.length(v3(a.x - b.x, a.y - b.y, a.z - b.z))
-    let distance = 34000 + apart * 0.85
-    let turn = 0.6 + u * 2.4
-    let rise = 0.45 + 0.2 * sin(u * 7)
-    var c = numen.render.Camera()
-    c.position = v3(middle.x + cos(turn) * distance * cos(rise), middle.y + distance * sin(rise), middle.z + sin(turn) * distance * cos(rise))
-    c.target = middle
-    c.nearPlane = 20
-    c.farPlane = 900000
-    c.verticalFov = 0.8
-    return c.viewProjection(aspect, .ZeroToOne)
-}
-
-func square(_ layer: CanvasLayer, _ frame: Int32, _ at: V2, _ halfX: Float, _ halfY: Float, _ colour: Rgba) {
-    layer.batch.rect(atlas, frame, v(at.x - halfX, at.y - halfY), v(at.x + halfX, at.y + halfY), colour)
-}
-
-canvas.tick = { canvas in
-    let t = sceneTime(canvas)
-    let round = Int(t / encounter.period)
-    if round != cycle {
-        cycle = round
-        merger = numen.effects.Merger(encounter, starCount)
+scene.update = { scene in
+    let r = host.input.isDown("r")
+    if r && !resetHeld {
+        restart(at: scene.time)
+        rig.reset()
+        cycle += 1
     }
-    merger.advanceTo(t - Float(round) * encounter.period)
+    resetHeld = r
+    let period = Double(galaxies.merger.setup().period)
+    var target = scene.time - cycleStart
+    if target < Double(galaxies.merger.time()) - 1e-3 {
+        cycle = Int((scene.time / period).rounded(.down))
+        restart(at: Double(cycle) * period)
+        target = scene.time - cycleStart
+    }
+    if target >= period {
+        let skipped = Int((target / period).rounded(.down))
+        cycle += skipped
+        restart(at: cycleStart + Double(skipped) * period)
+        target = scene.time - cycleStart
+    }
+    galaxies.merger.advanceTo(Float(target))
+    rig.update(galaxies.merger, time: simTime())
+    let stress = galaxies.merger.stress()
+    let now = Date().timeIntervalSince1970
+    let dt = heard == 0 ? 0 : min(now - heard, 0.25)
+    heard = now
+    let goal = min(max(stress / 0.6, 0), 1)
+    swell += (goal - swell) * Float(1 - exp(-dt * 1.5))
+    audio.setVolume(deepVoice, 0.55 + 0.15 * swell)
+    audio.setVolume(swellVoice, 0.05 + 0.9 * swell)
+    audio.setPitch(swellVoice, 1 + 0.06 * swell)
+    audio.update()
 }
 
-canvas.draw = { canvas in
-    let w = Float(canvas.width), h = Float(canvas.height)
-    let scale = h / 720
-    let t = merger.time()
-    let vp = camera(at: t, aspect: canvas.aspect)
-    for layer in [skyLayer, starLayer, glowLayer] { layer.batch.clear() }
-    for s in backdrop {
-        let p = numen.effects.project(vp, s.position)
-        guard p.visible else { continue }
-        let size = s.size * scale
-        square(skyLayer, dot, p.ndc, size / w, size / h, s.colour)
+func pick(_ ray: numen.Ray) -> Int {
+    var best = -1
+    var score: Float = 1
+    for which in 0...1 {
+        let c = galaxies.merger.core(Int32(which))
+        let rel = sub(c, ray.origin)
+        let along = dot3(rel, ray.direction)
+        guard along > 0 else { continue }
+        let off = sub(rel, scale(ray.direction, along))
+        let extent = which == 0 ? setup.first.extent : setup.second.extent
+        let s = sqrt(dot3(off, off)) / (0.55 * extent)
+        if s < score {
+            score = s
+            best = which
+        }
     }
-    for g in distant {
-        let p = numen.effects.project(vp, g.position)
-        guard p.visible else { continue }
-        let size = g.size * scale
-        square(skyLayer, halo, p.ndc, size * 1.6 / w, size / h, g.colour)
-    }
-    var look = numen.effects.MergerLook()
-    look.starPixels = 1.7 * scale
-    look.minimumPixels = 0.9 * scale
-    look.maximumPixels = 6 * scale
-    look.brightness = 0.42
-    _ = merger.splat(&starLayer.batch, atlas, dot, vp, w, h, look)
-    for which: Int32 in 0...1 {
-        let c = merger.core(which, min(t, encounter.duration))
-        let p = numen.effects.project(vp, c)
-        guard p.visible else { continue }
-        let size = min(900 * scale * 60000 / max(p.depth, 1), 260 * scale)
-        square(glowLayer, halo, p.ndc, size / w, size / h, rgba(1.0, 0.82, 0.58, 0.55))
-        square(glowLayer, halo, p.ndc, size * 0.32 / w, size * 0.32 / h, rgba(1.0, 0.95, 0.85, 0.9))
-        square(glowLayer, halo, p.ndc, size * 2.4 / w, size * 2.4 / h, rgba(0.55, 0.45, 0.8, 0.16))
+    return best
+}
+
+func onPlane(_ ray: numen.Ray) -> V3? {
+    let facing = dot3(ray.direction, dragPlane.normal)
+    guard abs(facing) > 1e-4 else { return nil }
+    let t = dot3(sub(dragPlane.point, ray.origin), dragPlane.normal) / facing
+    guard t > 0 else { return nil }
+    return add(ray.origin, scale(ray.direction, t))
+}
+
+host.mouse.onDragStart = { _ in
+    let ray = host.mouse.ray(scene)
+    let which = pick(ray)
+    if which >= 0 {
+        dragging = which
+        let c = galaxies.merger.core(Int32(which))
+        dragPlane = (c, numen.normalize(sub(rig.current.target, rig.current.position)))
+        rig.freeze()
+        galaxies.merger.grab(Int32(which), c)
+    } else {
+        orbiting = true
     }
 }
 
-let host = Host(title: "Galaxy Collision - Open Numen", stage: .canvas(canvas))
+host.mouse.onDrag = { drag in
+    if dragging >= 0 {
+        if let target = onPlane(host.mouse.ray(scene)) { galaxies.merger.grab(Int32(dragging), target) }
+    } else if orbiting {
+        rig.yaw -= Float(drag.delta.x) * 0.006
+        rig.pitch = min(max(rig.pitch + Float(drag.delta.y) * 0.006, -1.35), 1.35)
+        if rig.frozen == nil { rig.update(galaxies.merger, time: simTime()) }
+    }
+}
+
+host.mouse.onDragEnd = { _ in
+    if dragging >= 0 {
+        galaxies.merger.release()
+        rig.thaw(at: simTime())
+    }
+    dragging = -1
+    orbiting = false
+}
+
+host.mouse.onZoom = { factor in
+    rig.zoom = min(max(rig.zoom / Float(factor), 0.12), 4)
+    if rig.frozen == nil { rig.update(galaxies.merger, time: simTime()) }
+}
+
+func screen(_ p: V3) -> String {
+    let c = numen.effects.projected(rig.current.viewProjection(galaxies.aspect, .ZeroToOne), p)
+    guard c.z > 1e-4 else { return "null" }
+    return String(format: "[%.4f,%.4f]", c.x, c.y)
+}
+
+func disc(_ which: Int) -> String {
+    let c = galaxies.merger.core(Int32(which))
+    let g = which == 0 ? setup.first : setup.second
+    let up = numen.normalize(numen.cross(numen.cross(sub(rig.current.target, rig.current.position), v3(0, 1, 0)), sub(rig.current.target, rig.current.position)))
+    let edge = add(c, scale(up, 2 * g.starScale))
+    let vp = rig.current.viewProjection(galaxies.aspect, .ZeroToOne)
+    let a = numen.effects.projected(vp, c), b = numen.effects.projected(vp, edge)
+    guard a.z > 1e-4, b.z > 1e-4 else { return "0" }
+    return String(format: "%.4f", abs(b.y - a.y))
+}
 
 host.handle("merger") { _ in
-    let t = merger.time()
+    let m = galaxies.merger
     return success([
-        ("time", String(format: "%.3f", t)),
-        ("stars", String(merger.stars())),
-        ("separation", String(format: "%.1f", merger.separation(min(t, encounter.duration)))),
-        ("loose", String(merger.loose(1.6))),
+        ("time", String(format: "%.3f", m.time())),
+        ("stars", String(m.stars())),
+        ("sampled", String(m.sampled())),
+        ("separation", String(format: "%.3f", m.separation())),
+        ("closest", String(format: "%.3f", m.closest())),
+        ("loose", String(m.loose(1.6))),
+        ("bound_first", String(format: "%.4f", m.bound(0, 1.2))),
+        ("bound_second", String(format: "%.4f", m.bound(1, 1.2))),
+        ("stress", String(format: "%.4f", m.stress())),
+        ("swell", String(format: "%.4f", swell)),
         ("cycle", String(cycle)),
+        ("epoch", String(m.epoch())),
+        ("grabbed", String(m.grabbed())),
+        ("first", list(m.core(0))),
+        ("second", list(m.core(1))),
+        ("first_ndc", screen(m.core(0))),
+        ("second_ndc", screen(m.core(1))),
+        ("first_disc", disc(0)),
+        ("second_disc", disc(1)),
+        ("yaw", String(format: "%.4f", rig.yaw)),
+        ("pitch", String(format: "%.4f", rig.pitch)),
+        ("zoom", String(format: "%.4f", rig.zoom)),
+        ("distance", String(format: "%.3f", numen.length(sub(rig.current.position, rig.current.target)))),
     ])
+}
+
+host.handle("audio") { arguments in
+    var words = numen.audio.Words()
+    for a in arguments { words.push_back(std.string(a)) }
+    return String(audio.answer(words))
 }
 
 host.run()

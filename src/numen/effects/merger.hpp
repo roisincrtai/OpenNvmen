@@ -1,54 +1,133 @@
 #pragma once
 
-#include "collision.hpp"
-#include "sprites.hpp"
+#include "math.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
 namespace numen::effects {
 
-struct MergerLook {
-    float starPixels = 2.4f;
-    float reference = 60000;
-    float minimumPixels = 1.3f;
-    float maximumPixels = 7;
-    float brightness = 0.5f;
-    float coreBoost = 1.6f;
-    float burstBoost = 3;
-    Vec3 oldColour{1.0f, 0.8f, 0.55f};
-    Vec3 youngColour{0.55f, 0.72f, 1.0f};
-    Vec3 burstColour{1.0f, 0.42f, 0.72f};
-    Vec3 secondTint{0.9f, 0.96f, 1.1f};
+inline constexpr int kMergerRows = 1024;
+inline constexpr int kMergerDrawRows = 64;
+inline constexpr int kMergerHeaderRows = 8;
+inline constexpr int kMergerGalaxyRows = 12;
+inline constexpr int kMergerSampleRow = kMergerHeaderRows + 2 * kMergerGalaxyRows;
+inline constexpr int kMergerBlockSteps = (kMergerRows - kMergerSampleRow) / 3 - 1;
+inline constexpr int kMergerDispersions = 12;
+inline constexpr int kMergerFloatsPerStar = 12;
+inline constexpr float kMergerFollow = 0.95f;
+
+struct GalaxyModel {
+    Vec3 position;
+    Vec3 velocity;
+    Vec3 spin{0, 1, 0};
+    float haloMass = 12;
+    float haloRadius = 14;
+    float diskMass = 1.4f;
+    float diskRadius = 3.2f;
+    float diskHeight = 0.35f;
+    float bulgeMass = 0.45f;
+    float bulgeRadius = 0.5f;
+    float starScale = 3;
+    float extent = 15;
+    float arms = 2;
+    float pitch = 0.24f;
+    float armPhase = 0;
+    float corotation = 3.6f;
+    float armStrength = 1;
+    float gasScale = 1.25f;
+    float hole = 1.2f;
+    float thickness = 0.3f;
+    float youngThickness = 0.1f;
+    float dispersion = 0.12f;
+    float youngDispersion = 0.04f;
+    float bulgeShare = 0.16f;
+    float gasShare = 0.24f;
+    float dustShare = 0.08f;
+    float brightness = 1;
+    float share = 0.6f;
 };
 
-struct Projected {
-    Vec2 ndc;
-    float depth = 0;
-    bool visible = false;
+struct MergerSetup {
+    GalaxyModel first;
+    GalaxyModel second;
+    float gravity = 9;
+    float friction = 0.1f;
+    float step = 1.0f / 60;
+    int substeps = 4;
+    float duration = 172;
+    float period = 200;
+    int stars = 1500000;
+    std::uint32_t seed = 7;
 };
 
-Projected project(const Mat4 &viewProjection, Vec3 point);
+struct Populations {
+    int first = 0;
+    int bulge = 0;
+    int disk = 0;
+    int gas = 0;
+    int dust = 0;
+};
+
+struct MergerStar {
+    Vec3 position;
+    Vec3 velocity;
+    int galaxy = 0;
+    int population = 0;
+};
+
+struct CoreState {
+    Vec3 position;
+    Vec3 velocity;
+};
+
+MergerSetup meeting();
+void aim(MergerSetup &setup, float separation, float pericentre, float binding);
+float galaxyMass(const GalaxyModel &galaxy);
+Vec3 galaxyField(const GalaxyModel &galaxy, Vec3 offset, float gravity);
+float galaxyPotential(const GalaxyModel &galaxy, float radius, float gravity);
+float circularSpeed(const GalaxyModel &galaxy, float radius, float gravity);
+float bulgeDispersion(const GalaxyModel &galaxy, float radius, float gravity);
+Populations populations(const MergerSetup &setup, int galaxy);
+int galaxyOf(const MergerSetup &setup, int id);
+int populationOf(const MergerSetup &setup, int id);
+MergerStar seedStar(const MergerSetup &setup, int id, const CoreState &first, const CoreState &second);
+void packGalaxy(const MergerSetup &setup, int galaxy, float *rows);
+Vec3 projected(const Mat4 &viewProjection, Vec3 point);
 
 class Merger {
 public:
     Merger();
-    Merger(const Encounter &encounter, int stars);
+    Merger(const MergerSetup &setup, int sampled);
 
+    MergerSetup setup() const;
+    void reset();
     void advanceTo(float time);
     float time() const;
     int steps() const;
-    std::size_t stars() const;
-    Vec3 star(std::size_t i) const;
-    int galaxy(std::size_t i) const;
-    Vec3 core(int which, float time) const;
-    float separation(float time) const;
-    float duration() const;
-    float period() const;
+    int epoch() const;
+    int stars() const;
+    std::size_t sampled() const;
+    MergerStar sample(std::size_t i) const;
+    int sampleId(std::size_t i) const;
+    Vec3 core(int which) const;
+    Vec3 coreVelocity(int which) const;
+    float separation() const;
+    float closest() const;
+    float stress() const;
     std::size_t loose(float reach) const;
-    std::size_t splat(render::SpriteBatch &batch, const render::Atlas &atlas, int frame, const Mat4 &viewProjection, float width, float height,
-                      const MergerLook &look) const;
+    float bound(int which, float reach) const;
+
+    void grab(int which, Vec3 target);
+    void release();
+    int grabbed() const;
+    Vec3 grabTarget() const;
+
+    int pending() const;
+    int nextBlock(float *rows);
+    void drawRows(float *rows) const;
 
 private:
     struct State;

@@ -15,6 +15,7 @@ The effects module, `src/numen/effects` (library `numen_effects`), computes natu
 | `effects/galaxy.hpp` | `Galaxy`: a density-wave spiral of stars on rotated elliptical orbits, with arms and dust lanes |
 | `effects/meadow.hpp` | `Meadow`: rolling ground and grass blades that bend with sweeping gusts |
 | `effects/collision.hpp` | `Encounter`: two galaxies with dark-matter halos; `trace()` follows their cores with dynamical friction until they merge; stars are test particles pulled by both, and gas bursts into new stars inside the other galaxy |
+| `effects/merger.hpp` | `Merger`: two galaxies, each a Hernquist halo and bulge and a Miyamoto-Nagai disc, on a near-parabolic orbit with dynamical friction; it moves the cores and a sample of stars on the processor and hands the core path to the GPU in blocks (`nextBlock`), where a million and more test-particle stars are seeded, stepped and given their light (old and young stars, gas knots, dust lanes on the arms); `grab()` holds a core on a spring and its stars follow; `stress()` measures the tidal pull |
 | `effects/stream.hpp` | `stream()`: a mesh unrolled into eight floats per triangle corner, for drawing from a GPU buffer |
 
 ## Determinism
