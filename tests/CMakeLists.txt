@@ -69,6 +69,16 @@ if(APPLE)
     add_test(NAME numen.example.platformer.match COMMAND numen_platformer_tests --match $<TARGET_FILE:numen_platformer> $<TARGET_FILE:numen>)
     set_tests_properties(numen.example.platformer.metal numen.example.platformer.opengl numen.example.platformer.match
                          PROPERTIES ENVIRONMENT "NUMEN_AUDIO_SILENT=1" RESOURCE_LOCK numen_program)
+    add_executable(numen_collision_tests programs/collision_tests.cpp)
+    target_link_libraries(numen_collision_tests PRIVATE "-framework CoreFoundation" "-framework CoreGraphics" "-framework ImageIO")
+    target_compile_options(numen_collision_tests PRIVATE -Wall -Wextra -Wpedantic)
+    foreach(graphics metal opengl)
+        add_test(NAME numen.example.collision.${graphics}
+                 COMMAND numen_collision_tests $<TARGET_FILE:numen_collision> $<TARGET_FILE:numen> ${graphics})
+    endforeach()
+    add_test(NAME numen.example.collision.match COMMAND numen_collision_tests --match $<TARGET_FILE:numen_collision> $<TARGET_FILE:numen>)
+    set_tests_properties(numen.example.collision.metal numen.example.collision.opengl numen.example.collision.match
+                         PROPERTIES RESOURCE_LOCK numen_program)
     add_subdirectory(nature)
 endif()
 

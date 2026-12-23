@@ -41,7 +41,6 @@ bool blazing(Pixel p) { return p.red > 200 && p.green > 120 && p.blue + 50 < p.r
 bool clouds(Pixel p) { return p.brightness() > 100 && p.brightness() < 240 && p.blue + 20 > p.red; }
 bool warm(Pixel p) { return p.red > 120 && p.red > p.blue + 50; }
 bool cool(Pixel p) { return p.blue > 90 && p.blue > p.red + 30; }
-bool teal(Pixel p) { return p.green > 70 && p.blue > 70 && p.red + 25 < p.green; }
 bool metal(Pixel p) { return p.brightness() > 45 && p.brightness() < 230 && p.brightest() - p.darkest() < 40; }
 bool orange(Pixel p) { return p.red > 150 && p.green > 50 && p.blue + 70 < p.red; }
 bool cyan(Pixel p) { return p.blue > 150 && p.green > 120 && p.red + 40 < p.blue; }

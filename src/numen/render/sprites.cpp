@@ -86,6 +86,16 @@ void SpriteBatch::quad(const Atlas &atlas, int index, const std::array<Vec2, 4> 
     vertex(k[3], f.u0, f.v0, c);
 }
 
+void SpriteBatch::rect(const Atlas &atlas, int index, Vec2 low, Vec2 high, Rgba c) {
+    const AtlasFrame &f = atlas.frame(index);
+    vertex(low, f.u0, f.v1, c);
+    vertex({high.x, low.y}, f.u1, f.v1, c);
+    vertex(high, f.u1, f.v0, c);
+    vertex(low, f.u0, f.v1, c);
+    vertex(high, f.u1, f.v0, c);
+    vertex({low.x, high.y}, f.u0, f.v0, c);
+}
+
 void SpriteBatch::add(const Atlas &atlas, const Sprite &s) {
     const AtlasFrame &f = atlas.frame(s.frame);
     float cs = std::cos(s.rotation), sn = std::sin(s.rotation);

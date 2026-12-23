@@ -66,6 +66,9 @@ public:
     void clear() { vertices_.clear(); }
     void add(const Atlas &atlas, const Sprite &sprite);
     void quad(const Atlas &atlas, int frame, const std::array<Vec2, 4> &corners, procedural::Rgba colour);
+    void rect(const Atlas &atlas, int frame, Vec2 low, Vec2 high, procedural::Rgba colour);
+    void append(const SpriteBatch &other) { vertices_.insert(vertices_.end(), other.vertices_.begin(), other.vertices_.end()); }
+    void reserve(std::size_t quads) { vertices_.reserve(vertices_.size() + quads * kSpriteFloats * kSpriteVertices); }
     void gradient(const Atlas &atlas, Vec2 low, Vec2 high, procedural::Rgba bottom, procedural::Rgba top);
     void line(const Atlas &atlas, int frame, Vec2 a, Vec2 b, float width, procedural::Rgba colour);
     std::size_t quads() const { return vertices_.size() / (kSpriteFloats * kSpriteVertices); }

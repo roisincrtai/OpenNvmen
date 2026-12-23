@@ -9,6 +9,7 @@ module NumenEffectsCore {
     header "meadow.hpp"
     header "collision.hpp"
     header "stream.hpp"
+    header "merger.hpp"
     requires cplusplus
     export *
 }

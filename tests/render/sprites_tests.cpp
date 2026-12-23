@@ -71,6 +71,16 @@ void batches() {
     batch.gradient(atlas, {0, 0}, {1, 1}, {0, 0, 0, 1}, {1, 1, 1, 1});
     batch.line(atlas, atlas.white(), {0, 0}, {3, 0}, 0.5f, {1, 1, 1, 1});
     check(batch.quads() == 3, "gradients and lines are quads too");
+    SpriteBatch boxes;
+    boxes.reserve(4);
+    boxes.rect(atlas, atlas.white(), {-1, -0.5f}, {2, 0.5f}, {1, 0.5f, 0.25f, 0.5f});
+    const std::vector<float> &r = boxes.vertices();
+    check(boxes.quads() == 1 && r[0] == -1 && r[1] == -0.5f && r[16] == 2 && r[17] == 0.5f, "a rect spans its two corners");
+    check(r[4] == 0.5f && r[5] == 0.25f && r[6] == 0.125f && r[7] == 0.5f, "a rect's colour is premultiplied by its opacity");
+    SpriteBatch joined;
+    joined.append(boxes);
+    joined.append(boxes);
+    check(joined.quads() == 2 && joined.vertices()[0] == -1, "batches append in order");
 }
 
 void cameras() {
