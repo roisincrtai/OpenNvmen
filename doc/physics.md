@@ -1,6 +1,6 @@
 # Physics
 
-The physics module, `numen_physics` in `src/numen/physics`, simulates rigid bodies with collision, contact, friction, joints and sleeping, answers ray, shape-cast and overlap queries, reports triggers, and moves a capsule character. It depends only on `numen_core` and the standard library, and is single-threaded. `physics/physics.hpp` includes everything. Units are metres, kilograms and seconds; gravity is -9.81 m/s² along Y by default.
+The physics module, `numen_physics` in `src/numen/physics`, simulates rigid bodies with collision, contact, friction, joints and sleeping, answers ray, shape-cast and overlap queries, reports triggers, and moves a capsule character. It depends only on `numen_core` and the standard library (the ragdoll builder also reads the animation module's skeleton type, from its header), and is single-threaded. `physics/physics.hpp` includes everything. Units are metres, kilograms and seconds; gravity is -9.81 m/s² along Y by default.
 
 ## Shapes
 
@@ -14,12 +14,15 @@ The physics module, `numen_physics` in `src/numen/physics`, simulates rigid bodi
 | convex hull | `Shape::hull(points)` | quickhull |
 | triangle mesh | `Shape::mesh(vertices, triangles)` | static or kinematic only |
 | heightfield | `Shape::heightfield(columns, rows, heights, scale)` | static or kinematic only |
+| compound | `Shape::compound({{shape, pose}, ...})` | dynamic when every child is convex |
 
 **Convex hulls** are built with quickhull: an initial tetrahedron from extreme points, conflict lists per face, a visible-face search over a directed-edge map, a horizon, and new faces fanned from the farthest point. Coplanar triangles (normals within 1e-4) are merged into polygon faces, which gives box-like hulls their four-point faces in the manifold code. Volume, centroid and inertia come from the tetrahedra of the faces with the covariance method.
 
 **Triangle meshes** keep a median-split BVH over the triangles for overlap and ray queries. **Heightfields** are a grid of samples, row-major (`z * columns + x`), scaled by `scale`; each cell is two triangles, and rays walk the cells with a 2D DDA.
 
 **Mass properties.** `massProperties(density)` returns mass, centre of mass and the inertia tensor about the centre: closed forms for the sphere, box and capsule (cylinder plus two hemispheres with their parallel-axis terms) and the covariance integral for hulls. A body can also be given a mass, which scales the tensor.
+
+**Compounds** hold any number of other shapes, each at its own pose in the compound's frame; a compound cannot hold another compound. Mass, centre of mass and inertia are summed over the children with each child's tensor turned into the compound's frame and moved to the common centre by the parallel-axis theorem, so a compound of two half boxes has exactly the mass properties of the whole box. A compound whose children are all convex can be a dynamic body (`Shape::solid()`); one with a mesh or heightfield child can be static or kinematic. Collision runs each child whose bounds reach the other shape, as its own pair, and reduces all the points to one four-point manifold; casts take the earliest child. A ray reports the child it hit as its feature.
 
 **Rays.** Each shape has an exact ray cast returning distance, point, normal and feature. A ray that starts inside a solid hits at distance zero with the normal facing back along the ray.
 
@@ -89,8 +92,22 @@ After integration, a dynamic body that moved more than half its inner radius in 
 | slider | the anchor stays on the axis, no relative rotation | position limits, motor (speed, max force) |
 | fixed | anchor points coincide, no relative rotation | |
 | distance | distance between two anchors | rigid, spring (frequency, damping ratio), or a min/max range (rope) |
+| cone-twist | anchor points coincide, the twist axis stays in an elliptical cone, twist within a range | swing spans about the frame's Y and Z, twist limits about X, joint friction torque, a drive to a target orientation |
+| six-axis | each of the three linear and three angular axes of a frame is locked, limited or free | per axis: limits, a spring drive to a target (frequency, damping ratio) or a velocity drive, each with a maximum force or torque |
+
+**Cone-twist.** The joint frame is given in world space when the joint is made, and its X axis is the twist axis (along the bone, for a ragdoll). The relative rotation of the two frames is split into a swing followed by a twist about X. The swing is limited by an ellipse: the allowed angle in the direction of the swing axis is `1 / sqrt(ay² / span1² + az² / span2²)`, so `swingSpan1` limits rotation about the frame's Y and `swingSpan2` about Z. The swing limit and both twist limits are one-sided speculative rows like the hinge limits. `frictionTorque` resists any relative rotation up to that torque, which is what makes a ragdoll's limbs come to rest. `setConeTwistDrive` turns the joint toward a target relative rotation with a soft angular spring of the given frequency and damping ratio and a torque limit; with a ragdoll this is a powered ragdoll that follows an animation.
+
+**Six-axis.** The frame's axes on the first body are the axes of the joint. Linear positions are the anchor offset along them; angles are the components of the relative rotation vector in that frame, which is exact when at most one angular axis turns far (a hinge, a wheel) and a small-angle approximation otherwise. When all three linear or all three angular axes are locked they are solved as one 3 by 3 block, like the ball and fixed joints; otherwise each axis is a row. A free or limited axis can have a drive: a spring toward `target` (frequency over zero, the same soft-constraint form as the distance spring) or, with frequency zero, a velocity drive toward `targetVelocity`; both push no harder than `maxEffort`. `setSixDofAxis` changes an axis; `sixDofPosition(joint, axis)` reads axes 0 to 2 (linear) and 3 to 5 (angular).
+
+**Reaction and breaking.** `jointForce` and `jointTorque` give the force and pure torque the joint applied to its second body in the last substep (the accumulated impulse over the substep length), in world space; a ball joint holding a hanging box reports the box's weight. `setBreakLimits(joint, maxForce, maxTorque)` (zero for no limit) makes a joint breakable: after the solver, any joint whose force or torque went past its limit is destroyed, and the step's `jointBreakEvents()` list it with its bodies and the force and torque that broke it.
 
 Joints are solved with the contacts in each substep, with warm starting, and corrected with a Baumgarte bias on the substep. Limits are speculative: a limit only pushes when the joint would pass it in this substep. Bodies joined by a joint do not collide with each other unless `collideConnected` is set (it is set by default for distance joints). `hingeAngle`, `sliderPosition` and `jointDistance` read a joint's state; `setMotor` and `setLimit` change it.
+
+## Ragdolls
+
+`Ragdoll(world, skeleton, pose, settings)` builds a ragdoll from an `animation::Skeleton` and a local pose (the rest pose when the pose is empty), read-only. Each named `RagdollBone` gets a capsule from its joint to its end joint (by default the child that best continues the bone's direction, or the model up axis for the root; or `length` along that direction), with its radius and a mass from `density` (985 kg/m³, a body's) unless the bone gives one. Each bone is joined to its nearest ancestor that has a bone with a cone-twist joint at the bone's joint, framed with X along the bone and Z from the joint's own Z, with the bone's swing spans and twist limits measured from the pose the ragdoll was built in, and `jointFriction`. With no bones named, every joint with a child gets a bone. The bodies share `layer`, and `mask` leaves that layer out, so a ragdoll's parts do not collide with each other but do collide with the world.
+
+`read(pose)` writes the local pose of every skeleton joint from the bodies, so the skeleton and its skinned mesh follow the simulation; joints without a bone keep their local transforms from the build pose. `modelTransforms` gives the world transforms. `drive(target, frequency, dampingRatio, maxTorque)` sets every joint's drive to the relative rotation of the target pose (a powered ragdoll); `relax` turns them off. `setVelocity`, `applyImpulse`, `setBreakLimits`, `mass`, `centreOfMass`, `linearMomentum`, `kineticEnergy` and `destroy` act on the whole ragdoll. The root transform in the settings places the skeleton's model space in the world; its scale is not used.
 
 ## Queries and triggers
 
@@ -130,6 +147,9 @@ Given the same calls in the same order, a world produces bit-identical results o
 | `numen.physics.character` | 18 | landing, standing and jumping height, climbing a 0.3 m step and refusing a 0.5 m one, stopping at a 60 degree slope and walking a 25 degree one up and down, sliding along walls, walking a heightfield and a triangle mesh |
 | `numen.physics.determinism` | 6 | bit-identical runs as above |
 | `numen.physics.stress` | 6 | 2000 mixed bodies into a walled box |
+| `numen.physics.compound` | 38 | mass properties of split, turned and offset children against the whole shapes and an L of two bars by hand, rays and overlaps naming the child, a dumbbell and a four-legged table coming to rest level and asleep, a table on a table, two half boxes resting like one box, a table on a triangle mesh, casts, momentum and energy when a compound hits a ball, spin about a principal axis |
+| `numen.physics.constraints` | 34 | cone-twist swing stopping at both elliptical spans and the twist limit, the anchor held while hitting them, energy kept inside the limits and only lost to joint friction, a drive to a target swing; six-axis cantilever holding with its weight and moment as the reported force and torque, a one-axis-free pendulum period within 1.5 %, a sloping limited rail, a 1 Hz spring drive's period, velocity and torque-limited drives; breaking under weight and under a load at a beam's tip, the break event, and the freed body falling |
+| `numen.physics.ragdoll` | 23 | bones, joints and a person's mass from a test skeleton, capsules from joint to child, reading back the build pose, automatic bones; a fall onto the floor that never gains energy, never sinks, keeps its joints together and its limits, and comes to rest lying down; the skeleton following the bodies; a powered ragdoll bending its elbow and knee to an animation with its momentum unchanged; bit-identical falls |
 
 ### Stress test
 
@@ -147,7 +167,7 @@ At the peak there are about 41,000 cached pairs, 6,600 touching pairs and 10,300
 ## Not done
 
 - Internal edges of meshes and heightfields are handled only by normal snapping, not by adjacency information.
-- No compound shapes, no scaled shapes, no soft bodies, cloth or vehicles.
+- No scaled shapes, no soft bodies, cloth or vehicles.
 - No gyroscopic term in the angular integration.
 - Continuous collision is linear only; fast-spinning thin bodies can still tunnel.
 - Single-threaded: islands and constraint colouring are not yet used for parallelism.

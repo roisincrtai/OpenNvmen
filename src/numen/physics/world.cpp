@@ -79,7 +79,7 @@ void World::synchronise(BodyData &b) {
 }
 
 BodyId World::createBody(const BodySettings &s) {
-    if (s.type == BodyType::Dynamic && !s.shape.convex()) throw std::invalid_argument("a dynamic body needs a convex shape");
+    if (s.type == BodyType::Dynamic && !s.shape.solid()) throw std::invalid_argument("a dynamic body needs a convex shape or a compound of convex shapes");
     std::uint32_t index;
     if (!freeBodies_.empty()) {
         index = freeBodies_.back();
@@ -436,6 +436,126 @@ JointId World::createJoint(const DistanceJointSettings &s) {
     return addJoint(std::move(j));
 }
 
+JointId World::createJoint(const ConeTwistJointSettings &s) {
+    JointData j;
+    j.type = JointType::ConeTwist;
+    j.a = s.a.index;
+    j.b = s.b.index;
+    const BodyData &a = data(s.a), &b = data(s.b);
+    Quat frame = s.frame.normalized();
+    j.localAnchorA = a.pose.applyInverse(s.anchor);
+    j.localAnchorB = b.pose.applyInverse(s.anchor);
+    j.frameA = (a.pose.rotation.conjugate() * frame).normalized();
+    j.frameB = (b.pose.rotation.conjugate() * frame).normalized();
+    j.swingSpan1 = s.swingSpan1;
+    j.swingSpan2 = s.swingSpan2;
+    j.limit = true;
+    j.lower = s.twistLower;
+    j.upper = s.twistUpper;
+    j.frictionTorque = s.frictionTorque;
+    j.collideConnected = s.collideConnected;
+    return addJoint(std::move(j));
+}
+
+JointId World::createJoint(const SixDofJointSettings &s) {
+    JointData j;
+    j.type = JointType::SixDof;
+    j.a = s.a.index;
+    j.b = s.b.index;
+    const BodyData &a = data(s.a), &b = data(s.b);
+    Quat frame = s.frame.normalized();
+    j.localAnchorA = a.pose.applyInverse(s.anchor);
+    j.localAnchorB = b.pose.applyInverse(s.anchor);
+    j.frameA = (a.pose.rotation.conjugate() * frame).normalized();
+    j.frameB = (b.pose.rotation.conjugate() * frame).normalized();
+    for (int i = 0; i < 3; ++i) {
+        j.rows[std::size_t(i)].settings = s.linear[std::size_t(i)];
+        j.rows[std::size_t(i + 3)].settings = s.angular[std::size_t(i)];
+    }
+    j.limit = true;
+    j.collideConnected = s.collideConnected;
+    return addJoint(std::move(j));
+}
+
+void World::setBreakLimits(JointId id, float maxForce, float maxTorque) {
+    if (!valid(id)) throw std::invalid_argument("the joint does not exist");
+    JointData &j = joints_[id.index];
+    j.breakForce = maxForce > 0 ? maxForce : INFINITY;
+    j.breakTorque = maxTorque > 0 ? maxTorque : INFINITY;
+}
+
+void World::setConeTwistDrive(JointId id, bool enabled, Quat target, float frequency, float dampingRatio, float maxTorque) {
+    if (!valid(id)) throw std::invalid_argument("the joint does not exist");
+    JointData &j = joints_[id.index];
+    if (j.type != JointType::ConeTwist) throw std::invalid_argument("the joint is not a cone-twist joint");
+    j.drive = enabled;
+    j.driveTarget = target.normalized();
+    j.driveFrequency = frequency;
+    j.driveDamping = dampingRatio;
+    j.driveMaxTorque = maxTorque;
+    wakeIndex(j.a);
+    wakeIndex(j.b);
+}
+
+void World::setSixDofAxis(JointId id, int axis, const AxisSettings &settings) {
+    if (!valid(id)) throw std::invalid_argument("the joint does not exist");
+    JointData &j = joints_[id.index];
+    if (j.type != JointType::SixDof) throw std::invalid_argument("the joint is not a six-degree-of-freedom joint");
+    if (axis < 0 || axis > 5) throw std::invalid_argument("a six-degree-of-freedom joint has axes 0 to 5");
+    j.rows[std::size_t(axis)].settings = settings;
+    wakeIndex(j.a);
+    wakeIndex(j.b);
+}
+
+float World::coneSwingAngle(JointId id) const {
+    if (!valid(id)) throw std::invalid_argument("the joint does not exist");
+    const JointData &j = joints_[id.index];
+    float swing = 0, twist = 0;
+    coneAnglesOf(j, bodies_[j.a], bodies_[j.b], swing, twist);
+    return swing;
+}
+
+float World::coneTwistAngle(JointId id) const {
+    if (!valid(id)) throw std::invalid_argument("the joint does not exist");
+    const JointData &j = joints_[id.index];
+    float swing = 0, twist = 0;
+    coneAnglesOf(j, bodies_[j.a], bodies_[j.b], swing, twist);
+    return twist;
+}
+
+float World::sixDofPosition(JointId id, int axis) const {
+    if (!valid(id)) throw std::invalid_argument("the joint does not exist");
+    if (axis < 0 || axis > 5) throw std::invalid_argument("a six-degree-of-freedom joint has axes 0 to 5");
+    const JointData &j = joints_[id.index];
+    return sixDofPositionOf(j, bodies_[j.a], bodies_[j.b], axis);
+}
+
+Vec3 World::jointForce(JointId id) const {
+    if (!valid(id)) throw std::invalid_argument("the joint does not exist");
+    if (!(substep_ > 0)) return {};
+    Vec3 linear, angular;
+    jointReaction(joints_[id.index], linear, angular);
+    return linear / substep_;
+}
+
+Vec3 World::jointTorque(JointId id) const {
+    if (!valid(id)) throw std::invalid_argument("the joint does not exist");
+    if (!(substep_ > 0)) return {};
+    Vec3 linear, angular;
+    jointReaction(joints_[id.index], linear, angular);
+    return angular / substep_;
+}
+
+BodyId World::jointBodyA(JointId id) const {
+    if (!valid(id)) throw std::invalid_argument("the joint does not exist");
+    return idOf(joints_[id.index].a);
+}
+
+BodyId World::jointBodyB(JointId id) const {
+    if (!valid(id)) throw std::invalid_argument("the joint does not exist");
+    return idOf(joints_[id.index].b);
+}
+
 bool World::valid(JointId id) const {
     return id.index < joints_.size() && joints_[id.index].alive && joints_[id.index].generation == id.generation;
 }
@@ -679,6 +799,8 @@ void World::step() {
     auto start = Clock::now();
     float dt = settings_.timeStep;
     events_.clear();
+    breaks_.clear();
+    breaking_.clear();
     statistics_ = {};
     updateBroadPhase();
     statistics_.broadSeconds = since(start);
@@ -687,6 +809,15 @@ void World::step() {
     statistics_.narrowSeconds = since(narrow);
     auto solving = Clock::now();
     solve(dt);
+    for (std::uint32_t index : breaking_) {
+        JointData &j = joints_[index];
+        if (!j.alive) continue;
+        Vec3 linear, angular;
+        jointReaction(j, linear, angular);
+        JointId id{index, j.generation};
+        breaks_.push_back({id, idOf(j.a), idOf(j.b), linear / substep_, angular / substep_});
+        destroyJoint(id);
+    }
     continuous(dt);
     updateSleep(dt);
     statistics_.solveSeconds = since(solving);

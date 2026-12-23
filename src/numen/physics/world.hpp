@@ -157,6 +157,43 @@ struct DistanceJointSettings {
     bool collideConnected = true;
 };
 
+struct ConeTwistJointSettings {
+    BodyId a, b;
+    Vec3 anchor;
+    Quat frame;
+    float swingSpan1 = 0.785398f, swingSpan2 = 0.785398f;
+    float twistLower = -0.785398f, twistUpper = 0.785398f;
+    float frictionTorque = 0;
+    bool collideConnected = false;
+};
+
+enum class Motion : std::uint8_t { Locked, Limited, Free };
+
+struct AxisSettings {
+    Motion motion = Motion::Locked;
+    float lower = 0, upper = 0;
+    bool drive = false;
+    float target = 0, targetVelocity = 0;
+    float frequency = 0, dampingRatio = 1;
+    float maxEffort = INFINITY;
+};
+
+struct SixDofJointSettings {
+    BodyId a, b;
+    Vec3 anchor;
+    Quat frame;
+    std::array<AxisSettings, 3> linear;
+    std::array<AxisSettings, 3> angular;
+    bool collideConnected = false;
+};
+
+struct JointBreakEvent {
+    JointId joint;
+    BodyId a, b;
+    Vec3 force;
+    Vec3 torque;
+};
+
 struct BodyData;
 struct JointData;
 
@@ -227,6 +264,8 @@ public:
     JointId createJoint(const SliderJointSettings &settings);
     JointId createJoint(const FixedJointSettings &settings);
     JointId createJoint(const DistanceJointSettings &settings);
+    JointId createJoint(const ConeTwistJointSettings &settings);
+    JointId createJoint(const SixDofJointSettings &settings);
     void destroyJoint(JointId id);
     bool valid(JointId id) const;
     float hingeAngle(JointId id) const;
@@ -234,6 +273,17 @@ public:
     float jointDistance(JointId id) const;
     void setMotor(JointId id, bool enabled, float speed, float maxEffort);
     void setLimit(JointId id, bool enabled, float lower, float upper);
+    void setBreakLimits(JointId id, float maxForce, float maxTorque);
+    void setConeTwistDrive(JointId id, bool enabled, Quat target, float frequency, float dampingRatio, float maxTorque);
+    void setSixDofAxis(JointId id, int axis, const AxisSettings &settings);
+    float coneSwingAngle(JointId id) const;
+    float coneTwistAngle(JointId id) const;
+    float sixDofPosition(JointId id, int axis) const;
+    Vec3 jointForce(JointId id) const;
+    Vec3 jointTorque(JointId id) const;
+    BodyId jointBodyA(JointId id) const;
+    BodyId jointBodyB(JointId id) const;
+    const std::vector<JointBreakEvent> &jointBreakEvents() const { return breaks_; }
 
     void step();
     int update(float elapsedSeconds);
@@ -285,6 +335,9 @@ private:
     std::unordered_map<std::uint64_t, std::uint32_t> pairLookup_;
     std::vector<int> moved_;
     std::vector<TriggerEvent> events_;
+    std::vector<JointBreakEvent> breaks_;
+    std::vector<std::uint32_t> breaking_;
+    float substep_ = 0;
     DynamicTree tree_;
     StepStatistics statistics_;
     float accumulator_ = 0;

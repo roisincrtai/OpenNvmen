@@ -29,7 +29,8 @@ Convex Convex::of(const Shape &shape, const Pose &pose) {
         c.hull = shape.hullData();
         break;
     case ShapeType::Mesh:
-    case ShapeType::Heightfield: throw std::invalid_argument("a mesh or heightfield is not convex");
+    case ShapeType::Heightfield:
+    case ShapeType::Compound: throw std::invalid_argument("a mesh, heightfield or compound is not convex");
     }
     return c;
 }

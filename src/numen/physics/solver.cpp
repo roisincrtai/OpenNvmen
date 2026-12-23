@@ -350,6 +350,15 @@ void World::solve(float dt) {
         }
     }
 
+    substep_ = h;
+    for (std::uint32_t index : joints) {
+        const JointData &j = joints_[index];
+        if (j.breakForce == INFINITY && j.breakTorque == INFINITY) continue;
+        Vec3 linear, angular;
+        jointReaction(j, linear, angular);
+        if (length(linear) > j.breakForce * h || length(angular) > j.breakTorque * h) breaking_.push_back(index);
+    }
+
     for (std::size_t n = 0; n < owners.size(); ++n) {
         BodyData &b = bodies_[owners[n]];
         const State &st = states[n + 1];

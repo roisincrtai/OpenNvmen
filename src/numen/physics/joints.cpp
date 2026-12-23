@@ -75,6 +75,111 @@ void solveLock(JointData &j, BodyData &a, BodyData &b) {
     applyAngular(a, b, lambda);
 }
 
+struct SwingTwist {
+    float swing = 0, twist = 0;
+    Vec3 swingAxis;
+};
+
+SwingTwist decompose(Quat q) {
+    if (q.w < 0) q = {-q.x, -q.y, -q.z, -q.w};
+    SwingTwist r;
+    float tl = std::sqrt(q.x * q.x + q.w * q.w);
+    Quat twist = tl > 1e-9f ? Quat{q.x / tl, 0, 0, q.w / tl} : Quat{};
+    r.twist = 2.0f * std::atan2(twist.x, twist.w);
+    Quat swing = q * twist.conjugate();
+    if (swing.w < 0) swing = {-swing.x, -swing.y, -swing.z, -swing.w};
+    float sl = std::sqrt(swing.y * swing.y + swing.z * swing.z);
+    r.swing = 2.0f * std::atan2(sl, swing.w);
+    if (sl > 1e-9f) r.swingAxis = {0, swing.y / sl, swing.z / sl};
+    return r;
+}
+
+Vec3 rotationVector(Quat q) {
+    if (q.w < 0) q = {-q.x, -q.y, -q.z, -q.w};
+    Vec3 v{q.x, q.y, q.z};
+    float s = length(v);
+    if (s < 1e-9f) return v * 2.0f;
+    return v * (2.0f * std::atan2(s, q.w) / s);
+}
+
+float spanOf(const JointData &j, Vec3 axis) {
+    float s1 = std::max(j.swingSpan1, 1e-3f), s2 = std::max(j.swingSpan2, 1e-3f);
+    if (squared(axis) < 1e-12f) return std::min(s1, s2);
+    return 1.0f / std::sqrt(axis.y * axis.y / (s1 * s1) + axis.z * axis.z / (s2 * s2));
+}
+
+Quat frameOf(const BodyData &body, Quat frame) { return (body.pose.rotation * frame).normalized(); }
+
+bool coneDriving(const JointData &j) { return j.drive && j.driveFrequency > 0 && j.driveMaxTorque > 0; }
+
+bool rowDriving(const AxisRow &r) { return r.settings.drive && r.settings.motion != Motion::Locked; }
+
+bool rowInBlock(const JointData &j, int i) { return i < 3 ? j.linearBlock : j.angularBlock; }
+
+Vec3 clampLength(Vec3 v, float limit) {
+    float l = length(v);
+    return l > limit && l > 0 ? v * (limit / l) : v;
+}
+
+void softRow(AxisRow &r, float c, float dt) {
+    float omega = 2.0f * kPi * r.settings.frequency;
+    float stiffness = r.mass * omega * omega;
+    float damping = 2.0f * r.mass * r.settings.dampingRatio * omega;
+    float g = dt * (damping + dt * stiffness);
+    r.gamma = g > 0 ? 1.0f / g : 0.0f;
+    r.bias = c * dt * stiffness * r.gamma;
+    r.softMass = r.mass > 0 ? 1.0f / (1.0f / r.mass + r.gamma) : 0.0f;
+}
+
+}
+
+void coneAnglesOf(const JointData &j, const BodyData &a, const BodyData &b, float &swing, float &twist) {
+    SwingTwist st = decompose((frameOf(a, j.frameA).conjugate() * frameOf(b, j.frameB)).normalized());
+    swing = st.swing;
+    twist = st.twist;
+}
+
+float sixDofPositionOf(const JointData &j, const BodyData &a, const BodyData &b, int axis) {
+    Quat fa = frameOf(a, j.frameA), fb = frameOf(b, j.frameB);
+    if (axis < 3) return dot(fa.rotate(unitAxis(axis)), b.pose.apply(j.localAnchorB) - a.pose.apply(j.localAnchorA));
+    return component(rotationVector((fa.conjugate() * fb).normalized()), axis - 3);
+}
+
+void jointReaction(const JointData &j, Vec3 &linear, Vec3 &angular) {
+    linear = {};
+    angular = {};
+    switch (j.type) {
+    case JointType::Ball: linear = j.pointImpulse; break;
+    case JointType::Fixed:
+        linear = j.pointImpulse;
+        angular = j.angularImpulse;
+        break;
+    case JointType::Hinge:
+        linear = j.pointImpulse;
+        angular = j.basis1 * j.perpendicularImpulse[0] + j.basis2 * j.perpendicularImpulse[1] + j.axis * (j.motorImpulse + j.lowerImpulse - j.upperImpulse);
+        break;
+    case JointType::Slider:
+        linear = j.basis1 * j.perpendicularImpulse[0] + j.basis2 * j.perpendicularImpulse[1] + j.axis * (j.motorImpulse + j.lowerImpulse - j.upperImpulse);
+        angular = j.angularImpulse;
+        break;
+    case JointType::Distance: linear = j.axis * (j.axialImpulse + j.lowerImpulse - j.upperImpulse); break;
+    case JointType::ConeTwist:
+        linear = j.pointImpulse;
+        angular = j.axis * (j.lowerImpulse - j.upperImpulse) - j.swingAxis * j.swingImpulse + j.frictionImpulse + j.driveImpulse;
+        break;
+    case JointType::SixDof:
+        if (j.linearBlock) linear = j.pointImpulse;
+        if (j.angularBlock) angular = j.angularImpulse;
+        for (int i = 0; i < 6; ++i) {
+            const AxisRow &r = j.rows[std::size_t(i)];
+            float total = (rowInBlock(j, i) ? 0.0f : r.impulse) + r.lowerImpulse - r.upperImpulse + r.driveImpulse;
+            if (i < 3)
+                linear += r.direction * total;
+            else
+                angular += r.direction * total;
+        }
+        break;
+    }
 }
 
 float hingeAngleOf(const JointData &j, const BodyData &a, const BodyData &b) {
@@ -143,6 +248,76 @@ void prepareJoint(JointData &j, BodyData &a, BodyData &b, float dt, const WorldS
         j.position = dot(j.axis, j.d);
         break;
     }
+    case JointType::ConeTwist: {
+        j.pointMass = pointMassOf(a, b, j.rA, j.rB);
+        j.pointBias = j.d * j.rate;
+        j.angularMass = angularSum.inverse();
+        Quat fa = frameOf(a, j.frameA), fb = frameOf(b, j.frameB);
+        Quat q = (fa.conjugate() * fb).normalized();
+        SwingTwist st = decompose(q);
+        Vec3 tA = fa.rotate({1, 0, 0}), tB = fb.rotate({1, 0, 0});
+        j.axis = direction(tA + tB, tA);
+        float k = dot(j.axis, angularSum * j.axis);
+        j.axialMass = k > 0 ? 1.0f / k : 0.0f;
+        j.position = st.twist;
+        if (squared(st.swingAxis) > 0) {
+            j.swingAxis = fa.rotate(st.swingAxis);
+            float ks = dot(j.swingAxis, angularSum * j.swingAxis);
+            j.swingMass = ks > 0 ? 1.0f / ks : 0.0f;
+            j.swingError = spanOf(j, st.swingAxis) - st.swing;
+        } else {
+            j.swingAxis = {};
+            j.swingMass = 0;
+            j.swingError = INFINITY;
+            j.swingImpulse = 0;
+        }
+        if (coneDriving(j)) {
+            Vec3 error = fa.rotate(rotationError((q * j.driveTarget.conjugate()).normalized()));
+            float trace = angularSum.trace();
+            float m = trace > 0 ? 3.0f / trace : 0.0f;
+            float omega = 2.0f * kPi * j.driveFrequency;
+            float stiffness = m * omega * omega;
+            float damping = 2.0f * m * j.driveDamping * omega;
+            float g = dt * (damping + dt * stiffness);
+            j.driveGamma = g > 0 ? 1.0f / g : 0.0f;
+            j.driveBias = error * (dt * stiffness * j.driveGamma);
+            j.driveMass = (angularSum + Mat3::diagonal(Vec3{1, 1, 1} * j.driveGamma)).inverse();
+        }
+        break;
+    }
+    case JointType::SixDof: {
+        Quat fa = frameOf(a, j.frameA), fb = frameOf(b, j.frameB);
+        Vec3 arm = j.rA + j.d;
+        j.linearBlock = j.angularBlock = true;
+        for (int i = 0; i < 6; ++i)
+            if (j.rows[std::size_t(i)].settings.motion != Motion::Locked) (i < 3 ? j.linearBlock : j.angularBlock) = false;
+        Vec3 rv = rotationVector((fa.conjugate() * fb).normalized());
+        for (int i = 0; i < 6; ++i) {
+            AxisRow &r = j.rows[std::size_t(i)];
+            Vec3 dir = fa.rotate(unitAxis(i % 3));
+            r.direction = dir;
+            if (i < 3) {
+                r.sA = cross(arm, dir);
+                r.sB = cross(j.rB, dir);
+                r.mass = rowMass(a, b, r.sA, r.sB, true);
+                r.position = dot(dir, j.d);
+            } else {
+                r.sA = r.sB = dir;
+                r.mass = rowMass(a, b, dir, dir, false);
+                r.position = component(rv, i - 3);
+            }
+            if (rowDriving(r) && r.settings.frequency > 0) softRow(r, r.position - r.settings.target, dt);
+        }
+        if (j.linearBlock) {
+            j.pointMass = pointMassOf(a, b, j.rA, j.rB);
+            j.pointBias = j.d * j.rate;
+        }
+        if (j.angularBlock) {
+            j.angularMass = angularSum.inverse();
+            j.angularBias = rotationError(fb * fa.conjugate()) * j.rate;
+        }
+        break;
+    }
     case JointType::Distance: {
         float l = length(j.d);
         j.axis = l > 1e-6f ? j.d / l : Vec3{0, 1, 0};
@@ -167,9 +342,27 @@ void prepareJoint(JointData &j, BodyData &a, BodyData &b, float dt, const WorldS
         j.angularImpulse = {};
         j.perpendicularImpulse[0] = j.perpendicularImpulse[1] = 0;
         j.lowerImpulse = j.upperImpulse = j.motorImpulse = j.axialImpulse = 0;
+        j.swingImpulse = 0;
+        j.frictionImpulse = {};
+        j.driveImpulse = {};
+        for (AxisRow &r : j.rows) r.impulse = r.lowerImpulse = r.upperImpulse = r.driveImpulse = 0;
     }
     if (!j.motor) j.motorImpulse = 0;
     if (!j.limit) j.lowerImpulse = j.upperImpulse = 0;
+    if (j.type == JointType::ConeTwist) {
+        if (!coneDriving(j)) j.driveImpulse = {};
+        if (j.frictionTorque <= 0) j.frictionImpulse = {};
+    }
+    if (j.type == JointType::SixDof) {
+        if (!j.linearBlock) j.pointImpulse = {};
+        if (!j.angularBlock) j.angularImpulse = {};
+        for (int i = 0; i < 6; ++i) {
+            AxisRow &r = j.rows[std::size_t(i)];
+            if (r.settings.motion != Motion::Limited) r.lowerImpulse = r.upperImpulse = 0;
+            if (r.settings.motion != Motion::Locked || rowInBlock(j, i)) r.impulse = 0;
+            if (!rowDriving(r)) r.driveImpulse = 0;
+        }
+    }
 
     switch (j.type) {
     case JointType::Ball: applyPoint(a, b, j.rA, j.rB, j.pointImpulse); break;
@@ -192,6 +385,23 @@ void prepareJoint(JointData &j, BodyData &a, BodyData &b, float dt, const WorldS
     }
     case JointType::Distance:
         applyLinearRow(a, b, j.axis, cross(j.rA, j.axis), cross(j.rB, j.axis), j.axialImpulse + j.lowerImpulse - j.upperImpulse);
+        break;
+    case JointType::ConeTwist:
+        applyPoint(a, b, j.rA, j.rB, j.pointImpulse);
+        applyAngular(a, b, j.axis * (j.lowerImpulse - j.upperImpulse) - j.swingAxis * j.swingImpulse + j.frictionImpulse + j.driveImpulse);
+        break;
+    case JointType::SixDof:
+        if (j.linearBlock) applyPoint(a, b, j.rA, j.rB, j.pointImpulse);
+        if (j.angularBlock) applyAngular(a, b, j.angularImpulse);
+        for (int i = 0; i < 6; ++i) {
+            const AxisRow &r = j.rows[std::size_t(i)];
+            float total = r.impulse + r.lowerImpulse - r.upperImpulse + r.driveImpulse;
+            if (total == 0) continue;
+            if (i < 3)
+                applyLinearRow(a, b, r.direction, r.sA, r.sB, total);
+            else
+                applyAngular(a, b, r.direction * total);
+        }
         break;
     }
 }
@@ -283,6 +493,75 @@ void solveJoint(JointData &j, BodyData &a, BodyData &b, float dt) {
             float lambda = clampedAdd(j.upperImpulse, -j.axialMass * (cdot + limitBias(j.maxDistance - j.position, j.rate, dt)), 0, INFINITY);
             applyLinearRow(a, b, j.axis, sA, sB, -lambda);
         }
+        break;
+    }
+    case JointType::ConeTwist: {
+        if (j.frictionTorque > 0) {
+            Vec3 old = j.frictionImpulse;
+            Vec3 total = clampLength(old + j.angularMass * -(b.angularVelocity - a.angularVelocity), j.frictionTorque * dt);
+            j.frictionImpulse = total;
+            applyAngular(a, b, total - old);
+        }
+        if (coneDriving(j)) {
+            Vec3 old = j.driveImpulse;
+            Vec3 lambda = j.driveMass * -((b.angularVelocity - a.angularVelocity) + j.driveBias + old * j.driveGamma);
+            Vec3 total = clampLength(old + lambda, j.driveMaxTorque * dt);
+            j.driveImpulse = total;
+            applyAngular(a, b, total - old);
+        }
+        if (j.limit) {
+            float cdot = dot(b.angularVelocity - a.angularVelocity, j.axis);
+            float lambda = clampedAdd(j.lowerImpulse, -j.axialMass * (cdot + limitBias(j.position - j.lower, j.rate, dt)), 0, INFINITY);
+            applyAngular(a, b, j.axis * lambda);
+            cdot = -dot(b.angularVelocity - a.angularVelocity, j.axis);
+            lambda = clampedAdd(j.upperImpulse, -j.axialMass * (cdot + limitBias(j.upper - j.position, j.rate, dt)), 0, INFINITY);
+            applyAngular(a, b, j.axis * -lambda);
+        }
+        if (j.swingMass > 0) {
+            float cdot = -dot(b.angularVelocity - a.angularVelocity, j.swingAxis);
+            float lambda = clampedAdd(j.swingImpulse, -j.swingMass * (cdot + limitBias(j.swingError, j.rate, dt)), 0, INFINITY);
+            applyAngular(a, b, j.swingAxis * -lambda);
+        }
+        solvePoint(j, a, b);
+        break;
+    }
+    case JointType::SixDof: {
+        for (int i = 0; i < 6; ++i) {
+            AxisRow &r = j.rows[std::size_t(i)];
+            bool linear = i < 3;
+            auto velocity = [&] {
+                return linear ? linearRowVelocity(a, b, r.direction, r.sA, r.sB) : dot(b.angularVelocity - a.angularVelocity, r.direction);
+            };
+            auto apply = [&](float lambda) {
+                if (linear)
+                    applyLinearRow(a, b, r.direction, r.sA, r.sB, lambda);
+                else
+                    applyAngular(a, b, r.direction * lambda);
+            };
+            const AxisSettings &set = r.settings;
+            if (rowDriving(r)) {
+                float limit = set.maxEffort * dt;
+                if (set.frequency > 0) {
+                    float lambda = -r.softMass * (velocity() - set.targetVelocity + r.bias + r.gamma * r.driveImpulse);
+                    apply(clampedAdd(r.driveImpulse, lambda, -limit, limit));
+                } else {
+                    apply(clampedAdd(r.driveImpulse, -r.mass * (velocity() - set.targetVelocity), -limit, limit));
+                }
+            }
+            if (set.motion == Motion::Limited) {
+                float lambda = clampedAdd(r.lowerImpulse, -r.mass * (velocity() + limitBias(r.position - set.lower, j.rate, dt)), 0, INFINITY);
+                apply(lambda);
+                lambda = clampedAdd(r.upperImpulse, -r.mass * (-velocity() + limitBias(set.upper - r.position, j.rate, dt)), 0, INFINITY);
+                apply(-lambda);
+            }
+            if (set.motion == Motion::Locked && !rowInBlock(j, i)) {
+                float lambda = -r.mass * (velocity() + r.position * j.rate);
+                r.impulse += lambda;
+                apply(lambda);
+            }
+        }
+        if (j.angularBlock) solveLock(j, a, b);
+        if (j.linearBlock) solvePoint(j, a, b);
         break;
     }
     }

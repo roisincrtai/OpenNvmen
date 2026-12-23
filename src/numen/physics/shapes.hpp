@@ -11,7 +11,7 @@
 
 namespace numen::physics {
 
-enum class ShapeType : std::uint8_t { Sphere, Box, Capsule, Hull, Mesh, Heightfield };
+enum class ShapeType : std::uint8_t { Sphere, Box, Capsule, Hull, Mesh, Heightfield, Compound };
 
 struct MassProperties {
     float mass = 0;
@@ -111,6 +111,9 @@ private:
     Bounds3 bounds_;
 };
 
+class Compound;
+struct CompoundChild;
+
 class Shape {
 public:
     static Shape sphere(float radius);
@@ -122,15 +125,19 @@ public:
     static Shape mesh(std::shared_ptr<const TriangleMesh> mesh);
     static Shape heightfield(int columns, int rows, std::vector<float> heights, Vec3 scale);
     static Shape heightfield(std::shared_ptr<const Heightfield> field);
+    static Shape compound(std::vector<CompoundChild> children);
+    static Shape compound(std::shared_ptr<const Compound> compound);
 
     ShapeType type() const { return type_; }
-    bool convex() const { return type_ != ShapeType::Mesh && type_ != ShapeType::Heightfield; }
+    bool convex() const { return type_ != ShapeType::Mesh && type_ != ShapeType::Heightfield && type_ != ShapeType::Compound; }
+    bool solid() const;
     float radius() const { return radius_; }
     Vec3 halfExtents() const { return halfExtents_; }
     float halfHeight() const { return halfHeight_; }
     const ConvexHull *hullData() const { return hull_.get(); }
     const TriangleMesh *meshData() const { return mesh_.get(); }
     const Heightfield *heightfieldData() const { return field_.get(); }
+    const Compound *compoundData() const { return compound_.get(); }
 
     float margin() const { return type_ == ShapeType::Sphere || type_ == ShapeType::Capsule ? radius_ : 0.0f; }
     Vec3 coreSupport(Vec3 direction) const;
@@ -149,6 +156,33 @@ private:
     std::shared_ptr<const ConvexHull> hull_;
     std::shared_ptr<const TriangleMesh> mesh_;
     std::shared_ptr<const Heightfield> field_;
+    std::shared_ptr<const Compound> compound_;
+};
+
+struct CompoundChild {
+    Shape shape;
+    Pose pose;
+};
+
+class Compound {
+public:
+    explicit Compound(std::vector<CompoundChild> children);
+
+    const std::vector<CompoundChild> &children() const { return children_; }
+    std::size_t size() const { return children_.size(); }
+    const Bounds3 &bounds() const { return bounds_; }
+    const Bounds3 &childBounds(std::size_t child) const { return childBounds_[child]; }
+    bool solid() const { return solid_; }
+    template <class Visit> void overlapping(const Bounds3 &region, Visit &&visit) const {
+        for (std::size_t i = 0; i < children_.size(); ++i)
+            if (childBounds_[i].overlaps(region)) visit(int(i));
+    }
+
+private:
+    std::vector<CompoundChild> children_;
+    std::vector<Bounds3> childBounds_;
+    Bounds3 bounds_;
+    bool solid_ = true;
 };
 
 std::optional<RayHit> raySphere(Vec3 centre, float radius, Vec3 origin, Vec3 direction, float maxDistance);

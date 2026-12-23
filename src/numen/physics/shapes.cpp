@@ -67,6 +67,31 @@ Shape Shape::heightfield(std::shared_ptr<const Heightfield> field) {
     return s;
 }
 
+Compound::Compound(std::vector<CompoundChild> children) : children_(std::move(children)) {
+    if (children_.empty()) throw std::invalid_argument("a compound needs at least one child");
+    for (CompoundChild &c : children_) {
+        if (c.shape.type() == ShapeType::Compound) throw std::invalid_argument("a compound cannot hold another compound");
+        c.pose.rotation = c.pose.rotation.normalized();
+        if (!c.shape.convex()) solid_ = false;
+        Bounds3 b = c.shape.bounds(c.pose);
+        childBounds_.push_back(b);
+        bounds_.include(b);
+    }
+}
+
+Shape Shape::compound(std::vector<CompoundChild> children) { return compound(std::make_shared<const Compound>(std::move(children))); }
+
+Shape Shape::compound(std::shared_ptr<const Compound> compound) {
+    if (!compound) throw std::invalid_argument("a compound shape needs a compound");
+    Shape s;
+    s.type_ = ShapeType::Compound;
+    s.radius_ = 0;
+    s.compound_ = std::move(compound);
+    return s;
+}
+
+bool Shape::solid() const { return convex() || (type_ == ShapeType::Compound && compound_->solid()); }
+
 Vec3 Shape::coreSupport(Vec3 d) const {
     switch (type_) {
     case ShapeType::Sphere: return {};
@@ -75,6 +100,18 @@ Vec3 Shape::coreSupport(Vec3 d) const {
         return {d.x >= 0 ? halfExtents_.x : -halfExtents_.x, d.y >= 0 ? halfExtents_.y : -halfExtents_.y,
                 d.z >= 0 ? halfExtents_.z : -halfExtents_.z};
     case ShapeType::Hull: return hull_->support(d);
+    case ShapeType::Compound: {
+        Vec3 best;
+        float most = -INFINITY;
+        for (const CompoundChild &c : compound_->children()) {
+            Vec3 p = c.pose.apply(c.shape.support(c.pose.rotateInverse(d)));
+            if (dot(p, d) > most) {
+                most = dot(p, d);
+                best = p;
+            }
+        }
+        return best;
+    }
     case ShapeType::Mesh:
     case ShapeType::Heightfield: break;
     }
@@ -97,6 +134,7 @@ Bounds3 Shape::localBounds() const {
     case ShapeType::Hull: return hull_->bounds();
     case ShapeType::Mesh: return mesh_->bounds();
     case ShapeType::Heightfield: return field_->bounds();
+    case ShapeType::Compound: return compound_->bounds();
     }
     return {};
 }
@@ -110,6 +148,11 @@ float Shape::innerRadius() const {
         float r = INFINITY;
         for (const HullFace &f : hull_->faces()) r = std::min(r, f.offset - dot(f.normal, hull_->centroid()));
         return std::max(r, 0.0f);
+    }
+    case ShapeType::Compound: {
+        float r = INFINITY;
+        for (const CompoundChild &c : compound_->children()) r = std::min(r, c.shape.innerRadius());
+        return r == INFINITY ? 0.0f : r;
     }
     case ShapeType::Mesh:
     case ShapeType::Heightfield: return 0;
@@ -153,6 +196,26 @@ MassProperties Shape::massProperties(float density) const {
         p.centre = hull_->centroid();
         p.inertia = hull_->unitInertia() * density;
         break;
+    case ShapeType::Compound: {
+        std::vector<MassProperties> parts;
+        Vec3 weighted;
+        for (const CompoundChild &c : compound_->children()) {
+            MassProperties q = c.shape.massProperties(density);
+            q.centre = c.pose.apply(q.centre);
+            q.inertia = rotateTensor(q.inertia, c.pose.rotation);
+            p.mass += q.mass;
+            p.volume += q.volume;
+            weighted += q.centre * q.mass;
+            parts.push_back(q);
+        }
+        if (!(p.mass > 0)) break;
+        p.centre = weighted / p.mass;
+        for (const MassProperties &q : parts) {
+            Vec3 r = q.centre - p.centre;
+            p.inertia = p.inertia + q.inertia + (Mat3::diagonal(Vec3{1, 1, 1} * squared(r)) - Mat3::outer(r, r)) * q.mass;
+        }
+        break;
+    }
     case ShapeType::Mesh:
     case ShapeType::Heightfield: break;
     }
@@ -301,6 +364,21 @@ std::optional<RayHit> Shape::rayCast(const Pose &pose, Vec3 origin, Vec3 dir, fl
     case ShapeType::Hull: hit = rayHull(*hull_, o, d, maxDistance); break;
     case ShapeType::Mesh: hit = mesh_->rayCast(o, d, maxDistance); break;
     case ShapeType::Heightfield: hit = field_->rayCast(o, d, maxDistance); break;
+    case ShapeType::Compound: {
+        float limit = maxDistance;
+        Vec3 inverse = reciprocal(d);
+        for (std::size_t i = 0; i < compound_->size(); ++i) {
+            if (!slabs(compound_->childBounds(i), o, inverse, limit)) continue;
+            const CompoundChild &c = compound_->children()[i];
+            auto h = c.shape.rayCast(c.pose, o, d, limit);
+            if (h && (!hit || h->distance < hit->distance)) {
+                hit = h;
+                hit->feature = int(i);
+                limit = h->distance;
+            }
+        }
+        break;
+    }
     }
     if (!hit) return std::nullopt;
     hit->point = pose.apply(hit->point);

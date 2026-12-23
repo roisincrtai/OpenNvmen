@@ -511,7 +511,56 @@ void reduce(std::vector<ContactPair> &points, int limit) {
     points = chosen;
 }
 
+namespace {
+
+ContactSet collideCompound(const Shape &a, const Pose &poseA, const Shape &b, const Pose &poseB, float margin) {
+    ContactSet set;
+    bool first = a.type() == ShapeType::Compound;
+    const Shape &whole = first ? a : b;
+    const Pose &wholePose = first ? poseA : poseB;
+    const Shape &other = first ? b : a;
+    const Pose &otherPose = first ? poseB : poseA;
+    const Compound &compound = *whole.compoundData();
+    Bounds3 region = expanded(transformedBounds(other.bounds(otherPose), wholePose.inverse()), margin);
+    std::vector<ContactPair> points;
+    compound.overlapping(region, [&](int child) {
+        const CompoundChild &c = compound.children()[std::size_t(child)];
+        Pose pose = wholePose * c.pose;
+        ContactSet part = first ? collide(c.shape, pose, other, otherPose, margin) : collide(other, otherPose, c.shape, pose, margin);
+        for (int i = 0; i < part.count; ++i) {
+            ContactPair p = part.points[std::size_t(i)];
+            p.feature = (std::uint32_t(child) << 24) | (p.feature & 0xffffffu);
+            points.push_back(p);
+        }
+    });
+    reduce(points, ContactSet::capacity);
+    for (const ContactPair &p : points) set.points[std::size_t(set.count++)] = p;
+    return set;
+}
+
+std::optional<Cast> castCompound(const Shape &moving, const Pose &start, Vec3 translation, const Shape &target, const Pose &targetPose) {
+    std::optional<Cast> best;
+    auto consider = [&](std::optional<Cast> hit) {
+        if (!hit) return;
+        if (!best || hit->fraction < best->fraction || (hit->fraction == best->fraction && !hit->initialOverlap && best->initialOverlap)) best = hit;
+    };
+    if (moving.type() == ShapeType::Compound) {
+        for (const CompoundChild &c : moving.compoundData()->children()) consider(castShape(c.shape, start * c.pose, translation, target, targetPose));
+        return best;
+    }
+    const Compound &compound = *target.compoundData();
+    Bounds3 region = transformedBounds(swept(moving.bounds(start), translation), targetPose.inverse());
+    compound.overlapping(region, [&](int child) {
+        const CompoundChild &c = compound.children()[std::size_t(child)];
+        consider(castShape(moving, start, translation, c.shape, targetPose * c.pose));
+    });
+    return best;
+}
+
+}
+
 ContactSet collide(const Shape &a, const Pose &poseA, const Shape &b, const Pose &poseB, float margin) {
+    if (a.type() == ShapeType::Compound || b.type() == ShapeType::Compound) return collideCompound(a, poseA, b, poseB, margin);
     ContactSet set;
     if (!a.convex() && !b.convex()) return set;
     if (!a.convex()) {
@@ -564,6 +613,7 @@ bool overlaps(const Shape &a, const Pose &poseA, const Shape &b, const Pose &pos
 }
 
 std::optional<Cast> castShape(const Shape &moving, const Pose &start, Vec3 translation, const Shape &target, const Pose &targetPose) {
+    if (moving.type() == ShapeType::Compound || target.type() == ShapeType::Compound) return castCompound(moving, start, translation, target, targetPose);
     if (!moving.convex()) return std::nullopt;
     Convex mover = Convex::of(moving, start);
     if (target.convex()) return cast(mover, translation, Convex::of(target, targetPose));

@@ -35,7 +35,15 @@ struct BodyData {
     bool active() const { return (dynamic() && awake) || moving(); }
 };
 
-enum class JointType : std::uint8_t { Ball, Hinge, Slider, Fixed, Distance };
+enum class JointType : std::uint8_t { Ball, Hinge, Slider, Fixed, Distance, ConeTwist, SixDof };
+
+struct AxisRow {
+    AxisSettings settings;
+    float impulse = 0, lowerImpulse = 0, upperImpulse = 0, driveImpulse = 0;
+    Vec3 direction, sA, sB;
+    float mass = 0, position = 0;
+    float gamma = 0, bias = 0, softMass = 0;
+};
 
 struct JointData {
     JointType type = JointType::Ball;
@@ -70,11 +78,30 @@ struct JointData {
     float perpendicularBias[2] = {0, 0};
     float perpendicularMass[3] = {0, 0, 0};
     float position = 0;
+
+    Quat frameA, frameB;
+    float swingSpan1 = 0, swingSpan2 = 0, frictionTorque = 0;
+    bool drive = false;
+    Quat driveTarget;
+    float driveFrequency = 0, driveDamping = 1, driveMaxTorque = 0;
+    float swingImpulse = 0;
+    Vec3 frictionImpulse, driveImpulse;
+    Vec3 swingAxis;
+    float swingMass = 0, swingError = 0;
+    Vec3 driveBias;
+    float driveGamma = 0;
+    Mat3 driveMass = Mat3::zero();
+    std::array<AxisRow, 6> rows;
+    bool linearBlock = false, angularBlock = false;
+    float breakForce = INFINITY, breakTorque = INFINITY;
 };
 
 void prepareJoint(JointData &joint, BodyData &a, BodyData &b, float dt, const WorldSettings &settings);
 void solveJoint(JointData &joint, BodyData &a, BodyData &b, float dt);
 float hingeAngleOf(const JointData &joint, const BodyData &a, const BodyData &b);
 float sliderPositionOf(const JointData &joint, const BodyData &a, const BodyData &b);
+void coneAnglesOf(const JointData &joint, const BodyData &a, const BodyData &b, float &swing, float &twist);
+float sixDofPositionOf(const JointData &joint, const BodyData &a, const BodyData &b, int axis);
+void jointReaction(const JointData &joint, Vec3 &linear, Vec3 &angular);
 
 }
