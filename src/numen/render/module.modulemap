@@ -6,6 +6,9 @@ module NumenRender {
     header "look.hpp"
     header "space.hpp"
     header "sprites.hpp"
+    header "texture.hpp"
+    header "lights.hpp"
+    header "rendering.hpp"
     requires cplusplus
     export *
 }

@@ -11,6 +11,14 @@
 namespace numen::render {
 
 inline constexpr int kVertexFloats = 14;
+inline constexpr int kSurfaceFloats = 6;
+
+enum class VertexLayout : std::uint8_t { Base = 1, Surface = 2 };
+
+inline constexpr std::uint32_t kMapAlbedo = 1;
+inline constexpr std::uint32_t kMapNormal = 2;
+inline constexpr std::uint32_t kMapOrm = 4;
+inline constexpr std::uint32_t kMapEmissive = 8;
 
 struct Vertex {
     Vec3 position;
@@ -21,14 +29,19 @@ struct Vertex {
     float sunlight = 1;
     float occlusion = 1;
     float depth = 0;
+    Vec2 uv;
+    Vec4 tangent;
 };
 
 struct MeshData {
     std::vector<float> vertices;
+    std::vector<float> surface;
     std::vector<std::uint32_t> indices;
     Bounds3 bounds;
 
     std::size_t vertexCount() const { return vertices.size() / kVertexFloats; }
+    bool hasSurface() const { return !surface.empty() && surface.size() == vertexCount() * kSurfaceFloats; }
+    VertexLayout layout() const { return hasSurface() ? VertexLayout::Surface : VertexLayout::Base; }
     std::size_t indexCount() const { return indices.size(); }
     std::size_t triangleCount() const { return indices.size() / 3; }
     void add(const Vertex &vertex);
@@ -37,7 +50,13 @@ struct MeshData {
 };
 
 void copyVertices(const MeshData &mesh, float *out);
+void copySurface(const MeshData &mesh, float *out);
 void copyIndices(const MeshData &mesh, std::uint32_t *out);
+void computeTangents(MeshData &mesh);
+
+enum class Projection { Box, Planar, Cylindrical, Spherical };
+
+void projectSurface(MeshData &mesh, Projection projection, float tilesPerMetre);
 
 enum class Shading { Surface, Terrain, Water };
 
@@ -58,6 +77,20 @@ struct TerrainPalette {
     float detailScale = 0.08f;
 };
 
+struct SurfaceLook {
+    Vec2 uvScale{1, 1};
+    Vec2 uvOffset;
+    Vec3 tint{1, 1, 1};
+    float normalScale = 1;
+    float occlusionStrength = 1;
+    float roughness = 1;
+    float metalness = 1;
+    Vec3 emissive{1, 1, 1};
+    float emissiveIntensity = 0;
+    float triplanarScale = 1;
+    float triplanarSharpness = 4;
+};
+
 struct Material {
     Shading shading = Shading::Surface;
     bool followsCamera = false;
@@ -66,6 +99,7 @@ struct Material {
     float detailScale = 0.1f;
     TerrainPalette palette;
     Look look;
+    SurfaceLook surface;
 };
 
 void append(MeshData &mesh, const MeshData &part, const Transform &transform);

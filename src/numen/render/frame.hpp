@@ -3,16 +3,20 @@
 #include "camera.hpp"
 #include "light.hpp"
 #include "mesh.hpp"
+#include "rendering.hpp"
 #include "waves.hpp"
 
+#include <cstdint>
 #include <vector>
 
 namespace numen::render {
 
 inline constexpr int kMaxWaves = 32;
 inline constexpr int kMaxBodies = 4;
-inline constexpr int kFrameFloats = 140 + kMaxWaves * 8;
-inline constexpr int kDrawFloats = 44;
+inline constexpr int kFrameFloats = kBaseFrameFloats + kRenderingFloats;
+static_assert(kBaseFrameFloats == 140 + kMaxWaves * 8);
+inline constexpr int kDrawFloats = 84;
+inline constexpr int kPreviousModelOffset = 68;
 
 struct Body {
     Vec2 position;
@@ -56,6 +60,8 @@ struct View {
 Mat4 lightViewProjection(const Environment &environment, const Camera &camera, ClipDepth depth);
 void packFrame(const View &view, const Environment &environment, const WaterLook &water, float time, bool reflection, float *out);
 void packDraw(const Material &material, const Transform &transform, const Camera &camera, float *out);
+void packDraw(const Material &material, const Transform &transform, const Camera &camera, std::uint32_t maps, bool surfaceStream, float *out);
+void setPreviousModel(const Transform &transform, float *draw);
 Vec2 anchor(const Material &material, const Camera &camera);
 bool overlaps(const Bounds3 &bounds, const Transform &transform, const Mat4 &viewProjection);
 float highest(const Bounds3 &bounds, const Transform &transform);

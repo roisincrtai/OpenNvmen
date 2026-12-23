@@ -96,7 +96,7 @@ void packFrame(const View &view, const Environment &environment, const WaterLook
     put(out, lightViewProjection(environment, camera, view.depth));
     bool zeroToOne = view.depth == ClipDepth::ZeroToOne;
     put(out, shadows.enabled && environment.sun.elevation > 0 ? 1.0f : 0.0f, zeroToOne ? 1.0f : 0.5f, zeroToOne ? 0.0f : 0.5f, static_cast<float>(std::max(shadows.size, 1)));
-    put(out, shadows.bias, shadows.normalOffset * 2 * shadows.radius / static_cast<float>(std::max(shadows.size, 1)), 0, 0);
+    put(out, shadows.bias, shadows.normalOffset * 2 * shadows.radius / static_cast<float>(std::max(shadows.size, 1)), shadows.normalOffset, 0);
     put(out, water.rain, water.rainStrength, water.gusts, water.gustScale);
     put(out, water.wind.x, water.wind.y, static_cast<float>(std::min(static_cast<int>(water.bodies.size()), kMaxBodies)), 0);
     for (int i = 0; i < kMaxBodies; ++i) {
@@ -136,6 +136,10 @@ Vec2 anchor(const Material &material, const Camera &camera) {
 }
 
 void packDraw(const Material &material, const Transform &transform, const Camera &camera, float *out) {
+    packDraw(material, transform, camera, 0, false, out);
+}
+
+void packDraw(const Material &material, const Transform &transform, const Camera &camera, std::uint32_t maps, bool surfaceStream, float *out) {
     float *start = out;
     put(out, transform.matrix());
     Vec2 offset = anchor(material, camera);
@@ -149,7 +153,20 @@ void packDraw(const Material &material, const Transform &transform, const Camera
     put(out, p.rock, p.rockSlope);
     put(out, p.snow, p.rockBlend);
     put(out, p.sand, p.snowSlope);
+    const SurfaceLook &f = material.surface;
+    put(out, maps & kMapAlbedo ? 1.0f : 0.0f, maps & kMapNormal ? 1.0f : 0.0f, maps & kMapOrm ? 1.0f : 0.0f, maps & kMapEmissive ? 1.0f : 0.0f);
+    put(out, f.uvScale.x, f.uvScale.y, f.uvOffset.x, f.uvOffset.y);
+    put(out, f.normalScale, f.occlusionStrength, f.roughness, f.metalness);
+    put(out, f.tint, surfaceStream ? 1.0f : 0.0f);
+    put(out, f.emissive * f.emissiveIntensity, f.triplanarScale);
+    put(out, f.triplanarSharpness, 0, 0, 0);
+    put(out, transform.matrix());
     while (out < start + kDrawFloats) *out++ = 0;
+}
+
+void setPreviousModel(const Transform &transform, float *draw) {
+    float *out = draw + kPreviousModelOffset;
+    put(out, transform.matrix());
 }
 
 float highest(const Bounds3 &bounds, const Transform &transform) {

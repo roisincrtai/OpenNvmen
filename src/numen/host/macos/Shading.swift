@@ -37,6 +37,25 @@ enum Shading {
         float4 bodies[BODIES];
         float4 waves[WAVES];
         float4 motion[WAVES];
+        float4 ibl;
+        float4 lighting;
+        float4 clusterDepth;
+        float4 cascadeSplits;
+        float4 cascadeInfo;
+        float4 cascadeSoft;
+        float4 cascadeTexel;
+        float4 localShadow;
+        float4x4 cascades[4];
+        float4 jitter;
+        float4x4 previousViewProjection;
+        float4x4 currentViewProjection;
+        float4 post;
+        float4 filmic;
+        float4 filmicExtra;
+        float4 volume;
+        float4 volumeShape;
+        float4 volumeAlbedo;
+        float4 volumeWind;
     };
 
     struct Draw {
@@ -48,6 +67,13 @@ enum Shading {
         float4 rock;
         float4 snow;
         float4 sand;
+        float4 maps;
+        float4 surfaceUV;
+        float4 surfaceFactors;
+        float4 tint;
+        float4 emission;
+        float4 surfaceExtra;
+        float4x4 previousModel;
     };
     """
 
@@ -154,7 +180,7 @@ enum Shading {
         return mix(sky, cloud, float3(alpha, alpha, alpha));
     }
 
-    float shadowFactor(FRAME_ARGS float3 p, float3 n SHADOW_PARAM) {
+    float singleShadow(FRAME_ARGS float3 p, float3 n SHADOW_PARAM) {
         if (F.shadow.x < 0.5) {
             return 1.0;
         }
@@ -183,6 +209,105 @@ enum Shading {
         }
         float lit = sum / 9.0;
         return mix(lit, 1.0, smoothstep(0.85, 0.99, edge));
+    }
+
+    float cascadeTap(float2 at, float2 low, float2 high, float depth SHADOW_PARAM) {
+        float stored = FETCH_SHADOW(clamp(at, low, high));
+        return stored >= depth ? 1.0 : 0.0;
+    }
+
+    float interleaved(float2 p) {
+        return fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715))));
+    }
+
+    float cascadeShadow(FRAME_ARGS float3 p, float3 n, int index SHADOW_PARAM) {
+        float texelWorld = F.cascadeTexel[index];
+        float3 q = p + n * (texelWorld * F.shadowBias.z);
+        float4 c = F.cascades[index] * float4(q, 1.0);
+        float3 ndc = c.xyz / c.w;
+        float depth = ndc.z * F.shadow.y + F.shadow.z;
+        if (abs(ndc.x) >= 1.0 || abs(ndc.y) >= 1.0 || depth >= 1.0) {
+            return 1.0;
+        }
+        depth -= (texelWorld * 1.5 + 0.02) / F.cascadeSoft.w;
+        float tile = F.cascadeInfo.y;
+        float2 origin = float2(float(index % 2), float(index / 2)) * tile;
+        float2 uv = float2(0.5 + 0.5 * ndc.x, 0.5 - 0.5 * ndc.y * F.tone.z);
+        float2 texel = origin + uv * tile - 0.5;
+        float2 low = origin;
+        float2 high = origin + tile - 1.0;
+        if (F.cascadeSoft.x > 0.5) {
+            float spin = interleaved(floor(texel)) * 6.2831853 + F.post.z * 2.39996323;
+            float search = F.cascadeSoft.z;
+            float blockers = 0.0;
+            float found = 0.0;
+            for (int i = 0; i < 12; i++) {
+                float r = sqrt((float(i) + 0.5) / 12.0) * search;
+                float a = float(i) * 2.39996323 + spin;
+                float2 at = clamp(floor(texel + 0.5 + float2(cos(a), sin(a)) * r), low, high);
+                float stored = FETCH_SHADOW(at);
+                if (stored < depth) {
+                    blockers += stored;
+                    found += 1.0;
+                }
+            }
+            if (found < 0.5) {
+                return 1.0;
+            }
+            float blocker = blockers / found;
+            float penumbra = (depth - blocker) * F.cascadeSoft.w * F.cascadeSoft.y / texelWorld;
+            float radius = clamp(penumbra, 1.0, F.cascadeSoft.z);
+            if (radius > 1.5) {
+                float lit = 0.0;
+                for (int i = 0; i < 16; i++) {
+                    float r = sqrt((float(i) + 0.5) / 16.0) * radius;
+                    float a = float(i) * 2.39996323 + spin;
+                    lit += cascadeTap(floor(texel + 0.5 + float2(cos(a), sin(a)) * r), low, high, depth SHADOW_PASS);
+                }
+                return lit / 16.0;
+            }
+        }
+        float2 corner = floor(texel);
+        float2 fr = texel - corner;
+        float sum = 0.0;
+        for (int j = 0; j < 4; j++) {
+            float wy = j == 0 ? 1.0 - fr.y : (j == 3 ? fr.y : 1.0);
+            for (int i = 0; i < 4; i++) {
+                float wx = i == 0 ? 1.0 - fr.x : (i == 3 ? fr.x : 1.0);
+                sum += cascadeTap(corner + float2(float(i) - 1.0, float(j) - 1.0), low, high, depth SHADOW_PASS) * wx * wy;
+            }
+        }
+        return sum / 9.0;
+    }
+
+    float shadowFactor(FRAME_ARGS float3 p, float3 n SHADOW_PARAM) {
+        if (F.shadow.x < 0.5) {
+            return 1.0;
+        }
+        if (F.cascadeInfo.x < 0.5) {
+            return singleShadow(F_PASS p, n SHADOW_PASS);
+        }
+        float along = dot(p - F.eye.xyz, F.forward.xyz);
+        int count = int(F.cascadeInfo.x + 0.5);
+        int index = count;
+        for (int i = 0; i < count; i++) {
+            if (along < F.cascadeSplits[i]) {
+                index = i;
+                break;
+            }
+        }
+        if (index >= count) {
+            return 1.0;
+        }
+        float lit = cascadeShadow(F_PASS p, n, index SHADOW_PASS);
+        float start = index == 0 ? 0.0 : F.cascadeSplits[index - 1];
+        float end = F.cascadeSplits[index];
+        float fade = (end - along) / max((end - start) * F.cascadeInfo.w, 0.0001);
+        if (fade < 1.0) {
+            float next = index + 1 < count ? cascadeShadow(F_PASS p, n, index + 1 SHADOW_PASS) : 1.0;
+            lit = mix(next, lit, clamp(fade, 0.0, 1.0));
+        }
+        return lit;
     }
 
     float3 skyAmbient(FRAME_ARGS float3 n) {
@@ -616,6 +741,47 @@ enum Shading {
     }
     """
 
+    static let surface = """
+    float3 shadeSurface(FRAME_ARGS DRAW_ARGS float3 p, float3 n, float3 albedo, float4 material, float2 uv, float4 tangent, float3 local, float3 localNormal MAPS_PARAM ENV_PARAM LIGHTS_PARAM) {
+        float textured = D.maps.x + D.maps.y + D.maps.z + D.maps.w + dot(D.emission.xyz, float3(1.0, 1.0, 1.0));
+        if (F.ibl.x < 0.5 && F.lighting.x < 0.5 && textured <= 0.0) {
+            return shadeMesh(F_PASS D_PASS p, n, albedo, material);
+        }
+        float dist = length(F.eye.xyz - p);
+        float3 normal = normalize(n);
+        float3 base = albedo;
+        float3 shading = normal;
+        float rough = material.x;
+        float metal = material.y;
+        float occlusion = material.w;
+        float3 emission = float3(0.0, 0.0, 0.0);
+        if (D.place.w > 0.5) {
+            float4 look = terrainAlbedo(D_PASS p, normal, dist);
+            shading = detailNormal(D_PASS p, normal, dist);
+            base = look.xyz * albedo;
+            rough = look.w;
+            metal = 0.0;
+        } else {
+            SurfaceSample s = sampleSurface(D_PASS albedo, normal, material, uv, tangent, local, localNormal MAPS_PASS);
+            base = s.albedo;
+            shading = s.normal;
+            rough = s.roughness;
+            metal = s.metalness;
+            occlusion = s.occlusion;
+            emission = s.emission;
+        }
+        float3 colour;
+        if (F.ibl.x > 0.5) {
+            colour = sunDirect(F_PASS p, shading, base, rough, metal, material.z) + imageAmbient(F_PASS p, shading, normal, base, rough, metal, occlusion ENV_PASS);
+        } else {
+            colour = lightSurface(F_PASS p, shading, base, rough, metal, material.z, occlusion);
+        }
+        colour += localLights(F_PASS p, shading, base, rough, metal LIGHTS_PASS);
+        colour += emission;
+        return applyFog(F_PASS colour, p);
+    }
+    """
+
     static let metalHeader = """
     #include <metal_stdlib>
     using namespace metal;
@@ -637,7 +803,7 @@ enum Shading {
         join(glslPrelude, "#define \(stage)", types, glslBlocks, functions, source, main)
     }
 
-    static let metal = join(metalHeader, types, functions, """
+    static let metal = join(metalHeader, types, functions, LightShading.metalHeader, LightShading.functions, surface, """
 
     struct VertexIn {
         packed_float3 position;
@@ -650,6 +816,11 @@ enum Shading {
         float depth;
     };
 
+    struct SurfaceIn {
+        packed_float2 uv;
+        packed_float4 tangent;
+    };
+
     struct Shaded {
         float4 clip [[position]];
         float3 world;
@@ -659,6 +830,10 @@ enum Shading {
         float depth;
         float2 base;
         float lift;
+        float2 uv;
+        float4 tangent;
+        float3 local;
+        float3 localNormal;
     };
 
     struct Screen {
@@ -687,7 +862,7 @@ enum Shading {
     }
 
     vertex Shaded mesh_vertex(uint id [[vertex_id]], const device VertexIn *vertices [[buffer(0)]],
-                              constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]]) {
+                              constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]], const device SurfaceIn *surface [[buffer(8)]]) {
         VertexIn v = vertices[id];
         Placed p = placeVertex(frame, draw, float3(v.position), float3(v.normal));
         Shaded out;
@@ -699,7 +874,24 @@ enum Shading {
         out.depth = v.depth;
         out.base = p.base;
         out.lift = p.lift;
+        out.local = float3(v.position);
+        out.localNormal = float3(v.normal);
+        out.uv = float2(0.0, 0.0);
+        out.tangent = float4(0.0, 0.0, 0.0, 0.0);
+        if (draw.tint.w > 0.5) {
+            SurfaceIn e = surface[id];
+            float4 t = float4(e.tangent);
+            out.uv = float2(e.uv);
+            out.tangent = float4((draw.model * float4(t.xyz, 0.0)).xyz, t.w);
+        }
         return out;
+    }
+
+    vertex float4 caster_vertex(uint id [[vertex_id]], const device VertexIn *vertices [[buffer(0)]],
+                                constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]], constant float4x4 &caster [[buffer(3)]]) {
+        VertexIn v = vertices[id];
+        Placed p = placeVertex(frame, draw, float3(v.position), float3(v.normal));
+        return caster * float4(p.world, 1.0);
     }
 
     vertex float4 shadow_vertex(uint id [[vertex_id]], const device VertexIn *vertices [[buffer(0)]],
@@ -710,14 +902,21 @@ enum Shading {
     }
 
     fragment float4 mesh_fragment(Shaded in [[stage_in]], constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]],
-                                  depth2d<float> shadowMap [[texture(2)]]) {
+                                  depth2d<float> shadowMap [[texture(2)]],
+                                  texture2d<float> albedoMap [[texture(9)]], texture2d<float> normalMap [[texture(10)]],
+                                  texture2d<float> ormMap [[texture(11)]], texture2d<float> emissiveMap [[texture(12)]],
+                                  texturecube<float> environmentMap [[texture(13)]], texturecube<float> irradianceMap [[texture(14)]],
+                                  depth2d<float> localShadows [[texture(15)]],
+                                  const device float4 *lightData [[buffer(10)]], const device uint2 *clusterData [[buffer(11)]],
+                                  const device uint *lightIndex [[buffer(12)]], const device float4 *shadowData [[buffer(13)]]) {
         if (clipped(frame, in.world)) {
             discard_fragment();
         }
         float4 material = in.material;
         float3 facing = normalize(in.normal);
         material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shadowFactor(frame, in.world, facing SHADOW_PASS);
-        return float4(shadeMesh(frame, draw, in.world, in.normal, in.albedo, material), 1.0);
+        float3 colour = shadeSurface(frame, draw, in.world, in.normal, in.albedo, material, in.uv, in.tangent, in.local, in.localNormal MAPS_PASS ENV_PASS LIGHTS_PASS);
+        return float4(colour, 1.0);
     }
 
     fragment float4 water_fragment(Shaded in [[stage_in]], constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]],
@@ -747,7 +946,7 @@ enum Shading {
         float3 w = finish(frame, hdr.read(uint2(clamp(p + int2(-1, 0), int2(0, 0), top))).xyz);
         return float4(smoothEdges(c, n, s, e, w), 1.0);
     }
-    """)
+    """, LightShading.metalBake)
 
     static let glslPrelude = """
     #version 410 core
@@ -809,6 +1008,8 @@ enum Shading {
     layout(location = 2) in vec3 albedo;
     layout(location = 3) in vec4 material;
     layout(location = 4) in float depth;
+    layout(location = 5) in vec2 uv;
+    layout(location = 6) in vec4 tangent;
     """
 
     static let glslMeshVertex = join(glslPrelude, types, glslBlocks, functions, glslMeshAttributes, """
@@ -819,6 +1020,10 @@ enum Shading {
     out float vDepth;
     out vec2 vBase;
     out float vLift;
+    out vec2 vUV;
+    out vec4 vTangent;
+    out vec3 vLocal;
+    out vec3 vLocalNormal;
     void main() {
         Placed p = placeVertex(position, normal);
         gl_Position = frame.viewProjection * vec4(p.world, 1.0);
@@ -829,6 +1034,22 @@ enum Shading {
         vDepth = depth;
         vBase = p.base;
         vLift = p.lift;
+        vLocal = position;
+        vLocalNormal = normal;
+        vUV = vec2(0.0);
+        vTangent = vec4(0.0);
+        if (draw.tint.w > 0.5) {
+            vUV = uv;
+            vTangent = vec4((draw.model * vec4(tangent.xyz, 0.0)).xyz, tangent.w);
+        }
+    }
+    """)
+
+    static let glslCasterVertex = join(glslPrelude, types, glslBlocks, functions, glslMeshAttributes, """
+    uniform mat4 caster;
+    void main() {
+        Placed p = placeVertex(position, normal);
+        gl_Position = caster * vec4(p.world, 1.0);
     }
     """)
 
@@ -855,10 +1076,14 @@ enum Shading {
     in float vDepth;
     in vec2 vBase;
     in float vLift;
+    in vec2 vUV;
+    in vec4 vTangent;
+    in vec3 vLocal;
+    in vec3 vLocalNormal;
     out vec4 result;
     """
 
-    static let glslMeshFragment = join(glslPrelude, types, glslBlocks, functions, glslMeshInputs, """
+    static let glslMeshFragment = join(glslPrelude, types, glslBlocks, functions, LightShading.glslHeader, LightShading.functions, surface, glslMeshInputs, """
     void main() {
         if (clipped(vWorld)) {
             discard;
@@ -866,9 +1091,17 @@ enum Shading {
         vec4 material = vMaterial;
         vec3 facing = normalize(vNormal);
         material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shadowFactor(vWorld, facing);
-        result = vec4(shadeMesh(vWorld, vNormal, vAlbedo, material), 1.0);
+        result = vec4(shadeSurface(vWorld, vNormal, vAlbedo, material, vUV, vTangent, vLocal, vLocalNormal), 1.0);
     }
     """)
+
+    static func glslLighting(_ main: String) -> String {
+        join(glslPrelude, types, glslBlocks, functions, LightShading.glslHeader, LightShading.functions, main)
+    }
+
+    static let glslBakeFragment = glslLighting(LightShading.glslBakeFragment)
+    static let glslFilterFragment = glslLighting(LightShading.glslFilterFragment)
+    static let glslIrradianceFragment = glslLighting(LightShading.glslIrradianceFragment)
 
     static let glslWaterFragment = join(glslPrelude, types, glslBlocks, functions, glslMeshInputs, """
     uniform sampler2D reflection;

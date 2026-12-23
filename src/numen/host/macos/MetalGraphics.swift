@@ -277,6 +277,8 @@ final class MetalScenery {
     var scale = 1.0
     private var upscale: MTLRenderPipelineState?
     private var low: MTLTexture?
+    private var lighting: MetalLighting?
+    private let sceneLighting = SceneLighting()
 
     init(device: MTLDevice) {
         self.device = device
@@ -305,6 +307,7 @@ final class MetalScenery {
             FileHandle.standardError.write("metal shaders: \(error)\n".data(using: .utf8)!)
             return
         }
+        lighting = MetalLighting(device: device, library: library)
         func make(_ vertex: String, _ fragment: String, _ format: MTLPixelFormat, samples: Int, depth: Bool) -> MTLRenderPipelineState? {
             let description = MTLRenderPipelineDescriptor()
             description.vertexFunction = library.makeFunction(name: vertex)
@@ -383,6 +386,7 @@ final class MetalScenery {
             encoder.setVertexBuffer(found.vertices, offset: 0, index: 0)
             encoder.setVertexBytes(&draw, length: draw.count * 4, index: 2)
             encoder.setFragmentBytes(&draw, length: draw.count * 4, index: 2)
+            lighting?.bindMaterial(item, encoder)
             encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32,
                                           indexBuffer: found.indices, indexBufferOffset: 0)
         }
@@ -428,7 +432,14 @@ final class MetalScenery {
         prepare(width: width, height: height)
         guard let sky, let skyReflected, let mesh, let meshReflected, let water, let tone, let colour, let depth, let behind,
               let hdr, let mirrored, let mirroredDepth else { return }
-        var frame = scene.frameConstants(width: width, height: height, depth: .ZeroToOne, ySign: 1, reflection: false)
+        sceneLighting.prepare(scene, width: width, height: height, depth: .ZeroToOne)
+        let imageLit = sceneLighting.imageLit(scene)
+        let levels = imageLit ? sceneLighting.environmentLevels(scene) : 0
+        var frame = sceneLighting.constants(scene, width: width, height: height, depth: .ZeroToOne, ySign: 1, reflection: false, levels: levels)
+        lighting?.upload(sceneLighting.lights)
+        if imageLit, sceneLighting.skyChanged(frame, force: waitForFeatures) {
+            lighting?.bakeSky(&frame, size: Int(scene.rendering.image.size), on: commands)
+        }
         let hasWater = scene.hasWater
         let features = scene.features
         if !features.isEmpty && featureWork == nil { featureWork = MetalFeatures(device: device) }
@@ -460,7 +471,11 @@ final class MetalScenery {
         spaceWork?.prepare(scene, commands, &space)
         let hasBlended = scene.hasBlended
         var lightMap = noShadow
-        if scene.shadows, let shadow, let map = shadowTexture(scene.shadowSize) {
+        let casters: (Mesh) -> (vertices: MTLBuffer, indices: MTLBuffer)? = { self.buffers(for: $0) }
+        if scene.shadows, sceneLighting.cascades.count > 0,
+           let atlas = lighting?.renderCascades(scene, sceneLighting.cascades, &frame, on: commands, buffers: casters) {
+            lightMap = atlas
+        } else if scene.shadows, let shadow, let map = shadowTexture(scene.shadowSize) {
             let pass = MTLRenderPassDescriptor()
             pass.depthAttachment.texture = map
             pass.depthAttachment.loadAction = .clear
@@ -475,8 +490,9 @@ final class MetalScenery {
             }
             lightMap = map
         }
+        lighting?.renderLocalShadows(scene, sceneLighting.lights, &frame, on: commands, buffers: casters)
         if scene.reflects {
-            var reflected = scene.frameConstants(width: width, height: height, depth: .ZeroToOne, ySign: 1, reflection: true)
+            var reflected = sceneLighting.constants(scene, width: width, height: height, depth: .ZeroToOne, ySign: 1, reflection: true, levels: levels)
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = mirrored
             pass.colorAttachments[0].loadAction = .dontCare
@@ -487,6 +503,7 @@ final class MetalScenery {
             pass.depthAttachment.storeAction = .dontCare
             if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                 bindFrame(&reflected, encoder)
+                lighting?.bindLighting(encoder)
                 encoder.setFragmentTexture(lightMap, index: 2)
                 encoder.setRenderPipelineState(meshReflected)
                 encoder.setDepthStencilState(depthOn)
@@ -514,6 +531,7 @@ final class MetalScenery {
         opaque.depthAttachment.storeAction = hasWater || hasBlended || context != nil ? .store : .dontCare
         if let encoder = commands.makeRenderCommandEncoder(descriptor: opaque) {
             bindFrame(&frame, encoder)
+            lighting?.bindLighting(encoder)
             encoder.setFragmentTexture(lightMap, index: 2)
             let spaceSky = spaceWork?.drawSky(scene, encoder, &space) == true
             encoder.setFragmentTexture(lightMap, index: 2)

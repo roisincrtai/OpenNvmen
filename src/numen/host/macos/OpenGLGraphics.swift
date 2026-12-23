@@ -242,6 +242,9 @@ final class OpenGLScenery {
     private var drawArena: GLuint = 0
     private var uniformAlignment = 0
     private var meshes: [ObjectIdentifier: (array: GLuint, vertices: GLuint, indices: GLuint, revision: Int)] = [:]
+    private var surfaces: [ObjectIdentifier: GLuint] = [:]
+    private var lighting: OpenGLLighting?
+    private let sceneLighting = SceneLighting()
     private var spaceWork: OpenGLSpace?
     private var featureWork: OpenGLFeatures?
     var scale = 1.0
@@ -285,6 +288,8 @@ final class OpenGLScenery {
         glUniform1i(glGetUniformLocation(water, "shadowMap"), 2)
         glUseProgram(mesh)
         glUniform1i(glGetUniformLocation(mesh, "shadowMap"), 2)
+        OpenGLLighting.setUnits(mesh)
+        lighting = OpenGLLighting()
         glUseProgram(tone)
         glUniform1i(glGetUniformLocation(tone, "hdr"), 0)
         glUseProgram(0)
@@ -317,7 +322,14 @@ final class OpenGLScenery {
     }
 
     private func renderShadows(_ scene: Scene, width: Int, height: Int) -> GLuint {
+        if let lighting {
+            lighting.renderLocalShadows(scene, sceneLighting.lights) { items in items.forEach { self.drawItem(scene, $0) } }
+        }
         guard scene.shadows else { return noShadow }
+        if sceneLighting.cascades.count > 0, let lighting {
+            let atlas = lighting.renderCascades(scene, sceneLighting.cascades) { items in items.forEach { self.drawItem(scene, $0) } }
+            if atlas != 0 { return atlas }
+        }
         let size = scene.shadowSize
         if shadowSize != size {
             if shadowMap != 0 { glDeleteTextures(1, &shadowMap) }
@@ -411,6 +423,10 @@ final class OpenGLScenery {
             glDeleteBuffers(1, &vertices)
             glDeleteBuffers(1, &indices)
             meshes[key] = nil
+            if var surface = surfaces[key] {
+                glDeleteBuffers(1, &surface)
+                surfaces[key] = nil
+            }
         }
         var array: GLuint = 0, vertices: GLuint = 0, indices: GLuint = 0
         glGenVertexArrays(1, &array)
@@ -426,6 +442,21 @@ final class OpenGLScenery {
         for (location, count, offset) in layout {
             glEnableVertexAttribArray(location)
             glVertexAttribPointer(location, count, GLenum(GL_FLOAT), GLboolean(GL_FALSE), stride, UnsafeRawPointer(bitPattern: offset * 4))
+        }
+        if item.surfaced {
+            var surface: GLuint = 0
+            glGenBuffers(1, &surface)
+            glBindBuffer(GLenum(GL_ARRAY_BUFFER), surface)
+            let surfaceFloats = Int(numen.render.kSurfaceFloats)
+            var surfaceData = [Float](repeating: 0, count: item.vertexCount * surfaceFloats)
+            surfaceData.withUnsafeMutableBufferPointer { item.copySurface(into: $0.baseAddress!) }
+            surfaceData.withUnsafeBytes { glBufferData(GLenum(GL_ARRAY_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STATIC_DRAW)) }
+            let surfaceStride = GLsizei(surfaceFloats * 4)
+            glEnableVertexAttribArray(5)
+            glVertexAttribPointer(5, 2, GLenum(GL_FLOAT), GLboolean(GL_FALSE), surfaceStride, nil)
+            glEnableVertexAttribArray(6)
+            glVertexAttribPointer(6, 4, GLenum(GL_FLOAT), GLboolean(GL_FALSE), surfaceStride, UnsafeRawPointer(bitPattern: 2 * 4))
+            surfaces[key] = surface
         }
         glGenBuffers(1, &indices)
         glBindBuffer(GLenum(GL_ELEMENT_ARRAY_BUFFER), indices)
@@ -472,8 +503,10 @@ final class OpenGLScenery {
         glBindBuffer(GLenum(GL_UNIFORM_BUFFER), drawArena)
         packed.withUnsafeBytes { glBufferData(GLenum(GL_UNIFORM_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STREAM_DRAW)) }
         glBindBuffer(GLenum(GL_UNIFORM_BUFFER), 0)
+        let textured = pass == .main || pass == .reflection
         for (i, item) in items.enumerated() {
             let found = arrays(for: item)
+            if textured { lighting?.bindMaterial(item) }
             glBindBufferRange(GLenum(GL_UNIFORM_BUFFER), 1, drawArena, i * stride, size)
             glBindVertexArray(found.array)
             glDrawElements(GLenum(GL_TRIANGLES), GLsizei(item.indexCount), GLenum(GL_UNSIGNED_INT), nil)
@@ -535,8 +568,16 @@ final class OpenGLScenery {
         glDisable(GLenum(GL_CULL_FACE))
         glDisable(GLenum(GL_BLEND))
         glDepthFunc(GLenum(GL_LESS))
-        upload(scene.frameConstants(width: width, height: height, depth: .MinusOneToOne, ySign: -1, reflection: false), to: frameBuffers[0])
+        sceneLighting.prepare(scene, width: width, height: height, depth: .MinusOneToOne)
+        let imageLit = sceneLighting.imageLit(scene)
+        let levels = imageLit ? sceneLighting.environmentLevels(scene) : 0
+        let frame = sceneLighting.constants(scene, width: width, height: height, depth: .MinusOneToOne, ySign: -1, reflection: false, levels: levels)
+        upload(frame, to: frameBuffers[0])
         glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
+        lighting?.upload(sceneLighting.lights)
+        if imageLit, sceneLighting.skyChanged(frame, force: false) {
+            lighting?.bakeSky(size: Int(scene.rendering.image.size))
+        }
         if spaceWork == nil && (scene.space.enabled || scene.hasLooks || scene.space.bloom.enabled) { spaceWork = OpenGLSpace() }
         spaceWork?.bind(scene, width: width, height: height)
         let features = scene.features
@@ -564,11 +605,12 @@ final class OpenGLScenery {
             context.flush()
         }
         let lightMap = renderShadows(scene, width: width, height: height)
+        lighting?.bindLighting()
         glActiveTexture(GLenum(GL_TEXTURE2))
         glBindTexture(GLenum(GL_TEXTURE_2D), lightMap)
         glActiveTexture(GLenum(GL_TEXTURE0))
         if scene.reflects {
-            upload(scene.frameConstants(width: width, height: height, depth: .MinusOneToOne, ySign: -1, reflection: true), to: frameBuffers[1])
+            upload(sceneLighting.constants(scene, width: width, height: height, depth: .MinusOneToOne, ySign: -1, reflection: true, levels: levels), to: frameBuffers[1])
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), mirrored.framebuffer)
             glViewport(0, 0, GLsizei(max(width / 2, 1)), GLsizei(max(height / 2, 1)))
             glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[1])

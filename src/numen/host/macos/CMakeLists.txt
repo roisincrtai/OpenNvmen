@@ -1,4 +1,4 @@
-add_library(NumenHost STATIC Host.swift Picture.swift Scene.swift Graphics.swift Shading.swift SpaceShading.swift SpacePasses.swift MetalGraphics.swift OpenGLGraphics.swift PNGFile.swift Canvas.swift CanvasGraphics.swift Input.swift Mouse.swift Drawing.swift FeatureHost.swift FeatureMetal.swift FeatureOpenGL.swift)
+add_library(NumenHost STATIC Host.swift Picture.swift Scene.swift Graphics.swift Shading.swift SpaceShading.swift SpacePasses.swift MetalGraphics.swift OpenGLGraphics.swift PNGFile.swift Canvas.swift CanvasGraphics.swift Input.swift Mouse.swift Drawing.swift FeatureHost.swift FeatureMetal.swift FeatureOpenGL.swift LightShading.swift Lighting.swift Textures.swift MetalLighting.swift OpenGLLighting.swift)
 set_target_properties(NumenHost PROPERTIES XCODE_ATTRIBUTE_SWIFT_VERSION "5.0" XCODE_ATTRIBUTE_LM_SKIP_METADATA_EXTRACTION YES)
 set_target_properties(NumenHost PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
@@ -13,5 +13,6 @@ target_compile_options(NumenHost PUBLIC
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${PROJECT_SOURCE_DIR}/src/numen/control>"
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${PROJECT_SOURCE_DIR}/src/numen/render>"
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${PROJECT_SOURCE_DIR}/src/numen/procedural>"
+    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src/numen>"
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src/numen/core>")
 target_include_directories(NumenHost INTERFACE "${CMAKE_CURRENT_BINARY_DIR}")

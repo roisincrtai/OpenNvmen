@@ -18,19 +18,23 @@ public final class Mesh {
     public var transform = Transform()
     public var visible = true
     public var castsShadow = true
+    public var textures = SurfaceTextures()
     private(set) var vertexCount: Int
     private(set) var indexCount: Int
     private(set) var revision = 0
+    private(set) var surfaced: Bool
 
     public init(_ data: MeshData, material: Material = Material()) {
         self.data = data
         self.material = material
+        surfaced = data.hasSurface()
         vertexCount = Int(data.vertexCount())
         indexCount = Int(data.indexCount())
     }
 
     public func replace(_ data: MeshData) {
         self.data = data
+        surfaced = data.hasSurface()
         vertexCount = Int(data.vertexCount())
         indexCount = Int(data.indexCount())
         revision += 1
@@ -46,6 +50,10 @@ public final class Mesh {
 
     func copyIndices(into pointer: UnsafeMutablePointer<UInt32>) {
         numen.render.copyIndices(data, pointer)
+    }
+
+    func copySurface(into pointer: UnsafeMutablePointer<Float>) {
+        numen.render.copySurface(data, pointer)
     }
 }
 
@@ -64,6 +72,8 @@ public final class Scene {
     public var space = Space()
     public var cameraRig: ((Scene) -> Camera)?
     public var features = FeatureList()
+    public var lights: [SceneLight] = []
+    public var rendering = Rendering()
     public private(set) var meshes: [Mesh] = []
 
     public init() {}
@@ -162,7 +172,7 @@ public final class Scene {
         var out = [Float](repeating: 0, count: Int(numen.render.kDrawFloats))
         let camera = view
         out.withUnsafeMutableBufferPointer {
-            numen.render.packDraw(mesh.material, mesh.transform, camera, $0.baseAddress)
+            numen.render.packDraw(mesh.material, mesh.transform, camera, mesh.textures.mask, mesh.surfaced, $0.baseAddress)
         }
         return out
     }
