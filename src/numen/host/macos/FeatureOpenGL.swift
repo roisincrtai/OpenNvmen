@@ -38,10 +38,19 @@ final class OpenGLFeatureState: FeatureState {
     }
 }
 
+struct OpenGLFeatureTarget: FeatureTexture {
+    let name: String
+    let texture: GLuint
+    let framebuffer: GLuint
+    let width: Int
+    let height: Int
+}
+
 final class OpenGLFeatures {
     private var programs: [String: GLuint] = [:]
     private var failed: Set<String> = []
     private var states: [String: OpenGLFeatureState] = [:]
+    private var targets: [String: (target: OpenGLFeatureTarget, format: FeatureFormat)] = [:]
     private var arena: GLuint = 0
     private var staging: [UInt8] = []
     private var alignment = 256
@@ -88,6 +97,34 @@ final class OpenGLFeatures {
         return made
     }
 
+    func target(_ name: String, format: FeatureFormat, width: Int, height: Int) -> OpenGLFeatureTarget {
+        if let found = targets[name] {
+            if found.target.width == width, found.target.height == height, found.format == format { return found.target }
+            var texture = found.target.texture, framebuffer = found.target.framebuffer
+            glDeleteTextures(1, &texture)
+            glDeleteFramebuffers(1, &framebuffer)
+        }
+        var texture: GLuint = 0, framebuffer: GLuint = 0
+        glGenTextures(1, &texture)
+        glBindTexture(GLenum(GL_TEXTURE_2D), texture)
+        if format == .r32Float {
+            glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_R32F, GLsizei(width), GLsizei(height), 0, GLenum(GL_RED), GLenum(GL_FLOAT), nil)
+            parameters([(GL_TEXTURE_MIN_FILTER, GL_NEAREST), (GL_TEXTURE_MAG_FILTER, GL_NEAREST)])
+        } else {
+            glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RGBA16F, GLsizei(width), GLsizei(height), 0, GLenum(GL_RGBA), GLenum(GL_HALF_FLOAT), nil)
+            parameters([(GL_TEXTURE_MIN_FILTER, GL_LINEAR), (GL_TEXTURE_MAG_FILTER, GL_LINEAR)])
+        }
+        parameters([(GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE), (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)])
+        glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+        glGenFramebuffers(1, &framebuffer)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), framebuffer)
+        glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D), texture, 0)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
+        let made = OpenGLFeatureTarget(name: name, texture: texture, framebuffer: framebuffer, width: width, height: height)
+        targets[name] = (made, format)
+        return made
+    }
+
     private func bindLayout(_ program: GLuint) {
         let frame = glGetUniformBlockIndex(program, "FrameBlock")
         if frame != GLuint(GL_INVALID_INDEX) { glUniformBlockBinding(program, frame, 0) }
@@ -97,6 +134,7 @@ final class OpenGLFeatures {
         }
         glUseProgram(program)
         let samplers: [(String, GLint)] = [("shadowMap", 2), ("featureDepth", 5), ("featureColour", 6)] + (0..<4).map { ("state\($0)", GLint(8 + $0)) }
+            + (0..<4).map { ("featureTexture\($0)", GLint(12 + $0)) }
         for (name, unit) in samplers {
             let location = glGetUniformLocation(program, name)
             if location >= 0 { glUniform1i(location, unit) }
@@ -160,9 +198,22 @@ final class OpenGLFeatures {
         return program
     }
 
-    func run(_ program: GLuint, _ state: OpenGLFeatureState, bytes: [FeatureBytes]) {
+    func run(_ program: GLuint, _ state: OpenGLFeatureState, bytes: [FeatureBytes], reads: [OpenGLFeatureState], items: Int) {
+        if items < state.items {
+            glBindBuffer(GLenum(GL_COPY_READ_BUFFER), state.buffers[state.current])
+            glBindBuffer(GLenum(GL_COPY_WRITE_BUFFER), state.buffers[1 - state.current])
+            glCopyBufferSubData(GLenum(GL_COPY_READ_BUFFER), GLenum(GL_COPY_WRITE_BUFFER), 0, 0, max(state.items * state.floatsPerItem, 4) * 4)
+            glBindBuffer(GLenum(GL_COPY_READ_BUFFER), 0)
+            glBindBuffer(GLenum(GL_COPY_WRITE_BUFFER), 0)
+        }
         bindBytes(bytes)
         glUseProgram(program)
+        for (i, read) in reads.enumerated() {
+            glActiveTexture(GLenum(GL_TEXTURE9 + Int32(i)))
+            glBindTexture(GLenum(GL_TEXTURE_BUFFER), read.textures[read.current])
+        }
+        glActiveTexture(GLenum(GL_TEXTURE5))
+        glBindTexture(GLenum(GL_TEXTURE_2D), depthCopy)
         glActiveTexture(GLenum(GL_TEXTURE8))
         glBindTexture(GLenum(GL_TEXTURE_BUFFER), state.textures[state.current])
         glEnable(GLenum(GL_RASTERIZER_DISCARD))
@@ -170,13 +221,19 @@ final class OpenGLFeatures {
         glBindTransformFeedback(GLenum(GL_TRANSFORM_FEEDBACK), feedback)
         glBindBufferBase(GLenum(GL_TRANSFORM_FEEDBACK_BUFFER), 0, state.buffers[1 - state.current])
         glBeginTransformFeedback(GLenum(GL_POINTS))
-        glDrawArrays(GLenum(GL_POINTS), 0, GLsizei(state.items))
+        glDrawArrays(GLenum(GL_POINTS), 0, GLsizei(items))
         glEndTransformFeedback()
         glBindBufferBase(GLenum(GL_TRANSFORM_FEEDBACK_BUFFER), 0, 0)
         glBindTransformFeedback(GLenum(GL_TRANSFORM_FEEDBACK), 0)
         glBindVertexArray(0)
         glDisable(GLenum(GL_RASTERIZER_DISCARD))
         glBindTexture(GLenum(GL_TEXTURE_BUFFER), 0)
+        for i in 0..<reads.count {
+            glActiveTexture(GLenum(GL_TEXTURE9 + Int32(i)))
+            glBindTexture(GLenum(GL_TEXTURE_BUFFER), 0)
+        }
+        glActiveTexture(GLenum(GL_TEXTURE5))
+        glBindTexture(GLenum(GL_TEXTURE_2D), 0)
         glActiveTexture(GLenum(GL_TEXTURE0))
         state.current = 1 - state.current
     }
@@ -284,11 +341,53 @@ final class OpenGLFeatureContext: FeatureContext {
                            vertex: vertex, fragment: fragment, blend: blend, depthTest: depthTest, depthWrite: depthWrite)
     }
 
-    func draw(_ pipeline: FeaturePipeline, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState]) {
+    func target(_ name: String, format: FeatureFormat, scale: Float) -> FeatureTexture {
+        let size = featureTargetSize(width, height, scale)
+        return features.target(name, format: format, width: size.width, height: size.height)
+    }
+
+    func draw(_ pipeline: FeaturePipeline, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState], textures: [FeatureTexture]) {
         guard let d = pipeline as? FeatureDescription, vertexCount > 0, instanceCount > 0 else { return }
-        let features = self.features, hasDepth = self.hasDepth, far = self.far
+        let hasDepth = self.hasDepth, far = self.far
+        let reads = textures.prefix(Self.maximumTextures).map { $0 as? OpenGLFeatureTarget }
+        draws.append { [unowned self] in
+            self.restoreHome()
+            self.submit(d, vertexCount: vertexCount, instanceCount: instanceCount, bytes: bytes, states: states, reads: reads, depth: hasDepth, far: far)
+        }
+    }
+
+    func draw(_ pipeline: FeaturePipeline, into target: FeatureTexture, clear: SIMD4<Float>?, vertexCount: Int, instanceCount: Int,
+              bytes: [FeatureBytes], states: [FeatureState], textures: [FeatureTexture]) {
+        guard let t = target as? OpenGLFeatureTarget, let d = pipeline as? FeatureDescription else { return }
+        let reads = textures.prefix(Self.maximumTextures).map { $0 as? OpenGLFeatureTarget }.map { $0?.texture == t.texture ? nil : $0 }
+        draws.append { [unowned self] in
+            glBindFramebuffer(GLenum(GL_FRAMEBUFFER), t.framebuffer)
+            glViewport(0, 0, GLsizei(t.width), GLsizei(t.height))
+            self.away = true
+            if let clear {
+                glClearColor(clear.x, clear.y, clear.z, clear.w)
+                glClear(GLbitfield(GL_COLOR_BUFFER_BIT))
+            }
+            guard vertexCount > 0, instanceCount > 0 else { return }
+            self.submit(d, vertexCount: vertexCount, instanceCount: instanceCount, bytes: bytes, states: states, reads: reads, depth: false, far: false)
+        }
+    }
+
+    private var home: GLint = 0
+    private var homeViewport: [GLint] = [0, 0, 0, 0]
+    private var away = false
+
+    private func restoreHome() {
+        guard away else { return }
+        away = false
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), GLuint(home))
+        glViewport(homeViewport[0], homeViewport[1], homeViewport[2], homeViewport[3])
+    }
+
+    private func submit(_ d: FeatureDescription, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState],
+                        reads: [OpenGLFeatureTarget?], depth hasDepth: Bool, far: Bool) {
         let streams = states.compactMap { $0 as? OpenGLFeatureState }
-        draws.append {
+        do {
             guard let program = features.render(d) else { return }
             features.bindBytes(bytes)
             glUseProgram(program)
@@ -296,7 +395,12 @@ final class OpenGLFeatureContext: FeatureContext {
                 glActiveTexture(GLenum(GL_TEXTURE8 + Int32(i)))
                 glBindTexture(GLenum(GL_TEXTURE_BUFFER), s.textures[s.current])
             }
+            for (i, r) in reads.enumerated() {
+                glActiveTexture(GLenum(GL_TEXTURE12 + Int32(i)))
+                glBindTexture(GLenum(GL_TEXTURE_2D), r?.texture ?? 0)
+            }
             glActiveTexture(GLenum(GL_TEXTURE0))
+            glBlendEquation(GLenum(d.blend == .minimum ? GL_MIN : GL_FUNC_ADD))
             switch d.blend {
             case .opaque:
                 glDisable(GLenum(GL_BLEND))
@@ -309,6 +413,9 @@ final class OpenGLFeatureContext: FeatureContext {
             case .additive:
                 glEnable(GLenum(GL_BLEND))
                 glBlendFuncSeparate(GLenum(GL_ONE), GLenum(GL_ONE), GLenum(GL_ZERO), GLenum(GL_ONE))
+            case .minimum:
+                glEnable(GLenum(GL_BLEND))
+                glBlendFunc(GLenum(GL_ONE), GLenum(GL_ONE))
             }
             if hasDepth && (d.depthTest || far) {
                 glEnable(GLenum(GL_DEPTH_TEST))
@@ -328,16 +435,24 @@ final class OpenGLFeatureContext: FeatureContext {
                 glActiveTexture(GLenum(GL_TEXTURE8 + Int32(i)))
                 glBindTexture(GLenum(GL_TEXTURE_BUFFER), 0)
             }
+            for i in 0..<reads.count {
+                glActiveTexture(GLenum(GL_TEXTURE12 + Int32(i)))
+                glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+            }
             glActiveTexture(GLenum(GL_TEXTURE0))
+            glBlendEquation(GLenum(GL_FUNC_ADD))
         }
     }
 
-    func step(_ state: FeatureState, function: String, bytes: [FeatureBytes]) {
+    func step(_ state: FeatureState, function: String, bytes: [FeatureBytes], reads: [FeatureState], items: Int?) {
         guard let s = state as? OpenGLFeatureState, s.items > 0, let feature else { return }
+        let count = min(max(items ?? s.items, 0), s.items)
+        guard count > 0 else { return }
         let features = self.features, source = feature.glslSource, owner = ObjectIdentifier(feature)
+        let others = reads.prefix(Self.maximumReads).compactMap { $0 as? OpenGLFeatureState }
         steps.append {
             guard let program = features.step(source, owner: owner, function: function, vectors: max(s.floatsPerItem / 4, 1)) else { return }
-            features.run(program, s, bytes: bytes)
+            features.run(program, s, bytes: bytes, reads: others, items: count)
         }
     }
 
@@ -346,7 +461,11 @@ final class OpenGLFeatureContext: FeatureContext {
         let pending = steps + draws
         steps.removeAll()
         draws.removeAll()
+        glGetIntegerv(GLenum(GL_DRAW_FRAMEBUFFER_BINDING), &home)
+        glGetIntegerv(GLenum(GL_VIEWPORT), &homeViewport)
+        away = false
         for work in pending { work() }
+        restoreHome()
         glDisable(GLenum(GL_BLEND))
         glDepthFunc(GLenum(GL_LESS))
         glDepthMask(GLboolean(GL_TRUE))

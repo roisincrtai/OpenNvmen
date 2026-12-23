@@ -658,7 +658,21 @@ final class OpenGLScenery {
         }
         if let context, let featureWork {
             let blended = features.using(.blended), post = features.using(.post)
-            if !blended.isEmpty || !post.isEmpty { featureWork.copyDepth(from: multisampled.framebuffer) }
+            let offscreen = features.using(.offscreen)
+            if !blended.isEmpty || !post.isEmpty || !offscreen.isEmpty || !features.using(.compute).isEmpty {
+                featureWork.copyDepth(from: multisampled.framebuffer)
+            }
+            if !offscreen.isEmpty {
+                featureWork.bindCopies()
+                context.hasDepth = false
+                for feature in offscreen {
+                    context.feature = feature
+                    feature.encode(.offscreen, context)
+                }
+                context.flush()
+                glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
+                glViewport(0, 0, GLsizei(width), GLsizei(height))
+            }
             if !blended.isEmpty {
                 glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
                 glViewport(0, 0, GLsizei(width), GLsizei(height))

@@ -228,6 +228,9 @@ int play(const std::string &program, const std::string &numen, const std::string
     double gap = decimal(pacing.out, "gap_max_ms").value_or(1e9), blocked = decimal(pacing.out, "draw_max_ms").value_or(1e9);
     std::printf("%s %s over the last 5 s: longest gap between frames %.2f ms, longest draw on the main thread %.2f ms, %ld frames skipped\n",
                 example.c_str(), graphics.c_str(), gap, blocked, number(pacing.out, "skipped").value_or(-1));
+    std::printf("%s %s longest parts of a draw over the last 5 s: scene clock %.2f ms, scene update %.2f ms, graphics %.2f ms\n", example.c_str(),
+                graphics.c_str(), decimal(pacing.out, "advance_max_ms").value_or(-1), decimal(pacing.out, "prepare_max_ms").value_or(-1),
+                decimal(pacing.out, "render_max_ms").value_or(-1));
     if (gap == 0 && pacing.out.find("\"drawing\":false") != std::string::npos) {
         std::printf("%s %s: another window covered this one, so frame pacing was not measured\n", example.c_str(), graphics.c_str());
     } else {

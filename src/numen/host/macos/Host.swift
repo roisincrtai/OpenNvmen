@@ -102,6 +102,9 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var work = Timings()
     private var gaps = Recent()
     private var draws = Recent()
+    private var advances = Recent()
+    private var prepares = Recent()
+    private var renders = Recent()
     private var awake: NSObjectProtocol?
     private var critical: NSObjectProtocol?
     private static var lock: Int32 = -1
@@ -332,10 +335,15 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let now = Date()
         advanceClock(now)
         if drawing {
+            let advanced = Date()
             scene?.prepare()
+            let prepared = Date()
             let shown = graphics.draw(stage)
             let spent = Date().timeIntervalSince(now) * 1000
             draws.add(spent, at: now)
+            advances.add(advanced.timeIntervalSince(now) * 1000, at: now)
+            prepares.add(prepared.timeIntervalSince(advanced) * 1000, at: now)
+            renders.add(Date().timeIntervalSince(prepared) * 1000, at: now)
             if shown {
                 if let lastPresent {
                     let gap = now.timeIntervalSince(lastPresent) * 1000
@@ -444,6 +452,9 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("skipped", String(skipped)),
             ("gap_max_ms", String(format: "%.3f", gaps.largest(within: 5))),
             ("draw_max_ms", String(format: "%.3f", draws.largest(within: 5))),
+            ("advance_max_ms", String(format: "%.3f", advances.largest(within: 5))),
+            ("prepare_max_ms", String(format: "%.3f", prepares.largest(within: 5))),
+            ("render_max_ms", String(format: "%.3f", renders.largest(within: 5))),
             ("frame_ms", String(format: "%.3f", intervals.average)),
             ("cpu_ms", String(format: "%.3f", work.average)),
             ("gpu_ms", String(format: "%.3f", graphics.gpuMilliseconds)),

@@ -1,7 +1,8 @@
 import Foundation
 
-public enum FeatureSlot: Hashable { case compute, sky, opaque, blended, post }
-public enum FeatureBlend { case opaque, alpha, premultiplied, additive }
+public enum FeatureSlot: Hashable { case compute, sky, opaque, offscreen, blended, post }
+public enum FeatureBlend { case opaque, alpha, premultiplied, additive, minimum }
+public enum FeatureFormat: Hashable { case r32Float, rgba16Float }
 public protocol FeatureBytes {}
 public protocol FeatureState {}
 public protocol FeaturePipeline {}
@@ -22,10 +23,30 @@ public protocol FeatureContext {
     func bytes(_ count: Int, _ fill: (UnsafeMutableRawPointer) -> Void) -> FeatureBytes
     func state(_ name: String, floatsPerItem: Int, items: Int, initial: ((UnsafeMutablePointer<Float>) -> Void)?) -> FeatureState
     func pipeline(vertex: String, fragment: String, blend: FeatureBlend, depthTest: Bool, depthWrite: Bool) -> FeaturePipeline
-    func draw(_ pipeline: FeaturePipeline, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState])
-    func step(_ state: FeatureState, function: String, bytes: [FeatureBytes])
+    func draw(_ pipeline: FeaturePipeline, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState], textures: [FeatureTexture])
+    func target(_ name: String, format: FeatureFormat, scale: Float) -> FeatureTexture
+    func draw(_ pipeline: FeaturePipeline, into target: FeatureTexture, clear: SIMD4<Float>?, vertexCount: Int, instanceCount: Int,
+              bytes: [FeatureBytes], states: [FeatureState], textures: [FeatureTexture])
+    func step(_ state: FeatureState, function: String, bytes: [FeatureBytes], reads: [FeatureState], items: Int?)
     var depth: FeatureTexture { get }
     var hdr: FeatureTexture { get }
+}
+
+public extension FeatureContext {
+    static var maximumReads: Int { 3 }
+    static var maximumTextures: Int { 4 }
+
+    func draw(_ pipeline: FeaturePipeline, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState]) {
+        draw(pipeline, vertexCount: vertexCount, instanceCount: instanceCount, bytes: bytes, states: states, textures: [])
+    }
+
+    func step(_ state: FeatureState, function: String, bytes: [FeatureBytes]) {
+        step(state, function: function, bytes: bytes, reads: [], items: nil)
+    }
+
+    func step(_ state: FeatureState, function: String, bytes: [FeatureBytes], reads: [FeatureState]) {
+        step(state, function: function, bytes: bytes, reads: reads, items: nil)
+    }
 }
 
 public struct FeatureList {
@@ -75,4 +96,9 @@ struct FeatureDescription: FeaturePipeline {
 
 struct FeatureTextureName: FeatureTexture {
     let name: String
+}
+
+func featureTargetSize(_ width: Int, _ height: Int, _ scale: Float) -> (width: Int, height: Int) {
+    let s = Double(min(max(scale, 0.05), 1))
+    return (max(Int((Double(width) * s).rounded()), 1), max(Int((Double(height) * s).rounded()), 1))
 }

@@ -22,11 +22,13 @@ public final class Mesh {
     private(set) var vertexCount: Int
     private(set) var indexCount: Int
     private(set) var revision = 0
+    private(set) var bounds: numen.Bounds3
     private(set) var surfaced: Bool
 
     public init(_ data: MeshData, material: Material = Material()) {
         self.data = data
         self.material = material
+        bounds = data.bounds
         surfaced = data.hasSurface()
         vertexCount = Int(data.vertexCount())
         indexCount = Int(data.indexCount())
@@ -34,6 +36,7 @@ public final class Mesh {
 
     public func replace(_ data: MeshData) {
         self.data = data
+        bounds = data.bounds
         surfaced = data.hasSurface()
         vertexCount = Int(data.vertexCount())
         indexCount = Int(data.indexCount())
@@ -103,10 +106,10 @@ public final class Scene {
             case .looks: if !item.looked || item.blended { return false }
             case .blended: if !item.blended { return false }
             case .reflection:
-                if item.looked || numen.render.highest(item.data.bounds, item.transform) < water.level { return false }
+                if item.looked || numen.render.highest(item.bounds, item.transform) < water.level { return false }
             default: if item.looked { return false }
             }
-            return item.material.followsCamera || numen.render.overlaps(item.data.bounds, item.transform, matrix)
+            return item.material.followsCamera || numen.render.overlaps(item.bounds, item.transform, matrix)
         }
         guard pass == .blended else { return found }
         return found.filter { numen.render.blendOf($0.material.look.kind) == .Alpha } + found.filter { numen.render.blendOf($0.material.look.kind) != .Alpha }

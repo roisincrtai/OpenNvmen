@@ -23,7 +23,7 @@ Random numbers come from `random(seed, slot, cycle, channel)`, an integer hash t
 
 ## Drawing on the GPU
 
-The host draws effects through features. A `Feature` names the slots it takes part in (`compute`, `sky`, `opaque`, `blended`, `post`), carries its Metal and GLSL sources, and in `encode` asks its `FeatureContext` for constant rows (`bytes`), lasting per-item state (`state`), pipelines and draws, and compute steps over its state (`step`). A program appends features to `scene.features`.
+The host draws effects through features. A `Feature` names the slots it takes part in (`compute`, `sky`, `opaque`, `offscreen`, `blended`, `post`), carries its Metal and GLSL sources, and in `encode` asks its `FeatureContext` for constant rows (`bytes`), lasting per-item state (`state`), pipelines and draws, and compute steps over its state (`step`). A program appends features to `scene.features`.
 
 | Slot | Metal | OpenGL 4.1 |
 |---|---|---|
@@ -31,6 +31,11 @@ The host draws effects through features. A `Feature` names the slots it takes pa
 | `sky` | drawn after the sky, before the meshes, in the same pass | the same |
 | `opaque` | drawn after the meshes, with depth test and write | the same |
 | `blended` | drawn into the HDR picture over the finished scene, depth tested; a copy of the depth is bound for ray marching through volumes | the depth is blitted into a texture first |
+| `offscreen` | draws into the feature's own targets after the scene's depth is copied, before `blended`; nothing reaches the picture | the same, through framebuffers |
 | `post` | full-screen passes, each reading a copy of the HDR picture so far and the depth (heat haze, bloom) | the same, with blits |
 
 Constant rows bind at buffer 3 (Metal) or uniform block `FeatureBlock0` (OpenGL), state at buffer 4 or the `state0` buffer texture, the scene depth at texture 5 or `featureDepth`, and the picture at texture 6 or `featureColour`. Metal compiles a feature's shaders in the background and draws it once they are ready; a screenshot waits for them, so pictures from the control socket always include every feature.
+
+A step (`step(state, function:, bytes:, reads:, items:)`) sees the frame constants (buffer 1 or `FrameBlock`), the depth of the last frame (texture 5 or `featureDepth`) and up to three other states it only reads (buffers 5 to 7, or `state1` to `state3`). Each item writes only its own entry, so Metal stepping in place and OpenGL stepping into the second buffer agree. `items` runs the step over the first items only; the rest keep their values.
+
+`target(name, format:, scale:)` keeps an offscreen picture by name (`r32Float` or `rgba16Float`, the picture's size times `scale`). `draw(pipeline, into:, clear:, ...)` draws into it in the `offscreen` slot, with no depth. Any draw can read up to four targets through `textures:`, at texture 7 onwards (Metal, vertex and fragment) or `featureTexture0` to `featureTexture3` (OpenGL). The `minimum` blend keeps the smaller value, for nearest depth splats.

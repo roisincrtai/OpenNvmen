@@ -447,6 +447,7 @@ final class MetalScenery {
         if !features.isEmpty, let featureWork {
             featureWork.beginFrame()
             let made = MetalFeatureContext(features: featureWork, commands: commands, width: width, height: height, frame: frame, wait: waitForFeatures)
+            made.sceneDepth = multisamples == 1 ? depthCopy : nil
             for feature in features.using(.compute) {
                 made.feature = feature
                 feature.encode(.compute, made)
@@ -595,11 +596,18 @@ final class MetalScenery {
         }
         if let context, let depthCopy, let colourCopy, multisamples == 1 {
             let blended = features.using(.blended), post = features.using(.post)
-            if !blended.isEmpty || !post.isEmpty, let copy = commands.makeBlitCommandEncoder() {
+            let offscreen = features.using(.offscreen)
+            let stepped = !features.using(.compute).isEmpty || !offscreen.isEmpty
+            if !blended.isEmpty || !post.isEmpty || stepped, let copy = commands.makeBlitCommandEncoder() {
                 copy.copy(from: depth, to: depthCopy)
                 copy.endEncoding()
             }
             context.sceneDepth = depthCopy
+            for feature in offscreen {
+                context.feature = feature
+                feature.encode(.offscreen, context)
+            }
+            context.endTargets()
             if !blended.isEmpty {
                 let pass = MTLRenderPassDescriptor()
                 pass.colorAttachments[0].texture = hdr

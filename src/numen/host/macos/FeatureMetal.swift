@@ -18,6 +18,11 @@ final class MetalFeatureState: FeatureState {
     }
 }
 
+struct MetalFeatureTarget: FeatureTexture {
+    let name: String
+    let texture: MTLTexture
+}
+
 final class MetalFeatures {
     private let device: MTLDevice
     private let lock = NSLock()
@@ -28,6 +33,7 @@ final class MetalFeatures {
     private var computes: [String: MTLComputePipelineState] = [:]
     private var depthStates: [Int: MTLDepthStencilState] = [:]
     private var states: [String: MetalFeatureState] = [:]
+    private var targets: [String: MTLTexture] = [:]
     private var arenas: [[MTLBuffer]] = Array(repeating: [], count: 4)
     private var arena = 0
     private var used = 0
@@ -79,6 +85,17 @@ final class MetalFeatures {
         return state
     }
 
+    func target(_ name: String, format: FeatureFormat, width: Int, height: Int) -> MTLTexture? {
+        let pixels: MTLPixelFormat = format == .r32Float ? .r32Float : .rgba16Float
+        if let found = targets[name], found.width == width, found.height == height, found.pixelFormat == pixels { return found }
+        let description = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: pixels, width: width, height: height, mipmapped: false)
+        description.usage = [.renderTarget, .shaderRead]
+        description.storageMode = .private
+        let made = device.makeTexture(descriptor: description)
+        targets[name] = made
+        return made
+    }
+
     func library(_ source: String, wait: Bool) -> MTLLibrary? {
         lock.lock()
         if let found = libraries[source] {
@@ -120,8 +137,8 @@ final class MetalFeatures {
         return nil
     }
 
-    func render(_ d: FeatureDescription, depth: Bool, samples: Int, wait: Bool) -> MTLRenderPipelineState? {
-        let key = "\(d.vertex)|\(d.fragment)|\(d.blend)|\(depth)|\(samples)|\(d.owner.hashValue)"
+    func render(_ d: FeatureDescription, depth: Bool, samples: Int, wait: Bool, format: MTLPixelFormat = .rgba16Float) -> MTLRenderPipelineState? {
+        let key = "\(d.vertex)|\(d.fragment)|\(d.blend)|\(depth)|\(samples)|\(format.rawValue)|\(d.owner.hashValue)"
         if let found = renders[key] { return found }
         guard let library = library(d.source, wait: wait),
               let vertex = library.makeFunction(name: d.vertex), let fragment = library.makeFunction(name: d.fragment) else { return nil }
@@ -130,7 +147,7 @@ final class MetalFeatures {
         description.fragmentFunction = fragment
         description.rasterSampleCount = samples
         let colour = description.colorAttachments[0]!
-        colour.pixelFormat = .rgba16Float
+        colour.pixelFormat = format
         switch d.blend {
         case .opaque:
             colour.isBlendingEnabled = false
@@ -151,6 +168,14 @@ final class MetalFeatures {
             colour.sourceRGBBlendFactor = .one
             colour.destinationRGBBlendFactor = .one
             colour.sourceAlphaBlendFactor = .zero
+            colour.destinationAlphaBlendFactor = .one
+        case .minimum:
+            colour.isBlendingEnabled = true
+            colour.rgbBlendOperation = .min
+            colour.alphaBlendOperation = .min
+            colour.sourceRGBBlendFactor = .one
+            colour.destinationRGBBlendFactor = .one
+            colour.sourceAlphaBlendFactor = .one
             colour.destinationAlphaBlendFactor = .one
         }
         if depth { description.depthAttachmentPixelFormat = .depth32Float }
@@ -201,6 +226,8 @@ final class MetalFeatureContext: FeatureContext {
     var sceneDepth: MTLTexture?
     var sceneColour: MTLTexture?
     private var computeEncoder: MTLComputeCommandEncoder?
+    private var targetEncoder: MTLRenderCommandEncoder?
+    private var targetTexture: MTLTexture?
 
     init(features: MetalFeatures, commands: MTLCommandBuffer, width: Int, height: Int, frame: [Float], wait: Bool) {
         self.features = features
@@ -226,11 +253,56 @@ final class MetalFeatureContext: FeatureContext {
         FeatureDescription(source: feature?.metalSource ?? "", owner: feature.map { ObjectIdentifier($0) } ?? ObjectIdentifier(features), vertex: vertex, fragment: fragment, blend: blend, depthTest: depthTest, depthWrite: depthWrite)
     }
 
-    func draw(_ pipeline: FeaturePipeline, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState]) {
+    func draw(_ pipeline: FeaturePipeline, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState], textures: [FeatureTexture]) {
         guard let encoder, let d = pipeline as? FeatureDescription, vertexCount > 0, instanceCount > 0,
               let made = features.render(d, depth: hasDepth, samples: samples, wait: wait) else { return }
         encoder.setRenderPipelineState(made)
         if hasDepth, let state = features.depthState(test: d.depthTest || far, write: d.depthWrite && !far) { encoder.setDepthStencilState(state) }
+        bind(encoder, vertexCount: vertexCount, instanceCount: instanceCount, bytes: bytes, states: states, textures: textures)
+    }
+
+    func target(_ name: String, format: FeatureFormat, scale: Float) -> FeatureTexture {
+        let size = featureTargetSize(width, height, scale)
+        guard let made = features.target(name, format: format, width: size.width, height: size.height) else { return FeatureTextureName(name: name) }
+        return MetalFeatureTarget(name: name, texture: made)
+    }
+
+    func draw(_ pipeline: FeaturePipeline, into target: FeatureTexture, clear: SIMD4<Float>?, vertexCount: Int, instanceCount: Int,
+              bytes: [FeatureBytes], states: [FeatureState], textures: [FeatureTexture]) {
+        guard encoder == nil, computeEncoder == nil, let t = target as? MetalFeatureTarget, let d = pipeline as? FeatureDescription else { return }
+        if targetEncoder == nil || targetTexture !== t.texture || clear != nil {
+            endTargets()
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = t.texture
+            pass.colorAttachments[0].storeAction = .store
+            if let clear {
+                pass.colorAttachments[0].loadAction = .clear
+                pass.colorAttachments[0].clearColor = MTLClearColor(red: Double(clear.x), green: Double(clear.y), blue: Double(clear.z), alpha: Double(clear.w))
+            } else {
+                pass.colorAttachments[0].loadAction = .load
+            }
+            targetEncoder = commands.makeRenderCommandEncoder(descriptor: pass)
+            targetTexture = t.texture
+        }
+        guard let encoder = targetEncoder, vertexCount > 0, instanceCount > 0,
+              let made = features.render(d, depth: false, samples: 1, wait: wait, format: t.texture.pixelFormat) else { return }
+        encoder.setRenderPipelineState(made)
+        bind(encoder, vertexCount: vertexCount, instanceCount: instanceCount, bytes: bytes, states: states, textures: textures)
+    }
+
+    func endTargets() {
+        targetEncoder?.endEncoding()
+        targetEncoder = nil
+        targetTexture = nil
+    }
+
+    private func bind(_ encoder: MTLRenderCommandEncoder, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState],
+                      textures: [FeatureTexture]) {
+        for (i, t) in textures.prefix(Self.maximumTextures).enumerated() {
+            guard let t = t as? MetalFeatureTarget, t.texture !== targetTexture else { continue }
+            encoder.setVertexTexture(t.texture, index: 7 + i)
+            encoder.setFragmentTexture(t.texture, index: 7 + i)
+        }
         encoder.setVertexBytes(&frame, length: frame.count * 4, index: 1)
         encoder.setFragmentBytes(&frame, length: frame.count * 4, index: 1)
         for (i, b) in bytes.prefix(1).enumerated() {
@@ -248,18 +320,26 @@ final class MetalFeatureContext: FeatureContext {
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertexCount, instanceCount: instanceCount)
     }
 
-    func step(_ state: FeatureState, function: String, bytes: [FeatureBytes]) {
+    func step(_ state: FeatureState, function: String, bytes: [FeatureBytes], reads: [FeatureState], items: Int?) {
         guard encoder == nil, let s = state as? MetalFeatureState, s.items > 0, let source = feature?.metalSource,
               let made = features.compute(source, owner: ObjectIdentifier(feature!), function, wait: wait) else { return }
+        let count = min(max(items ?? s.items, 0), s.items)
+        guard count > 0 else { return }
         if computeEncoder == nil { computeEncoder = commands.makeComputeCommandEncoder() }
         guard let computeEncoder else { return }
         computeEncoder.setComputePipelineState(made)
+        var constants = frame
+        computeEncoder.setBytes(&constants, length: constants.count * 4, index: 1)
         if let b = bytes.first as? MetalFeatureBytes { computeEncoder.setBuffer(b.buffer, offset: b.offset, index: 3) }
         computeEncoder.setBuffer(s.buffer, offset: 0, index: 4)
-        var items = UInt32(s.items)
-        computeEncoder.setBytes(&items, length: 4, index: 30)
+        for (i, read) in reads.prefix(Self.maximumReads).enumerated() {
+            if let r = read as? MetalFeatureState { computeEncoder.setBuffer(r.buffer, offset: 0, index: 5 + i) }
+        }
+        if let sceneDepth { computeEncoder.setTexture(sceneDepth, index: 5) }
+        var total = UInt32(count)
+        computeEncoder.setBytes(&total, length: 4, index: 30)
         let width = made.threadExecutionWidth
-        computeEncoder.dispatchThreadgroups(MTLSize(width: (s.items + width - 1) / width, height: 1, depth: 1),
+        computeEncoder.dispatchThreadgroups(MTLSize(width: (count + width - 1) / width, height: 1, depth: 1),
                                             threadsPerThreadgroup: MTLSize(width: width, height: 1, depth: 1))
     }
 
