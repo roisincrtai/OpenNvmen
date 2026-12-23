@@ -34,6 +34,12 @@ Every program has a Dock icon and shows its window at the normal level. Whoever 
 | `key up NAME...` | lets keys go |
 | `key release` | lets every held key go |
 | `key names` | lists every key name |
+| `mouse` | answers the pointer's `position` in points from the top-left of the picture, its `ndc` (-1 to 1, y up), the `buttons` held, and any running `drag` with its start and total movement |
+| `mouse move X Y` | moves the pointer, as a real mouse would; with a button held this drags |
+| `mouse down X Y [left\|right\|middle]`, `mouse up X Y [BUTTON]` | presses or lets go of a button at a point |
+| `mouse drag X0 Y0 X1 Y1 [MS] [BUTTON]` | presses at the first point, moves to the second over MS milliseconds (200 when left out) at 60 steps a second, and lets go; the answer comes at once and `scripted` stays true until the drag ends |
+| `mouse scroll DX DY` | scrolls by points; vertical scrolling also zooms |
+| `mouse zoom FACTOR` | pinches by a factor, above 1 to zoom in |
 | `overlay` | answers whether the frame rate overlay is shown |
 | `overlay on` or `off` | shows or hides the small label in the window's top-left corner with the frame rate, frame time and GPU time; it is on when a program starts, and it is never part of a screenshot or a pixel |
 | `quit` | answers, then ends the program |
@@ -114,6 +120,10 @@ A program that plays sound through `numen::audio::Engine` answers `audio` by han
 | `audio sounds` | the names of the loaded `sounds` and `music` |
 
 A missing sound or bus, or a word where a number belongs, is an error. The soundscape example also answers `scene`: the drone's `emitter` position, its `angle`, `occlusion`, the number of `chimes` and its `voice` id.
+
+## Mouse in programs
+
+`host.mouse` is a `Mouse`. It answers `position` (points from the top-left), `ndc`, `buttons`, `inside` and the current `drag` (`button`, `start`, `current`, `delta` since the last move, `total`), and calls `onMove`, `onDown`, `onUp`, `onDragStart`, `onDrag`, `onDragEnd`, `onScroll` and `onZoom`. A press becomes a drag once the pointer moves three points. `mouse.ray(scene)` is the ray from the scene's camera through the pointer, for picking in 3D; `mouse.point(on: layer)` is the pointer in a canvas layer's own coordinates. Real events and the `mouse` commands go through the same path, so a test drives a program exactly as a hand would.
 
 ## The numen tool
 

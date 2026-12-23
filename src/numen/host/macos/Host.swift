@@ -84,6 +84,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     public var stage: Stage
     public let options: Options
     public let input = Input()
+    public let mouse = Mouse()
     private let title: String
     private var commands: [String: Command] = [:]
     private var server = numen.control.Server()
@@ -230,6 +231,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.graphics = graphics
         self.window = window
         input.start()
+        mouse.start(graphics.view)
         startLink()
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.watch() }
         timer.tolerance = 0.02
@@ -282,6 +284,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         timer?.invalidate()
         link?.invalidate()
         input.stop()
+        mouse.stop()
         server.stop()
     }
 
@@ -393,6 +396,8 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return success([("overlay", overlay ? "true" : "false")])
         case "key":
             return input.answer(arguments)
+        case "mouse":
+            return mouse.answer(arguments)
         case "pause", "resume", "time", "step":
             if let canvas { return canvasCommand(name, arguments, canvas) }
             guard let scene else { return failure("this program shows no scene") }
