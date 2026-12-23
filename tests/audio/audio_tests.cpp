@@ -888,6 +888,26 @@ void engineTests() {
     check(engine.answer({"fly"}).find("usage: audio") != std::string::npos, "an unknown audio command gives the usage");
     engine.stop();
     check(!engine.running(), "the engine stops");
+
+    Engine real;
+    real.setSilent(true);
+    if (!real.start("audiotoolbox", 0, 256)) {
+        std::printf("no audiotoolbox output here; the real device is not checked\n");
+        return;
+    }
+    check(real.silent() && real.answer({"status"}).find("\"output\":0") != std::string::npos, "the real device is opened silent");
+    real.load("flat", file("flat.wav"), 1);
+    real.play("flat", "effects", 1.0f);
+    bool moving = false, metered = false;
+    for (int i = 0; i < 200 && !(moving && metered); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        moving = real.mixer()->now() > 4800;
+        metered = metered || real.meter("effects") > 0.1f;
+    }
+    check(moving, "the real device pulls frames from the mixer");
+    check(metered, "the meters respond while the device plays silence");
+    real.stop();
+    check(!real.running(), "the real device stops");
 }
 
 }

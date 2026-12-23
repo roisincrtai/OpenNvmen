@@ -13,3 +13,6 @@ if(APPLE)
     target_compile_options(numen_soundscape_tests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME numen.example.soundscape COMMAND numen_soundscape_tests $<TARGET_FILE:numen_soundscape> $<TARGET_FILE:numen>)
 endif()
+
+get_property(numen_audio_tests DIRECTORY PROPERTY TESTS)
+set_tests_properties(${numen_audio_tests} PROPERTIES ENVIRONMENT "NUMEN_AUDIO_SILENT=1")

@@ -65,7 +65,7 @@ A program that plays sound through `numen::audio::Engine` answers `audio` by han
 
 | Command | Answer |
 |---|---|
-| `audio status` | `device` (`audiotoolbox` or `anull`), `endpoint` (the output's name), `running`, `rate`, `channels`, `buffer` in frames, `latency` in seconds, `played` frames and `underruns` of the device; the mixer's `frames`, `voices`, `fading`, `maxVoices`, `started`, `stolen`, `rejected`, `music` (decks playing) and `load` (its share of real time); `buses`, each with `volume`, `muted`, `duck`, and `peak`, `rms` and `hold` as `[left,right]`; `reverb` with `size`, `decay` and `wet`; `sounds`, the names loaded |
+| `audio status` | `device` (`audiotoolbox` or `anull`), `endpoint` (the output's name), `running`, `silent` and `output` (0 when silent, else 1), `rate`, `channels`, `buffer` in frames, `latency` in seconds, `played` frames and `underruns` of the device; the mixer's `frames`, `voices`, `fading`, `maxVoices`, `started`, `stolen`, `rejected`, `music` (decks playing) and `load` (its share of real time); `buses`, each with `volume`, `muted`, `duck`, and `peak`, `rms` and `hold` as `[left,right]`; `reverb` with `size`, `decay` and `wet`; `sounds`, the names loaded |
 | `audio play NAME [BUS] [VOLUME]` | plays a loaded sound, on `effects` unless a bus is named; answers its `voice` id and the mixer frame `at` which it was asked |
 | `audio stop VOICE` or `audio stop all` | fades a voice, or every voice, out in 20 ms |
 | `audio volume BUS VALUE` | sets a bus's volume, ramped over 20 ms |

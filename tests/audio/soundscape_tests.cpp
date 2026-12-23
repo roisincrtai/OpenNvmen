@@ -117,8 +117,14 @@ int main(int argc, char **argv) {
     std::vector<char *> list;
     for (auto &w : words) list.push_back(w.data());
     list.push_back(nullptr);
+    std::vector<std::string> environment{"NUMEN_AUDIO_SILENT=1"};
+    for (char **e = *_NSGetEnviron(); *e != nullptr; ++e)
+        if (std::string(*e).rfind("NUMEN_AUDIO_SILENT=", 0) != 0) environment.emplace_back(*e);
+    std::vector<char *> envp;
+    for (auto &e : environment) envp.push_back(e.data());
+    envp.push_back(nullptr);
     pid_t pid = 0;
-    if (posix_spawn(&pid, list[0], nullptr, nullptr, list.data(), *_NSGetEnviron()) != 0) {
+    if (posix_spawn(&pid, list[0], nullptr, nullptr, list.data(), envp.data()) != 0) {
         check(false, "the soundscape starts");
         return numen::testing::finish("soundscape");
     }
@@ -134,7 +140,6 @@ int main(int argc, char **argv) {
     }
     check(up, "the soundscape answers through its socket");
     if (up) {
-        check(ask({"audio", "volume", "master", "0.02"}).status == 0, "the master volume is turned down for the test");
         Ran shown;
         for (int i = 0; i < 200; ++i) {
             shown = ask({"status"});
@@ -149,6 +154,8 @@ int main(int argc, char **argv) {
         Ran first = ask({"audio", "status"});
         std::printf("%s\n", first.out.c_str());
         check(first.status == 0 && first.out.find("\"running\":true") != std::string::npos, "the audio device is running: " + first.out);
+        check(first.out.find("\"silent\":true") != std::string::npos && first.out.find("\"output\":0") != std::string::npos,
+              "the test runs silent: nothing reaches the speakers");
         check(first.out.find("\"device\":\"audiotoolbox\"") != std::string::npos || first.out.find("\"device\":\"anull\"") != std::string::npos,
               "audio status names the device");
         check(number(first.out, "rate").value_or(0) >= 8000, "audio status gives the sample rate");
@@ -194,6 +201,7 @@ int main(int argc, char **argv) {
             check(alike(numbers(centre.out, "rgba"), {99, 102, 241, 255}), "the listener is drawn in the middle: " + centre.out);
         }
         check(ask({"status"}).out.find("\"active\":false") != std::string::npos, "the soundscape has still not taken focus");
+        check(ask({"audio", "status"}).out.find("\"output\":0") != std::string::npos, "the soundscape stayed silent to the end");
         check(ask({"quit"}).status == 0, "quit is answered");
     }
     const auto code = exited(pid, 15s);

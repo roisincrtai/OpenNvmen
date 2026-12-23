@@ -125,6 +125,10 @@ host.handle("audio") { arguments in
 }
 ```
 
+### Silent mode
+
+`Engine::setSilent(true)`, or the environment variable `NUMEN_AUDIO_SILENT=1` when the engine starts, keeps the device running and the mixer, its meters and its clock going, but sends zeros to the device from its first buffer, whatever volumes are set later. `audio status` then reports `"silent":true,"output":0`. Every test runs silent: CTest sets the variable for the audio tests, and the soundscape test starts the example with it and checks it. A person running the example hears it.
+
 ## The soundscape example
 
 `examples/soundscape` is a windowed program: a drone circles the listener eight metres away every six seconds, with Doppler and an occluding wall it passes behind; a chime rings from it every four seconds; wind plays on the ambience bus, and a theme, written at 44.1 kHz, is streamed and resampled on the music bus. The listener stands in a reverb zone. The window draws the listener, the orbit, the zone, the wall, the drone glowing with the effects meter, a ring for each chime, and the five bus meters. Besides `audio`, it answers `scene` with the drone's position, angle, occlusion and the number of chimes.
@@ -140,9 +144,9 @@ build/src/numen/tools/numen --session sound scene
 
 | Test | What it checks |
 |---|---|
-| `numen.audio` | the queue; exact sums and gains; scheduling on exact frames; biquad response at known frequencies, computed and measured; 44.1 to 48 kHz resampling of a 1 kHz sine above 90 dB SNR (about 115 dB); the panning law; distance models; Doppler measured by zero crossings within 0.1%; occlusion; loop points for sounds and streams; linear and equal-power crossfades; voice stealing by age, loudness, refusal and priority; the reverb's decay, zones and their blending; compressor curve and limiter ceiling; ducking; meters; decoding a WAV and an AAC file the test writes (the AAC through AudioToolbox, read back by nxmpeg's mov and aac plugins); commands sent while another thread renders; the `audio` command |
+| `numen.audio` | the queue; exact sums and gains; scheduling on exact frames; biquad response at known frequencies, computed and measured; 44.1 to 48 kHz resampling of a 1 kHz sine above 90 dB SNR (about 115 dB); the panning law; distance models; Doppler measured by zero crossings within 0.1%; occlusion; loop points for sounds and streams; linear and equal-power crossfades; voice stealing by age, loudness, refusal and priority; the reverb's decay, zones and their blending; compressor curve and limiter ceiling; ducking; meters; decoding a WAV and an AAC file the test writes (the AAC through AudioToolbox, read back by nxmpeg's mov and aac plugins); commands sent while another thread renders; the `audio` command; the real `audiotoolbox` device opened silent, pulling frames while the meters respond |
 | `numen.audio.budget` | 64 moving voices with Doppler, occlusion, reverb sends, a compressor, a limiter and ducking, rendered in 256-frame blocks for ten seconds; the processor time must stay under a quarter of one core |
-| `numen.example.soundscape` | starts the example with its window shown, never active and below other windows; the device runs and plays frames; the meters of the wind and music move; the voice bus is silent until `audio play chime voice`, then its meter rises and later falls; a muted bus meters silence; the drone moves; the listener is drawn |
+| `numen.example.soundscape` | starts the example silent, with its window shown, never active and below other windows; `audio status` reports `output` 0 throughout; the device runs and plays frames; the meters of the wind and music move; the voice bus is silent until `audio play chime voice`, then its meter rises and later falls; a muted bus meters silence; the drone moves; the listener is drawn |
 
 The library is compiled with `-O2` in every build type, so the mixer keeps up with the device in a debug build too.
 

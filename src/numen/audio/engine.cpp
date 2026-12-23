@@ -60,6 +60,7 @@ constexpr const char *kUsage =
 struct Engine::State {
     std::unique_ptr<Mixer> mixer;
     std::atomic<Mixer *> live{nullptr};
+    std::atomic<bool> silent{false};
     std::unique_ptr<nx::DeviceContext> device;
     std::string deviceName;
     std::string error;
@@ -84,6 +85,7 @@ Engine::Engine() : state_(std::make_shared<State>()) {}
 bool Engine::start(const std::string &device, int sampleRate, int bufferFrames) {
     State &s = *state_;
     if (s.device) return true;
+    if (const char *quiet = std::getenv("NUMEN_AUDIO_SILENT"); quiet != nullptr && std::string(quiet) == "1") s.silent.store(true);
     loadPlugins();
     nx::DeviceParameters parameters;
     parameters.type = nx::MediaType::AUDIO;
@@ -99,6 +101,7 @@ bool Engine::start(const std::string &device, int sampleRate, int bufferFrames) 
             return;
         }
         m->render(samples, frames, channels);
+        if (raw->silent.load(std::memory_order_relaxed)) std::fill(samples, samples + static_cast<std::ptrdiff_t>(frames) * channels, 0.0f);
     };
     std::vector<std::string> names;
     if (device.empty()) {
@@ -137,6 +140,9 @@ void Engine::stop() {
     s.device.reset();
     s.live.store(nullptr);
 }
+
+void Engine::setSilent(bool silent) { state_->silent.store(silent); }
+bool Engine::silent() const { return state_->silent.load(); }
 
 bool Engine::running() const { return state_->device && state_->device->status().running; }
 std::string Engine::device() const { return state_->deviceName; }
@@ -275,6 +281,8 @@ std::string Engine::answer(const Words &words) {
         if (s.device) device = s.device->status();
         out += ",\"endpoint\":" + quoted(device.endpoint);
         out += ",\"running\":" + std::string(device.running ? "true" : "false");
+        out += ",\"silent\":" + std::string(s.silent.load() ? "true" : "false");
+        out += ",\"output\":" + std::string(s.silent.load() ? "0" : "1");
         out += ",\"rate\":" + std::to_string(device.sample_rate);
         out += ",\"channels\":" + std::to_string(device.channels);
         out += ",\"buffer\":" + std::to_string(device.buffer_size);
