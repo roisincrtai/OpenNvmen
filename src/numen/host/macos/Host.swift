@@ -151,7 +151,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.order(.below, relativeTo: 0)
         self.graphics = graphics
         self.window = window
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
+        let timer = Timer(timeInterval: graphics.pacedByDisplay ? 1.0 / 240.0 : 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -171,6 +171,10 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func tick() {
         guard let graphics, !ending else { return }
         let now = Date()
+        if graphics.pacedByDisplay, let lastTick, now.timeIntervalSince(lastTick) < 1.0 / 64.0 {
+            serve()
+            return
+        }
         if let lastTick {
             let seconds = now.timeIntervalSince(lastTick)
             intervals.add(seconds * 1000)

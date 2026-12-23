@@ -10,6 +10,7 @@ protocol Graphics: AnyObject {
     var view: NSView { get }
     var retina: Bool { get }
     var gpuMilliseconds: Double { get }
+    var pacedByDisplay: Bool { get }
     func draw(_ stage: Stage)
     func read(_ stage: Stage) -> Pixels?
 }

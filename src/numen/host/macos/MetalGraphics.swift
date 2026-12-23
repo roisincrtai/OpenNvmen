@@ -24,6 +24,7 @@ final class MetalSurface: MTKView {
 final class MetalGraphics: Graphics {
     let kind = GraphicsKind.metal
     let view: NSView
+    let pacedByDisplay = false
     let retina: Bool
     private let surface: MetalSurface
     private let device: MTLDevice
