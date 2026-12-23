@@ -134,10 +134,10 @@ host.handle("audio") { arguments in
 `examples/soundscape` is a windowed program: a drone circles the listener eight metres away every six seconds, with Doppler and an occluding wall it passes behind; a chime rings from it every four seconds; wind plays on the ambience bus, and a theme, written at 44.1 kHz, is streamed and resampled on the music bus. The listener stands in a reverb zone. The window draws the listener, the orbit, the zone, the wall, the drone glowing with the effects meter, a ring for each chime, and the five bus meters. Besides `audio`, it answers `scene` with the drone's position, angle, occlusion and the number of chimes.
 
 ```
-build/examples/soundscape/soundscape --session sound &
-build/src/numen/tools/numen --session sound audio status
-build/src/numen/tools/numen --session sound audio play chime voice
-build/src/numen/tools/numen --session sound scene
+build/examples/soundscape/Release/soundscape --session sound &
+build/src/numen/tools/Release/numen --session sound audio status
+build/src/numen/tools/Release/numen --session sound audio play chime voice
+build/src/numen/tools/Release/numen --session sound scene
 ```
 
 ## Tests

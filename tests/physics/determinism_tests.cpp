@@ -89,7 +89,7 @@ Run simulate(PositionCorrection correction, int steps) {
         record(run.state, world.linearVelocity(b));
         record(run.state, world.angularVelocity(b));
     }
-    run.pairs = world.pairCount();
+    run.pairs = int(world.pairCount());
     return run;
 }
 

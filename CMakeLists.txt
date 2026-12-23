@@ -7,10 +7,11 @@ endif()
 project(OpenNumen VERSION 0.1.0 LANGUAGES CXX)
 
 if(APPLE)
-    if(NOT CMAKE_GENERATOR MATCHES "Ninja|Xcode")
-        message(FATAL_ERROR "Open Numen builds its Swift parts with Ninja or Xcode: cmake -S . -B build -G Ninja")
+    if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
+        message(FATAL_ERROR "Open Numen builds with its cmake presets: cmake --preset default")
     endif()
     enable_language(Swift)
+    set(CMAKE_XCODE_ATTRIBUTE_SWIFT_VERSION 5.0)
     list(APPEND CMAKE_Swift_IMPLICIT_LINK_LIBRARIES c++)
 endif()
 

@@ -1,0 +1,23 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {"major": 3, "minor": 25, "patch": 0},
+  "configurePresets": [
+    {
+      "name": "default",
+      "displayName": "macOS",
+      "generator": "Xcode",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_XCODE_ATTRIBUTE_MODULE_CACHE_DIR": "${sourceDir}/build/ModuleCache",
+        "CMAKE_XCODE_ATTRIBUTE_COMPILER_INDEX_STORE_ENABLE": "NO"
+      }
+    }
+  ],
+  "buildPresets": [
+    {"name": "default", "configurePreset": "default", "configuration": "Release"},
+    {"name": "debug", "configurePreset": "default", "configuration": "Debug"}
+  ],
+  "testPresets": [
+    {"name": "default", "configurePreset": "default", "configuration": "Release", "output": {"outputOnFailure": true}}
+  ]
+}

@@ -27,12 +27,12 @@ doc/              design, guides and the logo
 ## Building
 
 ```
-cmake -S . -B build -G Ninja
-cmake --build build
-ctest --test-dir build
+cmake --preset default
+cmake --build --preset default
+ctest --preset default
 ```
 
-Requires CMake 3.25, Ninja and a C++20 compiler; on macOS also Swift 5.9 or later. macOS is the first platform; Windows and Linux follow the same interfaces.
+Open Numen builds with CMake alone: no other build tool is used. It requires CMake 3.25 and a C++20 compiler; on macOS also Xcode with Swift 5.9 or later. macOS is the first platform; Windows and Linux follow the same interfaces.
 
 The tests open real windows: each example is started, driven and checked through its control socket.
 
@@ -41,10 +41,10 @@ The tests open real windows: each example is started, driven and checked through
 Every program built with Open Numen listens on a local socket named by its session. The `numen` tool talks to it:
 
 ```
-build/examples/hello/hello --session demo --graphics opengl &
-build/src/numen/tools/numen --session demo status
-build/src/numen/tools/numen --session demo screenshot hello.png
-build/src/numen/tools/numen --session demo quit
+build/examples/hello/Release/hello --session demo --graphics opengl &
+build/src/numen/tools/Release/numen --session demo status
+build/src/numen/tools/Release/numen --session demo screenshot hello.png
+build/src/numen/tools/Release/numen --session demo quit
 ```
 
 The commands and answers are described in [doc/control.md](doc/control.md).
