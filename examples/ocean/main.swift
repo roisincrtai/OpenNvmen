@@ -2,6 +2,8 @@ import Foundation
 import NumenHost
 import NumenProcedural
 import NumenRender
+import NumenAudio
+import NumenSound
 
 let scene = Scene()
 scene.environment.sun.azimuth = .pi * 1.06
@@ -124,7 +126,36 @@ func fittedNormal(_ ship: Ship, _ time: Float) -> numen.Vec3 {
     return numen.normalize(v3(-gradient.x, 1, -gradient.y))
 }
 
+let sound = Soundtrack()
+sound.bed("surf", numen.audio.surf(sound.rate, 16, 3), volume: 0.55)
+sound.bed("wind", numen.audio.wind(sound.rate, 12, 0.45, 5), volume: 0.22)
+sound.store("gull", numen.audio.gull(sound.rate, 11), voices: 3)
+sound.store("gull-far", numen.audio.gull(sound.rate, 12), voices: 3)
+sound.store("creak", numen.audio.creak(sound.rate, 4), voices: 6)
+sound.store("wash", numen.audio.stream(sound.rate, 6, 8), voices: 8)
+for (index, ship) in fleet.enumerated() {
+    sound.emit("wash", at: ship.transform.position, volume: 0.6, loop: true, near: 6, far: 240, key: "wash\(index)")
+}
+var gulls = Cue(5, 13, seed: 3)
+var creaks = Cue(2, 6, seed: 9)
+sound.follow(scene) { scene in
+    let view = scene.view
+    for (index, ship) in fleet.enumerated() {
+        sound.move("wash\(index)", to: ship.transform.position)
+        sound.level("wash\(index)", fleetShown ? 0.6 : 0)
+    }
+    if gulls.due(scene.time) {
+        let at = view.position + numen.Vec3(x: gulls.range(-70, 70), y: gulls.range(20, 55), z: gulls.range(-90, 10))
+        sound.emit(gulls.unit() < 0.5 ? "gull" : "gull-far", at: at, volume: 0.7, near: 8, far: 400)
+    }
+    if creaks.due(scene.time), fleetShown, !fleet.isEmpty {
+        let ship = fleet[Int(creaks.unit() * Float(fleet.count)) % fleet.count]
+        sound.emit("creak", at: ship.transform.position, volume: 0.5, near: 4, far: 160)
+    }
+}
+
 let host = Host(title: "Ocean - Open Numen", scene: scene)
+sound.attach(to: host)
 host.handle("ships") { arguments in
     if arguments == ["hide"] || arguments == ["show"] {
         fleetShown = arguments[0] == "show"
@@ -152,4 +183,5 @@ scene.path.add(numen.Vec3(x: 30, y: 9, z: -70), numen.Vec3(x: -20, y: 0, z: -110
 scene.path.add(numen.Vec3(x: 5, y: 3.5, z: -100), numen.Vec3(x: 36, y: 0.5, z: -130), 0.7)
 scene.path.add(numen.Vec3(x: -30, y: 14, z: -60), numen.Vec3(x: 10, y: 0, z: -200), 0.8)
 
+let viewer = Viewer(scene, host: host)
 host.run()

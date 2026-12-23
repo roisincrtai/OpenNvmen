@@ -151,6 +151,7 @@ int main(int argc, char **argv) {
         check(shown.out.find("\"visible\":true") != std::string::npos, "the window is shown: " + shown.out);
         check(number(shown.out, "frames").value_or(0) >= 10, "the soundscape draws frames");
         check(number(shown.out, "level").value_or(-1) == 0, "the soundscape's window is shown at the normal level");
+        numen::testing::programs::keepPicture(numen, session, "soundscape", "metal");
 
         Ran first = ask({"audio", "status"});
         std::printf("%s\n", first.out.c_str());

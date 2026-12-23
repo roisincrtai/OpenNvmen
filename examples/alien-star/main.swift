@@ -2,6 +2,8 @@ import Foundation
 import NumenHost
 import NumenProcedural
 import NumenRender
+import NumenAudio
+import NumenSound
 
 func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
 
@@ -208,4 +210,19 @@ scene.update = { scene in
 scene.cameraRig = { _ in rig }
 scene.camera = rig
 
-Host(title: "Alien Star - Open Numen", scene: scene).run()
+let sound = Soundtrack()
+sound.bed("deep", numen.audio.drone(sound.rate, 16, 33, 2), volume: 0.35)
+sound.bed("plasma", numen.audio.mixed(numen.audio.rumble(sound.rate, 12, 4), numen.audio.crackle(sound.rate, 12, 5), 0.7, 0.25), volume: 0.2)
+sound.music(sound.mood(.Space, root: 45, minor: false, tempo: 62, bars: 8, energy: 0.3, seed: 4), volume: 0.2)
+sound.store("ring", numen.audio.hum(sound.rate, 10, 55, 6), voices: 1)
+sound.emit("ring", at: giantCentre(0), volume: 0.5, loop: true, near: 400, far: 9000, key: "giant")
+sound.follow(scene) { scene in
+    sound.move("giant", to: giantCentre(Float(scene.time)))
+    let toStar = numen.length(scene.view.position)
+    sound.level("plasma", 0.2 + 0.4 * max(0, 1 - toStar / 9000))
+}
+
+let host = Host(title: "Alien Star - Open Numen", scene: scene)
+sound.attach(to: host)
+let viewer = Viewer(scene, host: host)
+host.run()

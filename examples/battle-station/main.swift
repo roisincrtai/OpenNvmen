@@ -3,6 +3,8 @@ import NumenHost
 import NumenNavigation
 import NumenProcedural
 import NumenRender
+import NumenAudio
+import NumenSound
 
 typealias Vec3 = numen.Vec3
 
@@ -423,4 +425,24 @@ scene.update = { scene in
     engines.replace(glows)
 }
 
-Host(title: "Battle Station - Open Numen", scene: scene).run()
+let sound = Soundtrack()
+sound.bed("space", numen.audio.drone(sound.rate, 16, 38, 3), volume: 0.25)
+sound.music(sound.mood(.Space, root: 43, minor: true, tempo: 70, bars: 8, energy: 0.35, seed: 6), volume: 0.18)
+sound.store("reactor", numen.audio.hum(sound.rate, 10, 50, 4), voices: 1)
+sound.store("engine", numen.audio.engine(sound.rate, 6, 1.2, 5), voices: 10)
+sound.emit("reactor", at: v3(0, radius + 60, 0), volume: 0.6, loop: true, near: 150, far: 6000, key: "reactor")
+for index in patrols.indices {
+    sound.emit("engine", at: ships[index].transform.position, volume: 0.45, loop: true, near: 15, far: 900, key: "ship\(index)")
+}
+sound.follow(scene) { scene in
+    let t = Float(scene.time)
+    let charge = 0.5 + 0.5 * sin(t * 2 * .pi / 30)
+    sound.pitch("reactor", 0.8 + 0.6 * charge * charge)
+    sound.level("reactor", 0.4 + 0.5 * charge * charge)
+    for index in patrols.indices { sound.move("ship\(index)", to: ships[index].transform.position) }
+}
+
+let host = Host(title: "Battle Station - Open Numen", scene: scene)
+sound.attach(to: host)
+let viewer = Viewer(scene, host: host)
+host.run()

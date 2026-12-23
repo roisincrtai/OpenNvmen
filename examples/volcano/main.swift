@@ -4,6 +4,8 @@ import NumenEffectsCore
 import NumenHost
 import NumenProcedural
 import NumenRender
+import NumenAudio
+import NumenSound
 
 func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
 func v2(_ x: Float, _ y: Float) -> numen.Vec2 { numen.Vec2(x: x, y: y) }
@@ -335,4 +337,43 @@ for k in 0..<orbit {
     scene.path.add(v3(x, height, z), v3(cos(a + 0.2) * 400, 1500 + 200 * sin(a), sin(a + 0.2) * 400), 0.62 + 0.06 * sin(a * 2))
 }
 
-Host(title: "Volcano - Open Numen", scene: scene).run()
+let sound = Soundtrack()
+sound.bed("rumble", numen.audio.rumble(sound.rate, 16, 2), volume: 0.6)
+sound.bed("wind", numen.audio.wind(sound.rate, 12, 0.6, 4), volume: 0.25)
+sound.store("bubbling", numen.audio.bubbling(sound.rate, 10, 6), voices: 2)
+sound.store("crackle", numen.audio.crackle(sound.rate, 10, 8), voices: 8)
+sound.store("thunder", numen.audio.thunder(sound.rate, 10), voices: 4)
+sound.store("thunder-far", numen.audio.thunder(sound.rate, 11), voices: 4)
+sound.store("blast", numen.audio.blast(sound.rate, 1.6, 12), voices: 4)
+sound.emit("bubbling", at: v3(0, craterFloor + 10, 0), volume: 1, loop: true, near: 300, far: 14000, key: "crater")
+for (index, m) in middles.prefix(6).enumerated() {
+    sound.emit("crackle", at: m, volume: 0.8, loop: true, near: 120, far: 5000, key: "flow\(index)")
+}
+var lastStrike = -1.0
+var pending: [(time: Double, at: numen.Vec3, far: Bool)] = []
+var blasts = Cue(6, 16, seed: 17)
+sound.follow(scene) { scene in
+    let time = scene.time
+    let view = scene.view
+    let s = lightning.strike(at: time)
+    if s.index >= 0, s.brightness > 0.2, time - Double(s.since) > lastStrike + 0.5 {
+        lastStrike = time - Double(s.since)
+        let box = bolts[s.index].bounds
+        let mid = v3((box.lower.x + box.upper.x) / 2, (box.lower.y + box.upper.y) / 2, (box.lower.z + box.upper.z) / 2)
+        let distance = numen.length(mid - view.position)
+        pending.append((lastStrike + Double(distance / 343), mid, distance > 6000))
+    }
+    pending.removeAll { item in
+        guard time >= item.time else { return time < item.time - 60 }
+        sound.emit(item.far ? "thunder-far" : "thunder", at: item.at, volume: 1, near: 800, far: 30000)
+        return true
+    }
+    if blasts.due(time) {
+        sound.emit("blast", at: v3(0, craterFloor + 60, 0), volume: 0.9, near: 500, far: 25000)
+    }
+}
+
+let host = Host(title: "Volcano - Open Numen", scene: scene)
+sound.attach(to: host)
+let viewer = Viewer(scene, host: host)
+host.run()

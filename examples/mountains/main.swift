@@ -2,6 +2,8 @@ import Foundation
 import NumenHost
 import NumenProcedural
 import NumenRender
+import NumenAudio
+import NumenSound
 
 func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
 func v2(_ x: Float, _ y: Float) -> numen.Vec2 { numen.Vec2(x: x, y: y) }
@@ -129,4 +131,27 @@ for k in 0..<samples {
     scene.path.add(v3(at.x, height, at.y), v3(ahead.x, min(look, height - 40), ahead.y), fov)
 }
 
-Host(title: "Mountains - Open Numen", scene: scene).run()
+let sound = Soundtrack()
+sound.bed("wind", numen.audio.wind(sound.rate, 14, 0.4, 2), volume: 0.4)
+sound.bed("gusts", numen.audio.wind(sound.rate, 12, 1, 3), volume: 0.2)
+sound.bed("stream", numen.audio.stream(sound.rate, 8, 4), volume: 0.1)
+sound.store("cry", numen.audio.gull(sound.rate, 41), voices: 2)
+var cries = Cue(14, 30, seed: 6)
+sound.follow(scene) { scene in
+    let view = scene.view
+    let ground = max(field.sample(v2(view.position.x, view.position.z)), 0)
+    let above = max(view.position.y - ground, 0)
+    let high = min(max((view.position.y - 600) / 2600, 0), 1)
+    sound.level("gusts", 0.15 + 0.5 * high)
+    sound.level("wind", 0.45 - 0.15 * high)
+    sound.level("stream", 0.14 * max(0, 1 - above / 300))
+    if cries.due(scene.time) {
+        let at = view.position + v3(cries.range(-1500, 1500), cries.range(150, 600), cries.range(-1500, 1500))
+        sound.emit("cry", at: at, volume: 0.5, near: 60, far: 3000)
+    }
+}
+
+let host = Host(title: "Mountains - Open Numen", scene: scene)
+sound.attach(to: host)
+let viewer = Viewer(scene, host: host)
+host.run()

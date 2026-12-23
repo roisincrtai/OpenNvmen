@@ -4,6 +4,8 @@ import NumenNavigation
 import NumenPhysics
 import NumenProcedural
 import NumenRender
+import NumenAudio
+import NumenSound
 
 typealias Vec3 = numen.Vec3
 typealias Agent = numen.navigation.Agent
@@ -104,7 +106,16 @@ struct Battle {
     var hits: [[ShieldHit]] = [[], []]
     var hitCount = [0, 0]
     var blastCount = 0
+    var shots = 0
+    var fired: [(position: Vec3, heavy: Bool)] = []
     var time: Float { Float(steps) * step }
+
+    mutating func fire(_ bolt: Bolt) {
+        bolts.append(bolt)
+        shots += 1
+        fired.append((bolt.position, bolt.heavy))
+        if fired.count > 24 { fired.removeFirst(fired.count - 24) }
+    }
 
     init() {
         for fleet in 0..<2 {
@@ -249,7 +260,7 @@ struct Battle {
                 if numen.navigation.inSights(f.agent, lead, range, 0.16) {
                     let direction = numen.normalize(lead - f.agent.position)
                     let wing = numen.normalize(numen.cross(direction, f.up)) * ((steps / 7) % 2 == 0 ? 2.2 : -2.2)
-                    bolts.append(Bolt(position: f.agent.position + direction * 6 + wing, velocity: f.agent.velocity + direction * boltSpeed, fleet: f.fleet, life: 1.4, heavy: false))
+                    fire(Bolt(position: f.agent.position + direction * 6 + wing, velocity: f.agent.velocity + direction * boltSpeed, fleet: f.fleet, life: 1.4, heavy: false))
                     f.cooldown = 0.16 + 0.22 * unit(mixed(f.seed &+ 3, steps))
                 }
             }
@@ -275,7 +286,7 @@ struct Battle {
                 let h = mixed(UInt32(fleet * 31 + mount), steps)
                 let jitter = v3(unit(h) - 0.5, unit(h &+ 1) - 0.5, unit(h &+ 2) - 0.5) * (bestDistance * 0.05)
                 let direction = numen.normalize(lead + jitter - origin)
-                bolts.append(Bolt(position: origin + direction * 12, velocity: direction * turretSpeed, fleet: fleet, life: 1.9, heavy: true))
+                fire(Bolt(position: origin + direction * 12, velocity: direction * turretSpeed, fleet: fleet, life: 1.9, heavy: true))
             }
         }
         var kept: [Bolt] = []
@@ -703,4 +714,51 @@ scene.update = { scene in
 }
 scene.cameraRig = { _ in rig }
 
-Host(title: "Star Battle - Open Numen", scene: scene).run()
+let sound = Soundtrack()
+sound.bed("space", numen.audio.drone(sound.rate, 16, 41, 3), volume: 0.18)
+sound.music(sound.mood(.Action, root: 50, minor: true, tempo: 132, bars: 8, energy: 0.75, seed: 11), volume: 0.22)
+sound.store("zap", numen.audio.zap(sound.rate, 5), voices: 10)
+sound.store("cannon", numen.audio.blast(sound.rate, 0.5, 6), voices: 6)
+sound.store("blast", numen.audio.blast(sound.rate, 1.2, 7), voices: 6)
+sound.store("engine", numen.audio.engine(sound.rate, 6, 1, 8), voices: 4)
+sound.store("capital", numen.audio.hum(sound.rate, 10, 46, 9), voices: 2)
+for fleet in 0..<2 {
+    sound.emit("capital", at: capitals[fleet].transform.position, volume: 0.6, loop: true, near: 120, far: 3000, key: "capital\(fleet)")
+}
+for k in 0..<4 { sound.emit("engine", at: v3(0, 0, 0), volume: 0, loop: true, near: 10, far: 400, key: "engine\(k)") }
+var heardShots = -1
+var heardBlasts = -1
+sound.follow(scene) { scene in
+    let battle = timeline.battle
+    let view = scene.view
+    for fleet in 0..<2 { sound.move("capital\(fleet)", to: capitals[fleet].transform.position) }
+    let near = battle.fighters.enumerated().filter { $0.element.alive }
+        .sorted { numen.length($0.element.agent.position - view.position) < numen.length($1.element.agent.position - view.position) }
+    for k in 0..<4 {
+        if k < near.count {
+            let f = near[k].element
+            sound.move("engine\(k)", to: f.agent.position)
+            sound.level("engine\(k)", 0.5)
+            sound.pitch("engine\(k)", 0.9 + 0.004 * numen.length(f.agent.velocity))
+        } else {
+            sound.level("engine\(k)", 0)
+        }
+    }
+    if heardShots < 0 || battle.shots < heardShots { heardShots = battle.shots }
+    let newShots = min(battle.shots - heardShots, battle.fired.count, 4)
+    for shot in battle.fired.suffix(newShots) {
+        sound.emit(shot.heavy ? "cannon" : "zap", at: shot.position, volume: shot.heavy ? 0.7 : 0.45, near: shot.heavy ? 40 : 12, far: shot.heavy ? 2500 : 700)
+    }
+    heardShots = battle.shots
+    if heardBlasts < 0 || battle.blastCount < heardBlasts { heardBlasts = battle.blastCount }
+    let newBlasts = min(battle.blastCount - heardBlasts, battle.blasts.count, 3)
+    for blast in battle.blasts.suffix(newBlasts) {
+        sound.emit("blast", at: blast.position, volume: min(0.5 + blast.size * 0.02, 1), near: 30, far: 3000)
+    }
+    heardBlasts = battle.blastCount
+}
+
+let host = Host(title: "Star Battle - Open Numen", scene: scene)
+sound.attach(to: host)
+let viewer = Viewer(scene, host: host)
+host.run()

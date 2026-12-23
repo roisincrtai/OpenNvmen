@@ -1,7 +1,9 @@
 import Foundation
 import Metal
+import NumenAudio
 import NumenHost
 import NumenLight
+import NumenSound
 
 final class Showing: Drawing {
     let show: LightShow
@@ -25,4 +27,11 @@ host.handle("light") { answer(show.light($0)) }
 host.handle("pause") { _ in answer(show.pause()) }
 host.handle("resume") { _ in answer(show.resume()) }
 host.handle("time") { answer(show.setTime($0)) }
+let sound = Soundtrack()
+sound.bed("desert", numen.audio.wind(sound.rate, 14, 0.35, 2), volume: 0.28)
+sound.bed("lamps", numen.audio.crackle(sound.rate, 10, 3), volume: 0.22)
+sound.bed("pools", numen.audio.lapping(sound.rate, 10, 4), volume: 0.1)
+sound.music(sound.mood(.Desert, root: 52, minor: true, tempo: 76, bars: 8, energy: 0.35, seed: 5), volume: 0.18)
+let ticks = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in sound.update() }
+sound.attach(to: host)
 host.run()

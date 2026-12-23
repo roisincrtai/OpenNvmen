@@ -2,6 +2,8 @@ import Foundation
 import NumenHost
 import NumenProcedural
 import NumenRender
+import NumenAudio
+import NumenSound
 
 typealias Vec3 = numen.Vec3
 
@@ -330,4 +332,21 @@ scene.update = { scene in
     moon.transform = placed(v3(cos(a) * 26000, 7000, sin(a) * 26000), numen.Quat.axisAngle(v3(0, 1, 0), t * 0.01), 700)
 }
 
-Host(title: "Machine World - Open Numen", scene: scene).run()
+let sound = Soundtrack()
+sound.bed("works", numen.audio.hum(sound.rate, 12, 60, 2), volume: 0.3)
+sound.bed("air", numen.audio.wind(sound.rate, 12, 0.3, 3), volume: 0.15)
+sound.music(sound.mood(.Space, root: 48, minor: true, tempo: 76, bars: 8, energy: 0.4, seed: 9), volume: 0.16)
+sound.store("gear", numen.audio.engine(sound.rate, 6, 0.6, 7), voices: 6)
+for (index, wheel) in wheels.prefix(6).enumerated() {
+    sound.emit("gear", at: ground(wheel.x, wheel.z, wheel.height), volume: 0.6, loop: true, near: 20, far: 1200, key: "wheel\(index)")
+}
+sound.follow(scene) { scene in
+    let altitude = numen.length(scene.view.position) - radius
+    sound.level("works", 0.35 * max(0.1, 1 - altitude / 8000))
+    sound.level("air", 0.1 + 0.25 * min(altitude / 3000, 1))
+}
+
+let host = Host(title: "Machine World - Open Numen", scene: scene)
+sound.attach(to: host)
+let viewer = Viewer(scene, host: host)
+host.run()

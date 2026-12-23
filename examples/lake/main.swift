@@ -2,6 +2,8 @@ import Foundation
 import NumenHost
 import NumenProcedural
 import NumenRender
+import NumenAudio
+import NumenSound
 
 func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
 func v2(_ x: Float, _ y: Float) -> numen.Vec2 { numen.Vec2(x: x, y: y) }
@@ -191,4 +193,30 @@ key(-200, -900, 10, 1300, -1500, 40, 0.85)
 key(500, -600, 16, -400, 700, 60, 0.9)
 key(400, 400, 8, -120, 160, 2, 0.8)
 
-Host(title: "Lake - Open Numen", scene: scene).run()
+let sound = Soundtrack()
+sound.bed("lapping", numen.audio.lapping(sound.rate, 12, 2), volume: 0.45)
+sound.bed("birds", numen.audio.birds(sound.rate, 20, 6), volume: 0.4)
+sound.bed("breeze", numen.audio.wind(sound.rate, 12, 0.2, 9), volume: 0.16)
+sound.bed("rain", numen.audio.mixed(numen.audio.stream(sound.rate, 8, 14), numen.audio.crackle(sound.rate, 8, 15), 0.8, 0.5), volume: 0, fade: 0)
+sound.store("knock", numen.audio.creak(sound.rate, 21), voices: 3)
+sound.store("chirp", numen.audio.chirp(sound.rate, 33), voices: 4)
+sound.store("slap", numen.audio.lapping(sound.rate, 6, 3), voices: 1)
+sound.emit("slap", at: rowing.transform.position, volume: 0.5, loop: true, near: 2, far: 60, key: "hull")
+var knocks = Cue(3, 8, seed: 5)
+var calls = Cue(4, 11, seed: 8)
+sound.follow(scene) { scene in
+    sound.level("rain", min(scene.water.rain, 1) * 0.7)
+    sound.level("birds", 0.4 * (1 - min(scene.water.rain, 1) * 0.7))
+    sound.move("hull", to: rowing.transform.position)
+    if knocks.due(scene.time) { sound.emit("knock", at: rowing.transform.position, volume: 0.45, near: 2, far: 80) }
+    if calls.due(scene.time) {
+        let view = scene.view
+        let at = view.position + v3(calls.range(-120, 120), calls.range(4, 30), calls.range(-160, 40))
+        sound.emit("chirp", at: at, volume: 0.6, near: 5, far: 300)
+    }
+}
+
+let host = Host(title: "Lake - Open Numen", scene: scene)
+sound.attach(to: host)
+let viewer = Viewer(scene, host: host)
+host.run()

@@ -164,6 +164,7 @@ int play(const Show &show, const std::string &program, const std::string &numen,
             if (mode == "path") p.waitAccumulated(256);
             std::string keepAs = keep ? std::string(keep) + "/" + name + "-" + look.place + "-" + mode + "-" + graphics + ".png" : "";
             Image image = p.shot(mode, keepAs);
+            if (mode == "raster" && &look == &show.looks.front()) keepPicture(p.numen, p.session, name, graphics);
             check(image.width == 1280 && image.height == 720, "a " + mode + " screenshot is the whole 1280x720 picture");
             if (look.sky.w > 0) {
                 Patch sky = average(image, look.sky.x, look.sky.y, look.sky.w, look.sky.h);
