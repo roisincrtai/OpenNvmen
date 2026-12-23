@@ -102,3 +102,41 @@ endif()
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
+
+if(APPLE)
+    set(NUMEN_DIST_DIRECTORY "${CMAKE_SOURCE_DIR}/build/dist" CACHE PATH "Where numen_deploy and numen_sign put the signed apps")
+    function(numen_apps directory output)
+        set(apps ${${output}})
+        get_property(targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(target IN LISTS targets)
+            get_target_property(bundle ${target} MACOSX_BUNDLE)
+            get_target_property(identifier ${target} XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER)
+            if(bundle AND identifier MATCHES "^org\\.opennumen\\.")
+                list(APPEND apps ${target})
+            endif()
+        endforeach()
+        get_property(children DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+        foreach(child IN LISTS children)
+            numen_apps("${child}" apps)
+        endforeach()
+        set(${output} ${apps} PARENT_SCOPE)
+    endfunction()
+    set(numen_app_targets)
+    numen_apps("${CMAKE_CURRENT_SOURCE_DIR}" numen_app_targets)
+    add_custom_target(numen_deploy
+        COMMAND "${PROJECT_SOURCE_DIR}/scripts/macos/deploy.sh"
+                "${NUMEN_RUNNABLE_DIRECTORY}$<$<NOT:$<CONFIG:Release>>:/$<CONFIG>>" "${NUMEN_DIST_DIRECTORY}" "${PROJECT_VERSION}" ""
+        USES_TERMINAL
+        VERBATIM
+    )
+    add_custom_target(numen_sign
+        COMMAND "${PROJECT_SOURCE_DIR}/scripts/macos/deploy.sh"
+                "${NUMEN_RUNNABLE_DIRECTORY}$<$<NOT:$<CONFIG:Release>>:/$<CONFIG>>" "${NUMEN_DIST_DIRECTORY}" "${PROJECT_VERSION}" "" --apps-only
+        USES_TERMINAL
+        VERBATIM
+    )
+    if(numen_app_targets)
+        add_dependencies(numen_deploy ${numen_app_targets})
+        add_dependencies(numen_sign ${numen_app_targets})
+    endif()
+endif()

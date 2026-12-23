@@ -103,7 +103,7 @@ src/numen/          the engine, one folder per module
 examples/           the samples, each a small program that shows and tests the engine
 tests/              unit, picture and program tests
 doc/                design, guides, the logo and the screenshots
-scripts/            packaging of the built apps
+scripts/macos/      deploy.sh, which signs and packs the built apps (cmake targets numen_sign and numen_deploy)
 submodules/nxmpeg   the multimedia framework that audio decodes with
 ```
 
