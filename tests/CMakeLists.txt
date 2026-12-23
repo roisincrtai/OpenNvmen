@@ -23,7 +23,7 @@ if(APPLE)
     add_executable(numen_example_tests programs/example_tests.cpp)
     target_link_libraries(numen_example_tests PRIVATE "-framework CoreFoundation" "-framework CoreGraphics" "-framework ImageIO")
     target_compile_options(numen_example_tests PRIVATE -Wall -Wextra -Wpedantic)
-    foreach(example ocean)
+    foreach(example ocean mountains)
         foreach(graphics metal opengl)
             add_test(NAME numen.example.${example}.${graphics}
                      COMMAND numen_example_tests $<TARGET_FILE:numen_${example}> $<TARGET_FILE:numen> ${graphics} ${example})

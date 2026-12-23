@@ -1,0 +1,3 @@
+add_executable(numen_mountains main.swift)
+set_target_properties(numen_mountains PROPERTIES OUTPUT_NAME mountains)
+target_link_libraries(numen_mountains PRIVATE NumenHost)
