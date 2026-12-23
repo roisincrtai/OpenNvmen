@@ -1,0 +1,5 @@
+module NumenAudio {
+    header "engine.hpp"
+    requires cplusplus
+    export *
+}

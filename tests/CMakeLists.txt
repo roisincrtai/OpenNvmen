@@ -19,6 +19,7 @@ add_subdirectory(animation)
 add_subdirectory(asset)
 add_subdirectory(procedural)
 add_subdirectory(render)
+add_subdirectory(audio)
 
 if(APPLE)
     add_executable(numen_example_tests programs/example_tests.cpp)

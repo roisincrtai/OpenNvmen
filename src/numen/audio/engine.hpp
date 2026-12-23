@@ -1,0 +1,49 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace numen::audio {
+
+class Mixer;
+
+using Words = std::vector<std::string>;
+
+class Engine {
+public:
+    Engine();
+
+    bool start(const std::string &device, int sampleRate, int bufferFrames);
+    void stop();
+    bool running() const;
+    std::string device() const;
+    std::string error() const;
+    int sampleRate() const;
+
+    bool load(const std::string &name, const std::string &path, int maxVoices);
+    bool loadMusic(const std::string &name, const std::string &path, bool loop);
+    std::uint32_t play(const std::string &name, const std::string &bus, float volume);
+    std::uint32_t playAt(const std::string &name, const std::string &bus, float volume, float x, float y, float z, bool loop);
+    void move(std::uint32_t voice, float x, float y, float z, float vx, float vy, float vz);
+    void occlude(std::uint32_t voice, float occlusion);
+    void setListener(float x, float y, float z, float forwardX, float forwardY, float forwardZ);
+    void addZone(float x, float y, float z, float inner, float outer, float size, float decay, float wet);
+    void setBusVolume(const std::string &bus, float volume);
+    void setBusReverbSend(const std::string &bus, float send);
+    bool music(const std::string &name, float fade);
+    void update();
+
+    float meter(const std::string &bus) const;
+    int voices() const;
+    std::string answer(const Words &words);
+
+    Mixer *mixer() const;
+
+private:
+    struct State;
+    std::shared_ptr<State> state_;
+};
+
+}

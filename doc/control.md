@@ -59,6 +59,22 @@ A program that shows a picture answers these with an error. A program adds its o
 | `--size WIDTHxHEIGHT` | the window's content size in points, 960x540 when left out |
 | `--resolution points` or `retina` | one pixel per point, or the display's full pixel density; a scene draws one pixel per point and a picture at full density when left out |
 
+## Audio commands
+
+A program that plays sound through `numen::audio::Engine` answers `audio` by handing its arguments to `Engine::answer` (see [audio.md](audio.md)). Buses are `master`, `music`, `effects`, `voice` and `ambience`.
+
+| Command | Answer |
+|---|---|
+| `audio status` | `device` (`audiotoolbox` or `anull`), `endpoint` (the output's name), `running`, `rate`, `channels`, `buffer` in frames, `latency` in seconds, `played` frames and `underruns` of the device; the mixer's `frames`, `voices`, `fading`, `maxVoices`, `started`, `stolen`, `rejected`, `music` (decks playing) and `load` (its share of real time); `buses`, each with `volume`, `muted`, `duck`, and `peak`, `rms` and `hold` as `[left,right]`; `reverb` with `size`, `decay` and `wet`; `sounds`, the names loaded |
+| `audio play NAME [BUS] [VOLUME]` | plays a loaded sound, on `effects` unless a bus is named; answers its `voice` id and the mixer frame `at` which it was asked |
+| `audio stop VOICE` or `audio stop all` | fades a voice, or every voice, out in 20 ms |
+| `audio volume BUS VALUE` | sets a bus's volume, ramped over 20 ms |
+| `audio mute BUS on` or `off` | mutes or unmutes a bus |
+| `audio music NAME [FADE]` | starts loaded music, crossfading from what plays over FADE seconds (1 unless given) |
+| `audio sounds` | the names of the loaded `sounds` and `music` |
+
+A missing sound or bus, or a word where a number belongs, is an error. The soundscape example also answers `scene`: the drone's `emitter` position, its `angle`, `occlusion`, the number of `chimes` and its `voice` id.
+
 ## The numen tool
 
 ```
