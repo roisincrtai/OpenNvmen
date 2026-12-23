@@ -3,6 +3,7 @@
 #include "math.hpp"
 #include "raster.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -68,6 +69,13 @@ public:
     void quad(const Atlas &atlas, int frame, const std::array<Vec2, 4> &corners, procedural::Rgba colour);
     void rect(const Atlas &atlas, int frame, Vec2 low, Vec2 high, procedural::Rgba colour);
     void append(const SpriteBatch &other) { vertices_.insert(vertices_.end(), other.vertices_.begin(), other.vertices_.end()); }
+    float *extend(std::size_t quads) {
+        std::size_t at = vertices_.size();
+        vertices_.resize(at + quads * kSpriteFloats * kSpriteVertices);
+        return vertices_.data() + at;
+    }
+    void keep(std::size_t quads) { vertices_.resize(std::min(vertices_.size(), quads * kSpriteFloats * kSpriteVertices)); }
+    float *writable() { return vertices_.data(); }
     void reserve(std::size_t quads) { vertices_.reserve(vertices_.size() + quads * kSpriteFloats * kSpriteVertices); }
     void gradient(const Atlas &atlas, Vec2 low, Vec2 high, procedural::Rgba bottom, procedural::Rgba top);
     void line(const Atlas &atlas, int frame, Vec2 a, Vec2 b, float width, procedural::Rgba colour);

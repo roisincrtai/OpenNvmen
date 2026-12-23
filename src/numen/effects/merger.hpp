@@ -4,6 +4,7 @@
 #include "sprites.hpp"
 
 #include <cstddef>
+#include <memory>
 #include <vector>
 
 namespace numen::effects {
@@ -32,30 +33,26 @@ Projected project(const Mat4 &viewProjection, Vec3 point);
 
 class Merger {
 public:
-    Merger() = default;
+    Merger();
     Merger(const Encounter &encounter, int stars);
 
     void advanceTo(float time);
-    float time() const { return static_cast<float>(steps_) * orbit_.step; }
-    int steps() const { return steps_; }
-    std::size_t stars() const { return stars_.size(); }
-    Vec3 star(std::size_t i) const { return stars_[i].position; }
-    int galaxy(std::size_t i) const { return stars_[i].galaxy; }
+    float time() const;
+    int steps() const;
+    std::size_t stars() const;
+    Vec3 star(std::size_t i) const;
+    int galaxy(std::size_t i) const;
     Vec3 core(int which, float time) const;
     float separation(float time) const;
-    float duration() const { return encounter_.duration; }
-    float period() const { return encounter_.period; }
+    float duration() const;
+    float period() const;
     std::size_t loose(float reach) const;
     std::size_t splat(render::SpriteBatch &batch, const render::Atlas &atlas, int frame, const Mat4 &viewProjection, float width, float height,
                       const MergerLook &look) const;
 
 private:
-    Encounter encounter_;
-    Orbit orbit_;
-    std::vector<StarState> stars_;
-    std::vector<Vec3> pulls_;
-    std::vector<float> tones_;
-    int steps_ = 0;
+    struct State;
+    std::shared_ptr<State> state_;
 };
 
 }

@@ -81,6 +81,13 @@ void batches() {
     joined.append(boxes);
     joined.append(boxes);
     check(joined.quads() == 2 && joined.vertices()[0] == -1, "batches append in order");
+    float *room = joined.extend(3);
+    check(joined.quads() == 5 && room == joined.writable() + 2 * kSpriteFloats * kSpriteVertices, "extend makes room for quads after the ones drawn");
+    room[0] = 7;
+    joined.keep(3);
+    check(joined.quads() == 3 && joined.vertices()[2 * kSpriteFloats * kSpriteVertices] == 7, "keep trims a batch to its first quads");
+    joined.keep(10);
+    check(joined.quads() == 3, "keep never grows a batch");
 }
 
 void cameras() {
