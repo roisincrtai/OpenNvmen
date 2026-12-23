@@ -1,6 +1,4 @@
-add_executable(numen_math_tests core/math_tests.cpp)
-target_link_libraries(numen_math_tests PRIVATE numen_core)
-add_test(NAME numen.core.math COMMAND numen_math_tests)
+add_subdirectory(core)
 
 add_executable(numen_control_tests control/control_tests.cpp)
 target_link_libraries(numen_control_tests PRIVATE numen_control)
