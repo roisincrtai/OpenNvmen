@@ -20,7 +20,7 @@ func looked(_ kind: numen.render.LookKind, _ setup: (inout Look) -> Void) -> Mat
     return material
 }
 
-let starRadius: Float = 1600
+let starRadius: Float = 2000
 let giantOrbit: Float = 14000
 let giantRadius: Float = 900
 let moonOrbit: Float = 2600
@@ -57,7 +57,7 @@ scene.environment.tone.exposure = 0.75
 let star = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 1), material: looked(.Star) {
     $0.primary = v3(1.0, 0.64, 0.32)
     $0.secondary = v3(0.62, 0.14, 0.05)
-    $0.accent = v3(1.0, 0.92, 0.75)
+    $0.accent = v3(1.0, 0.86, 0.6)
     $0.emission = 2.4
     $0.scale = 3.2
     $0.seed = 2
