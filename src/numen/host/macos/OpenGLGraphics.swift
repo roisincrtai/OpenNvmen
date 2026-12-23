@@ -16,6 +16,8 @@ final class OpenGLGraphics: Graphics {
     private var queryUsed = [false, false]
     private var queryIndex = 0
     private var timings = Timings()
+    private var fences: [GLsync] = []
+    private static let framesInFlight = 1
 
     private static let vertexShader = """
     #version 410 core
@@ -154,9 +156,20 @@ final class OpenGLGraphics: Graphics {
         timings.add(Double(nanoseconds) / 1_000_000)
     }
 
-    func draw(_ stage: Stage) {
-        guard let context = surface.openGLContext else { return }
+    private func frameSlotFree() -> Bool {
+        while let oldest = fences.first {
+            let state = glClientWaitSync(oldest, 0, 0)
+            if state == GLenum(GL_TIMEOUT_EXPIRED) { return fences.count < Self.framesInFlight }
+            glDeleteSync(oldest)
+            fences.removeFirst()
+        }
+        return true
+    }
+
+    func draw(_ stage: Stage) -> Bool {
+        guard let context = surface.openGLContext else { return false }
         context.makeCurrentContext()
+        guard frameSlotFree() else { return false }
         collectTiming()
         let timed = !queryUsed[queryIndex]
         if timed { glBeginQuery(GLenum(GL_TIME_ELAPSED), queries[queryIndex]) }
@@ -167,6 +180,11 @@ final class OpenGLGraphics: Graphics {
         }
         queryIndex = 1 - queryIndex
         context.flushBuffer()
+        if let fence = glFenceSync(GLenum(GL_SYNC_GPU_COMMANDS_COMPLETE), 0) {
+            fences.append(fence)
+            glFlush()
+        }
+        return true
     }
 
     func read(_ stage: Stage) -> Pixels? {
@@ -211,6 +229,8 @@ final class OpenGLScenery {
     private var emptyArray: GLuint = 0
     private var frameBuffers: [GLuint] = [0, 0]
     private var drawBuffer: GLuint = 0
+    private var drawArena: GLuint = 0
+    private var uniformAlignment = 0
     private var meshes: [ObjectIdentifier: (array: GLuint, vertices: GLuint, indices: GLuint, revision: Int)] = [:]
     private var spaceWork: OpenGLSpace?
     private var size = (width: 0, height: 0)
@@ -248,6 +268,7 @@ final class OpenGLScenery {
         glGenVertexArrays(1, &emptyArray)
         glGenBuffers(2, &frameBuffers)
         glGenBuffers(1, &drawBuffer)
+        glGenBuffers(1, &drawArena)
         for buffer in frameBuffers + [drawBuffer] {
             glBindBuffer(GLenum(GL_UNIFORM_BUFFER), buffer)
             glBufferData(GLenum(GL_UNIFORM_BUFFER), Int(numen.render.kFrameFloats) * 4, nil, GLenum(GL_DYNAMIC_DRAW))
@@ -409,10 +430,28 @@ final class OpenGLScenery {
     }
 
     private func drawMeshes(_ scene: Scene, _ pass: Scene.Pass, width: Int, height: Int) {
-        for item in scene.drawn(pass, width: width, height: height) {
+        let items = scene.drawn(pass, width: width, height: height)
+        guard !items.isEmpty else { return }
+        if uniformAlignment == 0 {
+            var alignment: GLint = 256
+            glGetIntegerv(GLenum(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT), &alignment)
+            uniformAlignment = max(Int(alignment), 16)
+        }
+        let constants = items.map { scene.drawConstants($0) }
+        let size = (constants.map(\.count).max() ?? 0) * 4
+        let stride = (size + uniformAlignment - 1) / uniformAlignment * uniformAlignment
+        var packed = [UInt8](repeating: 0, count: stride * items.count)
+        packed.withUnsafeMutableBytes { bytes in
+            for (i, values) in constants.enumerated() {
+                values.withUnsafeBytes { bytes.baseAddress!.advanced(by: i * stride).copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+            }
+        }
+        glBindBuffer(GLenum(GL_UNIFORM_BUFFER), drawArena)
+        packed.withUnsafeBytes { glBufferData(GLenum(GL_UNIFORM_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STREAM_DRAW)) }
+        glBindBuffer(GLenum(GL_UNIFORM_BUFFER), 0)
+        for (i, item) in items.enumerated() {
             let found = arrays(for: item)
-            upload(scene.drawConstants(item), to: drawBuffer)
-            glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 1, drawBuffer)
+            glBindBufferRange(GLenum(GL_UNIFORM_BUFFER), 1, drawArena, i * stride, size)
             glBindVertexArray(found.array)
             glDrawElements(GLenum(GL_TRIANGLES), GLsizei(item.indexCount), GLenum(GL_UNSIGNED_INT), nil)
         }

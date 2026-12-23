@@ -128,10 +128,10 @@ let host = Host(title: "Ocean - Open Numen", scene: scene)
 host.handle("ships") { arguments in
     if arguments == ["hide"] || arguments == ["show"] {
         fleetShown = arguments[0] == "show"
-        scene.update?(scene)
     } else if !arguments.isEmpty {
         return "{\"ok\":false,\"error\":\"usage: ships [show | hide]\"}"
     }
+    scene.update?(scene)
     let t = Float(scene.time)
     let entries = fleet.map { ship -> String in
         let up = ship.transform.rotation.rotate(v3(0, 1, 0))

@@ -55,6 +55,8 @@ int main(int argc, char **argv) {
         auto pixels = numbers(status.out, "pixels");
         check(size == std::vector<long>{320, 240}, "the window has the asked size");
         check(pixels.size() == 2 && pixels[0] >= 320 && pixels[1] >= 240, "the picture has at least one pixel per point");
+        long scale = static_cast<long>(decimal(status.out, "scale").value_or(1) + 0.5);
+        check(pixels == std::vector<long>{320 * scale, 240 * scale}, "the drawable has the window's full Retina size: " + status.out);
         if (pixels.size() == 2) {
             Ran corner = ask({"pixel", "2", "2"});
             check(alike(numbers(corner.out, "rgba"), {18, 23, 41, 255}), "the corner shows the clear colour: " + corner.out);

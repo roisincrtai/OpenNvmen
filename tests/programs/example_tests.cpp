@@ -221,6 +221,17 @@ int play(const std::string &program, const std::string &numen, const std::string
     std::printf("%s %s playing at 1280x720: %.1f fps at %.0f Hz, gpu %.2f ms, frame interval %.2f ms\n", example.c_str(), graphics.c_str(), rate, refresh, gpu, frame);
     check(gpu > 0 && gpu < kFrameBudget, "the GPU draws a frame within the 60 Hz budget of 16.7 ms (median of five 60-frame averages): " + std::to_string(gpu));
     check(frame > 0 && frame < 25, "frames follow each other at close to 60 Hz: " + std::to_string(frame));
+    std::this_thread::sleep_for(2500ms);
+    Ran pacing = p.ask({"status"});
+    double gap = decimal(pacing.out, "gap_max_ms").value_or(1e9), blocked = decimal(pacing.out, "draw_max_ms").value_or(1e9);
+    std::printf("%s %s over the last 5 s: longest gap between frames %.2f ms, longest draw on the main thread %.2f ms, %ld frames skipped\n",
+                example.c_str(), graphics.c_str(), gap, blocked, number(pacing.out, "skipped").value_or(-1));
+    if (gap == 0 && pacing.out.find("\"drawing\":false") != std::string::npos) {
+        std::printf("%s %s: another window covered this one, so frame pacing was not measured\n", example.c_str(), graphics.c_str());
+    } else {
+        check(gap > 0 && gap <= 3000.0 / std::max(refresh, 30.0), "over 5 s no gap between presented frames is longer than 3 refresh periods: " + std::to_string(gap));
+        check(blocked >= 0 && blocked < 50, "over 5 s drawing never blocks the main thread for 50 ms: " + std::to_string(blocked));
+    }
 
     Image moving1 = p.shot("moving1");
     std::this_thread::sleep_for(400ms);

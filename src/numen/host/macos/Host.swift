@@ -87,12 +87,19 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow?
     private var timer: Timer?
     private var frames = 0
+    private var skipped = 0
     private let started = Date()
     private var ending = false
-    private var lastTick: Date?
+    private var lastClock: Date?
+    private var lastPresent: Date?
+    private var lastLink = Date()
     private var intervals = Timings()
     private var work = Timings()
+    private var gaps = Recent()
+    private var draws = Recent()
     private var awake: NSObjectProtocol?
+    private var critical: NSObjectProtocol?
+    private static var lock: Int32 = -1
     private var link: CADisplayLink?
     private var label: NSTextField?
     private var overlay = true
@@ -145,11 +152,37 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         commands[name] = command
     }
 
+    static func lockPath() -> String {
+        let environment = ProcessInfo.processInfo.environment["TMPDIR"] ?? ""
+        let base = environment.isEmpty ? NSTemporaryDirectory() : environment
+        let folder = (base as NSString).appendingPathComponent("open-numen-\(getuid())")
+        mkdir(folder, 0o700)
+        return (folder as NSString).appendingPathComponent("program.lock")
+    }
+
+    private static func takeLock() {
+        let descriptor = open(lockPath(), O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { return }
+        if flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+            if getppid() != 1 {
+                var bytes = [UInt8](repeating: 0, count: 32)
+                let count = pread(descriptor, &bytes, 31, 0)
+                let holder = count > 0 ? String(decoding: bytes[0..<count], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) : "another program"
+                FileHandle.standardError.write("waiting for \(holder)\n".data(using: .utf8)!)
+            }
+            while flock(descriptor, LOCK_EX) != 0 && errno == EINTR {}
+        }
+        ftruncate(descriptor, 0)
+        let text = Array("\(getpid())\n".utf8)
+        _ = text.withUnsafeBytes { pwrite(descriptor, $0.baseAddress, $0.count, 0) }
+        lock = descriptor
+    }
+
     public func run() -> Never {
+        Self.takeLock()
         let application = NSApplication.shared
         application.setActivationPolicy(.regular)
-        awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled],
-                                                       reason: "drawing every frame while other windows are in front")
+        awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated], reason: "drawing a window")
         application.delegate = self
         application.run()
         exit(0)
@@ -190,12 +223,45 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.graphics = graphics
         self.window = window
         input.start()
+        startLink()
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.watch() }
+        timer.tolerance = 0.02
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        updateActivity()
+    }
+
+    private func startLink() {
+        guard let graphics else { return }
+        link?.invalidate()
         let link = graphics.view.displayLink(target: self, selector: #selector(displayed(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
-        let timer = Timer(timeInterval: 1.0 / 240.0, repeats: true) { [weak self] _ in self?.watch() }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        lastLink = Date()
+    }
+
+    private var drawing: Bool {
+        guard let window else { return false }
+        return window.isVisible && !window.isMiniaturized && window.occlusionState.contains(.visible)
+    }
+
+    private func updateActivity() {
+        let wanted = drawing && NSApplication.shared.isActive
+        if wanted, critical == nil {
+            critical = ProcessInfo.processInfo.beginActivity(options: [.latencyCritical], reason: "drawing the front window at the display's rate")
+        } else if !wanted, let critical {
+            ProcessInfo.processInfo.endActivity(critical)
+            self.critical = nil
+        }
+    }
+
+    public func applicationDidBecomeActive(_ notification: Notification) { updateActivity() }
+
+    public func applicationDidResignActive(_ notification: Notification) { updateActivity() }
+
+    public func windowDidChangeOcclusionState(_ notification: Notification) {
+        if !drawing { lastPresent = nil }
+        updateActivity()
     }
 
     private func fail(_ message: String) -> Never {
@@ -215,16 +281,29 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var refreshRate: Int { max(window?.screen?.maximumFramesPerSecond ?? 60, 1) }
 
     @objc private func displayed(_ link: CADisplayLink) {
+        lastLink = Date()
         tick()
     }
 
     private func watch() {
-        let period = 1.0 / Double(refreshRate)
-        if let lastTick, Date().timeIntervalSince(lastTick) < period * 1.6 {
-            serve()
-            return
+        let now = Date()
+        advanceClock(now)
+        if drawing, now.timeIntervalSince(lastLink) > 1 {
+            lastPresent = nil
+            startLink()
         }
-        tick()
+        serve()
+    }
+
+    private func advanceClock(_ now: Date) {
+        input.poll()
+        if let lastClock {
+            let seconds = min(now.timeIntervalSince(lastClock), 0.25)
+            scene?.advance(by: seconds)
+            canvas?.advance(by: seconds)
+            if case .custom(let drawing) = stage { drawing.advance(by: seconds) }
+        }
+        lastClock = now
     }
 
     private var fps: Double { intervals.average > 0 ? 1000 / intervals.average : 0 }
@@ -240,20 +319,26 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func tick() {
         guard let graphics, !ending else { return }
         let now = Date()
-        if let lastTick {
-            let seconds = now.timeIntervalSince(lastTick)
-            intervals.add(seconds * 1000)
-            scene?.advance(by: min(seconds, 0.25))
-            input.poll()
-            canvas?.advance(by: min(seconds, 0.25))
-            if case .custom(let drawing) = stage { drawing.advance(by: min(seconds, 0.25)) }
+        advanceClock(now)
+        if drawing {
+            scene?.prepare()
+            let shown = graphics.draw(stage)
+            let spent = Date().timeIntervalSince(now) * 1000
+            draws.add(spent, at: now)
+            if shown {
+                if let lastPresent {
+                    let gap = now.timeIntervalSince(lastPresent) * 1000
+                    intervals.add(gap)
+                    gaps.add(gap, at: now)
+                }
+                lastPresent = now
+                work.add(spent)
+                frames += 1
+            } else {
+                skipped += 1
+            }
+            showRate(now)
         }
-        lastTick = now
-        scene?.prepare()
-        graphics.draw(stage)
-        work.add(Date().timeIntervalSince(now) * 1000)
-        frames += 1
-        showRate(now)
         serve()
     }
 
@@ -338,6 +423,10 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("fps", String(format: "%.2f", fps)),
             ("refresh_hz", String(refreshRate)),
             ("overlay", overlay ? "true" : "false"),
+            ("drawing", drawing ? "true" : "false"),
+            ("skipped", String(skipped)),
+            ("gap_max_ms", String(format: "%.3f", gaps.largest(within: 5))),
+            ("draw_max_ms", String(format: "%.3f", draws.largest(within: 5))),
             ("frame_ms", String(format: "%.3f", intervals.average)),
             ("cpu_ms", String(format: "%.3f", work.average)),
             ("gpu_ms", String(format: "%.3f", graphics.gpuMilliseconds)),

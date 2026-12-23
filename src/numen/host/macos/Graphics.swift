@@ -10,7 +10,7 @@ protocol Graphics: AnyObject {
     var view: NSView { get }
     var retina: Bool { get }
     var gpuMilliseconds: Double { get }
-    func draw(_ stage: Stage)
+    func draw(_ stage: Stage) -> Bool
     func read(_ stage: Stage) -> Pixels?
 }
 
@@ -30,6 +30,21 @@ struct Timings {
     }
 
     var average: Double { values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count) }
+}
+
+struct Recent {
+    private var values: [(at: Date, value: Double)] = []
+
+    mutating func add(_ value: Double, at: Date) {
+        values.append((at, value))
+        let oldest = at.addingTimeInterval(-10)
+        if let first = values.firstIndex(where: { $0.at >= oldest }), first > 0 { values.removeFirst(first) }
+    }
+
+    func largest(within seconds: Double) -> Double {
+        let since = Date().addingTimeInterval(-seconds)
+        return values.filter { $0.at >= since }.map(\.value).max() ?? 0
+    }
 }
 
 let multisamples = 1

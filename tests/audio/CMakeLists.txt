@@ -17,6 +17,7 @@ if(APPLE)
     add_executable(numen_soundscape_tests soundscape_tests.cpp)
     target_compile_options(numen_soundscape_tests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME numen.example.soundscape COMMAND numen_soundscape_tests $<TARGET_FILE:numen_soundscape> $<TARGET_FILE:numen>)
+    set_tests_properties(numen.example.soundscape PROPERTIES RESOURCE_LOCK numen_program)
 endif()
 
 get_property(numen_audio_tests DIRECTORY PROPERTY TESTS)

@@ -31,8 +31,17 @@ final class MetalGraphics: Graphics {
     private let pipeline: MTLRenderPipelineState
     private var scenery: MetalScenery?
     private var sprites: MetalCanvas?
+    private let sceneryReady = DispatchSemaphore(value: 0)
+    private var madeScenery: MetalScenery?
+    private var sceneryStarted = false
     private let timing = NSLock()
     private var timings = Timings()
+    private static let framesInFlight = 3
+    private static let drawablesAhead = 2
+    private let inFlight = DispatchSemaphore(value: MetalGraphics.framesInFlight)
+    private let ahead = DispatchSemaphore(value: MetalGraphics.drawablesAhead)
+    private var ring: [MTLBuffer?] = Array(repeating: nil, count: MetalGraphics.framesInFlight)
+    private var ringIndex = 0
 
     private static let shaders = """
     #include <metal_stdlib>
@@ -77,6 +86,10 @@ final class MetalGraphics: Graphics {
         surface.enableSetNeedsDisplay = false
         surface.autoResizeDrawable = retina
         surface.fit()
+        if let layer = surface.layer as? CAMetalLayer {
+            layer.maximumDrawableCount = 3
+            layer.allowsNextDrawableTimeout = true
+        }
         self.retina = retina
         self.device = device
         self.queue = queue
@@ -91,6 +104,18 @@ final class MetalGraphics: Graphics {
         return timings.average
     }
 
+    private func vertexBuffer(_ vertices: [Float]) -> MTLBuffer? {
+        let length = vertices.count * MemoryLayout<Float>.stride
+        ringIndex = (ringIndex + 1) % ring.count
+        if let buffer = ring[ringIndex], buffer.length >= length {
+            vertices.withUnsafeBytes { buffer.contents().copyMemory(from: $0.baseAddress!, byteCount: length) }
+            return buffer
+        }
+        let buffer = device.makeBuffer(bytes: vertices, length: max(length, 4096), options: .storageModeShared)
+        ring[ringIndex] = buffer
+        return buffer
+    }
+
     private func encode(_ picture: Picture, into texture: MTLTexture, on commands: MTLCommandBuffer) {
         let pass = MTLRenderPassDescriptor()
         let (r, g, b, a) = picture.clear.unit
@@ -100,8 +125,7 @@ final class MetalGraphics: Graphics {
         pass.colorAttachments[0].clearColor = MTLClearColor(red: Double(r), green: Double(g), blue: Double(b), alpha: Double(a))
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         let vertices = picture.vertices
-        if !vertices.isEmpty,
-           let buffer = device.makeBuffer(bytes: vertices, length: vertices.count * MemoryLayout<Float>.stride, options: .storageModeShared) {
+        if !vertices.isEmpty, let buffer = vertexBuffer(vertices) {
             encoder.setRenderPipelineState(pipeline)
             encoder.setVertexBuffer(buffer, offset: 0, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertices.count / Picture.floatsPerVertex)
@@ -109,25 +133,80 @@ final class MetalGraphics: Graphics {
         encoder.endEncoding()
     }
 
-    private func encode(_ stage: Stage, into texture: MTLTexture, on commands: MTLCommandBuffer) {
-        switch stage {
-        case .picture(let picture):
-            encode(picture, into: texture, on: commands)
-        case .scene(let scene):
-            if scenery == nil { scenery = MetalScenery(device: device) }
-            scenery?.encode(scene, into: texture, on: commands)
-        case .canvas(let canvas):
-            if sprites == nil { sprites = MetalCanvas(device: device) }
-            sprites?.encode(canvas, into: texture, on: commands)
-        case .custom(let drawing):
-            drawing.draw(into: texture, commands: commands)
+    private func startScenery() {
+        guard !sceneryStarted else { return }
+        sceneryStarted = true
+        let device = self.device, ready = sceneryReady
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let made = MetalScenery(device: device)
+            self?.timing.lock()
+            self?.madeScenery = made
+            self?.timing.unlock()
+            ready.signal()
         }
     }
 
-    func draw(_ stage: Stage) {
-        guard let drawable = surface.currentDrawable, let commands = queue.makeCommandBuffer() else { return }
-        encode(stage, into: drawable.texture, on: commands)
+    private func takeScenery() {
+        guard scenery == nil else { return }
+        timing.lock()
+        scenery = madeScenery
+        timing.unlock()
+    }
+
+    private func waitForScenery() {
+        startScenery()
+        takeScenery()
+        if scenery == nil {
+            sceneryReady.wait()
+            sceneryReady.signal()
+            takeScenery()
+        }
+    }
+
+    private func encode(_ stage: Stage, into texture: MTLTexture, on commands: MTLCommandBuffer) -> Bool {
+        switch stage {
+        case .picture(let picture):
+            encode(picture, into: texture, on: commands)
+            return true
+        case .scene(let scene):
+            startScenery()
+            takeScenery()
+            guard let scenery else { return false }
+            scenery.encode(scene, into: texture, on: commands)
+            return true
+        case .canvas(let canvas):
+            if sprites == nil { sprites = MetalCanvas(device: device) }
+            sprites?.encode(canvas, into: texture, on: commands)
+            return true
+        case .custom(let drawing):
+            drawing.draw(into: texture, commands: commands)
+            return true
+        }
+    }
+
+    func draw(_ stage: Stage) -> Bool {
+        if case .scene = stage, scenery == nil {
+            startScenery()
+            takeScenery()
+            if scenery == nil { return false }
+        }
+        guard ahead.wait(timeout: .now()) == .success else { return false }
+        guard inFlight.wait(timeout: .now()) == .success else {
+            ahead.signal()
+            return false
+        }
+        guard let layer = surface.layer as? CAMetalLayer, let drawable = layer.nextDrawable(),
+              let commands = queue.makeCommandBuffer() else {
+            inFlight.signal()
+            ahead.signal()
+            return false
+        }
+        let ahead = self.ahead
+        drawable.addPresentedHandler { _ in ahead.signal() }
+        _ = encode(stage, into: drawable.texture, on: commands)
+        let inFlight = self.inFlight
         commands.addCompletedHandler { [weak self] buffer in
+            inFlight.signal()
             let milliseconds = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
             guard let self, milliseconds > 0 else { return }
             self.timing.lock()
@@ -136,6 +215,7 @@ final class MetalGraphics: Graphics {
         }
         commands.present(drawable)
         commands.commit()
+        return true
     }
 
     func read(_ stage: Stage) -> Pixels? {
@@ -143,8 +223,9 @@ final class MetalGraphics: Graphics {
         let description = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         description.usage = [.renderTarget]
         description.storageMode = .shared
+        if case .scene = stage { waitForScenery() }
         guard let texture = device.makeTexture(descriptor: description), let commands = queue.makeCommandBuffer() else { return nil }
-        encode(stage, into: texture, on: commands)
+        _ = encode(stage, into: texture, on: commands)
         commands.commit()
         commands.waitUntilCompleted()
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
