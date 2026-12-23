@@ -1,0 +1,9 @@
+module NumenLightCore {
+    header "world.hpp"
+    header "scenes.hpp"
+    header "sources.hpp"
+    header "processor.hpp"
+    header "bridge.hpp"
+    requires cplusplus
+    export *
+}

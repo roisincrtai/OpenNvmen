@@ -1,0 +1,198 @@
+FN float3 safeInverse(float3 d) {
+    float x = abs(d.x) > 1.0e-20f ? d.x : (d.x >= 0.0f ? 1.0e-20f : -1.0e-20f);
+    float y = abs(d.y) > 1.0e-20f ? d.y : (d.y >= 0.0f ? 1.0e-20f : -1.0e-20f);
+    float z = abs(d.z) > 1.0e-20f ? d.z : (d.z >= 0.0f ? 1.0e-20f : -1.0e-20f);
+    return float3(1.0f / x, 1.0f / y, 1.0f / z);
+}
+
+FN bool boxHit(float4 lo, float4 hi, float3 o, float3 inv, float tMax, OUT(float) entry) {
+    float3 t0 = (xyz(lo) - o) * inv;
+    float3 t1 = (xyz(hi) - o) * inv;
+    float lowest = max(max(min(t0.x, t1.x), min(t0.y, t1.y)), max(min(t0.z, t1.z), 0.0f));
+    float highest = min(min(max(t0.x, t1.x), max(t0.y, t1.y)), min(max(t0.z, t1.z), tMax));
+    entry = lowest;
+    return lowest <= highest;
+}
+
+FN bool triangleHit(float3 o, float3 d, float3 a, float3 b, float3 c, float tMax, OUT(float) t, OUT(float) u, OUT(float) v) {
+    float3 e1 = b - a;
+    float3 e2 = c - a;
+    float3 p = cross(d, e2);
+    float det = dot(e1, p);
+    t = 0.0f;
+    u = 0.0f;
+    v = 0.0f;
+    if (abs(det) < 1.0e-14f) return false;
+    float inv = 1.0f / det;
+    float3 q = o - a;
+    u = dot(q, p) * inv;
+    if (u < 0.0f || u > 1.0f) return false;
+    float3 r = cross(q, e1);
+    v = dot(d, r) * inv;
+    if (v < 0.0f || u + v > 1.0f) return false;
+    t = dot(e2, r) * inv;
+    return t > 0.0f && t < tMax;
+}
+
+FN bool walkBottom(Scene s, int root, int instance, float3 o, float3 d, INOUT(Hit) best, bool anyHit) {
+    float3 inv = safeInverse(d);
+    int stack[STACK_SIZE];
+    float distances[STACK_SIZE];
+    int top = 0;
+    int node = root;
+    bool found = false;
+    float entry = 0.0f;
+    if (!boxHit(nodeAt(s, node * NODE_TEXELS), nodeAt(s, node * NODE_TEXELS + 1), o, inv, best.t, entry)) return false;
+    while (true) {
+        float4 lo = nodeAt(s, node * NODE_TEXELS);
+        float4 hi = nodeAt(s, node * NODE_TEXELS + 1);
+        int count = int(hi.w);
+        int first = int(lo.w);
+        if (count > 0) {
+            for (int k = 0; k < count; ++k) {
+                int tri = first + k;
+                float t;
+                float u;
+                float v;
+                float3 a = xyz(triangleAt(s, tri * TRIANGLE_TEXELS));
+                float3 b = xyz(triangleAt(s, tri * TRIANGLE_TEXELS + 1));
+                float3 c = xyz(triangleAt(s, tri * TRIANGLE_TEXELS + 2));
+                if (triangleHit(o, d, a, b, c, best.t, t, u, v)) {
+                    best.t = t;
+                    best.triangle = tri;
+                    best.instance = instance;
+                    best.u = u;
+                    best.v = v;
+                    found = true;
+                    if (anyHit) return true;
+                }
+            }
+        } else {
+            float4 llo = nodeAt(s, first * NODE_TEXELS);
+            float4 lhi = nodeAt(s, first * NODE_TEXELS + 1);
+            float4 rlo = nodeAt(s, (first + 1) * NODE_TEXELS);
+            float4 rhi = nodeAt(s, (first + 1) * NODE_TEXELS + 1);
+            float tl = 0.0f;
+            float tr = 0.0f;
+            bool hl = boxHit(llo, lhi, o, inv, best.t, tl);
+            bool hr = boxHit(rlo, rhi, o, inv, best.t, tr);
+            if (hl && hr) {
+                int nearNode = tl <= tr ? first : first + 1;
+                int farNode = tl <= tr ? first + 1 : first;
+                if (top < STACK_SIZE) {
+                    stack[top] = farNode;
+                    distances[top] = max(tl, tr);
+                    top += 1;
+                }
+                node = nearNode;
+                continue;
+            }
+            if (hl) {
+                node = first;
+                continue;
+            }
+            if (hr) {
+                node = first + 1;
+                continue;
+            }
+        }
+        bool next = false;
+        while (top > 0) {
+            top -= 1;
+            if (distances[top] <= best.t) {
+                node = stack[top];
+                next = true;
+                break;
+            }
+        }
+        if (!next) break;
+    }
+    return found;
+}
+
+FN bool walkInstance(Scene s, int instance, float3 origin, float3 direction, INOUT(Hit) best, bool anyHit) {
+    int base = instance * INSTANCE_TEXELS;
+    float4 r0 = instanceAt(s, base + 3);
+    float4 r1 = instanceAt(s, base + 4);
+    float4 r2 = instanceAt(s, base + 5);
+    float4 info = instanceAt(s, base + 9);
+    float3 o = transformPoint(r0, r1, r2, origin);
+    float3 d = transformVector(r0, r1, r2, direction);
+    return walkBottom(s, int(info.x), instance, o, d, best, anyHit);
+}
+
+FN bool admitted(Scene s, int instance, int mask) {
+    if (mask == MASK_ALL) return true;
+    int own = int(instanceAt(s, instance * INSTANCE_TEXELS + 10).y);
+    return (own & mask) != 0;
+}
+
+FN Hit walkScene(Scene s, float3 origin, float3 direction, float tMax, bool anyHit, int mask) {
+    Hit best;
+    best.t = tMax;
+    best.triangle = -1;
+    best.instance = -1;
+    best.u = 0.0f;
+    best.v = 0.0f;
+    if (frameAt(s, F_SIZES).w < 1.0f) return best;
+    float3 inv = safeInverse(direction);
+    int stack[STACK_SIZE];
+    float distances[STACK_SIZE];
+    int top = 0;
+    int node = int(frameAt(s, F_CONTROL).w);
+    float entry = 0.0f;
+    if (!boxHit(nodeAt(s, node * NODE_TEXELS), nodeAt(s, node * NODE_TEXELS + 1), origin, inv, best.t, entry)) return best;
+    while (true) {
+        float4 lo = nodeAt(s, node * NODE_TEXELS);
+        float4 hi = nodeAt(s, node * NODE_TEXELS + 1);
+        int count = int(hi.w);
+        int first = int(lo.w);
+        if (count > 0) {
+            for (int k = 0; k < count; ++k) {
+                if (admitted(s, first + k, mask) && walkInstance(s, first + k, origin, direction, best, anyHit) && anyHit) return best;
+            }
+        } else {
+            float4 llo = nodeAt(s, first * NODE_TEXELS);
+            float4 lhi = nodeAt(s, first * NODE_TEXELS + 1);
+            float4 rlo = nodeAt(s, (first + 1) * NODE_TEXELS);
+            float4 rhi = nodeAt(s, (first + 1) * NODE_TEXELS + 1);
+            float tl = 0.0f;
+            float tr = 0.0f;
+            bool hl = boxHit(llo, lhi, origin, inv, best.t, tl);
+            bool hr = boxHit(rlo, rhi, origin, inv, best.t, tr);
+            if (hl && hr) {
+                int nearNode = tl <= tr ? first : first + 1;
+                int farNode = tl <= tr ? first + 1 : first;
+                if (top < STACK_SIZE) {
+                    stack[top] = farNode;
+                    distances[top] = max(tl, tr);
+                    top += 1;
+                }
+                node = nearNode;
+                continue;
+            }
+            if (hl) {
+                node = first;
+                continue;
+            }
+            if (hr) {
+                node = first + 1;
+                continue;
+            }
+        }
+        bool next = false;
+        while (top > 0) {
+            top -= 1;
+            if (distances[top] <= best.t) {
+                node = stack[top];
+                next = true;
+                break;
+            }
+        }
+        if (!next) break;
+    }
+    return best;
+}
+
+FN Hit walkClosest(Scene s, float3 origin, float3 direction, float tMax, int mask) { return walkScene(s, origin, direction, tMax, false, mask); }
+FN bool walkAny(Scene s, float3 origin, float3 direction, float tMax, int mask) { return walkScene(s, origin, direction, tMax, true, mask).triangle >= 0; }

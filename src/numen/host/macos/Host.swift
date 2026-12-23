@@ -117,6 +117,20 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.init(title: title, stage: .scene(scene), arguments: arguments)
     }
 
+    private var picture: Bool {
+        if case .picture = stage { return true }
+        return false
+    }
+
+    private var stageName: String {
+        switch stage {
+        case .picture: return "picture"
+        case .scene: return "scene"
+        case .canvas: return "canvas"
+        case .custom(let drawing): return drawing.name
+        }
+    }
+
     public var scene: Scene? {
         if case .scene(let scene) = stage { return scene }
         return nil
@@ -143,7 +157,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         let frame = NSRect(x: 0, y: 0, width: options.width, height: options.height)
-        let retina = (options.resolution ?? (scene == nil && canvas == nil ? .retina : .points)) == .retina
+        let retina = (options.resolution ?? (picture ? .retina : .points)) == .retina
         guard let graphics = makeGraphics(options.graphics, frame: frame, retina: retina) else {
             fail("\(options.graphics.rawValue) graphics could not start")
         }
@@ -232,6 +246,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             scene?.advance(by: min(seconds, 0.25))
             input.poll()
             canvas?.advance(by: min(seconds, 0.25))
+            if case .custom(let drawing) = stage { drawing.advance(by: min(seconds, 0.25)) }
         }
         lastTick = now
         scene?.prepare()
@@ -319,7 +334,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("active", NSApplication.shared.isActive ? "true" : "false"),
             ("level", String(window.level.rawValue)),
             ("key", window.isKeyWindow ? "true" : "false"),
-            ("stage", json(canvas != nil ? "canvas" : (scene == nil ? "picture" : "scene"))),
+            ("stage", json(stageName)),
             ("fps", String(format: "%.2f", fps)),
             ("refresh_hz", String(refreshRate)),
             ("overlay", overlay ? "true" : "false"),

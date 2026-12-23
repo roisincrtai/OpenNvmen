@@ -168,4 +168,5 @@ public enum Stage {
     case picture(Picture)
     case scene(Scene)
     case canvas(Canvas)
+    case custom(Drawing)
 }

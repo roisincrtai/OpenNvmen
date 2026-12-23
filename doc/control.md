@@ -71,6 +71,22 @@ A program that shows a 2D canvas runs its game or animation in fixed steps of 1/
 
 A canvas answers `camera` and `sun` with an error. A program adds its own commands with `Host.handle(name) { arguments in ... }`.
 
+## Light commands
+
+The palace and pharaoh examples draw a light-traced stage (`stage` is `light`, see [light.md](light.md)) and answer these commands. Every answer carries `mode`, `samples` per frame, `time`, `paused`, `denoise`, `accumulated` samples, `triangles`, `light_ms` (the time to encode or render a frame on the processor side), `fps` (frames drawn per second, averaged) and `hardware` (whether Metal hardware ray tracing is in use).
+
+| Command | Answer |
+|---|---|
+| `light` or `light status` | the fields above |
+| `light mode raster`, `hybrid` or `path` | picks how light is drawn; hybrid when the program starts |
+| `light samples N` | samples per pixel per frame, 1 to 64 |
+| `light denoise on` or `off` | turns the denoiser on or off |
+| `light hardware on` or `off` | uses Metal's hardware ray tracing, or the tree walk that the other back ends use |
+| `pause` and `resume` | stop and start the scene clock; a paused picture keeps adding path samples |
+| `time` or `time SECONDS` | answers or sets the scene clock; the camera walk, the sun and everything that moves follow it |
+
+An unknown mode, a sample count outside 1 to 64, and a negative time are errors.
+
 ## Options every program takes
 
 | Option | Meaning |

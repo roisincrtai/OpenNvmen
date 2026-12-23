@@ -136,6 +136,9 @@ final class OpenGLGraphics: Graphics {
             if sprites == nil { sprites = OpenGLCanvas() }
             let (width, height) = pixelSize
             sprites?.render(canvas, width: width, height: height)
+        case .custom(let drawing):
+            let (width, height) = pixelSize
+            drawing.drawOpenGL(width: width, height: height)
         }
     }
 

@@ -119,6 +119,8 @@ final class MetalGraphics: Graphics {
         case .canvas(let canvas):
             if sprites == nil { sprites = MetalCanvas(device: device) }
             sprites?.encode(canvas, into: texture, on: commands)
+        case .custom(let drawing):
+            drawing.draw(into: texture, commands: commands)
         }
     }
 
