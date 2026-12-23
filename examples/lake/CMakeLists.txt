@@ -5,3 +5,4 @@ set_target_properties(numen_lake PROPERTIES OUTPUT_NAME Lake
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.opennumen.examples.lake")
 target_link_libraries(numen_lake PRIVATE NumenHost)
 numen_runnable(numen_lake)
+numen_app_icon(numen_lake "${PROJECT_SOURCE_DIR}/doc/icon.svg")

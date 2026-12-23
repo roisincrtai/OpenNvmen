@@ -7,3 +7,4 @@ target_link_libraries(numen_soundscape PRIVATE NumenHost numen_audio)
 target_compile_options(numen_soundscape PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${PROJECT_SOURCE_DIR}/src/numen/audio>"
     "$<$<COMPILE_LANGUAGE:Swift>:-O>")
 numen_runnable(numen_soundscape)
+numen_app_icon(numen_soundscape "${PROJECT_SOURCE_DIR}/doc/icon.svg")

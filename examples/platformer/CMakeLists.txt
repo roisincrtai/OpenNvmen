@@ -11,3 +11,4 @@ target_compile_options(numen_platformer PRIVATE
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src/numen>"
     "$<$<COMPILE_LANGUAGE:Swift>:-O>")
 numen_runnable(numen_platformer)
+numen_app_icon(numen_platformer "${PROJECT_SOURCE_DIR}/doc/icon.svg")

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Open Numen">
+  <title>Open Numen</title>
+  <defs>
+    <radialGradient id="space" cx="0.42" cy="0.36" r="0.8">
+      <stop offset="0" stop-color="#1E1A5C"/>
+      <stop offset="0.6" stop-color="#0D0C2A"/>
+      <stop offset="1" stop-color="#04050D"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#A78BFA"/>
+      <stop offset="0.5" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <radialGradient id="field" cx="0.45" cy="0.38" r="0.7">
+      <stop offset="0" stop-color="#2E2880"/>
+      <stop offset="0.55" stop-color="#16143C"/>
+      <stop offset="1" stop-color="#090C1C"/>
+    </radialGradient>
+    <linearGradient id="letter" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#EDE9FE"/>
+      <stop offset="0.5" stop-color="#A5B4FC"/>
+      <stop offset="1" stop-color="#67E8F9"/>
+    </linearGradient>
+    <radialGradient id="core" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.3" stop-color="#E0F2FE" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#6366F1" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#6366F1" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="inside">
+      <path d="M110 22 L190 68 Q196 72 196 79 L196 171 Q196 178 190 182 L110 228 Q104 231 98 228 L18 182 Q12 178 12 171 L12 79 Q12 72 18 68 L98 22 Q104 19 110 22 Z"/>
+    </clipPath>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#space)"/>
+  <circle cx="512" cy="512" r="470" fill="url(#halo)"/>
+  <circle cx="132" cy="168" r="5" fill="#E0E7FF" opacity="0.7"/>
+  <circle cx="902" cy="226" r="4" fill="#A5F3FC" opacity="0.6"/>
+  <circle cx="884" cy="862" r="5" fill="#E0E7FF" opacity="0.55"/>
+  <circle cx="150" cy="842" r="3.5" fill="#E0E7FF" opacity="0.5"/>
+  <circle cx="512" cy="70" r="3" fill="#E0E7FF" opacity="0.45"/>
+
+  <g transform="translate(512 512) scale(3.9) translate(-104 -125)">
+    <path d="M110 22 L190 68 Q196 72 196 79 L196 171 Q196 178 190 182 L110 228 Q104 231 98 228 L18 182 Q12 178 12 171 L12 79 Q12 72 18 68 L98 22 Q104 19 110 22 Z" fill="url(#field)"/>
+    <g clip-path="url(#inside)">
+      <circle cx="62" cy="64" r="1.6" fill="#E0E7FF" opacity="0.7"/>
+      <circle cx="160" cy="92" r="1.2" fill="#E0E7FF" opacity="0.6"/>
+      <circle cx="146" cy="196" r="1.4" fill="#A5F3FC" opacity="0.6"/>
+      <circle cx="40" cy="150" r="1.1" fill="#E0E7FF" opacity="0.5"/>
+      <ellipse cx="104" cy="125" rx="88" ry="26" transform="rotate(-32 104 125)" fill="none" stroke="#67E8F9" stroke-opacity="0.35" stroke-width="1.5"/>
+      <ellipse cx="104" cy="125" rx="88" ry="26" transform="rotate(32 104 125)" fill="none" stroke="#A78BFA" stroke-opacity="0.25" stroke-width="1.2"/>
+    </g>
+    <path d="M110 22 L190 68 Q196 72 196 79 L196 171 Q196 178 190 182 L110 228 Q104 231 98 228 L18 182 Q12 178 12 171 L12 79 Q12 72 18 68 L98 22 Q104 19 110 22 Z" fill="none" stroke="url(#rim)" stroke-width="7"/>
+    <path d="M104 38 L174 78 L174 172 L104 212 L34 172 L34 78 Z" fill="none" stroke="#818CF8" stroke-opacity="0.2" stroke-width="1.2"/>
+    <polyline points="62,174 62,76 146,174 146,76" fill="none" stroke="#818CF8" stroke-opacity="0.16" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="62,174 62,76 146,174 146,76" fill="none" stroke="url(#letter)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="62,174 62,76 146,174 146,76" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="104" cy="125" r="26" fill="url(#core)"/>
+    <path d="M104 103 L108 121 L126 125 L108 129 L104 147 L100 129 L82 125 L100 121 Z" fill="#FFFFFF"/>
+    <path d="M104 113 L105.8 123.2 L116 125 L105.8 126.8 L104 137 L102.2 126.8 L92 125 L102.2 123.2 Z" fill="#E0F2FE" transform="rotate(45 104 125)"/>
+  </g>
+</svg>

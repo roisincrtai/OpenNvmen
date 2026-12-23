@@ -5,3 +5,4 @@ set_target_properties(numen_alien_star PROPERTIES OUTPUT_NAME AlienStar
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.opennumen.examples.alien-star")
 target_link_libraries(numen_alien_star PRIVATE NumenHost)
 numen_runnable(numen_alien_star)
+numen_app_icon(numen_alien_star "${PROJECT_SOURCE_DIR}/doc/icon.svg")

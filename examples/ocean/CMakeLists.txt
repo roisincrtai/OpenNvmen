@@ -5,3 +5,4 @@ set_target_properties(numen_ocean PROPERTIES OUTPUT_NAME Ocean
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.opennumen.examples.ocean")
 target_link_libraries(numen_ocean PRIVATE NumenHost)
 numen_runnable(numen_ocean)
+numen_app_icon(numen_ocean "${PROJECT_SOURCE_DIR}/doc/icon.svg")

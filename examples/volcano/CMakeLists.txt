@@ -5,3 +5,4 @@ set_target_properties(numen_volcano PROPERTIES OUTPUT_NAME Volcano
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.opennumen.examples.volcano")
 target_link_libraries(numen_volcano PRIVATE NumenHost NumenEffects)
 numen_runnable(numen_volcano)
+numen_app_icon(numen_volcano "${PROJECT_SOURCE_DIR}/doc/icon.svg")

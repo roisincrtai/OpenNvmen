@@ -9,3 +9,4 @@ target_compile_options(numen_star_battle PRIVATE
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${PROJECT_SOURCE_DIR}/src/numen/physics>"
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src/numen>")
 numen_runnable(numen_star_battle)
+numen_app_icon(numen_star_battle "${PROJECT_SOURCE_DIR}/doc/icon.svg")

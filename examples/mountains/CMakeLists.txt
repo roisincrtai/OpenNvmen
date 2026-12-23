@@ -5,3 +5,4 @@ set_target_properties(numen_mountains PROPERTIES OUTPUT_NAME Mountains
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.opennumen.examples.mountains")
 target_link_libraries(numen_mountains PRIVATE NumenHost)
 numen_runnable(numen_mountains)
+numen_app_icon(numen_mountains "${PROJECT_SOURCE_DIR}/doc/icon.svg")

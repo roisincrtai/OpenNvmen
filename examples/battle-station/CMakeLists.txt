@@ -7,3 +7,4 @@ target_link_libraries(numen_battle_station PRIVATE NumenHost numen_navigation)
 target_compile_options(numen_battle_station PRIVATE
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${PROJECT_SOURCE_DIR}/src/numen/navigation>")
 numen_runnable(numen_battle_station)
+numen_app_icon(numen_battle_station "${PROJECT_SOURCE_DIR}/doc/icon.svg")

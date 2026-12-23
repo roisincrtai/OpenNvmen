@@ -31,6 +31,35 @@ function(numen_runnable target)
         XCODE_ATTRIBUTE_LM_SKIP_METADATA_EXTRACTION YES)
 endfunction()
 
+function(numen_app_icon target svg)
+    cmake_path(ABSOLUTE_PATH svg BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    set(icon "${CMAKE_CURRENT_BINARY_DIR}/${target}/AppIcon.icon")
+    configure_file("${svg}" "${icon}/Assets/icon.svg" COPYONLY)
+    file(CONFIGURE OUTPUT "${icon}/icon.json" CONTENT [=[
+{
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name" : "icon.svg",
+          "name" : "icon"
+        }
+      ]
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}
+]=])
+    target_sources(${target} PRIVATE "${icon}")
+    set_source_files_properties("${icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(${target} PROPERTIES
+        XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon)
+endfunction()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
