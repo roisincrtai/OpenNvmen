@@ -117,6 +117,29 @@ Frame frame(Vec3 forward, Vec3 up) {
     return f;
 }
 
+Quat orientation(Vec3 forward, Vec3 up) {
+    Frame f = frame(forward, up);
+    float m00 = f.right.x, m01 = f.up.x, m02 = -f.forward.x;
+    float m10 = f.right.y, m11 = f.up.y, m12 = -f.forward.y;
+    float m20 = f.right.z, m21 = f.up.z, m22 = -f.forward.z;
+    float trace = m00 + m11 + m22;
+    Quat q;
+    if (trace > 0) {
+        float s = std::sqrt(trace + 1) * 2;
+        q = {(m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, 0.25f * s};
+    } else if (m00 > m11 && m00 > m22) {
+        float s = std::sqrt(1 + m00 - m11 - m22) * 2;
+        q = {0.25f * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s};
+    } else if (m11 > m22) {
+        float s = std::sqrt(1 + m11 - m00 - m22) * 2;
+        q = {(m01 + m10) / s, 0.25f * s, (m12 + m21) / s, (m02 - m20) / s};
+    } else {
+        float s = std::sqrt(1 + m22 - m00 - m11) * 2;
+        q = {(m02 + m20) / s, (m12 + m21) / s, 0.25f * s, (m10 - m01) / s};
+    }
+    return q.normalized();
+}
+
 Vec3 slot(const Agent &leader, Vec3 up, Vec3 offset) {
     Frame f = frame(leader.heading(), up);
     return leader.position + f.right * offset.x + f.up * offset.y - f.forward * offset.z;

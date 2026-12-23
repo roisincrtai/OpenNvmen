@@ -33,6 +33,20 @@ void basics() {
     check(near(a.heading(), Vec3{0, 0, -1}), "an agent at rest heads down -z");
 }
 
+void orientations() {
+    Quat still = orientation({0, 0, -1}, {0, 1, 0});
+    check(near(still.rotate({0, 0, -1}), Vec3{0, 0, -1}, 1e-5f), "facing down -z needs no turn");
+    Vec3 cases[][2] = {{{1, 0, 0}, {0, 1, 0}}, {{0, 0, 1}, {0, 1, 0}}, {{0.3f, -0.8f, 0.5f}, {0, 1, 0}}, {{0, 1, 0}, {0, 1, 0}}, {{-1, 0.2f, 0.1f}, {0, 0, 1}}, {{0, -1, 0}, {1, 0, 0}}};
+    for (auto &c : cases) {
+        Quat q = orientation(c[0], c[1]);
+        Frame f = frame(c[0], c[1]);
+        check(near(q.rotate({0, 0, -1}), f.forward, 1e-4f), "orientation turns -z onto the forward direction");
+        check(near(q.rotate({0, 1, 0}), f.up, 1e-4f), "orientation turns +y onto the upright direction");
+        check(near(q.rotate({1, 0, 0}), f.right, 1e-4f), "orientation turns +x onto the right side");
+        check(std::fabs(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w - 1) < 1e-4f, "orientation is a unit rotation");
+    }
+}
+
 void chase() {
     Agent hunter = at({0, 0, 0}, {0, 0, 0}, 20, 40);
     Agent quarry = at({100, 0, 0}, {0, 0, 10}, 10, 20);
@@ -135,6 +149,7 @@ void determinism() {
 
 int main() {
     basics();
+    orientations();
     chase();
     flocks();
     formations();

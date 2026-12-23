@@ -13,6 +13,8 @@ namespace numen::render {
 inline constexpr int kSpaceFloats = 64;
 inline constexpr int kMaxBloomLevels = 6;
 
+using Path = std::vector<Vec3>;
+
 struct Starfield {
     float density = 1;
     float brightness = 1;
