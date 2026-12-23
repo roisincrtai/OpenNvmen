@@ -46,6 +46,23 @@ public:
     bool music(const std::string &name, float fade);
     void update();
 
+    std::uint32_t target();
+    void pose(std::uint32_t target, float x, float y, float z, float forwardX, float forwardY, float forwardZ);
+    void lose(std::uint32_t target);
+    std::uint32_t carry(const std::string &name, const std::string &bus, float volume, std::uint32_t target, bool loop, float near, float far);
+    bool attach(std::uint32_t voice, std::uint32_t target, float offsetX, float offsetY, float offsetZ);
+    void detach(std::uint32_t voice);
+    void listenTo(std::uint32_t target);
+    void line(std::uint32_t voice, float ax, float ay, float az, float bx, float by, float bz);
+    void area(std::uint32_t voice, float ux, float uy, float uz, float vx, float vy, float vz);
+    void path(std::uint32_t voice, const std::vector<float> &points);
+    std::uint32_t thunder(const std::vector<float> &points, std::uint32_t seed, float volume, std::uint32_t target);
+    void setBinaural(bool on);
+    bool binaural() const;
+    void addRoom(float x, float y, float z, float inner, float outer, float size, float decay, float wet, float halfX, float halfY, float halfZ,
+                 float reflectivity);
+    std::string space() const;
+
     float meter(const std::string &bus) const;
     int voices() const;
     std::string answer(const Words &words);

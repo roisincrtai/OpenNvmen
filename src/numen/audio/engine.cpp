@@ -1,12 +1,15 @@
 #include "audio/engine.hpp"
 
 #include "audio/mixer.hpp"
+#include "audio/space.hpp"
 #include "audio/synth.hpp"
+#include "audio/thunder.hpp"
 
 #include "libnxdevice/nxdevice.hpp"
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -40,6 +43,26 @@ std::string quoted(const std::string &text) {
 }
 
 std::string pair(const std::array<float, 2> &v) { return "[" + number(v[0]) + "," + number(v[1]) + "]"; }
+std::string triple(Vec3 v) { return "[" + number(v.x) + "," + number(v.y) + "," + number(v.z) + "]"; }
+
+using Poses = std::map<std::uint32_t, Pose>;
+
+Follow following(const std::shared_ptr<Poses> &poses, std::uint32_t target) {
+    std::weak_ptr<Poses> weak = poses;
+    return [weak, target]() -> std::optional<Pose> {
+        auto held = weak.lock();
+        if (!held) return std::nullopt;
+        auto it = held->find(target);
+        if (it == held->end()) return std::nullopt;
+        return it->second;
+    };
+}
+
+Emitter thunderEmitter() {
+    Emitter e = worldEmitter(200.0f, 30000.0f);
+    e.rolloff = 0.7f;
+    return e;
+}
 
 std::string failure(const std::string &message) { return "{\"ok\":false,\"error\":" + quoted(message) + "}"; }
 
@@ -54,7 +77,7 @@ bool parse(const std::string &text, float &value) {
 
 constexpr const char *kUsage =
     "usage: audio status | audio play NAME [BUS] [VOLUME] | audio stop VOICE|all | audio volume BUS VALUE | "
-    "audio mute BUS on|off | audio music NAME [FADE] | audio sounds";
+    "audio mute BUS on|off | audio music NAME [FADE] | audio sounds | audio space | audio binaural on|off";
 
 }
 
@@ -72,6 +95,13 @@ struct Engine::State {
     };
     std::map<std::string, Music> music;
     std::vector<ReverbZone> zones;
+    std::unique_ptr<Space> space;
+    std::shared_ptr<Poses> poses = std::make_shared<Poses>();
+    std::uint32_t nextTarget = 1;
+    std::vector<std::pair<std::string, VoiceId>> thunders;
+    std::uint32_t thunderCount = 0;
+    std::chrono::steady_clock::time_point last;
+    bool ticked = false;
 
     ~State() {
         device.reset();
@@ -131,6 +161,7 @@ bool Engine::start(const std::string &device, int sampleRate, int bufferFrames) 
     s.mixer->setBusReverbSend(Bus::Effects, 0.25f);
     s.mixer->setBusReverbSend(Bus::Ambience, 0.15f);
     s.mixer->setBusReverbSend(Bus::Voice, 0.1f);
+    s.space = std::make_unique<Space>(*s.mixer);
     s.live.store(s.mixer.get(), std::memory_order_release);
     s.error.clear();
     return true;
@@ -327,7 +358,197 @@ bool Engine::music(const std::string &name, float fade) {
 }
 
 void Engine::update() {
-    if (state_->mixer) state_->mixer->update();
+    State &s = *state_;
+    if (!s.mixer) return;
+    s.mixer->update();
+    const auto now = std::chrono::steady_clock::now();
+    const double seconds = s.ticked ? std::chrono::duration<double>(now - s.last).count() : 0.0;
+    s.last = now;
+    s.ticked = true;
+    if (s.space) s.space->update(std::min(seconds, 0.25));
+    for (std::size_t i = 0; i < s.thunders.size();) {
+        if (s.mixer->playing(s.thunders[i].second)) {
+            ++i;
+            continue;
+        }
+        auto found = s.sounds.find(s.thunders[i].first);
+        if (found != s.sounds.end()) {
+            s.mixer->forget(found->second);
+            s.sounds.erase(found);
+        }
+        s.thunders.erase(s.thunders.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+}
+
+std::uint32_t Engine::target() {
+    State &s = *state_;
+    const std::uint32_t id = s.nextTarget++;
+    (*s.poses)[id] = Pose{};
+    return id;
+}
+
+void Engine::pose(std::uint32_t target, float x, float y, float z, float forwardX, float forwardY, float forwardZ) {
+    State &s = *state_;
+    auto it = s.poses->find(target);
+    if (it == s.poses->end()) return;
+    Pose p;
+    p.position = {x, y, z};
+    const Vec3 forward{forwardX, forwardY, forwardZ};
+    if (length(forward) > 1e-9f) p.forward = normalize(forward);
+    if (length(cross(p.forward, p.up)) < 1e-4f) p.up = {0, 0, 1};
+    it->second = p;
+}
+
+void Engine::lose(std::uint32_t target) { state_->poses->erase(target); }
+
+std::uint32_t Engine::carry(const std::string &name, const std::string &bus, float volume, std::uint32_t target, bool loop, float near, float far) {
+    State &s = *state_;
+    auto found = s.sounds.find(name);
+    const auto targetBus = busNamed(bus.empty() ? "effects" : bus);
+    if (!s.mixer || !s.space || found == s.sounds.end() || !targetBus) return 0;
+    auto pose = s.poses->find(target);
+    if (pose == s.poses->end()) return 0;
+    PlayOptions options;
+    options.bus = *targetBus;
+    options.volume = volume;
+    options.loop = loop;
+    options.emitter = worldEmitter(near, far);
+    options.emitter.position = pose->second.position;
+    const VoiceId voice = s.mixer->play(found->second, options);
+    if (voice != 0) s.space->attach(voice, following(s.poses, target), options.emitter);
+    return voice;
+}
+
+bool Engine::attach(std::uint32_t voice, std::uint32_t target, float offsetX, float offsetY, float offsetZ) {
+    State &s = *state_;
+    if (!s.space || voice == 0 || s.poses->find(target) == s.poses->end()) return false;
+    Attachment attachment;
+    attachment.offset = {offsetX, offsetY, offsetZ};
+    const Emitter emitter = s.space->emitter(voice).value_or(worldEmitter());
+    s.space->attach(voice, following(s.poses, target), emitter, attachment);
+    return true;
+}
+
+void Engine::detach(std::uint32_t voice) {
+    if (state_->space) state_->space->detach(voice);
+}
+
+void Engine::listenTo(std::uint32_t target) {
+    State &s = *state_;
+    if (s.space && s.poses->find(target) != s.poses->end()) s.space->listen(following(s.poses, target));
+}
+
+void Engine::line(std::uint32_t voice, float ax, float ay, float az, float bx, float by, float bz) {
+    State &s = *state_;
+    if (!s.space || voice == 0) return;
+    if (!s.space->attached(voice)) s.space->place(voice, {});
+    s.space->setPath(voice, {{ax, ay, az}, {bx, by, bz}});
+}
+
+void Engine::area(std::uint32_t voice, float ux, float uy, float uz, float vx, float vy, float vz) {
+    State &s = *state_;
+    if (s.space && s.space->attached(voice)) s.space->setShape(voice, Shape::Area, {ux, uy, uz}, {vx, vy, vz});
+}
+
+void Engine::path(std::uint32_t voice, const std::vector<float> &points) {
+    State &s = *state_;
+    if (!s.space || voice == 0 || points.size() < 3) return;
+    std::vector<Vec3> list;
+    for (std::size_t i = 0; i + 2 < points.size(); i += 3) list.push_back({points[i], points[i + 1], points[i + 2]});
+    if (!s.space->attached(voice)) s.space->place(voice, {});
+    s.space->setPath(voice, std::move(list));
+}
+
+std::uint32_t Engine::thunder(const std::vector<float> &points, std::uint32_t seed, float volume, std::uint32_t target) {
+    State &s = *state_;
+    if (!s.mixer || !s.space || points.size() < 3) return 0;
+    Vec3 base;
+    const bool carried = target != 0;
+    if (carried) {
+        auto pose = s.poses->find(target);
+        if (pose == s.poses->end()) return 0;
+        base = pose->second.position;
+    }
+    std::vector<Vec3> relative, world;
+    for (std::size_t i = 0; i + 2 < points.size(); i += 3) {
+        relative.push_back({points[i], points[i + 1], points[i + 2]});
+        world.push_back(base + relative.back());
+    }
+    const Vec3 listener = s.space->listener().position;
+    std::vector<float> samples = audio::thunder(world, listener, seed, s.rate(), 1.0f, 1.0f, false, s.mixer->settings().speedOfSound);
+    auto sound = makeSound(s.rate(), 1, samples);
+    if (!sound) return 0;
+    const std::string name = "thunder." + std::to_string(++s.thunderCount);
+    sound->name = name;
+    s.sounds[name] = sound;
+    PlayOptions options;
+    options.bus = Bus::Effects;
+    options.volume = volume;
+    options.emitter = alongPath(thunderEmitter(), world, listener);
+    const VoiceId voice = s.mixer->play(sound, options);
+    if (voice == 0) return 0;
+    Attachment attachment;
+    attachment.rotate = false;
+    if (carried) {
+        s.space->attach(voice, following(s.poses, target), thunderEmitter(), attachment);
+        s.space->setPath(voice, std::move(relative));
+    } else {
+        s.space->attach(voice, fixed(Pose{}), thunderEmitter(), attachment);
+        s.space->setPath(voice, std::move(world));
+    }
+    s.thunders.push_back({name, voice});
+    return voice;
+}
+
+void Engine::setBinaural(bool on) {
+    if (state_->mixer) state_->mixer->setRendering(on ? Rendering::Binaural : Rendering::Stereo);
+}
+
+bool Engine::binaural() const { return state_->mixer && state_->mixer->rendering() == Rendering::Binaural; }
+
+void Engine::addRoom(float x, float y, float z, float inner, float outer, float size, float decay, float wet, float halfX, float halfY, float halfZ,
+                     float reflectivity) {
+    State &s = *state_;
+    if (!s.mixer) return;
+    ReverbZone zone;
+    zone.centre = {x, y, z};
+    zone.inner = inner;
+    zone.outer = outer;
+    zone.settings.size = size;
+    zone.settings.decay = decay;
+    zone.settings.wet = wet;
+    zone.room = {halfX, halfY, halfZ};
+    zone.reflectivity = reflectivity;
+    s.zones.push_back(zone);
+    s.mixer->setZones(s.zones);
+}
+
+std::string Engine::space() const {
+    const State &s = *state_;
+    if (!s.mixer) return failure("the audio device is not running");
+    const MixerStatus m = s.mixer->status();
+    const Listener listener = s.space ? s.space->listener() : Listener{};
+    std::string out = "{\"ok\":true,\"rendering\":" + quoted(m.rendering == Rendering::Binaural ? "binaural" : "stereo");
+    out += ",\"rate\":" + std::to_string(m.sampleRate) + ",\"frames\":" + std::to_string(m.frames);
+    out += ",\"speed\":" + number(s.mixer->settings().speedOfSound);
+    out += ",\"listener\":" + triple(listener.position) + ",\"forward\":" + triple(listener.forward);
+    out += ",\"lines\":" + std::to_string(m.delayLines) + ",\"linesUsed\":" + std::to_string(m.delayLinesUsed);
+    out += ",\"attached\":" + std::to_string(s.space ? s.space->size() : 0) + ",\"voices\":[";
+    bool first = true;
+    for (const VoiceStatus &v : s.mixer->spatialVoices()) {
+        out += first ? "" : ",";
+        first = false;
+        out += "{\"voice\":" + std::to_string(v.id);
+        out += ",\"attached\":" + std::string(s.space && s.space->attached(v.id) ? "true" : "false");
+        out += ",\"following\":" + std::string(s.space && s.space->following(v.id) ? "true" : "false");
+        out += ",\"delayed\":" + std::string(v.delayed ? "true" : "false");
+        out += ",\"delay\":" + number(v.delay) + ",\"distance\":" + number(v.distance) + ",\"spread\":" + number(v.spread);
+        out += ",\"gain\":" + pair({v.gainLeft, v.gainRight}) + ",\"level\":" + pair({v.levelLeft, v.levelRight});
+        out += ",\"cutoff\":" + number(v.cutoff) + ",\"heard\":" + triple(v.heard);
+        out += ",\"started\":" + std::to_string(v.startedAt) + ",\"arrived\":" + std::to_string(v.arrivedAt);
+        out += ",\"reflections\":" + std::to_string(v.reflections) + "}";
+    }
+    return out + "]}";
 }
 
 float Engine::meter(const std::string &bus) const {
@@ -404,6 +625,11 @@ std::string Engine::answer(const Words &words) {
         return out + "]}";
     }
     if (!s.mixer) return failure("the audio device is not running");
+    if (verb == "space" && words.size() == 1) return space();
+    if (verb == "binaural" && words.size() == 2 && (words[1] == "on" || words[1] == "off")) {
+        setBinaural(words[1] == "on");
+        return "{\"ok\":true,\"rendering\":" + quoted(words[1] == "on" ? "binaural" : "stereo") + "}";
+    }
     if (verb == "play" && words.size() >= 2 && words.size() <= 4) {
         if (s.sounds.find(words[1]) == s.sounds.end()) return failure("no sound named " + words[1]);
         const std::string bus = words.size() >= 3 ? words[2] : "effects";

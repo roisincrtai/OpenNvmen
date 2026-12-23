@@ -1,5 +1,6 @@
 #pragma once
 
+#include "audio/binaural.hpp"
 #include "audio/dsp.hpp"
 #include "audio/queue.hpp"
 #include "audio/sound.hpp"
@@ -63,6 +64,28 @@ struct MixerSettings {
     float stealFade = 0.005f;
     float speedOfSound = kSpeedOfSound;
     ReverbSettings outside{1.0f, 0.8f, 0.5f, 0.01f, 0.0f, 0.5f};
+    int delayLines = 16;
+    float maxDelay = 1.5f;
+    Rendering rendering = Rendering::Stereo;
+    Head head;
+};
+
+struct VoiceStatus {
+    VoiceId id = 0;
+    bool spatial = false;
+    bool delayed = false;
+    float delay = 0;
+    float distance = 0;
+    float spread = 0;
+    float gainLeft = 0;
+    float gainRight = 0;
+    float levelLeft = 0;
+    float levelRight = 0;
+    float cutoff = 0;
+    Vec3 heard;
+    Time startedAt = -1;
+    Time arrivedAt = -1;
+    int reflections = 0;
 };
 
 struct Meter {
@@ -94,6 +117,9 @@ struct MixerStatus {
     double renderMicroseconds = 0.0;
     std::array<BusState, kBuses> buses;
     ReverbSettings reverb;
+    Rendering rendering = Rendering::Stereo;
+    int delayLines = 0;
+    int delayLinesUsed = 0;
 };
 
 class Mixer {
@@ -113,6 +139,11 @@ public:
     void move(VoiceId voice, Vec3 position, Vec3 velocity = {}, Time at = 0);
     void setOcclusion(VoiceId voice, float occlusion, Time at = 0);
     void setListener(const Listener &listener, Time at = 0);
+    void setRendering(Rendering rendering, Time at = 0);
+    Rendering rendering() const { return static_cast<Rendering>(renderingPublished_.load()); }
+    std::optional<VoiceStatus> voiceStatus(VoiceId voice) const;
+    std::vector<VoiceStatus> spatialVoices() const;
+    int lineFrames() const { return lineFrames_; }
 
     void setBusVolume(Bus bus, float volume, float ramp = 0.0f, Time at = 0);
     void setBusMute(Bus bus, bool muted, Time at = 0);
@@ -143,7 +174,7 @@ public:
 private:
     enum class Kind : std::uint8_t {
         Play, Stop, StopAll, Volume, Pitch, Pan, Emitter, Move, Occlusion, Listener, BusVolume, BusMute, BusFilter, BusCompressor,
-        BusSend, Duck, Reverb, Zone, ZoneCount, Music, StopMusic, Forget
+        BusSend, Duck, Reverb, Zone, ZoneCount, Music, StopMusic, Forget, Rendering
     };
     struct Command {
         Kind kind = Kind::Play;
@@ -186,6 +217,25 @@ private:
         float cutoff = 0;
         std::array<Biquad, 2> lowpass;
         float level = 0;
+        bool placed = false;
+        std::int64_t wait = 0;
+        double base = 0;
+        int line = -1;
+        std::size_t lineCursor = 0;
+        float lineDelay = 0;
+        bool sourceDone = false;
+        std::int64_t drain = -1;
+        Ears ears;
+        int taps = 0;
+        std::array<float, kReflections> tapDelay{}, tapLeft{}, tapRight{};
+        float levelLeft = 0, levelRight = 0;
+        Time startedAt = -1, arrivedAt = -1;
+        Placement placement;
+    };
+    struct Published {
+        std::atomic<float> delay{0}, distance{0}, spread{0}, gainLeft{0}, gainRight{0}, levelLeft{0}, levelRight{0}, cutoff{0}, x{0}, y{0}, z{0};
+        std::atomic<Time> startedAt{-1}, arrivedAt{-1};
+        std::atomic<int> flags{0}, reflections{0};
     };
     struct Deck {
         MusicStream *stream = nullptr;
@@ -219,6 +269,11 @@ private:
     Voice *claim(const Command &command);
     void release(Voice &voice, float seconds);
     void renderVoice(Voice &voice, int count);
+    void renderSpatial(Voice &voice, int count);
+    bool advanced(const Voice &voice) const;
+    int claimLine();
+    void freeLine(Voice &voice);
+    VoiceStatus statusAt(std::size_t index) const;
     void renderDecks(int count);
     void mix(int count, float *out, int channels);
     void retune();
@@ -249,6 +304,15 @@ private:
     int zoneCount_ = 0;
     Listener listener_;
     std::int64_t serial_ = 0;
+    Rendering rendering_ = Rendering::Stereo;
+    int room_ = -1;
+    float roomWeight_ = 0;
+    Time mixFrame_ = 0;
+    int lineFrames_ = 0;
+    std::vector<std::vector<float>> lines_;
+    std::vector<bool> lineBusy_;
+    std::unique_ptr<Published[]> spatialPublished_;
+    std::atomic<int> renderingPublished_{0}, linesUsed_{0};
 
     std::atomic<Time> clock_{0};
     std::atomic<int> voicesActive_{0}, voicesFading_{0}, decksActive_{0};

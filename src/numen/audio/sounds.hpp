@@ -31,5 +31,7 @@ Samples creak(int sampleRate, std::uint32_t seed);
 Samples thunder(int sampleRate, std::uint32_t seed);
 Samples chime(int sampleRate, float pitch, std::uint32_t seed);
 Samples whoosh(int sampleRate, float seconds, std::uint32_t seed);
+Samples rain(int sampleRate, float seconds, float heaviness, std::uint32_t seed);
+Samples footstep(int sampleRate, int surface, std::uint32_t seed);
 
 }

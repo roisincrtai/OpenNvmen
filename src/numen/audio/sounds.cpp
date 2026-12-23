@@ -609,4 +609,112 @@ Samples whoosh(int rate, float seconds, std::uint32_t seed) {
     return normalised(out, 0.7f);
 }
 
+Samples rain(int rate, float seconds, float heaviness, std::uint32_t seed) {
+    const float overlap = 0.8f;
+    const float h = std::clamp(heaviness, 0.0f, 1.0f);
+    std::size_t n = frames(rate, seconds + overlap);
+    Random random(seed);
+    float fs = static_cast<float>(rate);
+    Samples out(n);
+    Filter air, sheen, wash;
+    air.set(fs, 1500, 0.6f);
+    sheen.set(fs, 6000, 0.9f);
+    wash.set(fs, 380, 0.7f);
+    Pink pink;
+    Brown brown;
+    Wander gust(random, fs, 2.5f);
+    const float hiss = 0.05f + 0.16f * h;
+    for (std::size_t i = 0; i < n; ++i) {
+        const float p = pink.next(random);
+        const float g = 0.75f + 0.25f * gust.next();
+        out[i] = (air.high(p) * 0.8f + sheen.band(p) * 0.6f) * hiss * g + wash.low(brown.next(random)) * (0.3f + 1.2f * h) * h * g;
+    }
+    const float drops = 50.0f + 1500.0f * h;
+    for (float t = random.gap(drops); t < seconds + overlap; t += random.gap(drops)) {
+        const std::size_t at = frames(rate, t);
+        const float gain = random.unit() * random.unit() * (0.12f + 0.18f * random.unit());
+        if (random.unit() < 0.68f) {
+            const float f = random.range(2000, 8000), tau = random.range(0.0008f, 0.004f), phase = random.range(0, kTwoPi);
+            const std::size_t length = frames(rate, tau * 6);
+            for (std::size_t i = 0; i < length && at + i < n; ++i) {
+                const float u = static_cast<float>(i) / fs;
+                out[at + i] += (std::sin(kTwoPi * f * u + phase) * 0.8f + random.white() * 0.35f * std::exp(-u / 0.0004f)) * std::exp(-u / tau) * gain;
+            }
+        } else {
+            const float f = random.range(1400, 4500);
+            bubble(out, rate, at, f, f * random.range(1.15f, 1.6f), random.range(0.004f, 0.014f), gain * 0.9f);
+        }
+    }
+    return finish(rate, seconds, overlap, out, 0.6f);
 }
+
+Samples footstep(int rate, int surface, std::uint32_t seed) {
+    Random random(seed);
+    float fs = static_cast<float>(rate);
+    Samples out(frames(rate, 0.42f), 0.0f);
+    auto noise = [&](std::size_t at, float length, float low, float high, float gain, float attack) {
+        Filter hp, lp;
+        hp.set(fs, low, 0.7f);
+        lp.set(fs, high, 0.7f);
+        const std::size_t count = frames(rate, length);
+        for (std::size_t i = 0; i < count && at + i < out.size(); ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>(std::max<std::size_t>(count, 1));
+            const float e = std::min(1.0f, u / std::max(attack, 1e-3f)) * (1 - u) * (1 - u);
+            out[at + i] += lp.low(hp.high(random.white())) * e * gain;
+        }
+    };
+    auto ring = [&](std::size_t at, float f, float tau, float gain) {
+        const std::size_t count = frames(rate, tau * 6);
+        for (std::size_t i = 0; i < count && at + i < out.size(); ++i) {
+            const float u = static_cast<float>(i) / fs;
+            out[at + i] += std::sin(kTwoPi * f * u) * std::exp(-u / tau) * std::min(1.0f, u * 4000) * gain;
+        }
+    };
+    auto grains = [&](std::size_t at, float length, float density, float gain) {
+        for (float t = random.gap(density); t < length; t += random.gap(density)) {
+            const std::size_t g = at + frames(rate, t);
+            const float e = 1 - t / length;
+            ring(g, random.range(2500, 7500), random.range(0.0003f, 0.0012f), gain * e * random.unit());
+        }
+    };
+    const float gap = random.range(0.075f, 0.11f);
+    const std::size_t heel = frames(rate, 0.004f), toe = heel + frames(rate, gap);
+    switch (std::clamp(surface, 0, 3)) {
+    case 0:
+        noise(heel, 0.09f, 1800, 6500, 0.5f, 0.15f);
+        noise(heel, 0.035f, 40, 180, 0.9f, 0.05f);
+        grains(heel, 0.08f, 260, 0.25f);
+        noise(toe, 0.07f, 2200, 7000, 0.35f, 0.2f);
+        grains(toe, 0.06f, 200, 0.18f);
+        break;
+    case 1:
+        noise(heel, 0.006f, 2500, 12000, 0.9f, 0.02f);
+        ring(heel, random.range(1100, 1400), 0.006f, 0.45f);
+        ring(heel, random.range(2300, 2900), 0.004f, 0.3f);
+        noise(heel, 0.025f, 60, 260, 0.8f, 0.05f);
+        noise(toe, 0.004f, 3000, 12000, 0.55f, 0.02f);
+        ring(toe, random.range(1500, 1900), 0.004f, 0.25f);
+        noise(toe, 0.05f, 3500, 9000, 0.08f, 0.1f);
+        break;
+    case 2:
+        grains(heel, 0.12f, 900, 0.32f);
+        noise(heel, 0.1f, 1200, 5000, 0.3f, 0.2f);
+        noise(heel, 0.04f, 50, 200, 0.6f, 0.08f);
+        grains(toe, 0.09f, 700, 0.24f);
+        noise(toe, 0.08f, 1500, 5500, 0.2f, 0.25f);
+        break;
+    default:
+        noise(heel, 0.004f, 2000, 9000, 0.6f, 0.02f);
+        ring(heel, random.range(170, 200), 0.045f, 0.8f);
+        ring(heel, random.range(400, 460), 0.03f, 0.45f);
+        ring(heel, random.range(900, 1050), 0.015f, 0.25f);
+        noise(toe, 0.003f, 2500, 9000, 0.4f, 0.02f);
+        ring(toe, random.range(230, 270), 0.03f, 0.45f);
+        ring(toe, random.range(560, 640), 0.018f, 0.2f);
+        break;
+    }
+    return normalised(out, 0.8f);
+}
+
+}
+

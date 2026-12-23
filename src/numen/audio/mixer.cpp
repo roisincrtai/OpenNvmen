@@ -12,6 +12,9 @@ constexpr std::array<std::string_view, kBuses> kBusNames{"master", "music", "eff
 constexpr double kOne = 4294967296.0;
 constexpr std::size_t kPendingCapacity = 1024;
 constexpr float kHalfPi = 1.57079632679489661923f;
+constexpr float kCentre = 0.70710678f;
+constexpr float kHeard = 1e-5f;
+constexpr float kDelaySlew = 0.5f;
 
 float cubic(float xm1, float x0, float x1, float x2, float f) {
     return x0 + 0.5f * f * (x1 - xm1 + f * (2.0f * xm1 - 5.0f * x0 + 4.0f * x1 - x2 + f * (3.0f * (x0 - x1) + x2 - xm1)));
@@ -52,6 +55,14 @@ Mixer::Mixer(const MixerSettings &settings)
     for (auto &bus : buses_) bus.compressor.configure({}, settings_.sampleRate);
     for (auto &bus : busPublished_)
         for (auto &v : bus) v.store(0.0f);
+    rendering_ = settings_.rendering;
+    renderingPublished_.store(static_cast<int>(rendering_));
+    const int lines = std::clamp(settings_.delayLines, 0, 256);
+    lineFrames_ = std::max(static_cast<int>(std::lround(std::clamp(settings_.maxDelay, 0.05f, 30.0f) * static_cast<float>(settings_.sampleRate))), 64);
+    lines_.resize(static_cast<std::size_t>(lines));
+    for (auto &line : lines_) line.assign(static_cast<std::size_t>(lineFrames_), 0.0f);
+    lineBusy_.assign(static_cast<std::size_t>(lines), false);
+    spatialPublished_ = std::make_unique<Published[]>(voices_.size());
     retune();
 }
 
@@ -114,6 +125,54 @@ void Mixer::setOcclusion(VoiceId voice, float occlusion, Time at) {
 }
 
 void Mixer::setListener(const Listener &listener, Time at) { post({.kind = Kind::Listener, .at = at, .listener = listener}); }
+
+void Mixer::setRendering(Rendering rendering, Time at) {
+    renderingPublished_.store(static_cast<int>(rendering));
+    post({.kind = Kind::Rendering, .at = at, .index = static_cast<int>(rendering)});
+}
+
+VoiceStatus Mixer::statusAt(std::size_t i) const {
+    const Published &p = spatialPublished_[i];
+    VoiceStatus out;
+    out.id = published_[i].load(std::memory_order_relaxed);
+    const int flags = p.flags.load();
+    out.spatial = (flags & 1) != 0;
+    out.delayed = (flags & 2) != 0;
+    out.delay = p.delay.load();
+    out.distance = p.distance.load();
+    out.spread = p.spread.load();
+    out.gainLeft = p.gainLeft.load();
+    out.gainRight = p.gainRight.load();
+    out.levelLeft = p.levelLeft.load();
+    out.levelRight = p.levelRight.load();
+    out.cutoff = p.cutoff.load();
+    out.heard = {p.x.load(), p.y.load(), p.z.load()};
+    out.startedAt = p.startedAt.load();
+    out.arrivedAt = p.arrivedAt.load();
+    out.reflections = p.reflections.load();
+    return out;
+}
+
+std::optional<VoiceStatus> Mixer::voiceStatus(VoiceId voice) const {
+    if (voice == 0) return std::nullopt;
+    for (std::size_t i = 0; i < voices_.size(); ++i) {
+        if (published_[i].load(std::memory_order_relaxed) != voice) continue;
+        VoiceStatus out = statusAt(i);
+        if (out.id == voice) return out;
+    }
+    return std::nullopt;
+}
+
+std::vector<VoiceStatus> Mixer::spatialVoices() const {
+    std::vector<VoiceStatus> out;
+    for (std::size_t i = 0; i < voices_.size(); ++i) {
+        if (published_[i].load(std::memory_order_relaxed) == 0) continue;
+        VoiceStatus v = statusAt(i);
+        if (v.id != 0 && v.spatial) out.push_back(v);
+    }
+    std::sort(out.begin(), out.end(), [](const VoiceStatus &a, const VoiceStatus &b) { return a.id < b.id; });
+    return out;
+}
 
 void Mixer::setBusVolume(Bus bus, float volume, float ramp, Time at) {
     post({.kind = Kind::BusVolume, .at = at, .bus = bus, .values = {volume, ramp}});
@@ -242,6 +301,9 @@ MixerStatus Mixer::status() const {
     }
     s.reverb = {reverbPublished_[0].load(), reverbPublished_[1].load(), reverbPublished_[2].load(),
                 reverbPublished_[3].load(), reverbPublished_[4].load(), reverbPublished_[5].load()};
+    s.rendering = rendering();
+    s.delayLines = static_cast<int>(lines_.size());
+    s.delayLinesUsed = linesUsed_.load();
     return s;
 }
 
@@ -317,7 +379,9 @@ void Mixer::startVoice(const Command &c) {
     }
     Voice &v = *slot;
     const PlayOptions &o = c.options;
+    freeLine(v);
     v = Voice{};
+    v.ears.configure(settings_.head, settings_.sampleRate);
     v.id = c.voice;
     v.state = VoiceState::Playing;
     v.sound = c.sound;
@@ -343,6 +407,9 @@ void Mixer::retune() {
     const ReverbSettings target = blendZones(std::span<const ReverbZone>(zones_.data(), static_cast<std::size_t>(zoneCount_)),
                                              listener_.position, outside_);
     reverb_.configure(target);
+    const std::span<const ReverbZone> zones(zones_.data(), static_cast<std::size_t>(zoneCount_));
+    room_ = roomOf(zones, listener_.position);
+    roomWeight_ = room_ >= 0 ? zoneWeight(zones_[static_cast<std::size_t>(room_)], listener_.position) : 0.0f;
     const ReverbSettings &r = reverb_.settings();
     reverbPublished_[0].store(r.size);
     reverbPublished_[1].store(r.decay);
@@ -468,6 +535,7 @@ void Mixer::apply(const Command &c) {
             if (v.sound == c.sound) v.state = VoiceState::Free;
         replies_.push({ReplyKind::Forgotten, c.sound});
         return;
+    case Kind::Rendering: rendering_ = static_cast<Rendering>(std::clamp(c.index, 0, 1)); return;
     }
 }
 
@@ -480,6 +548,7 @@ void Mixer::renderVoice(Voice &v, int count) {
     const bool spatial = v.emitter.enabled;
     if (spatial) {
         const Placement p = place(listener_, v.emitter, settings_.speedOfSound);
+        v.placement = p;
         gain *= p.gain;
         pitch *= p.pitch;
         left = p.pan.left;
@@ -601,6 +670,234 @@ void Mixer::renderVoice(Voice &v, int count) {
     v.level = peak;
 }
 
+bool Mixer::advanced(const Voice &v) const {
+    return v.emitter.enabled && (v.emitter.delay || rendering_ == Rendering::Binaural || v.line >= 0 || v.wait > 0 || v.sourceDone);
+}
+
+int Mixer::claimLine() {
+    for (std::size_t i = 0; i < lines_.size(); ++i) {
+        if (lineBusy_[i]) continue;
+        lineBusy_[i] = true;
+        std::fill(lines_[i].begin(), lines_[i].end(), 0.0f);
+        linesUsed_.fetch_add(1);
+        return static_cast<int>(i);
+    }
+    return -1;
+}
+
+void Mixer::freeLine(Voice &v) {
+    if (v.line < 0) return;
+    lineBusy_[static_cast<std::size_t>(v.line)] = false;
+    linesUsed_.fetch_sub(1);
+    v.line = -1;
+}
+
+void Mixer::renderSpatial(Voice &v, int count) {
+    const Sound &s = *v.sound;
+    const float rate = static_cast<float>(settings_.sampleRate);
+    const Placement p = place(listener_, v.emitter, settings_.speedOfSound);
+    v.placement = p;
+    const float desired = p.delay * rate;
+    const float longest = static_cast<float>(lineFrames_ - 4);
+    if (!v.placed) {
+        v.placed = true;
+        v.startedAt = mixFrame_;
+        if (v.emitter.delay && v.line < 0) v.line = claimLine();
+        if (v.line >= 0) {
+            const float margin = std::min(desired, 0.5f * static_cast<float>(lineFrames_));
+            v.wait = static_cast<std::int64_t>(std::floor(desired - margin));
+        } else {
+            v.wait = v.emitter.delay ? static_cast<std::int64_t>(std::llround(desired)) : 0;
+        }
+        v.base = static_cast<double>(v.wait);
+        v.lineDelay = std::clamp(desired - static_cast<float>(v.base), 2.0f, longest);
+    }
+    const bool lined = v.line >= 0;
+    const float slew = kDelaySlew * static_cast<float>(std::max(count, 1));
+    const float targetDelay = std::clamp(std::clamp(desired - static_cast<float>(v.base), 2.0f, longest), v.lineDelay - slew, v.lineDelay + slew);
+    const float delayStep = (targetDelay - v.lineDelay) / static_cast<float>(std::max(count, 1));
+    const bool binauralMode = rendering_ == Rendering::Binaural;
+    float gain = v.volume * p.gain;
+    float left, right;
+    if (binauralMode) {
+        left = right = gain * kCentre;
+        v.ears.place(binaural(settings_.head, directionOf(listener_, p.heard), p.spread), count);
+    } else {
+        left = gain * p.pan.left;
+        right = gain * p.pan.right;
+    }
+    if (v.fresh) {
+        v.gainLeft = v.targetLeft = left;
+        v.gainRight = v.targetRight = right;
+        v.rampLeft = 0;
+        v.fresh = false;
+    } else if (left != v.targetLeft || right != v.targetRight) {
+        v.targetLeft = left;
+        v.targetRight = right;
+        v.rampLeft = kGainRamp;
+        v.stepLeft = (left - v.gainLeft) / static_cast<float>(kGainRamp);
+        v.stepRight = (right - v.gainRight) / static_cast<float>(kGainRamp);
+    }
+    const float cutoff = p.cutoff;
+    if (cutoff > 0.0f) {
+        if (std::fabs(cutoff - v.cutoff) > 0.5f) {
+            const auto coefficients = BiquadCoefficients::lowPass(settings_.sampleRate, cutoff, 0.70710678);
+            for (auto &f : v.lowpass) f.set(coefficients);
+            v.cutoff = cutoff;
+        }
+    } else if (v.cutoff != 0.0f) {
+        v.cutoff = 0.0f;
+        for (auto &f : v.lowpass) f.reset();
+    }
+    const bool filtered = v.cutoff > 0.0f;
+    v.taps = 0;
+    if (lined && room_ >= 0) {
+        std::array<Reflection, kReflections> found;
+        const int n = reflections(zones_[static_cast<std::size_t>(room_)], roomWeight_, listener_.position, p.heard, settings_.speedOfSound, found);
+        for (int k = 0; k < n; ++k) {
+            const Reflection &r = found[static_cast<std::size_t>(k)];
+            const float d = r.delay * rate - static_cast<float>(v.base);
+            if (d < 2.0f || d > longest) continue;
+            const PanGains pan = equalPower(panOf(listener_, r.image));
+            const auto t = static_cast<std::size_t>(v.taps++);
+            v.tapDelay[t] = d;
+            v.tapLeft[t] = gain * r.gain * pan.left;
+            v.tapRight[t] = gain * r.gain * pan.right;
+        }
+    }
+    const float pitch = v.pitch * (lined ? 1.0f : p.pitch);
+    const auto step = static_cast<std::uint64_t>(std::llround(static_cast<double>(pitch) * s.sampleRate / settings_.sampleRate * kOne));
+    const std::int64_t end = v.loop ? s.loopEndFrame() : s.frames();
+    const std::int64_t loopStart = std::clamp<std::int64_t>(s.loopStart, 0, std::max<std::int64_t>(end - 1, 0));
+    const std::int64_t loopLength = end - loopStart;
+    const bool stereo = s.channels == 2;
+    const float *planeLeft = s.samples[0].data();
+    const float *planeRight = stereo ? s.samples[1].data() : planeLeft;
+    const std::int64_t frames = s.frames();
+    auto fetch = [&](const float *plane, std::int64_t i) {
+        if (v.loop && i >= end) i -= loopLength;
+        if (i < 0 || i >= frames) return 0.0f;
+        return plane[static_cast<std::size_t>(i)];
+    };
+    float *buffer = lined ? lines_[static_cast<std::size_t>(v.line)].data() : nullptr;
+    const auto size = static_cast<std::int64_t>(lineFrames_);
+    auto tap = [&](float delay) {
+        const double position = static_cast<double>(v.lineCursor) - static_cast<double>(delay);
+        const double whole = std::floor(position);
+        const auto i = static_cast<std::int64_t>(whole);
+        const float f = static_cast<float>(position - whole);
+        auto at = [&](std::int64_t k) { return buffer[static_cast<std::size_t>(((k % size) + size) % size)]; };
+        return cubic(at(i - 1), at(i), at(i + 1), at(i + 2), f);
+    };
+    const std::size_t b = static_cast<std::size_t>(v.bus) * 2;
+    float *outLeft = busBuffers_[b].data();
+    float *outRight = busBuffers_[b + 1].data();
+    float *sendLeft = sendBuffer_[0].data();
+    float *sendRight = sendBuffer_[1].data();
+    const float voiceSend = v.send;
+    float gl = v.gainLeft, gr = v.gainRight;
+    float peakLeft = 0.0f, peakRight = 0.0f;
+    for (int i = 0; i < count; ++i) {
+        float x = 0.0f, extraLeft = 0.0f, extraRight = 0.0f;
+        if (v.wait > 0) {
+            --v.wait;
+        } else {
+            float a = 0.0f;
+            if (!v.sourceDone) {
+                const auto index = static_cast<std::int64_t>(v.position >> 32);
+                const auto fraction = static_cast<std::uint32_t>(v.position & 0xffffffffu);
+                if (fraction == 0) {
+                    a = fetch(planeLeft, index);
+                    if (stereo) a = 0.5f * (a + fetch(planeRight, index));
+                } else {
+                    const float f = static_cast<float>(fraction / kOne);
+                    a = cubic(fetch(planeLeft, index - 1), fetch(planeLeft, index), fetch(planeLeft, index + 1), fetch(planeLeft, index + 2), f);
+                    if (stereo)
+                        a = 0.5f * (a + cubic(fetch(planeRight, index - 1), fetch(planeRight, index), fetch(planeRight, index + 1),
+                                              fetch(planeRight, index + 2), f));
+                }
+                v.position += step;
+                if (static_cast<std::int64_t>(v.position >> 32) >= end) {
+                    if (v.loop && loopLength > 0) {
+                        v.position -= static_cast<std::uint64_t>(loopLength) << 32;
+                    } else {
+                        v.sourceDone = true;
+                        float reach = lined ? v.lineDelay : 0.0f;
+                        for (int k = 0; k < v.taps; ++k) reach = std::max(reach, v.tapDelay[static_cast<std::size_t>(k)]);
+                        v.drain = static_cast<std::int64_t>(std::ceil(reach)) + kEarFrames + 8;
+                    }
+                }
+            }
+            if (lined) {
+                buffer[v.lineCursor] = a;
+                x = tap(v.lineDelay);
+                for (int k = 0; k < v.taps; ++k) {
+                    const auto t = static_cast<std::size_t>(k);
+                    const float r = tap(v.tapDelay[t]);
+                    extraLeft += r * v.tapLeft[t];
+                    extraRight += r * v.tapRight[t];
+                }
+                v.lineCursor = (v.lineCursor + 1) % static_cast<std::size_t>(lineFrames_);
+                v.lineDelay += delayStep;
+            } else {
+                x = a;
+            }
+            if (filtered) x = v.lowpass[0].process(x);
+        }
+        const float envelope = v.fade;
+        if (v.fadeStep != 0.0f) {
+            v.fade += v.fadeStep;
+            if (v.fade >= 1.0f) {
+                v.fade = 1.0f;
+                v.fadeStep = 0.0f;
+            }
+        }
+        if (v.rampLeft > 0) {
+            if (--v.rampLeft == 0) {
+                gl = v.targetLeft;
+                gr = v.targetRight;
+            } else {
+                gl += v.stepLeft;
+                gr += v.stepRight;
+            }
+        }
+        float l, r;
+        if (binauralMode) {
+            float el = 0.0f, er = 0.0f;
+            v.ears.process(x, el, er);
+            l = el * gl * envelope;
+            r = er * gr * envelope;
+        } else {
+            l = x * gl * envelope;
+            r = x * gr * envelope;
+        }
+        l += extraLeft * envelope;
+        r += extraRight * envelope;
+        outLeft[i] += l;
+        outRight[i] += r;
+        if (voiceSend > 0.0f) {
+            sendLeft[i] += l * voiceSend;
+            sendRight[i] += r * voiceSend;
+        }
+        peakLeft = std::max(peakLeft, std::fabs(l));
+        peakRight = std::max(peakRight, std::fabs(r));
+        if (v.arrivedAt < 0 && std::fabs(l) + std::fabs(r) > kHeard) v.arrivedAt = mixFrame_ + i;
+        if (v.state == VoiceState::Stopping && v.fade <= 0.0f) {
+            v.state = VoiceState::Free;
+            break;
+        }
+        if (v.sourceDone && --v.drain <= 0) {
+            v.state = VoiceState::Free;
+            break;
+        }
+    }
+    v.gainLeft = gl;
+    v.gainRight = gr;
+    v.levelLeft = peakLeft;
+    v.levelRight = peakRight;
+    v.level = std::max(peakLeft, peakRight);
+}
+
 void Mixer::renderDecks(int count) {
     float *outLeft = busBuffers_[static_cast<std::size_t>(Bus::Music) * 2].data();
     float *outRight = busBuffers_[static_cast<std::size_t>(Bus::Music) * 2 + 1].data();
@@ -629,8 +926,17 @@ void Mixer::renderDecks(int count) {
 void Mixer::mix(int count, float *out, int channels) {
     for (auto &b : busBuffers_) std::fill(b.begin(), b.begin() + count, 0.0f);
     for (auto &b : sendBuffer_) std::fill(b.begin(), b.begin() + count, 0.0f);
+    for (auto &v : voices_) {
+        if (v.state == VoiceState::Free) continue;
+        if (advanced(v)) {
+            renderSpatial(v, count);
+        } else {
+            renderVoice(v, count);
+            v.levelLeft = v.levelRight = v.level;
+        }
+    }
     for (auto &v : voices_)
-        if (v.state != VoiceState::Free) renderVoice(v, count);
+        if (v.state == VoiceState::Free && v.line >= 0) freeLine(v);
     renderDecks(count);
 
     const int rate = settings_.sampleRate;
@@ -744,6 +1050,24 @@ void Mixer::publish(int frames, double seconds) {
         const Voice &v = voices_[i];
         if (v.state == VoiceState::Playing) ++playing;
         if (v.state == VoiceState::Stopping) ++fading;
+        Published &out = spatialPublished_[i];
+        if (v.state != VoiceState::Free) {
+            out.flags.store((v.emitter.enabled ? 1 : 0) | (v.line >= 0 ? 2 : 0));
+            out.delay.store(v.placement.delay);
+            out.distance.store(v.placement.distance);
+            out.spread.store(v.placement.spread);
+            out.gainLeft.store(v.targetLeft);
+            out.gainRight.store(v.targetRight);
+            out.levelLeft.store(v.levelLeft);
+            out.levelRight.store(v.levelRight);
+            out.cutoff.store(v.cutoff);
+            out.x.store(v.placement.heard.x);
+            out.y.store(v.placement.heard.y);
+            out.z.store(v.placement.heard.z);
+            out.startedAt.store(v.startedAt);
+            out.arrivedAt.store(v.arrivedAt);
+            out.reflections.store(v.taps);
+        }
         published_[i].store(v.state == VoiceState::Free ? 0 : v.id, std::memory_order_relaxed);
     }
     voicesActive_.store(playing);
@@ -785,6 +1109,7 @@ void Mixer::render(float *interleaved, int frames, int channels) {
         Time next = t + std::min(settings_.blockSize, frames - done);
         for (const auto &p : pending_) next = std::min(next, p.at);
         const int count = static_cast<int>(next - t);
+        mixFrame_ = t;
         mix(count, interleaved + static_cast<std::ptrdiff_t>(done) * channels, channels);
         t = next;
         done += count;

@@ -13,6 +13,11 @@ target_link_libraries(numen_audio_sounds_tests PRIVATE numen_audio)
 target_compile_options(numen_audio_sounds_tests PRIVATE -Wall -Wextra -Wpedantic -O2)
 add_test(NAME numen.audio.sounds COMMAND numen_audio_sounds_tests)
 
+add_executable(numen_audio_space_tests space_tests.cpp)
+target_link_libraries(numen_audio_space_tests PRIVATE numen_audio)
+target_compile_options(numen_audio_space_tests PRIVATE -Wall -Wextra -Wpedantic -O2)
+add_test(NAME numen.audio.space COMMAND numen_audio_space_tests)
+
 add_executable(numen_audio_budget_tests budget_tests.cpp)
 target_link_libraries(numen_audio_budget_tests PRIVATE numen_audio)
 target_compile_options(numen_audio_budget_tests PRIVATE -Wall -Wextra -Wpedantic)
