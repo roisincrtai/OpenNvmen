@@ -439,14 +439,20 @@ JobSystem::~JobSystem() {
     }
     for (auto &service : state.services)
         if (service.joinable()) service.join();
-    waitIdle();
-    if (onMainThread())
+    int self = currentParticipant();
+    bool main = onMainThread();
+    helpUntil(state, self, main, [&state] {
+        return state.outstanding.load(std::memory_order_seq_cst) == 0 && !anyWork(state);
+    });
+    if (main)
         while (runOneMain(state)) {
         }
     state.stopping.store(true, std::memory_order_seq_cst);
     state.epoch.fetch_add(1, std::memory_order_seq_cst);
     state.epoch.notify_all();
     for (auto &thread : state.threads) thread.join();
+    while (runOneJob(state, self) || (main && runOneMain(state))) {
+    }
     JobGroupAccess::system(state.detached).store(nullptr, std::memory_order_release);
 }
 

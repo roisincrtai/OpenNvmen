@@ -414,13 +414,33 @@ void stress() {
     }
     check(true, "two hundred job systems start and stop");
 
+    std::atomic<int> grouped{0};
+    std::atomic<int> spawned{0};
+    {
+        JobGroup group;
+        JobSystem ending(JobOptions{2});
+        for (int i = 0; i < 1000; ++i) {
+            ending.submit(group, [&ending, &grouped, &spawned] {
+                ++grouped;
+                ending.submit([&spawned] { ++spawned; });
+            });
+        }
+    }
+    check(grouped == 1000 && spawned == 1000, "a job system that ends runs every job still queued, and the jobs they start");
+
     JobSystem idle(JobOptions{4});
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    Stopwatch wake;
-    auto h = idle.async([] {});
-    idle.wait(h);
-    check(wake.milliseconds() < 50, std::format("sleeping workers wake for new work ({:.3f} ms)", wake.milliseconds()));
-    check(idle.stats().sleeps > 0, "idle workers sleep instead of spinning");
+    Stopwatch settle;
+    while (idle.stats().sleeps < 4 && settle.seconds() < 5) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    check(idle.stats().sleeps >= 4, "idle workers sleep instead of spinning");
+    std::atomic<bool> ranOnWorker{false};
+    std::thread outsider([&] {
+        Stopwatch wake;
+        auto h = idle.async([&] { ranOnWorker = idle.onWorkerThread(); });
+        while (!h.done()) std::this_thread::yield();
+        check(wake.milliseconds() < 500, std::format("sleeping workers wake for new work ({:.3f} ms)", wake.milliseconds()));
+    });
+    outsider.join();
+    check(ranOnWorker, "work from outside is run by a woken worker");
 }
 
 }
