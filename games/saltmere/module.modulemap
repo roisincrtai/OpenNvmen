@@ -1,0 +1,5 @@
+module SaltmereCore {
+    header "saltmere.hpp"
+    requires cplusplus
+    export *
+}

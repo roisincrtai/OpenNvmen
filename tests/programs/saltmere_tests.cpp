@@ -1,0 +1,196 @@
+#include "../check.hpp"
+#include "driver.hpp"
+#include "image.hpp"
+
+#include <cmath>
+#include <cstring>
+
+using numen::testing::check;
+using namespace numen::testing::programs;
+
+namespace {
+
+constexpr double kFrameBudget = 16.7;
+
+std::string word(const std::string &json, const std::string &key) {
+    auto at = json.find("\"" + key + "\":\"");
+    if (at == std::string::npos) return {};
+    auto start = at + key.size() + 4;
+    return json.substr(start, json.find('"', start) - start);
+}
+
+std::vector<double> decimals(const std::string &json, const std::string &key) {
+    std::vector<double> out;
+    auto at = json.find("\"" + key + "\":[");
+    if (at == std::string::npos) return out;
+    const char *p = json.c_str() + at + key.size() + 4;
+    while (*p && *p != ']') {
+        if (*p == ',') {
+            ++p;
+            continue;
+        }
+        char *end = nullptr;
+        double value = std::strtod(p, &end);
+        if (end == p) break;
+        out.push_back(value);
+        p = end;
+    }
+    return out;
+}
+
+double peak(const std::string &json, const std::string &bus) {
+    auto at = json.find("\"" + bus + "\":{");
+    if (at == std::string::npos) return 0;
+    std::string rest = json.substr(at);
+    auto values = decimals(rest.substr(0, rest.find('}')), "peak");
+    double best = 0;
+    for (double v : values) best = std::max(best, v);
+    return best;
+}
+
+struct Program {
+    std::string numen, session;
+    pid_t pid = 0;
+
+    Ran ask(std::vector<std::string> words) const {
+        words.insert(words.begin(), {numen, "--session", session});
+        return run(words);
+    }
+
+    bool start(const std::string &program, const std::string &graphics) {
+        auto started = launch({program, "--session", session, "--graphics", graphics, "--size", "1280x720"});
+        if (!started) return false;
+        pid = *started;
+        auto deadline = std::chrono::steady_clock::now() + 60s;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (ask({"ping"}).status == 0) return true;
+            if (exited(pid, 0ms)) return false;
+            std::this_thread::sleep_for(50ms);
+        }
+        abandon(pid);
+        return false;
+    }
+
+    Ran waitFrames(long frames) const {
+        Ran status;
+        for (int i = 0; i < 800; ++i) {
+            status = ask({"status"});
+            if (number(status.out, "frames").value_or(0) >= frames) break;
+            std::this_thread::sleep_for(25ms);
+        }
+        return status;
+    }
+
+    Image shot(const std::string &name) const {
+        std::string path = (std::filesystem::temp_directory_path() / (session + "-" + name + ".png")).string();
+        Ran answer = ask({"screenshot", path});
+        Image image = answer.status == 0 ? loadPNG(path) : Image{};
+        std::filesystem::remove(path);
+        return image;
+    }
+
+    std::optional<int> stop() {
+        Ran quit = ask({"quit"});
+        check(quit.status == 0, "quit is answered: " + quit.out);
+        auto code = exited(pid, 20s);
+        if (!code) {
+            ::kill(pid, SIGKILL);
+            ::waitpid(pid, nullptr, 0);
+        }
+        return code;
+    }
+};
+
+int play(const std::string &program, const std::string &numen, const std::string &graphics) {
+    Program p{numen, "saltmere-" + graphics + "-" + std::to_string(::getpid())};
+    std::string suite = "saltmere " + graphics;
+    check(p.ask({"ping"}).status == 2, "no program runs as the session before the start");
+    bool up = p.start(program, graphics);
+    check(up, "Saltmere starts and answers ping through its socket");
+    if (!up) return numen::testing::finish(suite.c_str());
+
+    Ran status = p.waitFrames(30);
+    check(status.out.find("\"graphics\":\"" + graphics + "\"") != std::string::npos, "status names the graphics: " + status.out);
+    check(status.out.find("\"stage\":\"scene\"") != std::string::npos, "Saltmere draws a 3D scene: " + status.out);
+    check(shown(status.out), "the window is shown at the normal level: " + status.out);
+
+    Ran title = p.ask({"game"});
+    check(word(title.out, "phase") == "title", "the game opens on its title screen: " + title.out);
+    check(number(title.out, "hud").value_or(0) >= 1, "the title text is built");
+    Image title1 = p.shot("title1");
+    std::this_thread::sleep_for(500ms);
+    Image title2 = p.shot("title2");
+    check(compare(title1, title2).mean > 0.05, "the title flight over the island moves by itself");
+
+    Ran started = p.ask({"game", "start"});
+    check(word(started.out, "phase") == "playing", "game start begins play: " + started.out);
+    check(number(started.out, "floats").value_or(-1) == 0 && number(started.out, "score").value_or(-1) == 0,
+          "a fresh game has no floats and no score");
+    check(number(started.out, "total").value_or(0) == 10, "ten floats are hidden on the island");
+    check(decimal(started.out, "sun_elevation").value_or(0) > 20, "play starts in the afternoon: " + started.out);
+
+    Ran playing = p.waitFrames(number(p.ask({"status"}).out, "frames").value_or(0) + 120);
+    double gpu = decimal(playing.out, "gpu_ms").value_or(1e9), frame = decimal(playing.out, "frame_ms").value_or(1e9);
+    std::printf("saltmere %s playing at 1280x720: gpu %.2f ms, frame interval %.2f ms, %ld pixels\n", graphics.c_str(), gpu, frame,
+                number(playing.out, "pixels").value_or(0));
+    check(gpu > 0 && gpu < kFrameBudget, "the GPU draws a frame within the 60 Hz budget: " + std::to_string(gpu));
+    check(frame > 0 && frame < 25, "frames follow each other at the display rate: " + std::to_string(frame));
+
+    Ran settled = p.ask({"game"});
+    check(settled.out.find("\"grounded\":true") != std::string::npos, "the hiker stands on the beach: " + settled.out);
+    check(word(settled.out, "animation") == "idle", "the hiker idles while no key is held: " + settled.out);
+    auto before = decimals(settled.out, "position");
+
+    p.ask({"key", "down", "w"});
+    std::this_thread::sleep_for(1500ms);
+    Ran walking = p.ask({"game"});
+    p.ask({"key", "release"});
+    auto after = decimals(walking.out, "position");
+    double walked = before.size() == 3 && after.size() == 3 ? std::hypot(after[0] - before[0], after[2] - before[2]) : 0;
+    check(walked > 1.2, "holding w walks the hiker inland: " + std::to_string(walked) + " m");
+    check(word(walking.out, "animation") == "walk", "the walk cycle plays: " + walking.out);
+    check(number(walking.out, "steps").value_or(0) >= 2, "footsteps sound with the walk: " + walking.out);
+    check(walking.out.find("\"active\":true") != std::string::npos, "foot IK holds the feet on the ground: " + walking.out);
+    double error = std::max(decimal(walking.out, "left_error").value_or(1), decimal(walking.out, "right_error").value_or(1));
+    check(error < 0.05, "the IK reaches its targets within 5 cm: " + std::to_string(error));
+
+    Ran audio = p.ask({"audio", "status"});
+    check(number(audio.out, "started").value_or(0) >= 4, "the audio engine has started the island's sounds: " + audio.out);
+    check(audio.out.find("\"output\":0") != std::string::npos, "the tests run silent: " + audio.out);
+    check(number(audio.out, "voices").value_or(0) >= 4, "surf, wind, birds and music voices play: " + audio.out);
+    check(peak(audio.out, "ambience") > 0.001, "the surf and wind reach the ambience bus: " + audio.out);
+    check(peak(audio.out, "music") > 0.001, "the music bus plays: " + audio.out);
+    Ran sounds = p.ask({"audio", "sounds"});
+    for (const char *name : {"surf", "wind", "step.sand.0", "step.grass.0", "step.rock.0", "clink", "music.day"})
+        check(sounds.out.find(name) != std::string::npos, std::string("the synthesised sound is stored: ") + name);
+
+    Ran demo = p.ask({"game", "demo", "on"});
+    check(demo.out.find("\"demo\":true") != std::string::npos, "demo mode starts: " + demo.out);
+    long floats = 0;
+    std::string last;
+    for (int i = 0; i < 240 && floats < 1; ++i) {
+        std::this_thread::sleep_for(500ms);
+        last = p.ask({"game"}).out;
+        floats = number(last, "floats").value_or(0);
+    }
+    check(floats >= 1, "the demo hiker walks to a glass float and picks it up: " + last);
+    check(number(last, "score").value_or(0) >= 100, "a float scores 100: " + last);
+    check(number(last, "effects").value_or(0) >= 1, "the float clinks: " + last);
+    Image moving1 = p.shot("demo1");
+    std::this_thread::sleep_for(500ms);
+    Image moving2 = p.shot("demo2");
+    check(compare(moving1, moving2).mean > 0.05, "the picture follows the hiker across the island");
+    keepPicture(numen, p.session, "saltmere", graphics);
+
+    auto code = p.stop();
+    check(code && *code == 0, "Saltmere quits cleanly");
+    return numen::testing::finish(suite.c_str());
+}
+
+}
+
+int main(int argc, char **argv) {
+    if (argc == 4) return play(argv[1], argv[2], argv[3]);
+    std::fprintf(stderr, "usage: saltmere_tests PROGRAM NUMEN GRAPHICS\n");
+    return 2;
+}

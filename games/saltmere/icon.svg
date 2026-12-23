@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1B2A55"/>
+      <stop offset="0.45" stop-color="#6A4E7A"/>
+      <stop offset="0.68" stop-color="#E7895A"/>
+      <stop offset="0.7" stop-color="#F3B36B"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2D4A63"/>
+      <stop offset="1" stop-color="#0B1826"/>
+    </linearGradient>
+    <linearGradient id="land" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2A3424"/>
+      <stop offset="1" stop-color="#121810"/>
+    </linearGradient>
+    <radialGradient id="fire" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFF3C4"/>
+      <stop offset="0.35" stop-color="#FFB347" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#FF6A1A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glass" cx="0.38" cy="0.34" r="0.7">
+      <stop offset="0" stop-color="#9BE3C0"/>
+      <stop offset="0.45" stop-color="#2E8B62"/>
+      <stop offset="1" stop-color="#0D3B2A"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <rect y="700" width="1024" height="324" fill="url(#sea)"/>
+  <path d="M60 712 C180 690 250 610 340 540 C420 478 470 330 512 300 C560 330 610 470 690 540 C780 615 860 690 964 712 Z" fill="url(#land)"/>
+  <circle cx="512" cy="262" r="130" fill="url(#fire)" opacity="0.8"/>
+  <path d="M512 160 C548 210 566 250 548 292 C540 310 526 318 512 318 C494 318 478 306 472 288 C462 256 482 214 512 160 Z" fill="#FFB347"/>
+  <path d="M512 214 C532 244 538 268 528 290 C522 302 516 306 510 306 C500 306 492 298 490 286 C486 266 496 242 512 214 Z" fill="#FFF0B8"/>
+  <path d="M430 760 L594 760" stroke="#F3B36B" stroke-width="28" stroke-linecap="round" opacity="0.45"/>
+  <circle cx="512" cy="812" r="118" fill="url(#glass)"/>
+  <path d="M394 812 C430 790 594 790 630 812 M394 812 C430 834 594 834 630 812 M512 694 C486 740 486 884 512 930 M512 694 C538 740 538 884 512 930" fill="none" stroke="#B88A55" stroke-width="24" stroke-linecap="round"/>
+  <ellipse cx="470" cy="770" rx="34" ry="22" fill="#E6FFF2" opacity="0.55"/>
+</svg>

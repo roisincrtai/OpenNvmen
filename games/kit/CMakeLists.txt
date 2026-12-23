@@ -1,0 +1,5 @@
+add_library(numen_games_kit STATIC hud.cpp)
+target_include_directories(numen_games_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(numen_games_kit PUBLIC numen_render)
+target_compile_features(numen_games_kit PUBLIC cxx_std_20)
+target_compile_options(numen_games_kit PRIVATE -Wall -Wextra -Wpedantic -O2)
