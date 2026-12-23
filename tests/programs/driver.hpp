@@ -156,6 +156,18 @@ inline void waitForTurn(pid_t pid) {
     }
 }
 
+inline void abandon(pid_t pid) {
+    if (pid <= 0) return;
+    ::kill(pid, SIGTERM);
+    auto deadline = std::chrono::steady_clock::now() + 5s;
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (::waitpid(pid, nullptr, WNOHANG) == pid) return;
+        std::this_thread::sleep_for(50ms);
+    }
+    ::kill(pid, SIGKILL);
+    ::waitpid(pid, nullptr, 0);
+}
+
 inline std::optional<pid_t> launch(std::vector<std::string> words) {
     auto argv = pointers(words);
     pid_t pid = 0;

@@ -63,6 +63,7 @@ struct Program {
             if (exited(pid, 0ms)) return false;
             std::this_thread::sleep_for(50ms);
         }
+        abandon(pid);
         return false;
     }
 
