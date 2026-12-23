@@ -85,6 +85,8 @@ A level whose prefab cannot be instantiated sends one `Failed` event with the re
 | load 50,000 entities from text | 400 to 620 ms | 5000 ms |
 | build and update a chain 20,000 deep | 63 to 310 ms | 1000 ms |
 
+In a release build (`-DCMAKE_BUILD_TYPE=Release`) on the same machine, under heavy load from other builds, the same steps take 17 ms to create, 3.7 ms for the first full update, 0.26 ms for the two-component query, 0.7 ms to move 50,000, 1.9 ms to update them, 0.03 ms for the 10 moved roots, 3.2 ms to rotate and update all, 7.8 ms to destroy half, 28 ms to save and 22 ms to load 50,000, and 2.1 ms for the deep chain.
+
 ## Not done yet
 
 - Multi-threaded transform updates on the engine's job pool, once it exists in core.
