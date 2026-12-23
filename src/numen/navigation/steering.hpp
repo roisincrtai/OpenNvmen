@@ -35,6 +35,7 @@ Vec3 separate(const Agent &agent, Vec3 neighbour, float radius);
 Vec3 contain(const Agent &agent, Vec3 centre, float radius, float margin);
 Vec3 avoid(const Agent &agent, Vec3 centre, float radius, float lookAhead);
 Frame frame(Vec3 forward, Vec3 up);
+Quat orientation(Vec3 forward, Vec3 up);
 Vec3 slot(const Agent &leader, Vec3 up, Vec3 offset);
 Vec3 hold(const Agent &agent, const Agent &leader, Vec3 up, Vec3 offset, float slowing);
 bool threatened(const Agent &agent, const Agent &threat, float range, float cone);

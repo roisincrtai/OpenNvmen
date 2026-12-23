@@ -161,7 +161,8 @@ final class MetalScenery {
     private var noShadow: MTLTexture?
     private let depthOn: MTLDepthStencilState?
     private let depthOff: MTLDepthStencilState?
-    private var buffers: [ObjectIdentifier: (vertices: MTLBuffer, indices: MTLBuffer)] = [:]
+    private var buffers: [ObjectIdentifier: (vertices: MTLBuffer, indices: MTLBuffer, revision: Int)] = [:]
+    private var spaceWork: MetalSpace?
     private var size = (width: 0, height: 0)
     private var colour: MTLTexture?
     private var depth: MTLTexture?
@@ -252,12 +253,12 @@ final class MetalScenery {
 
     private func buffers(for mesh: Mesh) -> (vertices: MTLBuffer, indices: MTLBuffer)? {
         let key = ObjectIdentifier(mesh)
-        if let found = buffers[key] { return found }
+        if let found = buffers[key], found.revision == mesh.revision { return (found.vertices, found.indices) }
         guard let vertices = device.makeBuffer(length: max(mesh.vertexCount * Int(numen.render.kVertexFloats) * 4, 16), options: .storageModeShared),
               let indices = device.makeBuffer(length: max(mesh.indexCount * 4, 16), options: .storageModeShared) else { return nil }
         mesh.copyVertices(into: vertices.contents().assumingMemoryBound(to: Float.self))
         mesh.copyIndices(into: indices.contents().assumingMemoryBound(to: UInt32.self))
-        buffers[key] = (vertices, indices)
+        buffers[key] = (vertices, indices, mesh.revision)
         return (vertices, indices)
     }
 
@@ -285,6 +286,10 @@ final class MetalScenery {
               let hdr, let mirrored, let mirroredDepth else { return }
         var frame = scene.frameConstants(width: width, height: height, depth: .ZeroToOne, ySign: 1, reflection: false)
         let hasWater = scene.hasWater
+        if spaceWork == nil && (scene.space.enabled || scene.hasLooks || scene.space.bloom.enabled) { spaceWork = MetalSpace(device: device) }
+        var space = scene.spaceConstants(width: width, height: height)
+        spaceWork?.prepare(scene, commands, &space)
+        let hasBlended = scene.hasBlended
         var lightMap = noShadow
         if scene.shadows, let shadow, let map = shadowTexture(scene.shadowSize) {
             let pass = MTLRenderPassDescriptor()
@@ -337,16 +342,19 @@ final class MetalScenery {
         opaque.depthAttachment.texture = depth
         opaque.depthAttachment.loadAction = .clear
         opaque.depthAttachment.clearDepth = 1
-        opaque.depthAttachment.storeAction = hasWater ? .store : .dontCare
+        opaque.depthAttachment.storeAction = hasWater || hasBlended ? .store : .dontCare
         if let encoder = commands.makeRenderCommandEncoder(descriptor: opaque) {
             bindFrame(&frame, encoder)
             encoder.setFragmentTexture(lightMap, index: 2)
-            encoder.setRenderPipelineState(sky)
-            encoder.setDepthStencilState(depthOff)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            if spaceWork?.drawSky(scene, encoder, &space) != true {
+                encoder.setRenderPipelineState(sky)
+                encoder.setDepthStencilState(depthOff)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            }
             encoder.setRenderPipelineState(mesh)
             encoder.setDepthStencilState(depthOn)
             drawMeshes(scene, encoder, .main, width: width, height: height)
+            spaceWork?.drawLooks(scene, encoder, &space, width: width, height: height) { self.buffers(for: $0) }
             encoder.endEncoding()
         }
         if hasWater {
@@ -378,6 +386,21 @@ final class MetalScenery {
                 encoder.endEncoding()
             }
         }
+        if hasBlended, let spaceWork {
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = hdr
+            pass.colorAttachments[0].loadAction = .load
+            pass.colorAttachments[0].storeAction = .store
+            pass.depthAttachment.texture = depth
+            pass.depthAttachment.loadAction = .load
+            pass.depthAttachment.storeAction = .dontCare
+            if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
+                bindFrame(&frame, encoder)
+                spaceWork.drawBlended(scene, encoder, &space, width: width, height: height) { self.buffers(for: $0) }
+                encoder.endEncoding()
+            }
+        }
+        if spaceWork?.finish(scene, commands, hdr: hdr, into: target, &frame, &space) == true { return }
         let final = MTLRenderPassDescriptor()
         final.colorAttachments[0].texture = target
         final.colorAttachments[0].loadAction = .dontCare

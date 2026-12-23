@@ -1,0 +1,5 @@
+module NumenPhysics {
+    header "shapes.hpp"
+    requires cplusplus
+    export *
+}

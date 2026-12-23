@@ -350,7 +350,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return clock(scene)
         case "camera":
             if arguments == ["path"] {
-                guard !scene.path.empty() else { return failure("this scene has no camera path") }
+                guard scene.hasPath else { return failure("this scene has no camera path") }
                 scene.followsPath = true
             } else if !arguments.isEmpty {
                 let values = arguments.compactMap { Float($0) }
@@ -371,7 +371,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let camera = scene.view
             return success([("position", list(camera.position)), ("target", list(camera.target)),
                             ("fov", String(format: "%.3f", camera.verticalFov * 180 / .pi)),
-                            ("path", scene.followsPath && !scene.path.empty() ? "true" : "false")])
+                            ("path", scene.followsPath && scene.hasPath ? "true" : "false")])
         default:
             if arguments == ["path"] {
                 guard scene.sunPath != nil else { return failure("this scene has no sun path") }

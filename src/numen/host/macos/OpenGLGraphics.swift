@@ -203,7 +203,8 @@ final class OpenGLScenery {
     private var emptyArray: GLuint = 0
     private var frameBuffers: [GLuint] = [0, 0]
     private var drawBuffer: GLuint = 0
-    private var meshes: [ObjectIdentifier: (array: GLuint, vertices: GLuint, indices: GLuint)] = [:]
+    private var meshes: [ObjectIdentifier: (array: GLuint, vertices: GLuint, indices: GLuint, revision: Int)] = [:]
+    private var spaceWork: OpenGLSpace?
     private var size = (width: 0, height: 0)
     private var multisampled = Target()
     private var behind = Target()
@@ -351,7 +352,14 @@ final class OpenGLScenery {
 
     private func arrays(for item: Mesh) -> (array: GLuint, vertices: GLuint, indices: GLuint) {
         let key = ObjectIdentifier(item)
-        if let found = meshes[key] { return found }
+        if let found = meshes[key] {
+            if found.revision == item.revision { return (found.array, found.vertices, found.indices) }
+            var (array, vertices, indices) = (found.array, found.vertices, found.indices)
+            glDeleteVertexArrays(1, &array)
+            glDeleteBuffers(1, &vertices)
+            glDeleteBuffers(1, &indices)
+            meshes[key] = nil
+        }
         var array: GLuint = 0, vertices: GLuint = 0, indices: GLuint = 0
         glGenVertexArrays(1, &array)
         glBindVertexArray(array)
@@ -373,15 +381,23 @@ final class OpenGLScenery {
         indexData.withUnsafeMutableBufferPointer { item.copyIndices(into: $0.baseAddress!) }
         indexData.withUnsafeBytes { glBufferData(GLenum(GL_ELEMENT_ARRAY_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STATIC_DRAW)) }
         glBindVertexArray(0)
-        let found = (array, vertices, indices)
-        meshes[key] = found
-        return found
+        meshes[key] = (array, vertices, indices, item.revision)
+        return (array, vertices, indices)
     }
 
     private func upload(_ values: [Float], to buffer: GLuint) {
         glBindBuffer(GLenum(GL_UNIFORM_BUFFER), buffer)
         values.withUnsafeBytes { glBufferData(GLenum(GL_UNIFORM_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STREAM_DRAW)) }
         glBindBuffer(GLenum(GL_UNIFORM_BUFFER), 0)
+    }
+
+    private func drawItem(_ scene: Scene, _ item: Mesh) {
+        let found = arrays(for: item)
+        upload(scene.drawConstants(item), to: drawBuffer)
+        glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 1, drawBuffer)
+        glBindVertexArray(found.array)
+        glDrawElements(GLenum(GL_TRIANGLES), GLsizei(item.indexCount), GLenum(GL_UNSIGNED_INT), nil)
+        glBindVertexArray(0)
     }
 
     private func drawMeshes(_ scene: Scene, _ pass: Scene.Pass, width: Int, height: Int) {
@@ -417,6 +433,8 @@ final class OpenGLScenery {
         glDepthFunc(GLenum(GL_LESS))
         upload(scene.frameConstants(width: width, height: height, depth: .MinusOneToOne, ySign: -1, reflection: false), to: frameBuffers[0])
         glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
+        if spaceWork == nil && (scene.space.enabled || scene.hasLooks || scene.space.bloom.enabled) { spaceWork = OpenGLSpace() }
+        spaceWork?.bind(scene, width: width, height: height)
         let lightMap = renderShadows(scene, width: width, height: height)
         glActiveTexture(GLenum(GL_TEXTURE2))
         glBindTexture(GLenum(GL_TEXTURE_2D), lightMap)
@@ -443,11 +461,12 @@ final class OpenGLScenery {
         glClear(GLbitfield(GL_DEPTH_BUFFER_BIT))
         glDisable(GLenum(GL_DEPTH_TEST))
         glDepthMask(GLboolean(GL_FALSE))
-        screen(sky)
+        if spaceWork?.drawSky(scene) != true { screen(sky) }
         glEnable(GLenum(GL_DEPTH_TEST))
         glDepthMask(GLboolean(GL_TRUE))
         glUseProgram(mesh)
         drawMeshes(scene, .main, width: width, height: height)
+        spaceWork?.drawLooks(scene, width: width, height: height) { self.drawItem(scene, $0) }
         if scene.hasWater {
             resolve(into: behind, width: width, height: height)
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
@@ -460,8 +479,18 @@ final class OpenGLScenery {
             glActiveTexture(GLenum(GL_TEXTURE1))
             glBindTexture(GLenum(GL_TEXTURE_2D), 0)
         }
+        if scene.hasBlended {
+            glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
+            spaceWork?.drawBlended(scene, width: width, height: height) { self.drawItem(scene, $0) }
+        }
         resolve(into: hdr, width: width, height: height)
         glDisable(GLenum(GL_DEPTH_TEST))
+        if spaceWork?.finish(scene, hdr: hdr.colour, width: width, height: height) == true {
+            glActiveTexture(GLenum(GL_TEXTURE2))
+            glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+            glActiveTexture(GLenum(GL_TEXTURE0))
+            return
+        }
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
         glViewport(0, 0, GLsizei(width), GLsizei(height))
         glActiveTexture(GLenum(GL_TEXTURE0))
