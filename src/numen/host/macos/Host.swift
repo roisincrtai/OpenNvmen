@@ -12,10 +12,11 @@ public struct Options {
     public var session = "default"
     public var graphics = GraphicsKind.metal
     public var resolution: Resolution?
+    public var adaptiveScale = false
     public var width = 960
     public var height = 540
 
-    static let usage = "usage: PROGRAM [--session NAME] [--graphics metal|opengl] [--size WIDTHxHEIGHT] [--resolution points|retina]\n"
+    static let usage = "usage: PROGRAM [--session NAME] [--graphics metal|opengl] [--size WIDTHxHEIGHT] [--resolution points|retina] [--render-scale full|adaptive]\n"
 
     public static func parse(_ arguments: [String]) -> Options? {
         var options = Options()
@@ -32,6 +33,9 @@ public struct Options {
             case "--resolution":
                 guard let resolution = Resolution(rawValue: value) else { return nil }
                 options.resolution = resolution
+            case "--render-scale":
+                guard value == "full" || value == "adaptive" else { return nil }
+                options.adaptiveScale = value == "adaptive"
             case "--size":
                 let parts = value.split(separator: "x").compactMap { Int($0) }
                 guard parts.count == 2, (64...16384).contains(parts[0]), (64...16384).contains(parts[1]) else { return nil }
@@ -196,6 +200,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let graphics = makeGraphics(options.graphics, frame: frame, retina: retina) else {
             fail("\(options.graphics.rawValue) graphics could not start")
         }
+        graphics.adaptiveScale = options.adaptiveScale
         guard server.start(std.string(options.session)) else {
             fail(String(server.error()))
         }

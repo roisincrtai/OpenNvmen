@@ -258,6 +258,7 @@ final class OpenGLFeatureContext: FeatureContext {
     let features: OpenGLFeatures
     var feature: Feature?
     var hasDepth = true
+    var far = false
     private var steps: [() -> Void] = []
     private var draws: [() -> Void] = []
 
@@ -285,7 +286,7 @@ final class OpenGLFeatureContext: FeatureContext {
 
     func draw(_ pipeline: FeaturePipeline, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState]) {
         guard let d = pipeline as? FeatureDescription, vertexCount > 0, instanceCount > 0 else { return }
-        let features = self.features, hasDepth = self.hasDepth
+        let features = self.features, hasDepth = self.hasDepth, far = self.far
         let streams = states.compactMap { $0 as? OpenGLFeatureState }
         draws.append {
             guard let program = features.render(d) else { return }
@@ -309,13 +310,13 @@ final class OpenGLFeatureContext: FeatureContext {
                 glEnable(GLenum(GL_BLEND))
                 glBlendFuncSeparate(GLenum(GL_ONE), GLenum(GL_ONE), GLenum(GL_ZERO), GLenum(GL_ONE))
             }
-            if hasDepth && d.depthTest {
+            if hasDepth && (d.depthTest || far) {
                 glEnable(GLenum(GL_DEPTH_TEST))
                 glDepthFunc(GLenum(GL_LEQUAL))
             } else {
                 glDisable(GLenum(GL_DEPTH_TEST))
             }
-            glDepthMask(GLboolean(hasDepth && d.depthWrite ? GL_TRUE : GL_FALSE))
+            glDepthMask(GLboolean(hasDepth && d.depthWrite && !far ? GL_TRUE : GL_FALSE))
             glBindVertexArray(features.emptyArray)
             if instanceCount > 1 {
                 glDrawArraysInstanced(GLenum(GL_TRIANGLES), 0, GLsizei(vertexCount), GLsizei(instanceCount))

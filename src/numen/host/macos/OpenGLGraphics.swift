@@ -12,6 +12,7 @@ final class OpenGLGraphics: Graphics {
     private var vertexBuffer: GLuint = 0
     private var scenery: OpenGLScenery?
     var frameBudget = 1000.0 / 60
+    var adaptiveScale = false
     private var scale = RenderScale()
     var renderScale: Double { scale.value }
     private var sprites: OpenGLCanvas?
@@ -176,7 +177,7 @@ final class OpenGLGraphics: Graphics {
         collectTiming()
         let timed = !queryUsed[queryIndex]
         if case .scene = stage {
-            scale.adapt(gpu: gpuMilliseconds, budget: frameBudget)
+            scale.adapt(gpu: gpuMilliseconds, budget: frameBudget, enabled: adaptiveScale)
             scenery?.scale = scale.value
         }
         if timed { glBeginQuery(GLenum(GL_TIME_ELAPSED), queries[queryIndex]) }
@@ -255,7 +256,7 @@ final class OpenGLScenery {
     private var mirrored = Target()
 
     init() {
-        guard let sky = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslSkyFragment),
+        guard let sky = OpenGLGraphics.link(Shading.glslFarVertex, Shading.glslSkyFragment),
               let mesh = OpenGLGraphics.link(Shading.glslMeshVertex, Shading.glslMeshFragment),
               let water = OpenGLGraphics.link(Shading.glslMeshVertex, Shading.glslWaterFragment),
               let tone = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslToneFragment),
@@ -480,6 +481,16 @@ final class OpenGLScenery {
         glBindVertexArray(0)
     }
 
+    private func drawFar(_ program: GLuint) {
+        glDisable(GLenum(GL_BLEND))
+        glEnable(GLenum(GL_DEPTH_TEST))
+        glDepthFunc(GLenum(GL_LEQUAL))
+        glDepthMask(GLboolean(GL_FALSE))
+        screen(program)
+        glDepthFunc(GLenum(GL_LESS))
+        glDepthMask(GLboolean(GL_TRUE))
+    }
+
     private func screen(_ program: GLuint) {
         glUseProgram(program)
         glBindVertexArray(emptyArray)
@@ -545,6 +556,7 @@ final class OpenGLScenery {
         func run(_ slot: FeatureSlot, depth: Bool) {
             guard let context else { return }
             context.hasDepth = depth
+            context.far = slot == .sky
             for feature in features.using(slot) {
                 context.feature = feature
                 feature.encode(slot, context)
@@ -562,13 +574,10 @@ final class OpenGLScenery {
             glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[1])
             glDepthMask(GLboolean(GL_TRUE))
             glClear(GLbitfield(GL_DEPTH_BUFFER_BIT))
-            glDisable(GLenum(GL_DEPTH_TEST))
-            glDepthMask(GLboolean(GL_FALSE))
-            screen(sky)
             glEnable(GLenum(GL_DEPTH_TEST))
-            glDepthMask(GLboolean(GL_TRUE))
             glUseProgram(mesh)
             drawMeshes(scene, .reflection, width: width, height: height)
+            drawFar(sky)
         }
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
         glViewport(0, 0, GLsizei(width), GLsizei(height))
@@ -577,13 +586,17 @@ final class OpenGLScenery {
         glClear(GLbitfield(GL_DEPTH_BUFFER_BIT))
         glDisable(GLenum(GL_DEPTH_TEST))
         glDepthMask(GLboolean(GL_FALSE))
-        if spaceWork?.drawSky(scene) != true { screen(sky) }
-        run(.sky, depth: true)
+        let spaceSky = spaceWork?.drawSky(scene) == true
         glEnable(GLenum(GL_DEPTH_TEST))
         glDepthMask(GLboolean(GL_TRUE))
         glUseProgram(mesh)
         drawMeshes(scene, .main, width: width, height: height)
         spaceWork?.drawLooks(scene, width: width, height: height) { self.drawItem(scene, $0) }
+        if !spaceSky { drawFar(sky) }
+        run(.sky, depth: true)
+        glEnable(GLenum(GL_DEPTH_TEST))
+        glDepthMask(GLboolean(GL_TRUE))
+        glDepthFunc(GLenum(GL_LESS))
         run(.opaque, depth: true)
         if scene.hasWater {
             resolve(into: behind, width: width, height: height)

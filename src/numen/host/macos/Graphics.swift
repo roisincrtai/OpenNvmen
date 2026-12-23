@@ -11,6 +11,7 @@ protocol Graphics: AnyObject {
     var retina: Bool { get }
     var gpuMilliseconds: Double { get }
     var frameBudget: Double { get set }
+    var adaptiveScale: Bool { get set }
     var renderScale: Double { get }
     func draw(_ stage: Stage) -> Bool
     func read(_ stage: Stage) -> Pixels?
@@ -56,7 +57,11 @@ struct RenderScale {
     private var checked = Date()
     private var settled = false
 
-    mutating func adapt(gpu: Double, budget: Double) {
+    mutating func adapt(gpu: Double, budget: Double, enabled: Bool) {
+        guard enabled else {
+            value = 1
+            return
+        }
         let now = Date()
         guard now.timeIntervalSince(checked) >= (settled ? 3 : 1), gpu > 0, budget > 0 else { return }
         checked = now

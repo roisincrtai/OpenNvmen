@@ -197,6 +197,7 @@ final class MetalFeatureContext: FeatureContext {
     var encoder: MTLRenderCommandEncoder?
     var hasDepth = false
     var samples = 1
+    var far = false
     var sceneDepth: MTLTexture?
     var sceneColour: MTLTexture?
     private var computeEncoder: MTLComputeCommandEncoder?
@@ -229,7 +230,7 @@ final class MetalFeatureContext: FeatureContext {
         guard let encoder, let d = pipeline as? FeatureDescription, vertexCount > 0, instanceCount > 0,
               let made = features.render(d, depth: hasDepth, samples: samples, wait: wait) else { return }
         encoder.setRenderPipelineState(made)
-        if hasDepth, let state = features.depthState(test: d.depthTest, write: d.depthWrite) { encoder.setDepthStencilState(state) }
+        if hasDepth, let state = features.depthState(test: d.depthTest || far, write: d.depthWrite && !far) { encoder.setDepthStencilState(state) }
         encoder.setVertexBytes(&frame, length: frame.count * 4, index: 1)
         encoder.setFragmentBytes(&frame, length: frame.count * 4, index: 1)
         for (i, b) in bytes.prefix(1).enumerated() {

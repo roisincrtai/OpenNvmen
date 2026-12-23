@@ -31,6 +31,7 @@ final class MetalGraphics: Graphics {
     private let pipeline: MTLRenderPipelineState
     private var scenery: MetalScenery?
     var frameBudget = 1000.0 / 60
+    var adaptiveScale = false
     private var scale = RenderScale()
     var renderScale: Double { scale.value }
     private var sprites: MetalCanvas?
@@ -207,7 +208,7 @@ final class MetalGraphics: Graphics {
         let ahead = self.ahead
         drawable.addPresentedHandler { _ in ahead.signal() }
         if case .scene = stage {
-            scale.adapt(gpu: gpuMilliseconds, budget: frameBudget)
+            scale.adapt(gpu: gpuMilliseconds, budget: frameBudget, enabled: adaptiveScale)
             scenery?.scale = scale.value
         }
         _ = encode(stage, into: drawable.texture, on: commands)
@@ -259,6 +260,7 @@ final class MetalScenery {
     private var noShadow: MTLTexture?
     private let depthOn: MTLDepthStencilState?
     private let depthOff: MTLDepthStencilState?
+    private let depthFar: MTLDepthStencilState?
     private var buffers: [ObjectIdentifier: (vertices: MTLBuffer, indices: MTLBuffer, revision: Int)] = [:]
     private var spaceWork: MetalSpace?
     private var size = (width: 0, height: 0)
@@ -286,6 +288,10 @@ final class MetalScenery {
         off.depthCompareFunction = .always
         off.isDepthWriteEnabled = false
         depthOff = device.makeDepthStencilState(descriptor: off)
+        let far = MTLDepthStencilDescriptor()
+        far.depthCompareFunction = .lessEqual
+        far.isDepthWriteEnabled = false
+        depthFar = device.makeDepthStencilState(descriptor: far)
         let options = MTLCompileOptions()
         if #available(macOS 15.0, *) {
             options.mathMode = .fast
@@ -313,8 +319,8 @@ final class MetalScenery {
                 return nil
             }
         }
-        sky = make("screen_vertex", "sky_fragment", .rgba16Float, samples: multisamples, depth: true)
-        skyReflected = make("screen_vertex", "sky_fragment", .rgba16Float, samples: 1, depth: true)
+        sky = make("far_vertex", "sky_fragment", .rgba16Float, samples: multisamples, depth: true)
+        skyReflected = make("far_vertex", "sky_fragment", .rgba16Float, samples: 1, depth: true)
         mesh = make("mesh_vertex", "mesh_fragment", .rgba16Float, samples: multisamples, depth: true)
         meshReflected = make("mesh_vertex", "mesh_fragment", .rgba16Float, samples: 1, depth: true)
         water = make("mesh_vertex", "water_fragment", .rgba16Float, samples: multisamples, depth: true)
@@ -440,6 +446,7 @@ final class MetalScenery {
         func run(_ slot: FeatureSlot, _ encoder: MTLRenderCommandEncoder, depth: Bool, samples: Int = 1) {
             guard let context else { return }
             context.encoder = encoder
+            context.far = slot == .sky
             context.hasDepth = depth
             context.samples = samples
             for feature in features.using(slot) {
@@ -481,12 +488,12 @@ final class MetalScenery {
             if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                 bindFrame(&reflected, encoder)
                 encoder.setFragmentTexture(lightMap, index: 2)
-                encoder.setRenderPipelineState(skyReflected)
-                encoder.setDepthStencilState(depthOff)
-                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
                 encoder.setRenderPipelineState(meshReflected)
                 encoder.setDepthStencilState(depthOn)
                 drawMeshes(scene, encoder, .reflection, width: width, height: height)
+                encoder.setRenderPipelineState(skyReflected)
+                encoder.setDepthStencilState(depthFar)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
                 encoder.endEncoding()
             }
         }
@@ -508,17 +515,20 @@ final class MetalScenery {
         if let encoder = commands.makeRenderCommandEncoder(descriptor: opaque) {
             bindFrame(&frame, encoder)
             encoder.setFragmentTexture(lightMap, index: 2)
-            if spaceWork?.drawSky(scene, encoder, &space) != true {
-                encoder.setRenderPipelineState(sky)
-                encoder.setDepthStencilState(depthOff)
-                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-            }
-            run(.sky, encoder, depth: true, samples: multisamples)
+            let spaceSky = spaceWork?.drawSky(scene, encoder, &space) == true
             encoder.setFragmentTexture(lightMap, index: 2)
             encoder.setRenderPipelineState(mesh)
             encoder.setDepthStencilState(depthOn)
             drawMeshes(scene, encoder, .main, width: width, height: height)
             spaceWork?.drawLooks(scene, encoder, &space, width: width, height: height) { self.buffers(for: $0) }
+            if !spaceSky {
+                bindFrame(&frame, encoder)
+                encoder.setRenderPipelineState(sky)
+                encoder.setDepthStencilState(depthFar)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            }
+            run(.sky, encoder, depth: true, samples: multisamples)
+            encoder.setFragmentTexture(lightMap, index: 2)
             run(.opaque, encoder, depth: true, samples: multisamples)
             encoder.endEncoding()
         }

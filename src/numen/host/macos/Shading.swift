@@ -674,6 +674,14 @@ enum Shading {
         return out;
     }
 
+    vertex Screen far_vertex(uint id [[vertex_id]]) {
+        float2 corners[3] = { float2(-1.0, -1.0), float2(3.0, -1.0), float2(-1.0, 3.0) };
+        Screen out;
+        out.clip = float4(corners[id], 1.0, 1.0);
+        out.ndc = corners[id];
+        return out;
+    }
+
     fragment float4 sky_fragment(Screen in [[stage_in]], constant Frame &frame [[buffer(1)]]) {
         return float4(skyWithClouds(frame, viewRay(frame, in.ndc), 1.0), 1.0);
     }
@@ -775,6 +783,15 @@ enum Shading {
         vec2 corners[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
         ndc = corners[gl_VertexID];
         gl_Position = vec4(ndc, 0.0, 1.0);
+    }
+    """)
+
+    static let glslFarVertex = join(glslPrelude, types, glslBlocks, functions, """
+    out vec2 ndc;
+    void main() {
+        vec2 corners[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+        ndc = corners[gl_VertexID];
+        gl_Position = vec4(ndc, 1.0, 1.0);
     }
     """)
 

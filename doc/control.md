@@ -97,6 +97,7 @@ An unknown mode, a sample count outside 1 to 64, and a negative time are errors.
 | `--graphics metal` or `opengl` | the back end, Metal when left out |
 | `--size WIDTHxHEIGHT` | the window's content size in points, 960x540 when left out |
 | `--resolution points` or `retina` | one pixel per point, or the display's full pixel density; when left out, pictures, scenes and canvases draw at full density and light-traced stages one pixel per point |
+| `--render-scale full` or `adaptive` | a scene renders at the drawable's full size (the default), or lets the render size shrink to six tenths when the GPU needs more than 80% of a frame; screenshots are always full size |
 
 ## Audio commands
 
