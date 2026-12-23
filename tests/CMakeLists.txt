@@ -16,3 +16,4 @@ endif()
 
 add_subdirectory(scene)
 add_subdirectory(animation)
+add_subdirectory(asset)

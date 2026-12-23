@@ -1,0 +1,60 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Open Numen test data"
+  },
+  "extensionsUsed": ["KHR_lights_punctual"],
+  "scene": 0,
+  "scenes": [
+    { "name": "Main", "nodes": [0] },
+    { "name": "Map view", "nodes": [4] }
+  ],
+  "nodes": [
+    { "name": "World", "translation": [10, 0, 0], "children": [1, 2, 5] },
+    { "name": "Camera rig", "rotation": [0, 0.70710678, 0, 0.70710678], "children": [3] },
+    {
+      "name": "Sun",
+      "rotation": [-0.38268343, 0, 0, 0.92387953],
+      "extensions": { "KHR_lights_punctual": { "light": 0 } }
+    },
+    { "name": "Eye", "translation": [0, 1.5, 4], "camera": 0 },
+    { "name": "Ortho", "translation": [0, 50, 0], "rotation": [-0.70710678, 0, 0, 0.70710678], "camera": 1 },
+    {
+      "name": "Lamp post",
+      "matrix": [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 3, 0, -2, 1],
+      "children": [6]
+    },
+    {
+      "name": "Lamp",
+      "translation": [0, 4, 0],
+      "extensions": { "KHR_lights_punctual": { "light": 2 } },
+      "children": [7]
+    },
+    {
+      "name": "Bulb",
+      "scale": [0.5, 0.5, 0.5],
+      "extensions": { "KHR_lights_punctual": { "light": 1 } }
+    }
+  ],
+  "cameras": [
+    {
+      "name": "Eye camera",
+      "type": "perspective",
+      "perspective": { "yfov": 0.8, "aspectRatio": 1.5, "znear": 0.05, "zfar": 500 }
+    },
+    {
+      "name": "Map camera",
+      "type": "orthographic",
+      "orthographic": { "xmag": 20, "ymag": 10, "znear": 0.1, "zfar": 100 }
+    }
+  ],
+  "extensions": {
+    "KHR_lights_punctual": {
+      "lights": [
+        { "name": "Sunlight", "type": "directional", "color": [1, 0.95, 0.9], "intensity": 3 },
+        { "name": "Bulb light", "type": "point", "color": [1, 0.5, 0.25], "intensity": 40, "range": 12 },
+        { "name": "Lamp light", "type": "spot", "intensity": 200, "spot": { "innerConeAngle": 0.2, "outerConeAngle": 0.5 } }
+      ]
+    }
+  }
+}
