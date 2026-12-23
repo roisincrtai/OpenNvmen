@@ -151,4 +151,21 @@ void packDraw(const Material &material, const Transform &transform, const Camera
     while (out < start + kDrawFloats) *out++ = 0;
 }
 
+bool overlaps(const Bounds3 &bounds, const Transform &transform, const Mat4 &viewProjection) {
+    if (bounds.empty()) return true;
+    Mat4 m = viewProjection * transform.matrix();
+    int left = 0, right = 0, below = 0, above = 0, behind = 0;
+    for (int corner = 0; corner < 8; ++corner) {
+        Vec4 p{corner & 1 ? bounds.upper.x : bounds.lower.x, corner & 2 ? bounds.upper.y : bounds.lower.y,
+               corner & 4 ? bounds.upper.z : bounds.lower.z, 1};
+        Vec4 c = m * p;
+        left += c.x < -c.w;
+        right += c.x > c.w;
+        below += c.y < -c.w;
+        above += c.y > c.w;
+        behind += c.w <= 0;
+    }
+    return left < 8 && right < 8 && below < 8 && above < 8 && behind < 8;
+}
+
 }

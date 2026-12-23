@@ -200,6 +200,36 @@ MeshData terrain(const procedural::Heightfield &field, Vec3 towardSun) {
     return mesh;
 }
 
+std::vector<MeshData> terrainTiles(const procedural::Heightfield &field, Vec3 towardSun, int tiles) {
+    tiles = std::clamp(tiles, 1, std::max(std::min(field.columns, field.rows) - 1, 1));
+    auto light = procedural::sunVisibility(field, towardSun);
+    auto open = procedural::occlusion(field, field.spacing * 24);
+    std::vector<MeshData> out;
+    auto edge = [](int n, int tiles, int k) { return (n - 1) * k / tiles; };
+    for (int tr = 0; tr < tiles; ++tr)
+        for (int tc = 0; tc < tiles; ++tc) {
+            int c0 = edge(field.columns, tiles, tc), c1 = edge(field.columns, tiles, tc + 1);
+            int r0 = edge(field.rows, tiles, tr), r1 = edge(field.rows, tiles, tr + 1);
+            MeshData mesh;
+            mesh.vertices.reserve(static_cast<std::size_t>((c1 - c0 + 1) * (r1 - r0 + 1)) * kVertexFloats);
+            for (int r = r0; r <= r1; ++r)
+                for (int c = c0; c <= c1; ++c) {
+                    std::size_t i = static_cast<std::size_t>(r) * static_cast<std::size_t>(field.columns) + static_cast<std::size_t>(c);
+                    Vertex v;
+                    v.position = field.position(c, r);
+                    v.normal = field.normal(c, r);
+                    v.albedo = {1, 1, 1};
+                    v.roughness = 0.85f;
+                    v.sunlight = light[i];
+                    v.occlusion = open[i];
+                    mesh.add(v);
+                }
+            stitch(mesh, c1 - c0, r1 - r0);
+            out.push_back(std::move(mesh));
+        }
+    return out;
+}
+
 MeshData water(const procedural::Heightfield *floor, float level, Vec2 centre, Vec2 size, int columns, int rows, Vec3 towardSun) {
     MeshData mesh;
     columns = std::max(columns, 1);

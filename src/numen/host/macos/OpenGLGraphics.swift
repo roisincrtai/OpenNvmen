@@ -263,7 +263,7 @@ final class OpenGLScenery {
         return name
     }
 
-    private func renderShadows(_ scene: Scene) -> GLuint {
+    private func renderShadows(_ scene: Scene, width: Int, height: Int) -> GLuint {
         guard scene.shadows else { return noShadow }
         let size = scene.shadowSize
         if shadowSize != size {
@@ -281,7 +281,7 @@ final class OpenGLScenery {
         glDepthMask(GLboolean(GL_TRUE))
         glClear(GLbitfield(GL_DEPTH_BUFFER_BIT))
         glUseProgram(shadow)
-        drawMeshes(scene, water: false, shadowPass: true)
+        drawMeshes(scene, .shadow, width: width, height: height)
         return shadowMap
     }
 
@@ -384,8 +384,8 @@ final class OpenGLScenery {
         glBindBuffer(GLenum(GL_UNIFORM_BUFFER), 0)
     }
 
-    private func drawMeshes(_ scene: Scene, water: Bool, shadowPass: Bool = false) {
-        for item in scene.meshes where item.water == water && item.indexCount > 0 && item.visible && (!shadowPass || item.castsShadow) {
+    private func drawMeshes(_ scene: Scene, _ pass: Scene.Pass, width: Int, height: Int) {
+        for item in scene.drawn(pass, width: width, height: height) {
             let found = arrays(for: item)
             upload(scene.drawConstants(item), to: drawBuffer)
             glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 1, drawBuffer)
@@ -417,7 +417,7 @@ final class OpenGLScenery {
         glDepthFunc(GLenum(GL_LESS))
         upload(scene.frameConstants(width: width, height: height, depth: .MinusOneToOne, ySign: -1, reflection: false), to: frameBuffers[0])
         glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
-        let lightMap = renderShadows(scene)
+        let lightMap = renderShadows(scene, width: width, height: height)
         glActiveTexture(GLenum(GL_TEXTURE2))
         glBindTexture(GLenum(GL_TEXTURE_2D), lightMap)
         glActiveTexture(GLenum(GL_TEXTURE0))
@@ -434,7 +434,7 @@ final class OpenGLScenery {
             glEnable(GLenum(GL_DEPTH_TEST))
             glDepthMask(GLboolean(GL_TRUE))
             glUseProgram(mesh)
-            drawMeshes(scene, water: false)
+            drawMeshes(scene, .reflection, width: width, height: height)
         }
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
         glViewport(0, 0, GLsizei(width), GLsizei(height))
@@ -447,7 +447,7 @@ final class OpenGLScenery {
         glEnable(GLenum(GL_DEPTH_TEST))
         glDepthMask(GLboolean(GL_TRUE))
         glUseProgram(mesh)
-        drawMeshes(scene, water: false)
+        drawMeshes(scene, .main, width: width, height: height)
         if scene.hasWater {
             resolve(into: behind, width: width, height: height)
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
@@ -456,7 +456,7 @@ final class OpenGLScenery {
             glBindTexture(GLenum(GL_TEXTURE_2D), scene.reflects ? mirrored.colour : behind.colour)
             glActiveTexture(GLenum(GL_TEXTURE1))
             glBindTexture(GLenum(GL_TEXTURE_2D), behind.colour)
-            drawMeshes(scene, water: true)
+            drawMeshes(scene, .water, width: width, height: height)
             glActiveTexture(GLenum(GL_TEXTURE1))
             glBindTexture(GLenum(GL_TEXTURE_2D), 0)
         }

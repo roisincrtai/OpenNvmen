@@ -60,6 +60,24 @@ public final class Scene {
         return mesh
     }
 
+    enum Pass { case shadow, reflection, main, water }
+
+    func drawn(_ pass: Pass, width: Int, height: Int) -> [Mesh] {
+        let camera = view
+        let aspect = Float(width) / Float(max(height, 1))
+        var matrix = camera.viewProjection(aspect, .ZeroToOne)
+        if pass == .shadow {
+            matrix = numen.render.lightViewProjection(environment, camera, .ZeroToOne)
+        } else if pass == .reflection {
+            matrix = matrix * numen.render.mirror(water.level)
+        }
+        return meshes.filter { item in
+            guard item.indexCount > 0, item.visible, item.water == (pass == .water) else { return false }
+            if pass == .shadow && !item.castsShadow { return false }
+            return item.material.followsCamera || numen.render.overlaps(item.data.bounds, item.transform, matrix)
+        }
+    }
+
     public var view: Camera {
         followsPath && !path.empty() ? path.sample(Float(time), camera) : camera
     }

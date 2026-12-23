@@ -73,6 +73,7 @@ MeshData cylinder(float radius, float height, int segments, Vec3 albedo, float r
 MeshData cone(float radius, float height, int segments, Vec3 albedo, float roughness);
 MeshData plane(Vec2 centre, Vec2 size, int columns, int rows, Vec3 albedo, float roughness);
 MeshData terrain(const procedural::Heightfield &field, Vec3 towardSun);
+std::vector<MeshData> terrainTiles(const procedural::Heightfield &field, Vec3 towardSun, int tiles);
 MeshData water(const procedural::Heightfield *floor, float level, Vec2 centre, Vec2 size, int columns, int rows, Vec3 towardSun);
 MeshData ocean(float spacing, float radius, int segments, float growth);
 

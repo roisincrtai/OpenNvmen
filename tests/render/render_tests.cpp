@@ -124,6 +124,15 @@ void meshes() {
         lightOk = lightOk && x.sunlight >= 0 && x.sunlight <= 1 && x.occlusion >= 0 && x.occlusion <= 1;
     }
     check(lightOk, "terrain vertices carry sunlight and occlusion in [0, 1]");
+    std::vector<MeshData> tiles = terrainTiles(field, normalize(Vec3{1, 1, 0}), 4);
+    std::size_t tileTriangles = 0;
+    bool tilesValid = tiles.size() == 16;
+    for (const MeshData &tile : tiles) {
+        tileTriangles += tile.triangleCount();
+        tilesValid = tilesValid && indicesValid(tile);
+    }
+    check(tilesValid && tileTriangles == t.triangleCount(), "terrain tiles cover the same triangles as one terrain mesh");
+    check(near(tiles[5].vertex(0).position, tiles[4].vertex(8).position), "neighbouring tiles share their edge");
     MeshData w = water(&field, 10, {0, 0}, {800, 800}, 16, 16, normalize(Vec3{1, 1, 0}));
     Vertex centre = w.vertex(8 * 17 + 8);
     check(near(centre.depth, 10 - field.sample({0, 0}), 1e-3f) && near(centre.position.y, 10), "a water vertex knows the depth beneath it");
@@ -186,6 +195,17 @@ void frames() {
     packDraw(material, t, camera, d.data());
     check(d[12] == 2 && d[13] == 3 && d[14] == 4 && d[15] == 1, "the model matrix leads the draw constants");
     check(d[16] == 8 && d[17] == -8 && d[18] == 1 && d[19] == 2, "the draw knows its anchor, displacement and shading");
+
+    Camera eye;
+    eye.position = {0, 0, 0};
+    eye.target = {0, 0, -1};
+    Mat4 vp = eye.viewProjection(16.0f / 9, ClipDepth::ZeroToOne);
+    Bounds3 ahead{{-1, -1, -12}, {1, 1, -10}}, behindEye{{-1, -1, 10}, {1, 1, 12}}, aside{{500, -1, -12}, {502, 1, -10}};
+    check(overlaps(ahead, Transform{}, vp), "a box ahead of the camera is drawn");
+    check(!overlaps(behindEye, Transform{}, vp), "a box behind the camera is skipped");
+    check(!overlaps(aside, Transform{}, vp), "a box far to the side is skipped");
+    check(overlaps(aside, Transform{{-501, 0, 0}, Quat{}, {1, 1, 1}}, vp), "a moved box is tested where it is");
+    check(overlaps(Bounds3{{-1000, -1, -1000}, {1000, 1, 1000}}, Transform{}, vp), "a box around the camera is drawn");
 }
 
 }

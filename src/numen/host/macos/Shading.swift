@@ -285,15 +285,23 @@ enum Shading {
         float3 ambient = albedo * (1.0 - metalness) * skyAmbient(F_PASS n) * occlusion;
         float3 r = reflect(-v, n);
         r.y = abs(r.y);
-        float3 shine = schlick(f0, nv) * skyRadiance(F_PASS r, 0.0) * occlusion * (1.0 - roughness) * (1.0 - roughness);
+        float gloss = occlusion * (1.0 - roughness) * (1.0 - roughness);
+        float3 shine = gloss > 0.004 ? schlick(f0, nv) * skyRadiance(F_PASS r, 0.0) * gloss : float3(0.0, 0.0, 0.0);
         return direct + ambient + shine;
     }
 
-    float4 terrainAlbedo(DRAW_ARGS float3 p, float3 n) {
+    float4 terrainAlbedo(DRAW_ARGS float3 p, float3 n, float dist) {
         float2 q = p.xz * D.detail.y;
         float3 broad = noised(p.xz * 0.0021);
-        float3 mid = fractalNoise(q * 0.25, 3);
-        float3 fine = noised(q * 3.1);
+        float3 mid = float3(0.0, 0.0, 0.0);
+        float3 fine = float3(0.0, 0.0, 0.0);
+        if (dist < 6000.0) {
+            float closeness = 1.0 - smoothstep(3000.0, 6000.0, dist);
+            mid = fractalNoise(q * 0.25, 3) * closeness;
+            if (dist < 1500.0) {
+                fine = noised(q * 3.1) * (1.0 - smoothstep(700.0, 1500.0, dist));
+            }
+        }
         float upness = n.y;
         float h = p.y + broad.x * 70.0 + mid.x * 14.0;
         float t = clamp(broad.x * 0.9 + 0.5 + mid.x * 0.3, 0.0, 1.0);
@@ -329,7 +337,7 @@ enum Shading {
         float3 normal = normalize(n);
         float3 colour;
         if (D.place.w > 0.5) {
-            float4 look = terrainAlbedo(D_PASS p, normal);
+            float4 look = terrainAlbedo(D_PASS p, normal, dist);
             float3 bumped = detailNormal(D_PASS p, normal, dist);
             colour = lightSurface(F_PASS p, bumped, look.xyz * albedo, look.w, 0.0, material.z, material.w);
         } else {
@@ -646,7 +654,7 @@ enum Shading {
         out.world = p.world;
         out.normal = p.normal;
         out.albedo = float3(v.albedo);
-        out.material = float4(v.roughness, v.metalness, v.sunlight, v.occlusion);
+        out.material = float4(v.roughness, v.metalness, v.sunlight * cloudShadow(frame, p.world), v.occlusion);
         out.depth = v.depth;
         out.base = p.base;
         out.lift = p.lift;
@@ -666,7 +674,8 @@ enum Shading {
             discard_fragment();
         }
         float4 material = in.material;
-        material.z *= shadowFactor(frame, in.world, normalize(in.normal) SHADOW_PASS) * cloudShadow(frame, in.world);
+        float3 facing = normalize(in.normal);
+        material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shadowFactor(frame, in.world, facing SHADOW_PASS);
         return float4(shadeMesh(frame, draw, in.world, in.normal, in.albedo, material), 1.0);
     }
 
@@ -677,7 +686,7 @@ enum Shading {
         WaterPrep w = prepareWater(frame, in.world, in.base, in.depth, in.clip.xy);
         float3 reflected = frame.water.y > 0.5 ? reflection.sample(linear, w.reflectUV).xyz : w.sky;
         float3 behind = scene.sample(linear, w.refractUV).xyz;
-        float sunlight = in.material.z * shadowFactor(frame, in.world, float3(0.0, 1.0, 0.0) SHADOW_PASS) * cloudShadow(frame, in.world);
+        float sunlight = in.material.z * shadowFactor(frame, in.world, float3(0.0, 1.0, 0.0) SHADOW_PASS);
         float3 colour = shadeWater(frame, w, in.world, in.base, in.lift, in.depth, sunlight, reflected, behind);
         return float4(colour, 1.0);
     }
@@ -755,7 +764,7 @@ enum Shading {
         vWorld = p.world;
         vNormal = p.normal;
         vAlbedo = albedo;
-        vMaterial = material;
+        vMaterial = vec4(material.xy, material.z * cloudShadow(p.world), material.w);
         vDepth = depth;
         vBase = p.base;
         vLift = p.lift;
@@ -794,7 +803,8 @@ enum Shading {
             discard;
         }
         vec4 material = vMaterial;
-        material.z *= shadowFactor(vWorld, normalize(vNormal)) * cloudShadow(vWorld);
+        vec3 facing = normalize(vNormal);
+        material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shadowFactor(vWorld, facing);
         result = vec4(shadeMesh(vWorld, vNormal, vAlbedo, material), 1.0);
     }
     """)
@@ -806,7 +816,7 @@ enum Shading {
         WaterPrep w = prepareWater(vWorld, vBase, vDepth, gl_FragCoord.xy);
         vec3 reflected = frame.water.y > 0.5 ? texture(reflection, w.reflectUV).xyz : w.sky;
         vec3 behind = texture(scene, w.refractUV).xyz;
-        float sunlight = vMaterial.z * shadowFactor(vWorld, vec3(0.0, 1.0, 0.0)) * cloudShadow(vWorld);
+        float sunlight = vMaterial.z * shadowFactor(vWorld, vec3(0.0, 1.0, 0.0));
         result = vec4(shadeWater(w, vWorld, vBase, vLift, vDepth, sunlight, reflected, behind), 1.0);
     }
     """)

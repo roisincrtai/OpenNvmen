@@ -261,8 +261,8 @@ final class MetalScenery {
         return (vertices, indices)
     }
 
-    private func drawMeshes(_ scene: Scene, _ encoder: MTLRenderCommandEncoder, water: Bool, shadowPass: Bool = false) {
-        for item in scene.meshes where item.water == water && item.indexCount > 0 && item.visible && (!shadowPass || item.castsShadow) {
+    private func drawMeshes(_ scene: Scene, _ encoder: MTLRenderCommandEncoder, _ pass: Scene.Pass, width: Int, height: Int) {
+        for item in scene.drawn(pass, width: width, height: height) {
             guard let found = buffers(for: item) else { continue }
             var draw = scene.drawConstants(item)
             encoder.setVertexBuffer(found.vertices, offset: 0, index: 0)
@@ -296,7 +296,7 @@ final class MetalScenery {
                 bindFrame(&frame, encoder)
                 encoder.setRenderPipelineState(shadow)
                 encoder.setDepthStencilState(depthOn)
-                drawMeshes(scene, encoder, water: false, shadowPass: true)
+                drawMeshes(scene, encoder, .shadow, width: width, height: height)
                 encoder.endEncoding()
             }
             lightMap = map
@@ -319,7 +319,7 @@ final class MetalScenery {
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
                 encoder.setRenderPipelineState(meshReflected)
                 encoder.setDepthStencilState(depthOn)
-                drawMeshes(scene, encoder, water: false)
+                drawMeshes(scene, encoder, .reflection, width: width, height: height)
                 encoder.endEncoding()
             }
         }
@@ -340,7 +340,7 @@ final class MetalScenery {
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.setRenderPipelineState(mesh)
             encoder.setDepthStencilState(depthOn)
-            drawMeshes(scene, encoder, water: false)
+            drawMeshes(scene, encoder, .main, width: width, height: height)
             encoder.endEncoding()
         }
         if hasWater {
@@ -359,7 +359,7 @@ final class MetalScenery {
                 encoder.setFragmentTexture(scene.reflects ? mirrored : behind, index: 0)
                 encoder.setFragmentTexture(behind, index: 1)
                 encoder.setFragmentTexture(lightMap, index: 2)
-                drawMeshes(scene, encoder, water: true)
+                drawMeshes(scene, encoder, .water, width: width, height: height)
                 encoder.endEncoding()
             }
         }
