@@ -3,8 +3,12 @@ module NumenRender {
     header "light.hpp"
     header "mesh.hpp"
     header "frame.hpp"
+<<<<<<< HEAD
     header "look.hpp"
     header "space.hpp"
+=======
+    header "sprites.hpp"
+>>>>>>> 3d29101 (wip 2D)
     requires cplusplus
     export *
 }

@@ -30,6 +30,7 @@ final class MetalGraphics: Graphics {
     private let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
     private var scenery: MetalScenery?
+    private var sprites: MetalCanvas?
     private let timing = NSLock()
     private var timings = Timings()
 
@@ -115,6 +116,9 @@ final class MetalGraphics: Graphics {
         case .scene(let scene):
             if scenery == nil { scenery = MetalScenery(device: device) }
             scenery?.encode(scene, into: texture, on: commands)
+        case .canvas(let canvas):
+            if sprites == nil { sprites = MetalCanvas(device: device) }
+            sprites?.encode(canvas, into: texture, on: commands)
         }
     }
 

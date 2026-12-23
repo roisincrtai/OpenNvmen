@@ -1,6 +1,7 @@
 #include "audio/engine.hpp"
 
 #include "audio/mixer.hpp"
+#include "audio/synth.hpp"
 
 #include "libnxdevice/nxdevice.hpp"
 
@@ -156,6 +157,20 @@ bool Engine::load(const std::string &name, const std::string &path, int maxVoice
     auto sound = decode(path, s.rate(), &problem);
     if (!sound) {
         s.error = problem;
+        return false;
+    }
+    sound->name = name;
+    sound->maxVoices = std::max(maxVoices, 0);
+    s.sounds[name] = sound;
+    return true;
+}
+
+bool Engine::synthesize(const std::string &name, const Tones &tones, int maxVoices) {
+    State &s = *state_;
+    std::vector<float> samples = audio::synthesize(tones, s.rate());
+    auto sound = makeSound(s.rate(), 1, samples);
+    if (!sound) {
+        s.error = "the sound could not be made";
         return false;
     }
     sound->name = name;

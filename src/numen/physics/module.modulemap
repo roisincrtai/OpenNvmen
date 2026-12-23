@@ -1,0 +1,6 @@
+module NumenPhysics2D {
+    header "tiles.hpp"
+    header "platformer.hpp"
+    requires cplusplus
+    export *
+}

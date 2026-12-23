@@ -3,6 +3,11 @@ target_link_libraries(numen_audio_tests PRIVATE numen_audio "-framework AudioToo
 target_compile_options(numen_audio_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME numen.audio COMMAND numen_audio_tests)
 
+add_executable(numen_audio_synth_tests synth_tests.cpp)
+target_link_libraries(numen_audio_synth_tests PRIVATE numen_audio)
+target_compile_options(numen_audio_synth_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME numen.audio.synth COMMAND numen_audio_synth_tests)
+
 add_executable(numen_audio_budget_tests budget_tests.cpp)
 target_link_libraries(numen_audio_budget_tests PRIVATE numen_audio)
 target_compile_options(numen_audio_budget_tests PRIVATE -Wall -Wextra -Wpedantic)

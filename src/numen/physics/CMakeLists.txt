@@ -8,7 +8,9 @@ add_library(numen_physics STATIC
     joints.cpp
     world.cpp
     solver.cpp
-    character.cpp)
+    character.cpp
+    tiles.cpp
+    platformer.cpp)
 target_include_directories(numen_physics PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(numen_physics PUBLIC numen_core)
 target_compile_features(numen_physics PUBLIC cxx_std_20)
@@ -19,7 +21,7 @@ endif()
 
 if(BUILD_TESTING)
     set(NUMEN_PHYSICS_TESTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/physics")
-    foreach(suite shapes tree collision queries dynamics joints character determinism stress)
+    foreach(suite shapes tree collision queries dynamics joints character determinism stress tiles platformer)
         add_executable(numen_physics_${suite}_tests "${NUMEN_PHYSICS_TESTS}/${suite}_tests.cpp")
         target_link_libraries(numen_physics_${suite}_tests PRIVATE numen_physics)
         target_compile_options(numen_physics_${suite}_tests PRIVATE -Wall -Wextra -Wpedantic)
