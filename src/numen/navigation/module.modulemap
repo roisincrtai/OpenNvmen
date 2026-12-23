@@ -3,3 +3,9 @@ module NumenNavigation {
     requires cplusplus
     export *
 }
+
+module NumenNavMesh {
+    header "navmesh.hpp"
+    requires cplusplus
+    export *
+}

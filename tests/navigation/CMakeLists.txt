@@ -2,3 +2,8 @@ add_executable(numen_navigation_tests navigation_tests.cpp)
 target_link_libraries(numen_navigation_tests PRIVATE numen_navigation)
 target_compile_options(numen_navigation_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME numen.navigation COMMAND numen_navigation_tests)
+
+add_executable(numen_navmesh_tests navmesh_tests.cpp)
+target_link_libraries(numen_navmesh_tests PRIVATE numen_navigation)
+target_compile_options(numen_navmesh_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME numen.navigation.navmesh COMMAND numen_navmesh_tests)

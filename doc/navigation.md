@@ -1,0 +1,80 @@
+# Navigation
+
+The navigation module, `numen_navigation` in `src/numen/navigation`, moves agents through a world: steering behaviours, navigation meshes built from level geometry, path queries on them, crowds of agents that avoid each other, grid and graph path search for 2D games, and behaviour trees, utility selection and state machines for deciding what to do. It depends only on `numen_core` and the standard library. Units are metres and seconds, Y is up.
+
+## Steering
+
+`steering.hpp` has the classic steering behaviours on a point-mass `Agent` (position, velocity, top speed and force, mass): seek, flee, arrive, pursue and evade with prediction, wander from a seeded smooth noise, separation, containment in a sphere, obstacle avoidance, formation slots and holding them, threat and sight cones, intercept aiming for projectiles, integration with force and speed limits, and banking into turns. Swift imports it as `NumenNavigation`.
+
+## Navigation meshes
+
+`navmesh.hpp` builds a navigation mesh, a set of convex polygons that cover the floor an agent of a given radius, height and climb can stand on. Swift imports it as `NumenNavMesh`.
+
+### Input
+
+`Geometry` collects triangles with an area id each (`kAreaGround` by default). A triangle's upper side is the one its normal `cross(b - a, c - a)` points to; only triangles facing up within the slope limit are walkable, so ceilings and walls never are. It has helpers for single triangles, meshes, quads, boxes with outward faces, and heightfields laid out like the physics heightfield (`z * columns + x` samples, scaled by `scale`, two triangles a cell).
+
+`BuildSettings`:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `cellSize` | 0.3 m | horizontal size of a voxel |
+| `cellHeight` | 0.2 m | vertical size of a voxel |
+| `agentRadius` | 0.6 m | the mesh keeps this far from walls and edges |
+| `agentHeight` | 2 m | the least headroom to stand |
+| `agentClimb` | 0.9 m | the highest step an agent walks up or down |
+| `maxSlopeDegrees` | 45 | the steepest walkable surface |
+| `minRegionCells` | 8 | islands smaller than this many cells are dropped |
+| `maxEdgeError` | 0.4 m | how far a simplified wall may stray from the voxel outline |
+| `maxEdgeLength` | 12 m | walls longer than this are split |
+| `maxVerticesPerPolygon` | 6 | 3 to 6 |
+| `tileSize` | 0 | 0 builds one tile over the geometry; otherwise the tile edge in metres |
+
+### The build
+
+`NavMeshBuilder` runs these steps for each tile, on the tile plus a border of `ceil(radius / cellSize) + 3` cells so that tiles meet cleanly:
+
+1. **Voxelization.** Each triangle is clipped against the rows and then the columns of the grid; the clipped piece in each column gives a solid span from its lowest to its highest point, in cell-height units. Spans in a column that touch are merged; the merged span takes the area of the higher top, or the larger area when the two tops are within the climb height. A triangle steeper than the slope limit has no area.
+2. **Filters.** An unwalkable span whose top is within climb height of a walkable span below it becomes walkable (kerbs, stair noses). A walkable span with a neighbour more than climb height lower, or with reachable neighbours spread more than climb height apart, is a ledge and is removed. A span with less than agent height of open space above is removed.
+3. **Open cells.** The open space above every walkable span becomes a cell with a floor and a headroom. Each cell is joined to the cell in each of its four neighbouring columns whose floor is within climb height and whose shared headroom is at least agent height, so a column can hold several floors (a bridge over a road).
+4. **Obstacles** mark the cells inside them unwalkable (see below).
+5. **Erosion.** A two-pass chamfer distance transform (2 along an axis, 3 along a diagonal) measures each cell's distance from the nearest unwalkable or missing neighbour; cells closer than the agent radius are removed, so the mesh is the space an agent's centre may occupy.
+6. **Area volumes** (`AreaVolume`: an outline in x and z, a height range and an area id) mark the cells inside them, for water, roads, mud or anything else that should cost more or less to cross.
+7. **Regions.** The cells are partitioned into monotone regions: each row is swept in x, a run of joined cells becomes a sweep, and a sweep continues the region below it only when that region meets this row through this sweep alone. Each region therefore has one run per row and no holes. Cells in the tile border get a border region for each side. Islands of joined regions smaller than `minRegionCells` are dropped unless they reach the tile border.
+8. **Contours.** Each region's outline is traced along cell edges, with each corner at the highest floor of the four cells around it and each edge labelled with the region on its other side. The outline keeps the corners where that label changes; walls (edges with nothing on the other side) are then refined by Douglas-Peucker to `maxEdgeError` and split where longer than `maxEdgeLength`. Edges between regions are never refined, so both regions see the same straight edge.
+9. **Polygons.** Each contour is triangulated by ear clipping (the ear with the shortest diagonal first), and the triangles are merged greedily, longest shared edge first, into convex polygons of at most `maxVerticesPerPolygon` corners. Corners are welded across regions, and polygons that share an edge become neighbours. An edge on the tile boundary is marked as an outside edge with its side.
+10. **Height samples.** The floor height of every cell is kept with the tile, so `NavMesh::height` follows hills and steps inside a large polygon instead of the flat plane through its corners.
+
+`BuildStatistics` counts spans, cells, regions, contours and polygons.
+
+### The mesh
+
+`NavMesh` holds tiles in slots. A polygon is named by a `PolyRef`: the tile slot's salt (16 bits), the slot (24 bits) and the polygon (24 bits). Replacing or removing a tile bumps its salt, so old references stop being `valid`. Each polygon keeps its corners, its area id, its flags (`kFlagWalk` by default, `kFlagDisabled` to shut it), and links to its neighbours:
+
+- **inside a tile**, from the shared edges;
+- **between tiles**, by matching each outside edge with the outside edges of the tile beyond it that lie on the same line, overlap along it and are within climb height of each other; the link keeps the overlapping part of the edge as `low` and `high`, so a polygon edge can open onto several polygons;
+- **off-mesh links** (below).
+
+Queries on one polygon: `contains` (in x and z), `height` (from the height samples, choosing the floor nearest the polygon's plane), `closestPoint`, `centre`, `bounds`, `portal` (the left and right ends of the opening a link crosses, as seen moving through it), and `polygonsIn` a box.
+
+### Off-mesh links
+
+`OffMeshLink` joins two points that the mesh does not: a **jump** across a gap or down a ledge, a **ladder**, or a **door**. It has a radius within which its ends snap to the nearest polygon, a direction (one-way or both ways), an area id for its cost and flags. Each link is a two-corner connection polygon in a tile of its own, linked from the polygon at its start (and from its end when it goes both ways), so path search treats it like any other polygon. `setLinkOpen(id, false)` closes a door by setting `kFlagDisabled`; `linkAttached` says whether both ends found the mesh. Links are attached again whenever a tile changes.
+
+### Tiles and runtime changes
+
+With `tileSize` set, the builder sorts the triangles into tiles (with the border overlap) and `build()` builds every tile. `addObstacle` (an upright cylinder or a box), `moveObstacle`, `removeObstacle`, `addAreaVolume` and `removeAreaVolume` mark the tiles they touch, and `update(mesh, most)` rebuilds up to `most` of them (all when 0) and swaps them into the mesh, which links them to their neighbours again. Obstacles block only the mesh, not the geometry: a crate dropped on the floor makes a hole the size of the crate plus the agent radius.
+
+```cpp
+using namespace numen::navigation;
+Geometry level;
+level.addHeightfield(columns, rows, heights, origin, scale);
+level.addBox({10, 1, 10}, {2, 1, 2});
+BuildSettings settings;
+settings.tileSize = 16;
+NavMeshBuilder builder(settings, level);
+NavMesh mesh = builder.build();
+mesh.addLink({.start = {8.5f, 0, 5}, .end = {15.5f, -1, 5}, .bidirectional = false});
+auto crate = builder.addObstacle(Obstacle::box({20, 0.5f, 20}, {0.5f, 0.5f, 0.5f}));
+builder.update(mesh);
+```
