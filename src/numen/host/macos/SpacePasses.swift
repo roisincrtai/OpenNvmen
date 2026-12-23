@@ -13,6 +13,9 @@ final class MetalSpace {
     private var down: MTLRenderPipelineState?
     private var up: MTLRenderPipelineState?
     private var tone: MTLRenderPipelineState?
+    private var bake: MTLRenderPipelineState?
+    private var glowCube: MTLTexture?
+    private var bakedKey: [Float] = []
     private let depthOn: MTLDepthStencilState?
     private let depthRead: MTLDepthStencilState?
     private let depthOff: MTLDepthStencilState?
@@ -77,11 +80,42 @@ final class MetalSpace {
         down = make("space_screen_vertex", "bloom_down_fragment", .rgba16Float, depth: false, blend: .Opaque)
         up = make("space_screen_vertex", "bloom_up_fragment", .rgba16Float, depth: false, blend: .Additive)
         tone = make("space_screen_vertex", "space_tone_fragment", .bgra8Unorm, depth: false, blend: .Opaque)
+        bake = make("space_screen_vertex", "space_bake_fragment", .rgba16Float, depth: false, blend: .Opaque)
+    }
+
+    func prepare(_ scene: Scene, _ commands: MTLCommandBuffer, _ space: inout [Float]) {
+        guard scene.space.enabled, let bake else { return }
+        let key = Array(space[0..<24])
+        if glowCube != nil && key == bakedKey { return }
+        let side = Int(numen.render.kSkyBakeSize)
+        if glowCube == nil {
+            let description = MTLTextureDescriptor.textureCubeDescriptor(pixelFormat: .rgba16Float, size: side, mipmapped: false)
+            description.usage = [.renderTarget, .shaderRead]
+            description.storageMode = .private
+            glowCube = device.makeTexture(descriptor: description)
+        }
+        guard let glowCube else { return }
+        for face in 0..<6 {
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = glowCube
+            pass.colorAttachments[0].slice = face
+            pass.colorAttachments[0].loadAction = .dontCare
+            pass.colorAttachments[0].storeAction = .store
+            guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+            var place: [Float] = [Float(face), Float(side), 0, 0]
+            encoder.setRenderPipelineState(bake)
+            encoder.setFragmentBytes(&space, length: space.count * 4, index: 3)
+            encoder.setFragmentBytes(&place, length: 16, index: 6)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
+        bakedKey = key
     }
 
     func drawSky(_ scene: Scene, _ encoder: MTLRenderCommandEncoder, _ space: inout [Float]) -> Bool {
-        guard scene.space.enabled, let sky else { return false }
+        guard scene.space.enabled, let sky, let glowCube else { return false }
         encoder.setFragmentBytes(&space, length: space.count * 4, index: 3)
+        encoder.setFragmentTexture(glowCube, index: 3)
         encoder.setRenderPipelineState(sky)
         encoder.setDepthStencilState(depthOff)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -204,6 +238,10 @@ final class OpenGLSpace {
     private var down: GLuint = 0
     private var up: GLuint = 0
     private var tone: GLuint = 0
+    private var bake: GLuint = 0
+    private var glowCube: GLuint = 0
+    private var bakeFramebuffer: GLuint = 0
+    private var bakedKey: [Float] = []
     private var spaceBuffer: GLuint = 0
     private var lookBuffer: GLuint = 0
     private var emptyArray: GLuint = 0
@@ -218,9 +256,10 @@ final class OpenGLSpace {
               let first = OpenGLGraphics.link(SpaceShading.glslScreenVertex, SpaceShading.glslBloomFirstFragment),
               let down = OpenGLGraphics.link(SpaceShading.glslScreenVertex, SpaceShading.glslBloomDownFragment),
               let up = OpenGLGraphics.link(SpaceShading.glslScreenVertex, SpaceShading.glslBloomUpFragment),
-              let tone = OpenGLGraphics.link(SpaceShading.glslScreenVertex, SpaceShading.glslToneFragment) else { return }
-        (self.sky, self.look, self.glow, self.first, self.down, self.up, self.tone) = (sky, look, glow, first, down, up, tone)
-        for program in [sky, look, glow, first, down, up, tone] {
+              let tone = OpenGLGraphics.link(SpaceShading.glslScreenVertex, SpaceShading.glslToneFragment),
+              let bake = OpenGLGraphics.link(SpaceShading.glslScreenVertex, SpaceShading.glslBakeFragment) else { return }
+        (self.sky, self.look, self.glow, self.first, self.down, self.up, self.tone, self.bake) = (sky, look, glow, first, down, up, tone, bake)
+        for program in [sky, look, glow, first, down, up, tone, bake] {
             for (name, binding) in [("FrameBlock", 0), ("DrawBlock", 1), ("SpaceBlock", 2), ("LookBlock", 3)] {
                 let index = glGetUniformBlockIndex(program, name)
                 if index != GLuint(GL_INVALID_INDEX) { glUniformBlockBinding(program, index, GLuint(binding)) }
@@ -230,6 +269,7 @@ final class OpenGLSpace {
             glUniform1i(glGetUniformLocation(program, "source"), 0)
             glUniform1i(glGetUniformLocation(program, "hdr"), 0)
             glUniform1i(glGetUniformLocation(program, "bloom"), 1)
+            glUniform1i(glGetUniformLocation(program, "glowCube"), 3)
         }
         glUseProgram(0)
         glGenBuffers(1, &spaceBuffer)
@@ -247,7 +287,47 @@ final class OpenGLSpace {
 
     func bind(_ scene: Scene, width: Int, height: Int) {
         guard ready else { return }
-        upload(scene.spaceConstants(width: width, height: height), to: spaceBuffer, binding: 2)
+        let space = scene.spaceConstants(width: width, height: height)
+        upload(space, to: spaceBuffer, binding: 2)
+        if scene.space.enabled { bakeSky(Array(space[0..<24])) }
+    }
+
+    private func bakeSky(_ key: [Float]) {
+        if glowCube != 0 && key == bakedKey { return }
+        let side = GLsizei(numen.render.kSkyBakeSize)
+        if glowCube == 0 {
+            glGenTextures(1, &glowCube)
+            glBindTexture(GLenum(GL_TEXTURE_CUBE_MAP), glowCube)
+            for face in 0..<6 {
+                glTexImage2D(GLenum(GL_TEXTURE_CUBE_MAP_POSITIVE_X + Int32(face)), 0, GL_RGBA16F, side, side, 0, GLenum(GL_RGBA), GLenum(GL_HALF_FLOAT), nil)
+            }
+            glTexParameteri(GLenum(GL_TEXTURE_CUBE_MAP), GLenum(GL_TEXTURE_MIN_FILTER), GL_LINEAR)
+            glTexParameteri(GLenum(GL_TEXTURE_CUBE_MAP), GLenum(GL_TEXTURE_MAG_FILTER), GL_LINEAR)
+            for axis in [GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R] {
+                glTexParameteri(GLenum(GL_TEXTURE_CUBE_MAP), GLenum(axis), GL_CLAMP_TO_EDGE)
+            }
+            glEnable(GLenum(GL_TEXTURE_CUBE_MAP_SEAMLESS))
+            glBindTexture(GLenum(GL_TEXTURE_CUBE_MAP), 0)
+            glGenFramebuffers(1, &bakeFramebuffer)
+        }
+        var previous: GLint = 0
+        glGetIntegerv(GLenum(GL_FRAMEBUFFER_BINDING), &previous)
+        var viewport = [GLint](repeating: 0, count: 4)
+        glGetIntegerv(GLenum(GL_VIEWPORT), &viewport)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), bakeFramebuffer)
+        glViewport(0, 0, side, side)
+        glDisable(GLenum(GL_DEPTH_TEST))
+        glDisable(GLenum(GL_BLEND))
+        glUseProgram(bake)
+        let place = glGetUniformLocation(bake, "bakeFace")
+        for face in 0..<6 {
+            glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_CUBE_MAP_POSITIVE_X + Int32(face)), glowCube, 0)
+            glUniform4f(place, Float(face), Float(side), 0, 0)
+            screen(bake)
+        }
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), GLuint(previous))
+        glViewport(viewport[0], viewport[1], viewport[2], viewport[3])
+        bakedKey = key
     }
 
     private func screen(_ program: GLuint) {
@@ -258,7 +338,10 @@ final class OpenGLSpace {
     }
 
     func drawSky(_ scene: Scene) -> Bool {
-        guard ready, scene.space.enabled else { return false }
+        guard ready, scene.space.enabled, glowCube != 0 else { return false }
+        glActiveTexture(GLenum(GL_TEXTURE3))
+        glBindTexture(GLenum(GL_TEXTURE_CUBE_MAP), glowCube)
+        glActiveTexture(GLenum(GL_TEXTURE0))
         screen(sky)
         return true
     }

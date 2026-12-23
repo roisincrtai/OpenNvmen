@@ -121,14 +121,14 @@ scene.space.enabled = true
 scene.space.ambient = v3(0.01, 0.011, 0.016)
 scene.space.light.point = false
 scene.space.light.colour = v3(1.0, 0.9, 0.78)
-scene.space.light.intensity = 4.5
+scene.space.light.intensity = 3.2
 scene.space.light.discRadius = 0.02
 scene.space.light.discBrightness = 25
 scene.space.stars.density = 1
 scene.space.stars.brightness = 1
 scene.space.stars.seed = 21
 scene.space.stars.band = v3(0.6, 0.5, -0.6)
-scene.space.stars.bandStrength = 0.55
+scene.space.stars.bandStrength = 0.3
 scene.space.nebula.inner = v3(0.30, 0.16, 0.08)
 scene.space.nebula.outer = v3(0.05, 0.08, 0.20)
 scene.space.nebula.density = 0.4
@@ -151,7 +151,7 @@ scene.environment.tone.exposure = 1.0
 let day: Float = 120
 scene.sunPath = { time in
     let phase = 2 * Float.pi * Float(time) / day
-    return Sun(azimuth: 0.6 + phase * 0.5, elevation: 0.75 * sin(phase))
+    return Sun(azimuth: 1.9 + phase, elevation: 0.25)
 }
 
 let plates = looked(.Machine) {
@@ -160,7 +160,7 @@ let plates = looked(.Machine) {
     $0.accent = v3(0.3, 0.85, 1.0)
     $0.glow = v3(1.0, 0.72, 0.42)
     $0.haze = v3(0.55, 0.65, 0.85)
-    $0.hazeDensity = 1.0 / 2600
+    $0.hazeDensity = 1.0 / 40000
     $0.emission = 2.5
     $0.scale = 46
     $0.seed = 2
@@ -264,8 +264,8 @@ let air = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 1), material: look
     $0.accent = v3(1.0, 0.55, 0.32)
     $0.glow = v3(0.3, 0.5, 0.9)
     $0.reach = 1 / 1.035
-    $0.hazeDensity = 2.4
-    $0.emission = 1
+    $0.hazeDensity = 1.2
+    $0.emission = 0.3
 })
 air.transform = placed(v3(0, 0, 0), numen.Quat(), radius * 1.035)
 air.castsShadow = false

@@ -37,7 +37,8 @@ struct Look {
 };
 
 bool space(Pixel p) { return p.brightest() < 40; }
-bool blazing(Pixel p) { return p.darkest() > 235; }
+bool blazing(Pixel p) { return p.red > 200 && p.green > 120 && p.blue + 50 < p.red; }
+bool clouds(Pixel p) { return p.brightness() > 100 && p.brightness() < 240 && p.blue + 20 > p.red; }
 bool warm(Pixel p) { return p.red > 120 && p.red > p.blue + 50; }
 bool cool(Pixel p) { return p.blue > 90 && p.blue > p.red + 30; }
 bool teal(Pixel p) { return p.green > 70 && p.blue > 70 && p.red + 25 < p.green; }
@@ -47,16 +48,16 @@ bool cyan(Pixel p) { return p.blue > 150 && p.green > 120 && p.red + 40 < p.blue
 
 const std::map<std::string, Look> looks = {
     {"alien-star", {"30", "75", {{"black space between the bodies", space, 0.05, 1},
-                                 {"the white-hot heart of the star", blazing, 0.002, 0.6},
-                                 {"the orange plasma of the star and its corona", warm, 0.03, 1},
-                                 {"the blue-green clouds of the ringed giant", teal, 0.01, 1}}}},
-    {"battle-station", {"12", "70", {{"black space around the station", space, 0.03, 1},
+                                 {"the orange face of the star", blazing, 0.01, 0.5},
+                                 {"the glow of the corona around the star", warm, 0.005, 1},
+                                 {"the lit cloud bands of the ringed giant", clouds, 0.004, 0.5}}}},
+    {"battle-station", {"62", "100", {{"black space around the station", space, 0.03, 1},
                                      {"grey armour plates", metal, 0.08, 1},
                                      {"warm lights in the canyon and on the ribs", warm, 0.0003, 1}}}},
     {"machine-world", {"8", "60", {{"black space around the planet", space, 0.03, 1},
                                    {"grey metal machinery", metal, 0.03, 1},
                                    {"the blue haze of the thin air", cool, 0.002, 1}}}},
-    {"star-battle", {"21", "47", {{"black space behind the fight", space, 0.05, 1},
+    {"star-battle", {"30", "47", {{"black space behind the fight", space, 0.05, 1},
                                   {"orange engines, bolts and fire of one fleet", orange, 0.0002, 1},
                                   {"cyan engines, bolts and shields of the other fleet", cyan, 0.0002, 1}}}},
 };
@@ -135,7 +136,7 @@ int play(const std::string &program, const std::string &numen, const std::string
         return 2;
     }
     const Look &look = found->second;
-    Program p{numen, "space-" + example + "-" + graphics + "-" + std::to_string(::getpid())};
+    Program p{numen, "s-" + example + "-" + graphics.substr(0, 1) + std::to_string(::getpid())};
     check(p.ask({"ping"}).status == 2, "no program runs as the session before the start");
     bool up = p.start(program, graphics);
     check(up, "the program starts and answers ping through its socket");
@@ -144,8 +145,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     Ran status = p.waitFrames(30);
     check(status.out.find("\"graphics\":\"" + graphics + "\"") != std::string::npos, "status names the graphics: " + status.out);
     check(status.out.find("\"stage\":\"scene\"") != std::string::npos, "the program shows a scene");
-    check(status.out.find("\"visible\":true") != std::string::npos, "the window is shown");
-    check(unfocused(status.out), "the program does not take focus: " + status.out);
+        check(shown(status.out), "the window is shown at the normal level: " + status.out);
     check(numbers(status.out, "size") == std::vector<long>{1280, 720}, "the window is 1280x720 points");
     check(number(status.out, "triangles").value_or(0) > 10000, "the scene is built from many generated triangles: " + status.out);
     check(status.out.find("\"paused\":false") != std::string::npos, "the scene plays from the start");
@@ -202,7 +202,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(compare(first, p.shot("back")).largest <= 1, "going back to a time draws its picture again");
     Ran resumed = p.ask({"resume"});
     check(resumed.out.find("\"paused\":false") != std::string::npos, "resume is answered: " + resumed.out);
-    check(unfocused(p.ask({"status"}).out), "the program still has no focus after screenshots and scene commands");
+    check(shown(p.ask({"status"}).out), "the window is still shown after screenshots and scene commands");
 
     auto code = p.stop();
     check(code.has_value() && *code == 0, "the program ends by itself after quit");
@@ -211,7 +211,7 @@ int play(const std::string &program, const std::string &numen, const std::string
 }
 
 Image capture(const std::string &program, const std::string &numen, const std::string &graphics, const Look &look, const std::string &example) {
-    Program p{numen, "space-match-" + example + "-" + graphics + "-" + std::to_string(::getpid())};
+    Program p{numen, "m-" + example + "-" + graphics.substr(0, 1) + std::to_string(::getpid())};
     Image image;
     bool up = p.start(program, graphics);
     check(up, graphics + " starts");

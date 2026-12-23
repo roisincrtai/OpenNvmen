@@ -58,7 +58,7 @@ let star = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 1), material: loo
     $0.primary = v3(1.0, 0.64, 0.32)
     $0.secondary = v3(0.62, 0.14, 0.05)
     $0.accent = v3(1.0, 0.92, 0.75)
-    $0.emission = 7
+    $0.emission = 2.4
     $0.scale = 3.2
     $0.seed = 2
     $0.speed = 1
@@ -102,7 +102,7 @@ for index in 0..<7 {
     prominences.append(loop)
 }
 
-let giantTilt = numen.Quat.axisAngle(v3(0, 0, 1), 0.42)
+let giantTilt = numen.Quat.axisAngle(v3(0, 0, 1), -0.42)
 let giant = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material: looked(.GasGiant) {
     $0.primary = v3(0.50, 0.72, 0.74)
     $0.secondary = v3(0.20, 0.30, 0.52)
@@ -194,13 +194,15 @@ scene.update = { scene in
     for (index, belt) in belts.enumerated() {
         belt.transform.rotation = numen.Quat.axisAngle(up, t * (0.0011 + 0.00004 * Float(index)))
     }
-    let a = Float(1.9) + t * 2 * .pi / 240
+    let b = -0.5 + 0.3 * sin(t * 2 * .pi / 240)
     let toStar = numen.normalize(v3(0, 0, 0) - g)
     let side = numen.normalize(numen.cross(toStar, up))
-    let around = side * (cos(a) * 1.0) + toStar * (sin(a) * 0.55 - 1.0)
-    let height = 700 + 500 * sin(t * 2 * .pi / 170)
-    rig.position = g + numen.normalize(around) * 4200 + v3(0, height, 0)
-    rig.target = g + toStar * (giantOrbit * 0.42) + v3(0, -300, 0)
+    let around = side * cos(b) + toStar * sin(b)
+    let height = 1300 + 600 * sin(t * 2 * .pi / 170)
+    rig.position = g + numen.normalize(around) * 6200 + v3(0, height, 0)
+    let toGiant = numen.normalize(g - rig.position)
+    let toSun = numen.normalize(v3(0, 0, 0) - rig.position)
+    rig.target = rig.position + numen.normalize(toGiant * 1.3 + toSun) * 1000
     rig.verticalFov = 0.95 + 0.08 * sin(t * 2 * .pi / 200)
 }
 scene.cameraRig = { _ in rig }

@@ -288,6 +288,7 @@ final class MetalScenery {
         let hasWater = scene.hasWater
         if spaceWork == nil && (scene.space.enabled || scene.hasLooks || scene.space.bloom.enabled) { spaceWork = MetalSpace(device: device) }
         var space = scene.spaceConstants(width: width, height: height)
+        spaceWork?.prepare(scene, commands, &space)
         let hasBlended = scene.hasBlended
         var lightMap = noShadow
         if scene.shadows, let shadow, let map = shadowTexture(scene.shadowSize) {

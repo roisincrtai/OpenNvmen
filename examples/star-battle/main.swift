@@ -441,7 +441,7 @@ let engineMounts: [[Vec3]] = [[v3(-38, 0, 336), v3(0, 0, 336), v3(38, 0, 336)], 
 
 let scene = Scene()
 scene.space.enabled = true
-scene.space.ambient = v3(0.02, 0.02, 0.028)
+scene.space.ambient = v3(0.05, 0.05, 0.065)
 scene.space.light.point = false
 scene.space.light.colour = v3(1.0, 0.92, 0.82)
 scene.space.light.intensity = 4.2
@@ -509,13 +509,13 @@ func plating(_ fleet: Int, _ scale: Float, _ seed: Float) -> Material {
     }
 }
 
-let capitals = [scene.add(spineCarrier(), material: plating(0, 0.06, 4)), scene.add(hammerBarge(), material: plating(1, 0.06, 9))]
+let capitals = [scene.add(spineCarrier(), material: plating(0, 0.16, 4)), scene.add(hammerBarge(), material: plating(1, 0.16, 9))]
 var shields: [[Mesh]] = [[], []]
 for fleet in 0..<2 {
     for layer in 0..<3 {
         let shell = scene.add(numen.render.icosphere(1, 4, v3(1, 1, 1), 1), material: looked(.Shield) {
             $0.primary = fleetColours[fleet]
-            $0.emission = 1.6
+            $0.emission = 1.0
             $0.scale = 9
             $0.seed = Float(fleet * 3 + layer)
             $0.density = layer == 0 ? 1 : 0

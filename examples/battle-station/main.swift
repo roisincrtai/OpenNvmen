@@ -202,8 +202,8 @@ func crown() -> MeshData {
     for k in 0..<6 {
         let a = Float(k) / 6 * 2 * .pi
         let foot = v3(cos(a) * 150, radius + 6, sin(a) * 150)
-        let tip = v3(cos(a) * 36, radius + 210, sin(a) * 36)
-        let bend = v3(cos(a) * 90, 40, sin(a) * 90)
+        let tip = v3(cos(a) * 40, radius + 120, sin(a) * 40)
+        let bend = v3(cos(a) * 70, 20, sin(a) * 70)
         var points = numen.render.Path()
         for i in 0...20 {
             let t = Float(i) / 20, s = 1 - t
@@ -218,7 +218,7 @@ func crown() -> MeshData {
 
 let scene = Scene()
 scene.space.enabled = true
-scene.space.ambient = v3(0.012, 0.013, 0.018)
+scene.space.ambient = v3(0.035, 0.037, 0.045)
 scene.space.light.point = false
 scene.space.light.colour = v3(1.0, 0.93, 0.84)
 scene.space.light.intensity = 4.2
@@ -255,8 +255,8 @@ var plating = looked(.Machine) {
     $0.secondary = v3(0.30, 0.32, 0.36)
     $0.accent = v3(0.45, 0.85, 1.0)
     $0.glow = v3(1.0, 0.78, 0.48)
-    $0.emission = 3
-    $0.scale = 28
+    $0.emission = 1.6
+    $0.scale = 0.03
     $0.seed = 3
     $0.density = 0.55
     $0.speed = 1
@@ -281,9 +281,9 @@ let lens = scene.add(numen.render.cap(radius + 30, v3(0, 1, 0), 0.075, 24, 96, v
     $0.emission = 2
 })
 lens.castsShadow = false
-let core = scene.add(numen.render.billboard(170, v3(0.45, 0.85, 1.0)), material: looked(.Glow) { $0.emission = 4 })
-core.transform = placed(v3(0, radius + 140, 0))
-let beam = scene.add(numen.render.arc(v3(0, radius + 40, 0), v3(0, radius + 205, 0), v3(0, 0, 0), 16, 28, 12, v3(1, 1, 1)), material: looked(.Plasma) {
+let core = scene.add(numen.render.billboard(80, v3(0.45, 0.85, 1.0)), material: looked(.Glow) { $0.emission = 2 })
+core.transform = placed(v3(0, radius + 95, 0))
+let beam = scene.add(numen.render.arc(v3(0, radius + 30, 0), v3(0, radius + 118, 0), v3(0, 0, 0), 16, 28, 12, v3(1, 1, 1)), material: looked(.Plasma) {
     $0.primary = v3(0.3, 0.7, 1.0)
     $0.accent = v3(0.85, 0.95, 1.0)
     $0.emission = 2
@@ -339,8 +339,8 @@ let air = scene.add(numen.render.icosphere(1, 5, v3(1, 1, 1), 1), material: look
     $0.primary = v3(0.35, 0.55, 1.0)
     $0.accent = v3(1.0, 0.5, 0.3)
     $0.reach = 1 / 1.03
-    $0.hazeDensity = 9
-    $0.emission = 1
+    $0.hazeDensity = 3
+    $0.emission = 0.5
 })
 air.transform = placed(v3(-22000, -6000, -38000), numen.Quat(), 12000 * 1.03)
 air.castsShadow = false
@@ -410,8 +410,8 @@ scene.path.add(v3(1800, 2600, 5200), v3(0, 0, 0), 0.75)
 scene.update = { scene in
     let t = Float(scene.time)
     let charge = 0.5 + 0.5 * sin(t * 2 * .pi / 30)
-    lens.material.look.emission = 1.5 + 5 * charge * charge
-    core.material.look.emission = 2 + 10 * charge * charge
+    lens.material.look.emission = 0.8 + 2.5 * charge * charge
+    core.material.look.emission = 1 + 5 * charge * charge
     beam.material.look.emission = 0.6 + 4 * pow(charge, 4)
     var glows = MeshData()
     for (index, p) in patrols.enumerated() {

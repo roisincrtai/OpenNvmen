@@ -194,8 +194,7 @@ enum SpaceShading {
         return colour * (exp(-d * d * 1.4) * bright * strength);
     }
 
-    float3 spaceSky(FRAME_ARGS SPACE_ARGS float3 v) {
-        float pixel = 2.0 * F.forward.w * F.viewport.w;
+    float4 skyGlow(SPACE_ARGS float3 v) {
         float3 q = v * S.nebulaOuter.w + float3(S.nebulaDust.w, S.nebulaDust.w * 0.37, -S.nebulaDust.w * 0.71);
         float3 bend = float3(solidFbm(q * 1.3 + float3(3.1, 0.0, 0.0), 3), solidFbm(q * 1.3 + float3(0.0, 7.7, 0.0), 3),
                              solidFbm(q * 1.3 + float3(0.0, 0.0, 5.3), 3));
@@ -210,10 +209,37 @@ enum SpaceShading {
         float milky = band * (0.55 + 0.45 * (solidFbm(v * 7.0 + float3(S.stars.w), 4) * 0.5 + 0.5));
         float3 glow = (nebula + float3(0.55, 0.6, 0.75) * milky * 0.35) * S.ambient.w;
         float dim = 1.0 - lanes * 0.85 * max(body, band);
-        float3 stars = starDots(v, 90.0, 0.28 * S.stars.y, S.stars.w, pixel, 1.0);
-        stars += starDots(v, 260.0, (0.35 + 0.45 * band) * S.stars.y, S.stars.w + 97.0, pixel, 0.35);
-        stars += starDots(v, 600.0, band * 0.6 * S.stars.y, S.stars.w + 211.0, pixel, 0.12 + band * 0.1);
-        float3 sky = (glow + stars * S.stars.z) * dim + S.nebulaDust.xyz * lanes * body;
+        return float4(glow * dim + S.nebulaDust.xyz * lanes * body, dim);
+    }
+
+    float3 bakeDirection(float face, float2 st) {
+        float2 c = st * 2.0 - float2(1.0);
+        if (face < 0.5) {
+            return normalize(float3(1.0, -c.y, -c.x));
+        }
+        if (face < 1.5) {
+            return normalize(float3(-1.0, -c.y, c.x));
+        }
+        if (face < 2.5) {
+            return normalize(float3(c.x, 1.0, c.y));
+        }
+        if (face < 3.5) {
+            return normalize(float3(c.x, -1.0, -c.y));
+        }
+        if (face < 4.5) {
+            return normalize(float3(c.x, -c.y, 1.0));
+        }
+        return normalize(float3(-c.x, -c.y, -1.0));
+    }
+
+    float3 skyFinish(FRAME_ARGS SPACE_ARGS float3 v, float4 glow) {
+        float pixel = 2.0 * F.forward.w * F.viewport.w;
+        float across = dot(v, S.band.xyz);
+        float band = exp(-across * across * 14.0) * S.band.w;
+        float3 stars = starDots(v, 70.0, 0.16 * S.stars.y, S.stars.w, pixel, 1.0);
+        stars += starDots(v, 220.0, (0.05 + 0.3 * band) * S.stars.y, S.stars.w + 97.0, pixel, 0.3);
+        stars += starDots(v, 560.0, band * 0.3 * S.stars.y, S.stars.w + 211.0, pixel, 0.1 + band * 0.08);
+        float3 sky = glow.xyz + stars * (S.stars.z * glow.w);
         if (S.sunDisc.w > 0.0) {
             float mu = dot(v, S.sunDisc.xyz);
             float edge = S.lightPosition.w;
@@ -271,8 +297,8 @@ enum SpaceShading {
         }
         float coarse = valueNoise(float3(u * scale, seed, 0.5)) * 0.5 + 0.5;
         float fine = valueNoise(float3(u * scale * 3.7, seed + 3.0, 1.5)) * 0.5 + 0.5;
-        float gap = 1.0 - smoothstep(0.012, 0.03, abs(u - 0.58)) * 0.95;
-        float thin = 1.0 - smoothstep(0.004, 0.01, abs(u - 0.83)) * 0.7;
+        float gap = 0.05 + 0.95 * smoothstep(0.012, 0.03, abs(u - 0.58));
+        float thin = 0.3 + 0.7 * smoothstep(0.004, 0.01, abs(u - 0.83));
         float edges = smoothstep(0.0, 0.05, u) * (1.0 - smoothstep(0.93, 1.0, u));
         return clamp(0.15 + coarse * 0.7 + fine * 0.35, 0.0, 1.0) * gap * thin * edges * (0.55 + 0.45 * smoothstep(0.1, 0.5, u));
     }
@@ -470,6 +496,8 @@ enum SpaceShading {
         float roughness = 0.35 + 0.4 * b.tone;
         float metal = 0.75;
         float3 emission = float3(0.0);
+        float coarseFade = 1.0 - smoothstep(0.06, 0.2, pixel);
+        a.seam *= coarseFade;
         float seam = max(a.seam, b.seam * 0.8 * midFade);
         float fineSeam = c.seam * 0.5 * fineFade;
         float speed = K.motion.x;
@@ -506,17 +534,19 @@ enum SpaceShading {
         }
         float conduit = cellHash(float3(floor(uv.x * 2.0), floor(uv.y * 2.0), K.accent.w + 71.0));
         float flow = 0.55 + 0.45 * sin((uv.x + uv.y) * 3.0 - t * 2.4 * speed);
-        float energy = a.seam * smoothstep(0.62, 0.7, conduit) * flow;
+        float energy = a.seam * smoothstep(0.8, 0.86, conduit) * flow;
         float3 colour;
         albedo *= 1.0 - seam * 0.75 - fineSeam * 0.35;
         colour = litSurface(F_PASS S_PASS p, n, albedo, roughness, metal, shade);
         float3 l = lookLightDirection(F_PASS S_PASS p);
         float night = 1.0 - smoothstep(-0.15, 0.2, dot(n, l));
         float speck = cellHash(float3(floor(uv * 24.0), K.accent.w + 5.0));
-        float towns = step(speck, (0.02 + lightsMask * 0.3) * K.glow.w) * (0.4 + 0.6 * night) * fineFade;
+        float2 townCell = fract(uv * 24.0) - float2(0.5);
+        float townDot = smoothstep(0.24, 0.1, length(townCell));
+        float towns = step(speck, (0.02 + lightsMask * 0.3) * K.glow.w) * (0.4 + 0.6 * night) * fineFade * townDot;
         float wide = smoothstep(0.4, 0.9, solidFbm(local * K.secondary.w * 0.05 + float3(K.accent.w), 3) * 0.5 + 0.5) * (1.0 - fineFade);
         emission += K.glow.xyz * (towns * 1.6 + wide * (0.05 + lightsMask * 0.6) * night);
-        emission += K.accent.xyz * (energy * (0.6 + 0.4 * night) * 2.0);
+        emission += K.accent.xyz * (energy * (0.6 + 0.4 * night) * 1.1);
         colour += emission * K.primary.w;
         if (K.haze.w > 0.0) {
             float dist = length(F.eye.xyz - p);
@@ -650,7 +680,7 @@ enum SpaceShading {
                 shadow = 0.04;
             }
             float facing = abs(dot(n, l));
-            float through = (dot(n, l) * dot(n, v) < 0.0) ? (1.0 - density) * 0.8 : 1.0;
+            float through = (dot(n, l) * dot(n, v) < 0.0) ? (1.0 - density) * 0.8 + 0.2 : 1.0;
             float forward = pow(max(dot(-v, l), 0.0), 8.0) * 1.5;
             float3 radiance = lookRadiance(F_PASS S_ONLY);
             float3 colour = albedo * radiance * ((0.2 + 0.8 * facing) * through + forward) * shadow / PI * 2.0 + albedo * lookAmbient(F_PASS S_PASS n);
@@ -865,8 +895,15 @@ enum SpaceShading {
         return out;
     }
 
-    fragment float4 space_sky_fragment(SpaceScreen in [[stage_in]], constant Frame &frame [[buffer(1)]], constant Space &space [[buffer(3)]]) {
-        return float4(spaceSky(frame, space, viewRay(frame, in.ndc)), 1.0);
+    fragment float4 space_sky_fragment(SpaceScreen in [[stage_in]], constant Frame &frame [[buffer(1)]], constant Space &space [[buffer(3)]],
+                                       texturecube<float> glow [[texture(3)]]) {
+        constexpr sampler smooth(filter::linear);
+        float3 v = viewRay(frame, in.ndc);
+        return float4(skyFinish(frame, space, v, glow.sample(smooth, v)), 1.0);
+    }
+
+    fragment float4 space_bake_fragment(SpaceScreen in [[stage_in]], constant Space &space [[buffer(3)]], constant float4 &face [[buffer(6)]]) {
+        return skyGlow(space, bakeDirection(face.x, in.clip.xy / face.y));
     }
 
     LookShaded shadedFrom(LookPlaced p, constant Frame &frame) {
@@ -1038,11 +1075,21 @@ enum SpaceShading {
     }
     """, vertex: true)
 
+    static let glslBakeFragment = glsl("""
+    uniform vec4 bakeFace;
+    out vec4 result;
+    void main() {
+        result = skyGlow(bakeDirection(bakeFace.x, gl_FragCoord.xy / bakeFace.y));
+    }
+    """)
+
     static let glslSkyFragment = glsl("""
+    uniform samplerCube glowCube;
     in vec2 ndc;
     out vec4 result;
     void main() {
-        result = vec4(spaceSky(viewRay(ndc)), 1.0);
+        vec3 v = viewRay(ndc);
+        result = vec4(skyFinish(v, texture(glowCube, v)), 1.0);
     }
     """)
 
