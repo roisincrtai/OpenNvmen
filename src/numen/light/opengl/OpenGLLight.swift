@@ -165,7 +165,7 @@ public final class OpenGLLight {
     }
 
     private func pass(_ which: numen.light.Pass, _ world: World, inputs: [(String, String)], outputs: [String],
-                      floats: [(String, [Float])] = [], integers: [(String, Int32)] = []) {
+                      floats: [(String, [Float])] = [], integers: [(String, Int32)] = [], banded: Bool = false) {
         guard let p = program(which) else { return }
         glUseProgram(p)
         bindScene(p, world)
@@ -184,8 +184,23 @@ public final class OpenGLLight {
         glDisable(GLenum(GL_DEPTH_TEST))
         glDisable(GLenum(GL_BLEND))
         glBindVertexArray(vertexArray)
-        glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
+        guard banded, height > OpenGLLight.bandRows(width) else {
+            glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
+            return
+        }
+        let rows = OpenGLLight.bandRows(width)
+        glEnable(GLenum(GL_SCISSOR_TEST))
+        var y = 0
+        while y < height {
+            glScissor(0, GLint(y), GLsizei(width), GLsizei(min(rows, height - y)))
+            glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
+            glFlush()
+            y += rows
+        }
+        glDisable(GLenum(GL_SCISSOR_TEST))
     }
+
+    static func bandRows(_ width: Int) -> Int { max(16, 65536 / max(width, 1)) }
 
     private func attach(_ outputs: [String], depthBuffer: Bool = false) {
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), framebuffer)
@@ -256,11 +271,11 @@ public final class OpenGLLight {
         let index = Int(values[10 * 4])
         switch mode {
         case .path:
-            pass(.Path, world, inputs: [("accumulated", "accumA")], outputs: ["accumB", "beauty", "g0", "g1", "g2", "g3"])
+            pass(.Path, world, inputs: [("accumulated", "accumA")], outputs: ["accumB", "beauty", "g0", "g1", "g2", "g3"], banded: true)
             swap("accumA", "accumB")
         case .hybrid:
             rasterize(world)
-            pass(.Hybrid, world, inputs: [("g0", "g0"), ("g1", "g1"), ("g2", "g2"), ("g3", "g3")], outputs: ["beauty"])
+            pass(.Hybrid, world, inputs: [("g0", "g0"), ("g1", "g1"), ("g2", "g2"), ("g3", "g3")], outputs: ["beauty"], banded: true)
         case .raster:
             rasterize(world)
             pass(.Raster, world, inputs: [("g0", "g0"), ("g1", "g1"), ("g2", "g2"), ("g3", "g3")], outputs: ["beauty"])
