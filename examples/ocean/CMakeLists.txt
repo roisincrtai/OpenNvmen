@@ -1,4 +1,4 @@
-add_executable(numen_ocean MACOSX_BUNDLE main.swift)
+add_executable(numen_ocean MACOSX_BUNDLE main.swift Ships.swift)
 set_target_properties(numen_ocean PROPERTIES OUTPUT_NAME Ocean
     MACOSX_BUNDLE_BUNDLE_NAME "Ocean"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.opennumen.examples.ocean"

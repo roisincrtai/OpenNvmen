@@ -36,33 +36,42 @@ water.followsCamera = true
 water.snap = 4
 scene.add(numen.render.ocean(0.6, 30000, 256, 1.06), material: water)
 
-func buoy() -> MeshData {
-    var mesh = MeshData()
-    let red = numen.Vec3(x: 0.55, y: 0.05, z: 0.03)
-    let white = numen.Vec3(x: 0.8, y: 0.8, z: 0.78)
-    var place = Transform()
-    place.position = numen.Vec3(x: 0, y: -0.9, z: 0)
-    numen.render.append(&mesh, numen.render.cylinder(0.75, 1.3, 32, red, 0.45), place)
-    place.position = numen.Vec3(x: 0, y: 0.4, z: 0)
-    numen.render.append(&mesh, numen.render.cylinder(0.62, 0.45, 32, white, 0.4), place)
-    place.position = numen.Vec3(x: 0, y: 0.85, z: 0)
-    numen.render.append(&mesh, numen.render.cone(0.62, 0.9, 32, red, 0.45), place)
-    place.position = numen.Vec3(x: 0, y: 1.75, z: 0)
-    numen.render.append(&mesh, numen.render.cylinder(0.05, 0.9, 8, numen.Vec3(x: 0.15, y: 0.15, z: 0.15), 0.3), place)
-    place.position = numen.Vec3(x: 0, y: 2.7, z: 0)
-    numen.render.append(&mesh, numen.render.sphere(0.16, 16, 8, numen.Vec3(x: 0.9, y: 0.75, z: 0.2), 0.2), place)
-    return mesh
+let fleet: [Ship] = [
+    Ship(designs[1], scene: scene, centre: v2(-140, -430), radius: 260, speed: 2.4, phase: 0.6),
+    Ship(designs[0], scene: scene, centre: v2(120, -250), radius: 150, speed: 2.0, phase: 2.2),
+    Ship(designs[3], scene: scene, centre: v2(-30, -120), radius: 80, speed: 1.8, phase: 4.0),
+    Ship(designs[2], scene: scene, centre: v2(260, -700), radius: 320, speed: 2.6, phase: 5.1),
+]
+
+func surfaceHeight(_ at: numen.Vec2, _ time: Float) -> Float {
+    numen.procedural.gerstner(scene.water.waves, at, time, 14).displacement.y
 }
 
-let moorings: [numen.Vec2] = [numen.Vec2(x: 9, y: -38), numen.Vec2(x: -22, y: -85), numen.Vec2(x: 36, y: -128)]
-let shape = buoy()
-let buoys = moorings.map { _ in scene.add(shape) }
-
-func float(_ at: numen.Vec2, _ time: Float) -> (numen.Vec3, numen.Vec3) {
-    let sample = numen.procedural.gerstner(scene.water.waves, at, time, 10)
-    let position = numen.Vec3(x: at.x + sample.displacement.x, y: sample.displacement.y, z: at.y + sample.displacement.z)
-    return (position, sample.normal)
+func headingOf(_ ship: Ship, _ time: Float) -> (numen.Vec2, numen.Vec2) {
+    let angle = ship.phase + ship.speed * time / ship.radius
+    let at = v2(ship.centre.x + ship.radius * cos(angle), ship.centre.y + ship.radius * sin(angle))
+    return (at, v2(-sin(angle), cos(angle)))
 }
+
+func float(_ ship: Ship, _ time: Float) {
+    let (at, ahead) = headingOf(ship, time)
+    let side = v2(ahead.y, -ahead.x)
+    let reach = ship.design.length * 0.4, half = ship.design.beam * 0.45
+    let bow = surfaceHeight(at + ahead * reach, time), stern = surfaceHeight(at - ahead * reach, time)
+    let port = surfaceHeight(at - side * half, time), starboard = surfaceHeight(at + side * half, time)
+    let middle = surfaceHeight(at, time)
+    let heave = (bow + stern + port + starboard + middle * 2) / 6
+    let pitch = atan2(bow - stern, reach * 2)
+    let roll = atan2(port - starboard, half * 2)
+    let yaw = atan2(ahead.x, ahead.y)
+    var transform = Transform()
+    transform.position = v3(at.x, heave - 0.15, at.y)
+    transform.rotation = numen.Quat.axisAngle(v3(0, 1, 0), yaw) * numen.Quat.axisAngle(v3(1, 0, 0), -pitch) * numen.Quat.axisAngle(v3(0, 0, 1), -roll)
+    ship.transform = transform
+    ship.surface = middle
+}
+
+var fleetShown = true
 
 scene.sunPath = { time in
     let t = Float(time)
@@ -71,19 +80,64 @@ scene.sunPath = { time in
 
 scene.update = { scene in
     let t = Float(scene.time)
-    for (index, mooring) in moorings.enumerated() {
-        let drift = numen.Vec2(x: mooring.x + 1.5 * sin(t * 0.05 + Float(index)), y: mooring.y + 1.5 * cos(t * 0.04 + Float(index)))
-        let (position, normal) = float(drift, t)
-        let (before, _) = float(drift, t - 0.15)
-        let tilt = numen.Vec3(x: normal.z, y: 0, z: -normal.x)
-        let angle = acos(min(max(normal.y, -1), 1)) * 0.8
-        var transform = Transform()
-        transform.position = position
-        transform.rotation = numen.length(tilt) > 1e-5 ? numen.Quat.axisAngle(tilt, angle) : numen.Quat()
-        buoys[index].transform = transform
-        let speed = abs(position.y - before.y) / 0.15
-        scene.water.setBody(Int32(index), numen.Vec2(x: position.x, y: position.z), 0.8, min(0.05 + speed * 0.12, 0.35))
+    for (index, ship) in fleet.enumerated() {
+        float(ship, t)
+        ship.body.transform = ship.transform
+        for sail in ship.sails {
+            var local = sail.local
+            local.scale = v3(1, 1, sail.billow * (0.85 + 0.15 * sin(t * 0.37 + ship.phase + local.position.y * 0.1)))
+            sail.mesh.transform = compose(ship.transform, local)
+        }
+        for (flag, top) in ship.pennants {
+            var local = Transform()
+            local.position = top
+            let wind = atan2(scene.water.wind.x, scene.water.wind.y)
+            let yaw = numen.Quat.axisAngle(v3(0, 1, 0), 0.25 * sin(t * 2.3 + ship.phase + top.z))
+            local.rotation = numen.Quat.axisAngle(v3(0, 1, 0), wind - atan2(ship.transform.rotation.rotate(v3(0, 0, 1)).x, ship.transform.rotation.rotate(v3(0, 0, 1)).z)) * yaw
+            flag.transform = compose(ship.transform, local)
+        }
+        for mesh in ship.meshes { mesh.visible = fleetShown }
+        let (at, ahead) = headingOf(ship, t)
+        let bow = at + ahead * (ship.design.length * 0.5)
+        scene.water.setBody(Int32(index), bow, ship.design.beam * 0.45, fleetShown ? 0.35 + 0.1 * sin(t * 1.3 + ship.phase) : 0)
     }
+}
+
+func list(_ v: numen.Vec3) -> String { String(format: "[%.3f,%.3f,%.3f]", v.x, v.y, v.z) }
+
+func fittedNormal(_ ship: Ship, _ time: Float) -> numen.Vec3 {
+    let (at, ahead) = headingOf(ship, time)
+    let side = v2(ahead.y, -ahead.x)
+    var sx: Float = 0, sz: Float = 0, sxx: Float = 0, szz: Float = 0
+    for k in 0..<8 {
+        let a = Float(k) * .pi / 4
+        let offset = ahead * (cos(a) * ship.design.length * 0.4) + side * (sin(a) * ship.design.beam * 0.45)
+        let h = surfaceHeight(at + offset, time)
+        let along = cos(a) * ship.design.length * 0.4, across = sin(a) * ship.design.beam * 0.45
+        sx += along * h
+        sxx += along * along
+        sz += across * h
+        szz += across * across
+    }
+    let gradAhead = sx / sxx, gradSide = sz / szz
+    let gradient = ahead * gradAhead + side * gradSide
+    return numen.normalize(v3(-gradient.x, 1, -gradient.y))
+}
+
+let host = Host(title: "Ocean - Open Numen", scene: scene)
+host.handle("ships") { arguments in
+    if arguments == ["hide"] || arguments == ["show"] {
+        fleetShown = arguments[0] == "show"
+        scene.update?(scene)
+    } else if !arguments.isEmpty {
+        return "{\"ok\":false,\"error\":\"usage: ships [show | hide]\"}"
+    }
+    let t = Float(scene.time)
+    let entries = fleet.map { ship -> String in
+        let up = ship.transform.rotation.rotate(v3(0, 1, 0))
+        return "{\"design\":\"\(ship.design.name)\",\"position\":\(list(ship.transform.position)),\"surface\":\(String(format: "%.3f", ship.surface)),\"up\":\(list(up)),\"wave_up\":\(list(fittedNormal(ship, t))),\"length\":\(String(format: "%.1f", ship.design.length))}"
+    }
+    return "{\"ok\":true,\"shown\":\(fleetShown),\"ships\":[\(entries.joined(separator: ","))]}"
 }
 
 scene.camera.farPlane = 40000
@@ -98,4 +152,4 @@ scene.path.add(numen.Vec3(x: 30, y: 9, z: -70), numen.Vec3(x: -20, y: 0, z: -110
 scene.path.add(numen.Vec3(x: 5, y: 3.5, z: -100), numen.Vec3(x: 36, y: 0.5, z: -130), 0.7)
 scene.path.add(numen.Vec3(x: -30, y: 14, z: -60), numen.Vec3(x: 10, y: 0, z: -200), 0.8)
 
-Host(title: "Ocean - Open Numen", scene: scene).run()
+host.run()

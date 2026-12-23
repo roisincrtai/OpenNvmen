@@ -96,6 +96,75 @@ struct Program {
     }
 };
 
+struct Afloat {
+    double x = 0, y = 0, z = 0, surface = 0;
+    double up[3] = {0, 0, 0}, waveUp[3] = {0, 0, 0};
+};
+
+std::vector<double> triple(const std::string &json, std::size_t from, const std::string &key) {
+    std::vector<double> out;
+    auto at = json.find("\"" + key + "\":[", from);
+    if (at == std::string::npos) return out;
+    const char *p = json.c_str() + at + key.size() + 4;
+    for (int i = 0; i < 3; ++i) {
+        char *end = nullptr;
+        out.push_back(std::strtod(p, &end));
+        if (end == p) break;
+        p = *end == ',' ? end + 1 : end;
+    }
+    return out;
+}
+
+std::vector<Afloat> fleet(const std::string &json) {
+    std::vector<Afloat> out;
+    std::size_t at = 0;
+    while ((at = json.find("{\"design\":", at)) != std::string::npos) {
+        Afloat ship;
+        auto position = triple(json, at, "position"), up = triple(json, at, "up"), wave = triple(json, at, "wave_up");
+        if (position.size() < 3 || up.size() < 3 || wave.size() < 3) break;
+        ship.x = position[0];
+        ship.y = position[1];
+        ship.z = position[2];
+        ship.surface = decimal(json.substr(at), "surface").value_or(1e9);
+        for (int i = 0; i < 3; ++i) {
+            ship.up[i] = up[static_cast<std::size_t>(i)];
+            ship.waveUp[i] = wave[static_cast<std::size_t>(i)];
+        }
+        out.push_back(ship);
+        at += 10;
+    }
+    return out;
+}
+
+void checkFleet(const Program &p, const Image &shown, const std::string &later, const std::string &now) {
+    std::vector<Afloat> ships = fleet(p.ask({"ships"}).out);
+    check(ships.size() == 4, "the ocean has its fleet of four ships");
+    bool floating = true, following = true;
+    for (const Afloat &ship : ships) {
+        floating = floating && std::fabs(ship.y - ship.surface) < 1.0;
+        double along = ship.up[0] * ship.waveUp[0] + ship.up[1] * ship.waveUp[1] + ship.up[2] * ship.waveUp[2];
+        following = following && along > std::cos(6.0 * 3.14159265 / 180);
+    }
+    check(floating, "every ship rides the wave surface, neither sunk nor lifted by more than a metre");
+    check(following, "every ship leans with the waves beneath it, within 6 degrees");
+    p.ask({"time", later});
+    std::vector<Afloat> afterwards = fleet(p.ask({"ships"}).out);
+    bool moved = afterwards.size() == ships.size(), turned = false;
+    for (std::size_t i = 0; moved && i < ships.size(); ++i) {
+        moved = std::hypot(afterwards[i].x - ships[i].x, afterwards[i].z - ships[i].z) > 1.0;
+        turned = turned || std::fabs(afterwards[i].up[0] - ships[i].up[0]) + std::fabs(afterwards[i].up[2] - ships[i].up[2]) > 0.005;
+    }
+    check(moved, "the ships sail on between two times");
+    check(turned, "the ships pitch and roll as the waves pass");
+    p.ask({"time", now});
+    p.ask({"ships", "hide"});
+    Image hidden = p.shot("hidden");
+    p.ask({"ships", "show"});
+    Difference d = compare(shown, hidden);
+    check(d.outliers > 0.002, "the ships appear in the picture: " + std::to_string(d.outliers * 100) + "% of pixels change without them");
+    check(compare(shown, p.shot("shown")).largest <= 1, "showing the ships again draws the same picture");
+}
+
 std::vector<std::string> with(std::string command, std::vector<std::string> arguments) {
     arguments.insert(arguments.begin(), command);
     return arguments;
@@ -178,6 +247,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(change.mean > 1.0, "the picture changes between two times: mean difference " + std::to_string(change.mean));
     p.ask({"time", look.time});
     check(compare(first, p.shot("back")).largest <= 1, "going back to a time draws its picture again");
+    if (example == "ocean") checkFleet(p, first, look.later, look.time);
 
     Ran camera = p.ask(with("camera", look.camera));
     check(camera.status == 0 && camera.out.find("\"path\":false") != std::string::npos, "the camera can be placed: " + camera.out);
