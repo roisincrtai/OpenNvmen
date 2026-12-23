@@ -1,0 +1,269 @@
+import Foundation
+import Metal
+
+struct MetalFeatureBytes: FeatureBytes {
+    let buffer: MTLBuffer
+    let offset: Int
+}
+
+final class MetalFeatureState: FeatureState {
+    let buffer: MTLBuffer
+    let items: Int
+    let floatsPerItem: Int
+
+    init(buffer: MTLBuffer, items: Int, floatsPerItem: Int) {
+        self.buffer = buffer
+        self.items = items
+        self.floatsPerItem = floatsPerItem
+    }
+}
+
+final class MetalFeatures {
+    private let device: MTLDevice
+    private let lock = NSLock()
+    private var libraries: [String: MTLLibrary] = [:]
+    private var compiling: Set<String> = []
+    private var failed: Set<String> = []
+    private var renders: [String: MTLRenderPipelineState] = [:]
+    private var computes: [String: MTLComputePipelineState] = [:]
+    private var depthStates: [Int: MTLDepthStencilState] = [:]
+    private var states: [String: MetalFeatureState] = [:]
+    private var arenas: [[MTLBuffer]] = Array(repeating: [], count: 4)
+    private var arena = 0
+    private var used = 0
+    private var buffer = 0
+
+    let emptyBuffer: MTLBuffer
+
+    init?(device: MTLDevice) {
+        self.device = device
+        guard let empty = device.makeBuffer(length: 4096, options: .storageModeShared) else { return nil }
+        emptyBuffer = empty
+    }
+
+    func beginFrame() {
+        arena = (arena + 1) % arenas.count
+        used = 0
+        buffer = 0
+    }
+
+    func bytes(_ count: Int, _ fill: (UnsafeMutableRawPointer) -> Void) -> MetalFeatureBytes? {
+        let size = max((count + 255) / 256 * 256, 256)
+        while true {
+            if buffer < arenas[arena].count {
+                let current = arenas[arena][buffer]
+                if used + size <= current.length {
+                    let offset = used
+                    used += size
+                    fill(current.contents().advanced(by: offset))
+                    return MetalFeatureBytes(buffer: current, offset: offset)
+                }
+                buffer += 1
+                used = 0
+            } else {
+                guard let made = device.makeBuffer(length: max(size, 1 << 18), options: .storageModeShared) else { return nil }
+                arenas[arena].append(made)
+            }
+        }
+    }
+
+    func state(_ name: String, floatsPerItem: Int, items: Int, initial: ((UnsafeMutablePointer<Float>) -> Void)?) -> MetalFeatureState? {
+        if let found = states[name], found.items == items, found.floatsPerItem == floatsPerItem { return found }
+        let length = max(floatsPerItem * items * 4, 16)
+        guard let made = device.makeBuffer(length: length, options: .storageModeShared) else { return nil }
+        let pointer = made.contents().bindMemory(to: Float.self, capacity: length / 4)
+        pointer.initialize(repeating: 0, count: length / 4)
+        initial?(pointer)
+        let state = MetalFeatureState(buffer: made, items: items, floatsPerItem: floatsPerItem)
+        states[name] = state
+        return state
+    }
+
+    func library(_ source: String, wait: Bool) -> MTLLibrary? {
+        lock.lock()
+        if let found = libraries[source] {
+            lock.unlock()
+            return found
+        }
+        if failed.contains(source) {
+            lock.unlock()
+            return nil
+        }
+        let started = compiling.contains(source)
+        if !started { compiling.insert(source) }
+        lock.unlock()
+        let full = Shading.join(Shading.metalFeaturePrelude, source)
+        let options = MTLCompileOptions()
+        if #available(macOS 15.0, *) {
+            options.mathMode = .fast
+        } else {
+            options.fastMathEnabled = true
+        }
+        if wait {
+            let made = try? device.makeLibrary(source: full, options: options)
+            lock.lock()
+            if let made { libraries[source] = made } else { failed.insert(source) }
+            compiling.remove(source)
+            lock.unlock()
+            return made
+        }
+        if !started {
+            device.makeLibrary(source: full, options: options) { [weak self] made, error in
+                guard let self else { return }
+                if let error, made == nil { FileHandle.standardError.write("feature shaders: \(error)\n".data(using: .utf8)!) }
+                self.lock.lock()
+                if let made { self.libraries[source] = made } else { self.failed.insert(source) }
+                self.compiling.remove(source)
+                self.lock.unlock()
+            }
+        }
+        return nil
+    }
+
+    func render(_ d: FeatureDescription, depth: Bool, samples: Int, wait: Bool) -> MTLRenderPipelineState? {
+        let key = "\(d.vertex)|\(d.fragment)|\(d.blend)|\(depth)|\(samples)|\(d.owner.hashValue)"
+        if let found = renders[key] { return found }
+        guard let library = library(d.source, wait: wait),
+              let vertex = library.makeFunction(name: d.vertex), let fragment = library.makeFunction(name: d.fragment) else { return nil }
+        let description = MTLRenderPipelineDescriptor()
+        description.vertexFunction = vertex
+        description.fragmentFunction = fragment
+        description.rasterSampleCount = samples
+        let colour = description.colorAttachments[0]!
+        colour.pixelFormat = .rgba16Float
+        switch d.blend {
+        case .opaque:
+            colour.isBlendingEnabled = false
+        case .alpha:
+            colour.isBlendingEnabled = true
+            colour.sourceRGBBlendFactor = .sourceAlpha
+            colour.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            colour.sourceAlphaBlendFactor = .one
+            colour.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        case .premultiplied:
+            colour.isBlendingEnabled = true
+            colour.sourceRGBBlendFactor = .one
+            colour.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            colour.sourceAlphaBlendFactor = .one
+            colour.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        case .additive:
+            colour.isBlendingEnabled = true
+            colour.sourceRGBBlendFactor = .one
+            colour.destinationRGBBlendFactor = .one
+            colour.sourceAlphaBlendFactor = .zero
+            colour.destinationAlphaBlendFactor = .one
+        }
+        if depth { description.depthAttachmentPixelFormat = .depth32Float }
+        do {
+            let made = try device.makeRenderPipelineState(descriptor: description)
+            renders[key] = made
+            return made
+        } catch {
+            FileHandle.standardError.write("feature pipeline \(d.fragment): \(error)\n".data(using: .utf8)!)
+            return nil
+        }
+    }
+
+    func compute(_ source: String, owner: ObjectIdentifier, _ function: String, wait: Bool) -> MTLComputePipelineState? {
+        let key = "\(function)|\(owner.hashValue)"
+        if let found = computes[key] { return found }
+        guard let library = library(source, wait: wait), let kernel = library.makeFunction(name: function),
+              let made = try? device.makeComputePipelineState(function: kernel) else { return nil }
+        computes[key] = made
+        return made
+    }
+
+    func depthState(test: Bool, write: Bool) -> MTLDepthStencilState? {
+        let key = (test ? 1 : 0) + (write ? 2 : 0)
+        if let found = depthStates[key] { return found }
+        let description = MTLDepthStencilDescriptor()
+        description.depthCompareFunction = test ? .lessEqual : .always
+        description.isDepthWriteEnabled = write
+        let made = device.makeDepthStencilState(descriptor: description)
+        depthStates[key] = made
+        return made
+    }
+}
+
+final class MetalFeatureContext: FeatureContext {
+    let kind = GraphicsKind.metal
+    let width: Int
+    let height: Int
+    let features: MetalFeatures
+    let commands: MTLCommandBuffer
+    let wait: Bool
+    var frame: [Float]
+    var feature: Feature?
+    var encoder: MTLRenderCommandEncoder?
+    var hasDepth = false
+    var samples = 1
+    var sceneDepth: MTLTexture?
+    var sceneColour: MTLTexture?
+    private var computeEncoder: MTLComputeCommandEncoder?
+
+    init(features: MetalFeatures, commands: MTLCommandBuffer, width: Int, height: Int, frame: [Float], wait: Bool) {
+        self.features = features
+        self.commands = commands
+        self.width = width
+        self.height = height
+        self.frame = frame
+        self.wait = wait
+    }
+
+    var depth: FeatureTexture { FeatureTextureName(name: "depth") }
+    var hdr: FeatureTexture { FeatureTextureName(name: "hdr") }
+
+    func bytes(_ count: Int, _ fill: (UnsafeMutableRawPointer) -> Void) -> FeatureBytes {
+        features.bytes(count, fill) ?? MetalFeatureBytes(buffer: features.emptyBuffer, offset: 0)
+    }
+
+    func state(_ name: String, floatsPerItem: Int, items: Int, initial: ((UnsafeMutablePointer<Float>) -> Void)?) -> FeatureState {
+        features.state(name, floatsPerItem: floatsPerItem, items: items, initial: initial) ?? MetalFeatureState(buffer: features.emptyBuffer, items: 0, floatsPerItem: floatsPerItem)
+    }
+
+    func pipeline(vertex: String, fragment: String, blend: FeatureBlend, depthTest: Bool, depthWrite: Bool) -> FeaturePipeline {
+        FeatureDescription(source: feature?.metalSource ?? "", owner: feature.map { ObjectIdentifier($0) } ?? ObjectIdentifier(features), vertex: vertex, fragment: fragment, blend: blend, depthTest: depthTest, depthWrite: depthWrite)
+    }
+
+    func draw(_ pipeline: FeaturePipeline, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState]) {
+        guard let encoder, let d = pipeline as? FeatureDescription, vertexCount > 0, instanceCount > 0,
+              let made = features.render(d, depth: hasDepth, samples: samples, wait: wait) else { return }
+        encoder.setRenderPipelineState(made)
+        if hasDepth, let state = features.depthState(test: d.depthTest, write: d.depthWrite) { encoder.setDepthStencilState(state) }
+        encoder.setVertexBytes(&frame, length: frame.count * 4, index: 1)
+        encoder.setFragmentBytes(&frame, length: frame.count * 4, index: 1)
+        for (i, b) in bytes.prefix(1).enumerated() {
+            guard let b = b as? MetalFeatureBytes else { continue }
+            encoder.setVertexBuffer(b.buffer, offset: b.offset, index: 3 + i)
+            encoder.setFragmentBuffer(b.buffer, offset: b.offset, index: 3 + i)
+        }
+        for (i, s) in states.enumerated() {
+            guard let s = s as? MetalFeatureState else { continue }
+            encoder.setVertexBuffer(s.buffer, offset: 0, index: 4 + i)
+            encoder.setFragmentBuffer(s.buffer, offset: 0, index: 4 + i)
+        }
+        if let sceneDepth { encoder.setFragmentTexture(sceneDepth, index: 5) }
+        if let sceneColour { encoder.setFragmentTexture(sceneColour, index: 6) }
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertexCount, instanceCount: instanceCount)
+    }
+
+    func step(_ state: FeatureState, function: String, bytes: [FeatureBytes]) {
+        guard encoder == nil, let s = state as? MetalFeatureState, s.items > 0, let source = feature?.metalSource,
+              let made = features.compute(source, owner: ObjectIdentifier(feature!), function, wait: wait) else { return }
+        if computeEncoder == nil { computeEncoder = commands.makeComputeCommandEncoder() }
+        guard let computeEncoder else { return }
+        computeEncoder.setComputePipelineState(made)
+        if let b = bytes.first as? MetalFeatureBytes { computeEncoder.setBuffer(b.buffer, offset: b.offset, index: 3) }
+        computeEncoder.setBuffer(s.buffer, offset: 0, index: 4)
+        var items = UInt32(s.items)
+        computeEncoder.setBytes(&items, length: 4, index: 30)
+        let width = made.threadExecutionWidth
+        computeEncoder.dispatchThreadgroups(MTLSize(width: (s.items + width - 1) / width, height: 1, depth: 1),
+                                            threadsPerThreadgroup: MTLSize(width: width, height: 1, depth: 1))
+    }
+
+    func endCompute() {
+        computeEncoder?.endEncoding()
+        computeEncoder = nil
+    }
+}

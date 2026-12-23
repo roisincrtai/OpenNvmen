@@ -1,4 +1,5 @@
 import Foundation
+import NumenHost
 
 final class Locked<Value> {
     private let lock = NSLock()

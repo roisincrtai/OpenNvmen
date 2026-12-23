@@ -616,7 +616,7 @@ enum Shading {
     }
     """
 
-    static let metal = join("""
+    static let metalHeader = """
     #include <metal_stdlib>
     using namespace metal;
     #define FRAME_ARGS constant Frame &F,
@@ -629,7 +629,15 @@ enum Shading {
     #define SHADOW_PARAM , depth2d<float> shadowMap
     #define SHADOW_PASS , shadowMap
     #define FETCH_SHADOW(c) shadowMap.read(uint2(c))
-    """, types, functions, """
+    """
+
+    static let metalFeaturePrelude = join(metalHeader, types, functions)
+
+    static func glslFeature(_ stage: String, _ source: String, main: String) -> String {
+        join(glslPrelude, "#define \(stage)", types, glslBlocks, functions, source, main)
+    }
+
+    static let metal = join(metalHeader, types, functions, """
 
     struct VertexIn {
         packed_float3 position;

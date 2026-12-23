@@ -20,3 +20,17 @@ The effects module, `src/numen/effects` (library `numen_effects`), computes natu
 ## Determinism
 
 Random numbers come from `random(seed, slot, cycle, channel)`, an integer hash that the shaders repeat bit for bit, so the processor and both GPU back ends pick the same values. Nothing reads the clock: every function takes the time as an argument.
+
+## Drawing on the GPU
+
+The host draws effects through features. A `Feature` names the slots it takes part in (`compute`, `sky`, `opaque`, `blended`, `post`), carries its Metal and GLSL sources, and in `encode` asks its `FeatureContext` for constant rows (`bytes`), lasting per-item state (`state`), pipelines and draws, and compute steps over its state (`step`). A program appends features to `scene.features`.
+
+| Slot | Metal | OpenGL 4.1 |
+|---|---|---|
+| `compute` | compute kernels over a shared buffer, one thread per item | a vertex shader per item reads the state as a buffer texture and writes the next state by transform feedback into a second buffer; the two swap |
+| `sky` | drawn after the sky, before the meshes, in the same pass | the same |
+| `opaque` | drawn after the meshes, with depth test and write | the same |
+| `blended` | drawn into the HDR picture over the finished scene, depth tested; a copy of the depth is bound for ray marching through volumes | the depth is blitted into a texture first |
+| `post` | full-screen passes, each reading a copy of the HDR picture so far and the depth (heat haze, bloom) | the same, with blits |
+
+Constant rows bind at buffer 3 (Metal) or uniform block `FeatureBlock0` (OpenGL), state at buffer 4 or the `state0` buffer texture, the scene depth at texture 5 or `featureDepth`, and the picture at texture 6 or `featureColour`. Metal compiles a feature's shaders in the background and draws it once they are ready; a screenshot waits for them, so pictures from the control socket always include every feature.

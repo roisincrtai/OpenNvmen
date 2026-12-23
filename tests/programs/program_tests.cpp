@@ -27,6 +27,7 @@ int main(int argc, char **argv) {
         check(false, "the program starts");
         return numen::testing::finish(graphics.c_str());
     }
+    waitForTurn(pid);
 
     bool up = false;
     auto deadline = std::chrono::steady_clock::now() + 20s;

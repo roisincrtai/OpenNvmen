@@ -63,6 +63,7 @@ public final class Scene {
     public var update: ((Scene) -> Void)?
     public var space = Space()
     public var cameraRig: ((Scene) -> Camera)?
+    public var features = FeatureList()
     public private(set) var meshes: [Mesh] = []
 
     public init() {}
@@ -120,6 +121,7 @@ public final class Scene {
     func prepare() {
         if followsSunPath, let sunPath { environment.sun = sunPath(time) }
         update?(self)
+        features.prepare(time)
     }
 
     var shadows: Bool { environment.shadows.enabled && environment.sun.elevation > 0 }

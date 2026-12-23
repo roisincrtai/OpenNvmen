@@ -1,4 +1,5 @@
 #include "../check.hpp"
+#include "../programs/driver.hpp"
 
 #include <chrono>
 #include <crt_externs.h>
@@ -128,6 +129,7 @@ int main(int argc, char **argv) {
         check(false, "the soundscape starts");
         return numen::testing::finish("soundscape");
     }
+    numen::testing::programs::waitForTurn(pid);
     bool up = false;
     const auto deadline = std::chrono::steady_clock::now() + 30s;
     while (std::chrono::steady_clock::now() < deadline) {

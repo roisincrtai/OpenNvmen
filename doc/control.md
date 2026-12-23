@@ -55,6 +55,8 @@ A program that shows a 3D scene plays it in real time: every frame the scene's u
 | `sun` | answers the sun's `azimuth` and `elevation` in degrees, its `direction`, and whether it follows its `path` |
 | `sun AZIMUTH ELEVATION` | places the sun and stops it following its path (its day cycle) |
 | `sun path` | lets the sun follow its path again |
+| `features` | answers the scene's GPU features by kind (`Lava`, `Particles`, `Volumes`, ...) and whether each is drawn |
+| `features NAME on`, `features NAME off`, `features all off` | draws or leaves out one kind of feature, or all of them |
 
 A program that shows a picture answers these with an error.
 

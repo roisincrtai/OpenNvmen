@@ -233,6 +233,7 @@ final class OpenGLScenery {
     private var uniformAlignment = 0
     private var meshes: [ObjectIdentifier: (array: GLuint, vertices: GLuint, indices: GLuint, revision: Int)] = [:]
     private var spaceWork: OpenGLSpace?
+    private var featureWork: OpenGLFeatures?
     private var size = (width: 0, height: 0)
     private var multisampled = Target()
     private var behind = Target()
@@ -482,6 +483,29 @@ final class OpenGLScenery {
         glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
         if spaceWork == nil && (scene.space.enabled || scene.hasLooks || scene.space.bloom.enabled) { spaceWork = OpenGLSpace() }
         spaceWork?.bind(scene, width: width, height: height)
+        let features = scene.features
+        if !features.isEmpty && featureWork == nil { featureWork = OpenGLFeatures() }
+        var context: OpenGLFeatureContext?
+        if !features.isEmpty, let featureWork {
+            featureWork.prepare(width: width, height: height)
+            featureWork.beginFrame()
+            let made = OpenGLFeatureContext(features: featureWork, width: width, height: height)
+            for feature in features.using(.compute) {
+                made.feature = feature
+                feature.encode(.compute, made)
+            }
+            made.flush()
+            context = made
+        }
+        func run(_ slot: FeatureSlot, depth: Bool) {
+            guard let context else { return }
+            context.hasDepth = depth
+            for feature in features.using(slot) {
+                context.feature = feature
+                feature.encode(slot, context)
+            }
+            context.flush()
+        }
         let lightMap = renderShadows(scene, width: width, height: height)
         glActiveTexture(GLenum(GL_TEXTURE2))
         glBindTexture(GLenum(GL_TEXTURE_2D), lightMap)
@@ -509,11 +533,13 @@ final class OpenGLScenery {
         glDisable(GLenum(GL_DEPTH_TEST))
         glDepthMask(GLboolean(GL_FALSE))
         if spaceWork?.drawSky(scene) != true { screen(sky) }
+        run(.sky, depth: true)
         glEnable(GLenum(GL_DEPTH_TEST))
         glDepthMask(GLboolean(GL_TRUE))
         glUseProgram(mesh)
         drawMeshes(scene, .main, width: width, height: height)
         spaceWork?.drawLooks(scene, width: width, height: height) { self.drawItem(scene, $0) }
+        run(.opaque, depth: true)
         if scene.hasWater {
             resolve(into: behind, width: width, height: height)
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
@@ -530,7 +556,30 @@ final class OpenGLScenery {
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
             spaceWork?.drawBlended(scene, width: width, height: height) { self.drawItem(scene, $0) }
         }
-        resolve(into: hdr, width: width, height: height)
+        if let context, let featureWork {
+            let blended = features.using(.blended), post = features.using(.post)
+            if !blended.isEmpty || !post.isEmpty { featureWork.copyDepth(from: multisampled.framebuffer) }
+            if !blended.isEmpty {
+                glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
+                glViewport(0, 0, GLsizei(width), GLsizei(height))
+                featureWork.bindCopies()
+                run(.blended, depth: true)
+            }
+            resolve(into: hdr, width: width, height: height)
+            for feature in post {
+                featureWork.copyColour(from: hdr.framebuffer)
+                glBindFramebuffer(GLenum(GL_FRAMEBUFFER), hdr.framebuffer)
+                glViewport(0, 0, GLsizei(width), GLsizei(height))
+                featureWork.bindCopies()
+                context.hasDepth = false
+                context.feature = feature
+                feature.encode(.post, context)
+                context.flush()
+            }
+            featureWork.unbindCopies()
+        } else {
+            resolve(into: hdr, width: width, height: height)
+        }
         glDisable(GLenum(GL_DEPTH_TEST))
         if spaceWork?.finish(scene, hdr: hdr.colour, width: width, height: height) == true {
             glActiveTexture(GLenum(GL_TEXTURE2))

@@ -225,7 +225,9 @@ final class MetalGraphics: Graphics {
         description.storageMode = .shared
         if case .scene = stage { waitForScenery() }
         guard let texture = device.makeTexture(descriptor: description), let commands = queue.makeCommandBuffer() else { return nil }
+        scenery?.waitForFeatures = true
         _ = encode(stage, into: texture, on: commands)
+        scenery?.waitForFeatures = false
         commands.commit()
         commands.waitUntilCompleted()
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -257,6 +259,10 @@ final class MetalScenery {
     private var hdr: MTLTexture?
     private var mirrored: MTLTexture?
     private var mirroredDepth: MTLTexture?
+    private var depthCopy: MTLTexture?
+    private var colourCopy: MTLTexture?
+    private var featureWork: MetalFeatures?
+    var waitForFeatures = false
 
     init(device: MTLDevice) {
         self.device = device
@@ -329,7 +335,9 @@ final class MetalScenery {
     private func prepare(width: Int, height: Int) {
         guard size.width != width || size.height != height else { return }
         size = (width, height)
-        depth = texture(.depth32Float, width, height, samples: multisamples, read: false)
+        depth = texture(.depth32Float, width, height, samples: multisamples, read: multisamples == 1)
+        depthCopy = texture(.depth32Float, width, height, samples: 1, read: true)
+        colourCopy = texture(.rgba16Float, width, height, samples: 1, read: true)
         behind = texture(.rgba16Float, width, height, samples: 1, read: true)
         hdr = texture(.rgba16Float, width, height, samples: 1, read: true)
         colour = multisamples > 1 ? texture(.rgba16Float, width, height, samples: multisamples, read: false) : hdr
@@ -373,6 +381,30 @@ final class MetalScenery {
               let hdr, let mirrored, let mirroredDepth else { return }
         var frame = scene.frameConstants(width: width, height: height, depth: .ZeroToOne, ySign: 1, reflection: false)
         let hasWater = scene.hasWater
+        let features = scene.features
+        if !features.isEmpty && featureWork == nil { featureWork = MetalFeatures(device: device) }
+        var context: MetalFeatureContext?
+        if !features.isEmpty, let featureWork {
+            featureWork.beginFrame()
+            let made = MetalFeatureContext(features: featureWork, commands: commands, width: width, height: height, frame: frame, wait: waitForFeatures)
+            for feature in features.using(.compute) {
+                made.feature = feature
+                feature.encode(.compute, made)
+            }
+            made.endCompute()
+            context = made
+        }
+        func run(_ slot: FeatureSlot, _ encoder: MTLRenderCommandEncoder, depth: Bool, samples: Int = 1) {
+            guard let context else { return }
+            context.encoder = encoder
+            context.hasDepth = depth
+            context.samples = samples
+            for feature in features.using(slot) {
+                context.feature = feature
+                feature.encode(slot, context)
+            }
+            context.encoder = nil
+        }
         if spaceWork == nil && (scene.space.enabled || scene.hasLooks || scene.space.bloom.enabled) { spaceWork = MetalSpace(device: device) }
         var space = scene.spaceConstants(width: width, height: height)
         spaceWork?.prepare(scene, commands, &space)
@@ -429,7 +461,7 @@ final class MetalScenery {
         opaque.depthAttachment.texture = depth
         opaque.depthAttachment.loadAction = .clear
         opaque.depthAttachment.clearDepth = 1
-        opaque.depthAttachment.storeAction = hasWater || hasBlended ? .store : .dontCare
+        opaque.depthAttachment.storeAction = hasWater || hasBlended || context != nil ? .store : .dontCare
         if let encoder = commands.makeRenderCommandEncoder(descriptor: opaque) {
             bindFrame(&frame, encoder)
             encoder.setFragmentTexture(lightMap, index: 2)
@@ -438,10 +470,13 @@ final class MetalScenery {
                 encoder.setDepthStencilState(depthOff)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             }
+            run(.sky, encoder, depth: true, samples: multisamples)
+            encoder.setFragmentTexture(lightMap, index: 2)
             encoder.setRenderPipelineState(mesh)
             encoder.setDepthStencilState(depthOn)
             drawMeshes(scene, encoder, .main, width: width, height: height)
             spaceWork?.drawLooks(scene, encoder, &space, width: width, height: height) { self.buffers(for: $0) }
+            run(.opaque, encoder, depth: true, samples: multisamples)
             encoder.endEncoding()
         }
         if hasWater {
@@ -485,6 +520,47 @@ final class MetalScenery {
                 bindFrame(&frame, encoder)
                 spaceWork.drawBlended(scene, encoder, &space, width: width, height: height) { self.buffers(for: $0) }
                 encoder.endEncoding()
+            }
+        }
+        if let context, let depthCopy, let colourCopy, multisamples == 1 {
+            let blended = features.using(.blended), post = features.using(.post)
+            if !blended.isEmpty || !post.isEmpty, let copy = commands.makeBlitCommandEncoder() {
+                copy.copy(from: depth, to: depthCopy)
+                copy.endEncoding()
+            }
+            context.sceneDepth = depthCopy
+            if !blended.isEmpty {
+                let pass = MTLRenderPassDescriptor()
+                pass.colorAttachments[0].texture = hdr
+                pass.colorAttachments[0].loadAction = .load
+                pass.colorAttachments[0].storeAction = .store
+                pass.depthAttachment.texture = depth
+                pass.depthAttachment.loadAction = .load
+                pass.depthAttachment.storeAction = .dontCare
+                if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
+                    run(.blended, encoder, depth: true)
+                    encoder.endEncoding()
+                }
+            }
+            for feature in post {
+                if let copy = commands.makeBlitCommandEncoder() {
+                    copy.copy(from: hdr, to: colourCopy)
+                    copy.endEncoding()
+                }
+                context.sceneColour = colourCopy
+                let pass = MTLRenderPassDescriptor()
+                pass.colorAttachments[0].texture = hdr
+                pass.colorAttachments[0].loadAction = .load
+                pass.colorAttachments[0].storeAction = .store
+                if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
+                    context.encoder = encoder
+                    context.hasDepth = false
+                    context.samples = 1
+                    context.feature = feature
+                    feature.encode(.post, context)
+                    context.encoder = nil
+                    encoder.endEncoding()
+                }
             }
         }
         if spaceWork?.finish(scene, commands, hdr: hdr, into: target, &frame, &space) == true { return }

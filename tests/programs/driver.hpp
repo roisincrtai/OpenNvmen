@@ -11,6 +11,7 @@
 #include <optional>
 #include <spawn.h>
 #include <string>
+#include <sys/file.h>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -119,10 +120,41 @@ inline std::optional<double> decimal(const std::string &json, const std::string 
     return std::strtod(json.c_str() + at + key.size() + 3, nullptr);
 }
 
+inline std::filesystem::path programLock() {
+    return std::filesystem::temp_directory_path() / ("open-numen-" + std::to_string(::getuid())) / "program.lock";
+}
+
+inline std::optional<pid_t> lockHolder() {
+    int descriptor = ::open(programLock().c_str(), O_RDONLY | O_CLOEXEC);
+    if (descriptor < 0) return std::nullopt;
+    std::optional<pid_t> holder;
+    if (::flock(descriptor, LOCK_SH | LOCK_NB) == 0) {
+        ::flock(descriptor, LOCK_UN);
+    } else {
+        char text[32] = {};
+        ssize_t count = ::pread(descriptor, text, sizeof text - 1, 0);
+        holder = count > 0 ? static_cast<pid_t>(std::atol(text)) : 0;
+    }
+    ::close(descriptor);
+    return holder;
+}
+
+inline void waitForTurn(pid_t pid) {
+    auto deadline = std::chrono::steady_clock::now() + 20min;
+    while (std::chrono::steady_clock::now() < deadline) {
+        siginfo_t info = {};
+        if (::waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOHANG | WNOWAIT) != 0 || info.si_pid == pid) return;
+        auto holder = lockHolder();
+        if (!holder || *holder == pid) return;
+        std::this_thread::sleep_for(100ms);
+    }
+}
+
 inline std::optional<pid_t> launch(std::vector<std::string> words) {
     auto argv = pointers(words);
     pid_t pid = 0;
     if (posix_spawn(&pid, argv[0], nullptr, nullptr, argv.data(), *_NSGetEnviron()) != 0) return std::nullopt;
+    waitForTurn(pid);
     return pid;
 }
 

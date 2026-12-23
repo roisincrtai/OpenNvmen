@@ -392,6 +392,9 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case "camera", "sun":
             guard let scene else { return failure("this program shows no scene") }
             return sceneCommand(name, arguments, scene)
+        case "features":
+            guard let scene else { return failure("this program shows no scene") }
+            return featureCommand(arguments, scene)
         case "quit":
             ending = true
             return success()
@@ -450,6 +453,21 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("meshes", String(scene.meshes.count)),
             ("triangles", String(scene.triangles)),
         ]
+    }
+
+    private func featureCommand(_ arguments: [String], _ scene: Scene) -> String {
+        let names = scene.features.names
+        if arguments.count == 2, arguments[1] == "on" || arguments[1] == "off" {
+            let chosen = arguments[0] == "all" ? names : [arguments[0]]
+            guard chosen.allSatisfy(names.contains) else { return failure("no feature named \(arguments[0])") }
+            for one in chosen {
+                if arguments[1] == "on" { scene.features.off.remove(one) } else { scene.features.off.insert(one) }
+            }
+        } else if !arguments.isEmpty {
+            return failure("usage: features [<name> | all] [on | off]")
+        }
+        let list = names.map { "{\"name\":\(json($0)),\"on\":\(scene.features.off.contains($0) ? "false" : "true")}" }.joined(separator: ",")
+        return success([("features", "[\(list)]")])
     }
 
     private func clock(_ scene: Scene) -> String {
