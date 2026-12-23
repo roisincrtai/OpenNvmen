@@ -24,7 +24,6 @@ final class MetalSurface: MTKView {
 final class MetalGraphics: Graphics {
     let kind = GraphicsKind.metal
     let view: NSView
-    let pacedByDisplay = false
     let retina: Bool
     private let surface: MetalSurface
     private let device: MTLDevice
@@ -242,10 +241,10 @@ final class MetalScenery {
     private func prepare(width: Int, height: Int) {
         guard size.width != width || size.height != height else { return }
         size = (width, height)
-        colour = texture(.rgba16Float, width, height, samples: multisamples, read: false)
         depth = texture(.depth32Float, width, height, samples: multisamples, read: false)
         behind = texture(.rgba16Float, width, height, samples: 1, read: true)
         hdr = texture(.rgba16Float, width, height, samples: 1, read: true)
+        colour = multisamples > 1 ? texture(.rgba16Float, width, height, samples: multisamples, read: false) : hdr
         let half = (max(width / 2, 1), max(height / 2, 1))
         mirrored = texture(.rgba16Float, half.0, half.1, samples: 1, read: true)
         mirroredDepth = texture(.depth32Float, half.0, half.1, samples: 1, read: false)
@@ -324,11 +323,17 @@ final class MetalScenery {
                 encoder.endEncoding()
             }
         }
+        let single = multisamples == 1
         let opaque = MTLRenderPassDescriptor()
-        opaque.colorAttachments[0].texture = colour
-        opaque.colorAttachments[0].resolveTexture = hasWater ? behind : hdr
         opaque.colorAttachments[0].loadAction = .dontCare
-        opaque.colorAttachments[0].storeAction = hasWater ? .storeAndMultisampleResolve : .multisampleResolve
+        if single {
+            opaque.colorAttachments[0].texture = hdr
+            opaque.colorAttachments[0].storeAction = .store
+        } else {
+            opaque.colorAttachments[0].texture = colour
+            opaque.colorAttachments[0].resolveTexture = hasWater ? behind : hdr
+            opaque.colorAttachments[0].storeAction = hasWater ? .storeAndMultisampleResolve : .multisampleResolve
+        }
         opaque.depthAttachment.texture = depth
         opaque.depthAttachment.loadAction = .clear
         opaque.depthAttachment.clearDepth = 1
@@ -345,11 +350,20 @@ final class MetalScenery {
             encoder.endEncoding()
         }
         if hasWater {
+            if single, let copy = commands.makeBlitCommandEncoder() {
+                copy.copy(from: hdr, to: behind)
+                copy.endEncoding()
+            }
             let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].texture = colour
-            pass.colorAttachments[0].resolveTexture = hdr
             pass.colorAttachments[0].loadAction = .load
-            pass.colorAttachments[0].storeAction = .multisampleResolve
+            if single {
+                pass.colorAttachments[0].texture = hdr
+                pass.colorAttachments[0].storeAction = .store
+            } else {
+                pass.colorAttachments[0].texture = colour
+                pass.colorAttachments[0].resolveTexture = hdr
+                pass.colorAttachments[0].storeAction = .multisampleResolve
+            }
             pass.depthAttachment.texture = depth
             pass.depthAttachment.loadAction = .load
             pass.depthAttachment.storeAction = .dontCare

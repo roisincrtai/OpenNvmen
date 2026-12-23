@@ -10,7 +10,6 @@ protocol Graphics: AnyObject {
     var view: NSView { get }
     var retina: Bool { get }
     var gpuMilliseconds: Double { get }
-    var pacedByDisplay: Bool { get }
     func draw(_ stage: Stage)
     func read(_ stage: Stage) -> Pixels?
 }
@@ -33,7 +32,7 @@ struct Timings {
     var average: Double { values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count) }
 }
 
-let multisamples = 4
+let multisamples = 1
 
 func makeGraphics(_ kind: GraphicsKind, frame: NSRect, retina: Bool) -> Graphics? {
     switch kind {

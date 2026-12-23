@@ -4,7 +4,7 @@ Every program built with Open Numen can be driven from outside while its window 
 
 ## Focus
 
-A program never takes focus and never covers another window. Its window is put on screen at a level below every normal window, ordered behind the others, without activating the program or becoming the key window, so whatever app the person is using keeps the keyboard and stays on top. The program keeps drawing every frame at full rate while it is behind. Tests never rely on focus: input for a program will be sent through control commands, which the host delivers to the engine as key and mouse events.
+A program never takes focus and never covers another window. Its window is put on screen at a level below every normal window, ordered behind the others, without activating the program or becoming the key window, so whatever app the person is using keeps the keyboard and stays on top. The program draws one frame for each refresh of the display, and keeps drawing at that rate while it is behind other windows. Tests never rely on focus: input for a program will be sent through control commands, which the host delivers to the engine as key and mouse events.
 
 ## Sessions and sockets
 
@@ -25,10 +25,12 @@ A program never takes focus and never covers another window. Its window is put o
 | Command | Answer |
 |---|---|
 | `ping` | `{"ok":true}` |
-| `status` | engine, version, session, title, graphics (`metal` or `opengl`), frames drawn, seconds running, window size in points, picture size in pixels, scale, whether the window is visible, whether the program is the `active` app and its window the `key` window (both always false unless the person clicks it), the window `level` (below every normal window), the stage (`picture` or `scene`), and frame timings: `frame_ms` (time between frames), `cpu_ms` (time to prepare and submit a frame) and `gpu_ms` (time the GPU spends on a frame), each averaged over the last 60 frames. A scene also reports its `time`, whether it is `paused`, and its `meshes` and `triangles` |
+| `status` | engine, version, session, title, graphics (`metal` or `opengl`), frames drawn, seconds running, window size in points, picture size in pixels, scale, whether the window is visible, whether the program is the `active` app and its window the `key` window (both always false unless the person clicks it), the window `level` (below every normal window), the stage (`picture` or `scene`), the frame rate `fps`, the display's `refresh_hz`, whether the frame rate `overlay` is shown, and frame timings: `frame_ms` (time between frames), `cpu_ms` (time to prepare and submit a frame) and `gpu_ms` (time the GPU spends on a frame), each averaged over the last 60 frames. A scene also reports its `time`, whether it is `paused`, and its `meshes` and `triangles` |
 | `pixel X Y` | `rgba` of the pixel at X, Y, counted in pixels from the top left |
 | `screenshot PATH` | writes the picture as a PNG file at its full pixel size; answers the path and size |
 | `resize WIDTH HEIGHT` | sets the window's content size in points |
+| `overlay` | answers whether the frame rate overlay is shown |
+| `overlay on` or `off` | shows or hides the small label in the window's top-left corner with the frame rate, frame time and GPU time; it is on when a program starts, and it is never part of a screenshot or a pixel |
 | `quit` | answers, then ends the program |
 
 ## Commands every scene answers

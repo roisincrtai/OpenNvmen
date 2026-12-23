@@ -92,6 +92,10 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var intervals = Timings()
     private var work = Timings()
     private var awake: NSObjectProtocol?
+    private var link: CADisplayLink?
+    private var label: NSTextField?
+    private var overlay = true
+    private var lastLabel = Date.distantPast
 
     public init(title: String, stage: Stage, arguments: [String] = Array(CommandLine.arguments.dropFirst())) {
         guard let options = Options.parse(arguments) else {
@@ -143,7 +147,21 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.title = title
-        window.contentView = graphics.view
+        let content = NSView(frame: frame)
+        content.wantsLayer = graphics.kind == .metal
+        graphics.view.frame = content.bounds
+        graphics.view.autoresizingMask = [.width, .height]
+        content.addSubview(graphics.view)
+        let label = NSTextField(labelWithString: "")
+        label.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        label.textColor = NSColor(white: 1, alpha: 0.92)
+        label.backgroundColor = NSColor(white: 0, alpha: 0.45)
+        label.drawsBackground = true
+        label.frame = NSRect(x: 6, y: frame.height - 22, width: 260, height: 16)
+        label.autoresizingMask = [.minYMargin, .maxXMargin]
+        content.addSubview(label)
+        self.label = label
+        window.contentView = content
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.center()
@@ -151,7 +169,10 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.order(.below, relativeTo: 0)
         self.graphics = graphics
         self.window = window
-        let timer = Timer(timeInterval: graphics.pacedByDisplay ? 1.0 / 240.0 : 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
+        let link = graphics.view.displayLink(target: self, selector: #selector(displayed(_:)))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+        let timer = Timer(timeInterval: 1.0 / 240.0, repeats: true) { [weak self] _ in self?.watch() }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -165,16 +186,38 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
+        link?.invalidate()
         server.stop()
+    }
+
+    var refreshRate: Int { max(window?.screen?.maximumFramesPerSecond ?? 60, 1) }
+
+    @objc private func displayed(_ link: CADisplayLink) {
+        tick()
+    }
+
+    private func watch() {
+        let period = 1.0 / Double(refreshRate)
+        if let lastTick, Date().timeIntervalSince(lastTick) < period * 1.6 {
+            serve()
+            return
+        }
+        tick()
+    }
+
+    private var fps: Double { intervals.average > 0 ? 1000 / intervals.average : 0 }
+
+    private func showRate(_ now: Date) {
+        guard let label, overlay, now.timeIntervalSince(lastLabel) >= 0.5, let graphics else { return }
+        lastLabel = now
+        label.stringValue = String(format: " %.0f fps · %.1f ms · GPU %.1f ms · %@ ", fps, intervals.average, graphics.gpuMilliseconds,
+                                   graphics.kind == .metal ? "Metal" : "OpenGL")
+        label.sizeToFit()
     }
 
     private func tick() {
         guard let graphics, !ending else { return }
         let now = Date()
-        if graphics.pacedByDisplay, let lastTick, now.timeIntervalSince(lastTick) < 1.0 / 64.0 {
-            serve()
-            return
-        }
         if let lastTick {
             let seconds = now.timeIntervalSince(lastTick)
             intervals.add(seconds * 1000)
@@ -185,6 +228,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         graphics.draw(stage)
         work.add(Date().timeIntervalSince(now) * 1000)
         frames += 1
+        showRate(now)
         serve()
     }
 
@@ -220,6 +264,15 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return screenshot(arguments)
         case "resize":
             return resize(arguments)
+        case "overlay":
+            if arguments == ["on"] || arguments == ["off"] {
+                overlay = arguments[0] == "on"
+                label?.isHidden = !overlay
+                lastLabel = .distantPast
+            } else if !arguments.isEmpty {
+                return failure("usage: overlay [on | off]")
+            }
+            return success([("overlay", overlay ? "true" : "false")])
         case "pause", "resume", "time", "camera", "sun":
             guard let scene else { return failure("this program shows no scene") }
             return sceneCommand(name, arguments, scene)
@@ -251,6 +304,9 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("level", String(window.level.rawValue)),
             ("key", window.isKeyWindow ? "true" : "false"),
             ("stage", json(scene == nil ? "picture" : "scene")),
+            ("fps", String(format: "%.2f", fps)),
+            ("refresh_hz", String(refreshRate)),
+            ("overlay", overlay ? "true" : "false"),
             ("frame_ms", String(format: "%.3f", intervals.average)),
             ("cpu_ms", String(format: "%.3f", work.average)),
             ("gpu_ms", String(format: "%.3f", graphics.gpuMilliseconds)),

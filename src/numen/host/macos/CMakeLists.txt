@@ -1,5 +1,4 @@
 add_library(NumenHost STATIC Host.swift Picture.swift Scene.swift Graphics.swift Shading.swift MetalGraphics.swift OpenGLGraphics.swift PNGFile.swift)
-set_target_properties(NumenHost PROPERTIES Swift_MODULE_NAME NumenHost)
 target_link_libraries(NumenHost PUBLIC numen_control numen_render)
 target_compile_options(NumenHost PUBLIC
     "$<$<COMPILE_LANGUAGE:Swift>:-cxx-interoperability-mode=default>"

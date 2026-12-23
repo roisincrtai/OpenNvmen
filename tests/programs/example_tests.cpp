@@ -2,6 +2,7 @@
 #include "driver.hpp"
 #include "image.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <map>
 
@@ -26,7 +27,7 @@ struct Look {
 const std::map<std::string, Look> looks = {
     {"ocean", {{"0", "6", "0", "10", "1", "-100", "43"}, "12", "19", {0.45, 0.04, 0.1, 0.04}, std::nullopt, Region{0.4, 0.82, 0.2, 0.1}}},
     {"mountains", {{"9000", "3500", "-9000", "0", "600", "0", "55"}, "20", "60", {0.45, 0.03, 0.1, 0.04}, Region{0.45, 0.86, 0.1, 0.08}, std::nullopt}},
-    {"lake", {{"-420", "48", "520", "40", "20", "-60", "52"}, "15", "24", {0.45, 0.03, 0.1, 0.04}, Region{0.02, 0.5, 0.06, 0.06}, Region{0.45, 0.88, 0.1, 0.08}}},
+    {"lake", {{"-600", "30", "800", "300", "40", "-1000", "52"}, "15", "40", {0.45, 0.03, 0.1, 0.04}, Region{0.02, 0.5, 0.06, 0.06}, Region{0.45, 0.88, 0.1, 0.08}}},
 };
 
 constexpr double kFrameBudget = 16.7;
@@ -116,6 +117,8 @@ int play(const std::string &program, const std::string &numen, const std::string
     Ran status = p.waitFrames(30);
     check(status.out.find("\"graphics\":\"" + graphics + "\"") != std::string::npos, "status names the graphics: " + status.out);
     check(status.out.find("\"stage\":\"scene\"") != std::string::npos, "the program shows a scene");
+    check(decimal(status.out, "fps").has_value() && decimal(status.out, "gpu_ms").has_value() && status.out.find("\"overlay\":true") != std::string::npos,
+          "status reports fps, GPU time and the overlay, which is on by default: " + status.out);
     check(status.out.find("\"visible\":true") != std::string::npos, "the window is shown");
     check(unfocused(status.out), "the program does not take focus and its window sits below every normal window: " + status.out);
     check(numbers(status.out, "size") == std::vector<long>{1280, 720}, "the window is 1280x720 points");
@@ -128,10 +131,26 @@ int play(const std::string &program, const std::string &numen, const std::string
     double after = decimal(p.ask({"time"}).out, "time").value_or(-1);
     check(after > before + 0.3, "scene time runs while it plays: " + std::to_string(before) + " then " + std::to_string(after));
 
-    Ran playing = p.waitFrames(number(status.out, "frames").value_or(0) + 90);
-    double gpu = decimal(playing.out, "gpu_ms").value_or(1e9), frame = decimal(playing.out, "frame_ms").value_or(1e9);
-    std::printf("%s %s playing at 1280x720: gpu %.2f ms, frame interval %.2f ms\n", example.c_str(), graphics.c_str(), gpu, frame);
-    check(gpu > 0 && gpu < kFrameBudget, "the GPU draws a frame within the 60 Hz budget of 16.7 ms: " + std::to_string(gpu));
+    p.waitFrames(number(status.out, "frames").value_or(0) + 90);
+    std::vector<double> gpus, frames, rates;
+    double refresh = 0;
+    for (int i = 0; i < 5; ++i) {
+        std::this_thread::sleep_for(500ms);
+        Ran sample = p.ask({"status"});
+        gpus.push_back(decimal(sample.out, "gpu_ms").value_or(1e9));
+        frames.push_back(decimal(sample.out, "frame_ms").value_or(1e9));
+        rates.push_back(decimal(sample.out, "fps").value_or(0));
+        refresh = decimal(sample.out, "refresh_hz").value_or(0);
+    }
+    std::sort(gpus.begin(), gpus.end());
+    std::sort(frames.begin(), frames.end());
+    std::sort(rates.begin(), rates.end());
+    double gpu = gpus[2], frame = frames[2], rate = rates[2];
+    check(refresh >= 30, "status reports the display's refresh rate: " + std::to_string(refresh));
+    check(rate >= refresh * 0.9 && rate <= refresh * 1.1, "the program draws at the display's refresh rate, within 10%: " +
+          std::to_string(rate) + " fps at " + std::to_string(refresh) + " Hz");
+    std::printf("%s %s playing at 1280x720: %.1f fps at %.0f Hz, gpu %.2f ms, frame interval %.2f ms\n", example.c_str(), graphics.c_str(), rate, refresh, gpu, frame);
+    check(gpu > 0 && gpu < kFrameBudget, "the GPU draws a frame within the 60 Hz budget of 16.7 ms (median of five 60-frame averages): " + std::to_string(gpu));
     check(frame > 0 && frame < 25, "frames follow each other at close to 60 Hz while another app has focus: " + std::to_string(frame));
 
     Image moving1 = p.shot("moving1");
@@ -148,9 +167,11 @@ int play(const std::string &program, const std::string &numen, const std::string
     Ran set = p.ask({"time", look.time});
     check(set.status == 0 && std::fabs(decimal(set.out, "time").value_or(-1) - std::stod(look.time)) < 1e-3, "time can be set: " + set.out);
     Image first = p.shot("first");
+    check(p.ask({"overlay", "off"}).out.find("\"overlay\":false") != std::string::npos, "the frame rate overlay can be hidden");
     Image again = p.shot("again");
+    check(p.ask({"overlay", "on"}).out.find("\"overlay\":true") != std::string::npos, "the frame rate overlay can be shown again");
     check(!first.empty() && first.width == 1280 && first.height == 720, "a screenshot is the whole 1280x720 picture");
-    check(compare(first, again).largest <= 1, "the same instant draws the same picture");
+    check(compare(first, again).largest <= 1, "the same instant draws the same picture, and the frame rate overlay is not in it");
     p.ask({"time", look.later});
     Image later = p.shot("later");
     Difference change = compare(first, later);

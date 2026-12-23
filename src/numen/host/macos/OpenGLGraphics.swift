@@ -5,7 +5,6 @@ import OpenGL.GL3
 final class OpenGLGraphics: Graphics {
     let kind = GraphicsKind.opengl
     let view: NSView
-    let pacedByDisplay = true
     let retina: Bool
     private let surface: NSOpenGLView
     private var program: GLuint = 0
@@ -48,7 +47,7 @@ final class OpenGLGraphics: Graphics {
         self.surface = surface
         self.view = surface
         context.makeCurrentContext()
-        var interval: GLint = 1
+        var interval: GLint = 0
         context.setValues(&interval, for: .swapInterval)
         guard let program = OpenGLGraphics.link(Self.vertexShader, Self.fragmentShader) else { return nil }
         self.program = program

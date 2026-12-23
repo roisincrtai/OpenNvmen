@@ -244,6 +244,31 @@ enum Shading {
         return encodeSrgb(toneMap(max(hdr, float3(0.0, 0.0, 0.0)) * F.tone.x));
     }
 
+    float luma(float3 c) {
+        return dot(c, float3(0.299, 0.587, 0.114));
+    }
+
+    float3 smoothEdges(float3 c, float3 n, float3 s, float3 e, float3 w) {
+        float lc = luma(c);
+        float ln = luma(n);
+        float ls = luma(s);
+        float le = luma(e);
+        float lw = luma(w);
+        float top = max(max(max(ln, ls), max(le, lw)), lc);
+        float bottom = min(min(min(ln, ls), min(le, lw)), lc);
+        float range = top - bottom;
+        if (range < max(0.05, top * 0.12)) {
+            return c;
+        }
+        float across = abs(ln + ls - 2.0 * lc);
+        float along = abs(le + lw - 2.0 * lc);
+        float lift = clamp(abs((ln + ls + le + lw) * 0.25 - lc) / range, 0.0, 1.0);
+        float amount = lift * lift * (3.0 - 2.0 * lift);
+        amount = amount * amount * 0.75;
+        float3 pair = across >= along ? (n + s) * 0.5 : (e + w) * 0.5;
+        return c + (pair - c) * amount;
+    }
+
     float ggx(float nh, float a) {
         float a2 = a * a;
         float d = nh * nh * (a2 - 1.0) + 1.0;
@@ -573,7 +598,7 @@ enum Shading {
         float3 spec = sunSpecular(F_PASS n, v, roughness, float3(0.02, 0.02, 0.02)) * F.sunRadiance.xyz * sunlight;
         float3 colour = reflected * fresnel + water * (1.0 - fresnel) + spec;
         float crestFoam = w.foam * F.waterSubsurface.w;
-        float shoreFoam = (1.0 - smoothstep(0.0, 0.9, depth)) * F.waterAbsorption.w;
+        float shoreFoam = (1.0 - smoothstep(0.0, 0.9, depth)) * F.waterAbsorption.w * (1.0 - smoothstep(150.0, 600.0, w.distance));
         float foamFade = clamp(1.0 - w.distance / 3500.0, 0.0, 1.0);
         float foam = 0.0;
         if ((crestFoam > 0.0 || shoreFoam > 0.0) && foamFade > 0.0) {
@@ -692,8 +717,14 @@ enum Shading {
     }
 
     fragment float4 tone_fragment(Screen in [[stage_in]], constant Frame &frame [[buffer(1)]], texture2d<float> hdr [[texture(0)]]) {
-        float3 c = hdr.read(uint2(in.clip.xy)).xyz;
-        return float4(finish(frame, c), 1.0);
+        int2 p = int2(in.clip.xy);
+        int2 top = int2(frame.viewport.xy) - 1;
+        float3 c = finish(frame, hdr.read(uint2(p)).xyz);
+        float3 n = finish(frame, hdr.read(uint2(clamp(p + int2(0, -1), int2(0, 0), top))).xyz);
+        float3 s = finish(frame, hdr.read(uint2(clamp(p + int2(0, 1), int2(0, 0), top))).xyz);
+        float3 e = finish(frame, hdr.read(uint2(clamp(p + int2(1, 0), int2(0, 0), top))).xyz);
+        float3 w = finish(frame, hdr.read(uint2(clamp(p + int2(-1, 0), int2(0, 0), top))).xyz);
+        return float4(smoothEdges(c, n, s, e, w), 1.0);
     }
     """)
 
@@ -825,8 +856,14 @@ enum Shading {
     uniform sampler2D hdr;
     out vec4 result;
     void main() {
-        vec3 c = texelFetch(hdr, ivec2(gl_FragCoord.xy), 0).xyz;
-        result = vec4(finish(c), 1.0);
+        ivec2 p = ivec2(gl_FragCoord.xy);
+        ivec2 top = ivec2(frame.viewport.xy) - 1;
+        vec3 c = finish(texelFetch(hdr, p, 0).xyz);
+        vec3 n = finish(texelFetch(hdr, clamp(p + ivec2(0, -1), ivec2(0), top), 0).xyz);
+        vec3 s = finish(texelFetch(hdr, clamp(p + ivec2(0, 1), ivec2(0), top), 0).xyz);
+        vec3 e = finish(texelFetch(hdr, clamp(p + ivec2(1, 0), ivec2(0), top), 0).xyz);
+        vec3 w = finish(texelFetch(hdr, clamp(p + ivec2(-1, 0), ivec2(0), top), 0).xyz);
+        result = vec4(smoothEdges(c, n, s, e, w), 1.0);
     }
     """)
 }
