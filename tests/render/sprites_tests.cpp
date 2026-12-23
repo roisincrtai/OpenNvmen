@@ -106,6 +106,16 @@ void cameras() {
     check(length(shaken - before) > 0.0f, "a shake moves the view");
     for (int i = 0; i < 200; ++i) camera.settle(0.01f);
     check(length(camera.shown() - camera.centre) < 1e-4f, "a shake dies away");
+    Camera2D first = camera, second = camera;
+    first.shake(0.8f);
+    first.settle(0.013f);
+    first.snap({5, 5}, 16.0f / 9);
+    second.snap({5, 5}, 16.0f / 9);
+    first.shake(0.5f);
+    second.shake(0.5f);
+    first.settle(0.02f);
+    second.settle(0.02f);
+    check(length(first.shown() - second.shown()) < 1e-6f, "a snap stills the camera, so a shake after it plays the same every time");
 }
 
 void tiles() {

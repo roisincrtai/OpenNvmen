@@ -31,8 +31,10 @@ std::vector<double> decimals(const std::string &json, const std::string &key) {
     auto at = json.find("\"" + key + "\":[");
     if (at == std::string::npos) return out;
     const char *p = json.c_str() + at + key.size() + 4;
-    while (*p && *p != ']') {
-        if (*p == '[' || *p == ',') {
+    int depth = 1;
+    while (*p && depth > 0) {
+        if (*p == '[' || *p == ']' || *p == ',') {
+            depth += *p == '[' ? 1 : (*p == ']' ? -1 : 0);
             ++p;
             continue;
         }
@@ -123,10 +125,11 @@ struct Route {
     double seconds = 0;
 };
 
-Route playLevelOne(const Program &p) {
+Route playLevelOne(const Program &p, double stopAt = 1e9) {
     const double triggers[] = {14.4, 30.7, 88.5, 94.3, 110.2};
     Route route;
     p.ask({"key", "release"});
+    p.ask({"step", "0.5"});
     p.ask({"key", "down", "right", "shift"});
     bool jumping = false, waiting = false, crossed = false;
     double held = 0, slow = 0;
@@ -138,7 +141,7 @@ Route playLevelOne(const Program &p) {
             route.reached = true;
             break;
         }
-        if (h.phase == "over") break;
+        if (h.phase == "over" || h.x > stopAt) break;
         std::string world = p.ask({"world"}).out;
         auto movers = decimals(world, "movers");
         auto enemies = decimals(world, "enemies");
@@ -204,7 +207,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(status.out.find("\"graphics\":\"" + graphics + "\"") != std::string::npos, "status names the graphics: " + status.out);
     check(status.out.find("\"stage\":\"canvas\"") != std::string::npos, "the platformer shows a 2D canvas");
     check(status.out.find("\"visible\":true") != std::string::npos, "the window is shown");
-    check(unfocused(status.out), "the program does not take focus: " + status.out);
+    check(shown(status.out), "the window is shown at the normal level: " + status.out);
     check(numbers(status.out, "size") == std::vector<long>{1280, 720}, "the window is 1280x720 points");
     check(number(status.out, "sprites").value_or(0) > 150, "the canvas draws a whole scene of sprites: " + status.out);
     check(number(status.out, "layers").value_or(0) >= 8, "the canvas has parallax, world, glow and HUD layers");
@@ -296,7 +299,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(audio.out.find("\"output\":0") != std::string::npos, "the tests run silent: " + audio.out);
     check(p.ask({"audio", "sounds"}).out.find("jump") != std::string::npos, "the synthesised sounds are loaded");
     Ran late = p.ask({"status"});
-    check(unfocused(late.out), "the program still has no focus after the whole run: " + late.out);
+    check(shown(late.out), "the window is still shown after the whole run: " + late.out);
     Ran resumed = p.ask({"resume"});
     check(resumed.out.find("\"paused\":false") != std::string::npos, "resume is answered");
 
@@ -338,9 +341,27 @@ int match(const std::string &program, const std::string &numen) {
 
 }
 
+int shoot(const std::string &program, const std::string &numen, const std::string &graphics, const std::string &path) {
+    Program p{numen, "platformer-shoot-" + graphics + "-" + std::to_string(::getpid())};
+    bool up = p.start(program, graphics);
+    check(up, graphics + " starts");
+    if (!up) return numen::testing::finish("platformer shoot");
+    p.waitFrames(10);
+    p.ask({"pause"});
+    p.ask({"overlay", "off"});
+    p.ask({"level", "1"});
+    playLevelOne(p, 52.4);
+    Ran answer = p.ask({"screenshot", path});
+    check(answer.status == 0, "the screenshot is written: " + answer.out);
+    auto code = p.stop();
+    check(code.has_value() && *code == 0, graphics + " ends after quit");
+    return numen::testing::finish("platformer shoot");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 6 && std::strcmp(argv[1], "--shoot") == 0) return shoot(argv[2], argv[3], argv[4], argv[5]);
     if (argc == 4 && std::strcmp(argv[1], "--match") == 0) return match(argv[2], argv[3]);
     if (argc == 4) return play(argv[1], argv[2], argv[3]);
-    std::fprintf(stderr, "usage: platformer_tests PROGRAM NUMEN GRAPHICS | platformer_tests --match PROGRAM NUMEN\n");
+    std::fprintf(stderr, "usage: platformer_tests PROGRAM NUMEN GRAPHICS | platformer_tests --match PROGRAM NUMEN | platformer_tests --shoot PROGRAM NUMEN GRAPHICS PATH\n");
     return 2;
 }

@@ -136,6 +136,8 @@ void Camera2D::snap(Vec2 target, float aspect) {
     focus_ = target;
     floorY_ = target.y;
     ahead_ = 0;
+    trauma_ = 0;
+    clock_ = 0;
     centre = {target.x, target.y + follow.lookUp};
     started_ = true;
     clamp(aspect);

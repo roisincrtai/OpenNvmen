@@ -377,7 +377,7 @@ void paint(Painter &painter, const Drawing &drawing) {
 std::vector<Stroke> glyph(char letter) {
     auto s = [](std::initializer_list<Vec2> p) { return Stroke{std::vector<Vec2>(p)}; };
     switch (letter) {
-    case '0': return {s({{0, 0}, {4, 0}, {4, 6}, {0, 6}, {0, 0}}), s({{4, 0}, {0, 6}})};
+    case '0': return {s({{1.2f, 0}, {2.8f, 0}, {3.6f, 1.2f}, {3.6f, 4.8f}, {2.8f, 6}, {1.2f, 6}, {0.4f, 4.8f}, {0.4f, 1.2f}, {1.2f, 0}})};
     case '1': return {s({{1, 1}, {2, 0}, {2, 6}}), s({{1, 6}, {3, 6}})};
     case '2': return {s({{0, 1}, {1, 0}, {3, 0}, {4, 1}, {4, 2}, {0, 6}, {4, 6}})};
     case '3': return {s({{0, 0}, {4, 0}, {2, 2.5f}, {4, 3.5f}, {4, 5}, {3, 6}, {0, 6}})};

@@ -48,5 +48,5 @@ if(APPLE)
     endforeach()
     add_test(NAME numen.example.platformer.match COMMAND numen_platformer_tests --match $<TARGET_FILE:numen_platformer> $<TARGET_FILE:numen>)
     set_tests_properties(numen.example.platformer.metal numen.example.platformer.opengl numen.example.platformer.match
-                         PROPERTIES ENVIRONMENT "NUMEN_AUDIO_SILENT=1")
+                         PROPERTIES ENVIRONMENT "NUMEN_AUDIO_SILENT=1" RESOURCE_LOCK numen_program)
 endif()

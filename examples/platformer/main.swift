@@ -391,7 +391,7 @@ func paintStrip(_ d: inout Drawing, _ theme: Theme, _ index: Int, _ w: Float, _ 
             }
         default:
             for _ in 0..<22 {
-                let x = rng.range(0, w), wd = rng.range(0.4, 1.1), tall = rng.range(1, 3.2)
+                let x = rng.range(0, w), wd = rng.range(0.3, 0.8), tall = rng.range(0.8, 2.2)
                 wrapped(w) { o in
                     d.point(v(o + x - wd, 0)); d.point(v(o + x - wd * 0.2, tall)); d.point(v(o + x + wd * 0.3, tall * 0.9)); d.point(v(o + x + wd, 0))
                     d.fill(fill(hex(0x04060c)))
@@ -643,9 +643,7 @@ func paintArt() -> Art {
     art.heart = frame(&art.sprites, 0.8, 0.8) { d in
         var p = Pose()
         p.eyes = 0
-        d.origin = v(-0.25, 1.2)
-        d.stretch = v(0.75, 0.75)
-        let head = v(0.4, 0.4)
+        let head = v(0.4, 0.33)
         d.point(v(head.x - 0.2, head.y + 0.12)); d.point(v(head.x - 0.02, head.y + 0.2)); d.point(v(head.x - 0.2, head.y + 0.5)); d.fill(fill(furDeep))
         d.point(v(head.x - 0.06, head.y + 0.2)); d.point(v(head.x + 0.14, head.y + 0.14)); d.point(v(head.x + 0.02, head.y + 0.52)); d.fill(fill(fur))
         d.circle(head, 0.26, d.gradient(fur, furDeep, v(0, head.y + 0.2), v(0, head.y - 0.25)))
@@ -846,6 +844,7 @@ final class Game {
         total = 0
         clock = 0
         stride = 0
+        runDust = 0
         timer = 0
         event = ""
         sounds = []
@@ -926,7 +925,7 @@ final class Game {
         dust.clear()
         lights.clear()
         clock = 0
-        banner = info.name
+        banner = "SORREL IN " + info.name
         bannerTime = 2.6
         phase = .playing
         timer = 0
@@ -1108,7 +1107,7 @@ final class Game {
             timer = 0
             score += 500 + lives * 100
             play("goal")
-            banner = level + 1 < levels.count ? "LEVEL CLEAR" : "YOU MADE IT"
+            banner = level + 1 < levels.count ? "LEVEL CLEAR" : "WELL DONE SORREL"
             bannerTime = 3
             event = "cleared"
             return
@@ -1336,16 +1335,17 @@ struct StripPlace {
     let parallax: Float
     let bottom: Float
     let tint: Rgba
+    var base: Rgba? = nil
 }
 
 let forestPlaces = [
-    StripPlace(parallax: 0.03, bottom: 0.5, tint: white), StripPlace(parallax: 0.08, bottom: -4.5, tint: white),
-    StripPlace(parallax: 0.22, bottom: -5.8, tint: white), StripPlace(parallax: 0.5, bottom: -6.5, tint: hex(0xe8e0ff)),
-    StripPlace(parallax: 1.35, bottom: -6.9, tint: white),
+    StripPlace(parallax: 0.03, bottom: 0.5, tint: white), StripPlace(parallax: 0.08, bottom: -4.5, tint: white, base: hex(0x8a5a8a)),
+    StripPlace(parallax: 0.22, bottom: -5.8, tint: white, base: hex(0x3f2c5e)), StripPlace(parallax: 0.5, bottom: -6.5, tint: hex(0xe8e0ff)),
+    StripPlace(parallax: 1.35, bottom: -7.7, tint: white),
 ]
 let cavePlaces = [
     StripPlace(parallax: 0.12, bottom: -8, tint: white), StripPlace(parallax: 0.3, bottom: -8, tint: white),
-    StripPlace(parallax: 0.55, bottom: -8, tint: white), StripPlace(parallax: 1.35, bottom: -6.9, tint: white),
+    StripPlace(parallax: 0.55, bottom: -8, tint: white), StripPlace(parallax: 1.35, bottom: -7.7, tint: white),
 ]
 
 let canvas = Canvas(step: Double(step))
@@ -1393,7 +1393,9 @@ func fill(_ layer: CanvasLayer, _ frame: Int32, _ size: (Float, Float), _ place:
     let p = place.parallax
     layer.view(game.camera, aspect: aspect, parallax: v(p, p))
     let low = game.camera.viewLow(aspect, v(p, p)), high = game.camera.viewHigh(aspect, v(p, p))
-    let y0 = 7.5 * p + place.bottom + 6.5
+    let c = game.camera.centre.y
+    let y0 = c * p + place.bottom - (c - 7.5) * 0.15
+    if let base = place.base { layer.batch.gradient(art.scenery, v(low.x - 1, low.y - 1), v(high.x + 1, y0 + 0.08), base, base) }
     var k = (low.x / size.0).rounded(.down)
     while k * size.0 < high.x {
         layer.batch.add(art.scenery, sprite(frame, v(k * size.0, y0), v(size.0 + 0.02, size.1), pivot: v(0, 0), colour: place.tint))
