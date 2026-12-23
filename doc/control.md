@@ -2,6 +2,10 @@
 
 Every program built with Open Numen can be driven from outside while its window is shown. This is how the tests play and check a program, and how tools and scripts automate it.
 
+## Focus
+
+A program never takes focus and never covers another window. Its window is put on screen at a level below every normal window, ordered behind the others, without activating the program or becoming the key window, so whatever app the person is using keeps the keyboard and stays on top. The program keeps drawing every frame at full rate while it is behind. Tests never rely on focus: input for a program will be sent through control commands, which the host delivers to the engine as key and mouse events.
+
 ## Sessions and sockets
 
 - A program starts as a named session, `--session NAME`; the name is 1 to 40 letters, digits, `-`, `_` or `.`. The default is `default`.
@@ -21,13 +25,39 @@ Every program built with Open Numen can be driven from outside while its window 
 | Command | Answer |
 |---|---|
 | `ping` | `{"ok":true}` |
-| `status` | engine, version, session, title, graphics (`metal` or `opengl`), frames drawn, seconds running, window size in points, picture size in pixels, scale, whether the window is visible, whether the program is active (always false), the window level (below normal) |
+| `status` | engine, version, session, title, graphics (`metal` or `opengl`), frames drawn, seconds running, window size in points, picture size in pixels, scale, whether the window is visible, whether the program is the `active` app and its window the `key` window (both always false unless the person clicks it), the window `level` (below every normal window), the stage (`picture` or `scene`), and frame timings: `frame_ms` (time between frames), `cpu_ms` (time to prepare and submit a frame) and `gpu_ms` (time the GPU spends on a frame), each averaged over the last 60 frames. A scene also reports its `time`, whether it is `paused`, and its `meshes` and `triangles` |
 | `pixel X Y` | `rgba` of the pixel at X, Y, counted in pixels from the top left |
 | `screenshot PATH` | writes the picture as a PNG file at its full pixel size; answers the path and size |
 | `resize WIDTH HEIGHT` | sets the window's content size in points |
 | `quit` | answers, then ends the program |
 
-A program adds its own commands with `Host.handle(name) { arguments in ... }`.
+## Commands every scene answers
+
+A program that shows a 3D scene plays it in real time: every frame the scene's update runs, the sun and camera follow their paths, and the whole picture is simulated and drawn again. These commands look into it and steer it. Everything a scene shows depends only on its time, so a paused scene draws the same picture on every back end.
+
+| Command | Answer |
+|---|---|
+| `pause` | stops scene time; answers `time` and `paused` |
+| `resume` | lets scene time run again |
+| `time` | answers the scene time in seconds and whether it is paused |
+| `time SECONDS` | sets the scene time; with `pause` this picks one instant to look at |
+| `camera` | answers the camera's `position`, `target`, vertical `fov` in degrees, and whether it follows its `path` |
+| `camera X Y Z TARGET_X TARGET_Y TARGET_Z [FOV]` | places the camera, in metres and degrees, and stops it following its path |
+| `camera path` | lets the camera follow its path again |
+| `sun` | answers the sun's `azimuth` and `elevation` in degrees, its `direction`, and whether it follows its `path` |
+| `sun AZIMUTH ELEVATION` | places the sun and stops it following its path (its day cycle) |
+| `sun path` | lets the sun follow its path again |
+
+A program that shows a picture answers these with an error. A program adds its own commands with `Host.handle(name) { arguments in ... }`.
+
+## Options every program takes
+
+| Option | Meaning |
+|---|---|
+| `--session NAME` | the session name, `default` when left out |
+| `--graphics metal` or `opengl` | the back end, Metal when left out |
+| `--size WIDTHxHEIGHT` | the window's content size in points, 960x540 when left out |
+| `--resolution points` or `retina` | one pixel per point, or the display's full pixel density; a scene draws one pixel per point and a picture at full density when left out |
 
 ## The numen tool
 

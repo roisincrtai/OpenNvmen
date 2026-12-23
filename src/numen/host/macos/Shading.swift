@@ -1,0 +1,822 @@
+enum Shading {
+    static func join(_ parts: String...) -> String {
+        parts.joined(separator: "\n")
+    }
+
+    static let types = """
+    #define PI 3.14159265
+    #define WAVES 32
+    #define BODIES 4
+
+    struct Frame {
+        float4x4 viewProjection;
+        float4 eye;
+        float4 forward;
+        float4 right;
+        float4 up;
+        float4 sun;
+        float4 sunRadiance;
+        float4 zenith;
+        float4 horizon;
+        float4 ground;
+        float4 fog;
+        float4 tone;
+        float4 viewport;
+        float4 water;
+        float4 waterScatter;
+        float4 waterSubsurface;
+        float4 waterAbsorption;
+        float4 waterSurface;
+        float4 clouds;
+        float4 cloudMotion;
+        float4x4 lightViewProjection;
+        float4 shadow;
+        float4 shadowBias;
+        float4 rain;
+        float4 wind;
+        float4 bodies[BODIES];
+        float4 waves[WAVES];
+        float4 motion[WAVES];
+    };
+
+    struct Draw {
+        float4x4 model;
+        float4 place;
+        float4 detail;
+        float4 grass;
+        float4 meadow;
+        float4 rock;
+        float4 snow;
+        float4 sand;
+    };
+    """
+
+    static let functions = """
+    float hash2(float2 cell) {
+        uint2 q = uint2(int2(cell) + int2(1048576, 1048576));
+        uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u);
+        h = h * 747796405u + 2891336453u;
+        h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+        h = (h >> 22u) ^ h;
+        return float(h >> 8u) * (1.0 / 16777216.0);
+    }
+
+    float3 noised(float2 x) {
+        float2 i = floor(x);
+        float2 f = x - i;
+        float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+        float2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+        float a = hash2(i);
+        float b = hash2(i + float2(1.0, 0.0));
+        float c = hash2(i + float2(0.0, 1.0));
+        float d = hash2(i + float2(1.0, 1.0));
+        float k1 = b - a;
+        float k2 = c - a;
+        float k4 = a - b - c + d;
+        float v = a + k1 * u.x + k2 * u.y + k4 * u.x * u.y;
+        float2 g = du * float2(k1 + k4 * u.y, k2 + k4 * u.x);
+        return float3(v * 2.0 - 1.0, g * 2.0);
+    }
+
+    float3 fractalNoise(float2 x, int octaves) {
+        float3 sum = float3(0.0, 0.0, 0.0);
+        float amplitude = 0.5;
+        float scale = 1.0;
+        float2 p = x;
+        for (int i = 0; i < octaves; i++) {
+            float3 n = noised(p);
+            sum += float3(n.x * amplitude, n.y * amplitude * scale, n.z * amplitude * scale);
+            p = float2(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y) * 2.03 + float2(17.1, -9.3);
+            amplitude *= 0.5;
+            scale *= 2.03;
+        }
+        return sum;
+    }
+
+    float3 skyRadiance(FRAME_ARGS float3 v, float disc) {
+        float up = max(v.y, 0.0);
+        float t = pow(1.0 - up, F.zenith.w);
+        float3 base = mix(F.zenith.xyz, F.horizon.xyz, float3(t, t, t));
+        float mu = dot(v, F.sun.xyz);
+        base = base * (0.86 + 0.14 * (1.0 + mu * mu));
+        float g = F.ground.w;
+        float hg = (1.0 - g * g) / (4.0 * PI * pow(max(1.0 + g * g - 2.0 * g * mu, 0.0001), 1.5));
+        float3 sky = base + F.sunRadiance.xyz * (hg * F.horizon.w * (0.35 + 0.65 * t));
+        float below = smoothstep(0.0, 0.12, -v.y);
+        sky = mix(sky, F.ground.xyz, float3(below, below, below));
+        float edge = F.sun.w;
+        float inside = smoothstep(edge - (1.0 - edge) * 0.4, edge + (1.0 - edge) * 0.4, mu);
+        sky += F.sunRadiance.xyz * (F.sunRadiance.w * inside * smoothstep(-0.01, 0.01, v.y) * disc);
+        return sky;
+    }
+
+    float cloudDensity(FRAME_ARGS float2 xz) {
+        float2 q = (xz - F.cloudMotion.xy * F.eye.w) * F.clouds.z;
+        float3 n = fractalNoise(q, 5);
+        float base = n.x * 0.62 + 0.5;
+        float cover = F.clouds.x;
+        return clamp((base - (1.0 - cover)) / max(cover, 0.05) * 2.2, 0.0, 1.0) * F.cloudMotion.z;
+    }
+
+    float cloudShadow(FRAME_ARGS float3 p) {
+        if (F.clouds.x <= 0.0 || F.sun.y <= 0.02) {
+            return 1.0;
+        }
+        float3 at = p + F.sun.xyz * ((F.clouds.y - p.y) / F.sun.y);
+        return 1.0 - cloudDensity(F_PASS at.xz) * F.clouds.w;
+    }
+
+    float3 skyWithClouds(FRAME_ARGS float3 v, float disc) {
+        float3 sky = skyRadiance(F_PASS v, disc);
+        if (F.clouds.x <= 0.0 || v.y <= 0.01) {
+            return sky;
+        }
+        float t = (F.clouds.y - F.eye.y) / v.y;
+        if (t <= 0.0) {
+            return sky;
+        }
+        float3 p = F.eye.xyz + v * t;
+        float density = cloudDensity(F_PASS p.xz);
+        if (density <= 0.0) {
+            return sky;
+        }
+        float2 toward = F.sun.xz / max(length(F.sun.xz), 0.001);
+        float lit = cloudDensity(F_PASS p.xz + toward * 220.0);
+        float shade = exp(-lit * 2.2);
+        float mu = max(dot(v, F.sun.xyz), 0.0);
+        float forward = 1.0 + 3.0 * pow(mu, 12.0) * (1.0 - density);
+        float3 sunLit = F.sunRadiance.xyz * (0.05 + 0.22 * shade) * forward;
+        float3 ambient = F.zenith.xyz * 0.9 + F.horizon.xyz * 0.5;
+        float3 cloud = (sunLit + ambient * (1.0 - 0.35 * density)) * F.cloudMotion.w;
+        float haze = 1.0 - exp(-t * 0.000045);
+        cloud = mix(cloud, skyRadiance(F_PASS v, 0.0), float3(haze, haze, haze));
+        float alpha = density * smoothstep(0.01, 0.1, v.y);
+        return mix(sky, cloud, float3(alpha, alpha, alpha));
+    }
+
+    float shadowFactor(FRAME_ARGS float3 p, float3 n SHADOW_PARAM) {
+        if (F.shadow.x < 0.5) {
+            return 1.0;
+        }
+        float3 q = p + n * F.shadowBias.y;
+        float4 c = F.lightViewProjection * float4(q, 1.0);
+        float3 ndc = c.xyz / c.w;
+        float edge = max(abs(ndc.x), abs(ndc.y));
+        if (edge >= 0.99 || ndc.z * F.shadow.y + F.shadow.z > 1.0) {
+            return 1.0;
+        }
+        float depth = ndc.z * F.shadow.y + F.shadow.z - F.shadowBias.x;
+        float size = F.shadow.w;
+        float2 uv = float2(0.5 + 0.5 * ndc.x, 0.5 - 0.5 * ndc.y * F.tone.z);
+        float2 texel = uv * size - 0.5;
+        float2 corner = floor(texel);
+        float2 fr = texel - corner;
+        float sum = 0.0;
+        for (int j = 0; j < 4; j++) {
+            float wy = j == 0 ? 1.0 - fr.y : (j == 3 ? fr.y : 1.0);
+            for (int i = 0; i < 4; i++) {
+                float wx = i == 0 ? 1.0 - fr.x : (i == 3 ? fr.x : 1.0);
+                float2 at = clamp(corner + float2(float(i) - 1.0, float(j) - 1.0), float2(0.0, 0.0), float2(size - 1.0, size - 1.0));
+                float stored = FETCH_SHADOW(at);
+                sum += (stored >= depth ? 1.0 : 0.0) * wx * wy;
+            }
+        }
+        float lit = sum / 9.0;
+        return mix(lit, 1.0, smoothstep(0.85, 0.99, edge));
+    }
+
+    float3 skyAmbient(FRAME_ARGS float3 n) {
+        float3 above = F.zenith.xyz * 0.55 + F.horizon.xyz * 0.45 + F.sunRadiance.xyz * 0.025;
+        float3 below = F.ground.xyz * 0.6 + F.sunRadiance.xyz * max(F.sun.y, 0.0) * 0.02;
+        float t = n.y * 0.5 + 0.5;
+        return mix(below, above, float3(t, t, t)) * F.tone.y;
+    }
+
+    float3 fogInscatter(FRAME_ARGS float3 v) {
+        float mu = dot(normalize(float3(v.x, 0.02, v.z)), F.sun.xyz);
+        float g = F.ground.w;
+        float x = max(1.0 + g * g - 2.0 * g * mu, 0.0001);
+        float hg = (1.0 - g * g) / (4.0 * PI * x * sqrt(x));
+        float toward = max(mu, 0.0);
+        float t2 = toward * toward;
+        float t8 = t2 * t2 * t2 * t2;
+        float3 c = F.horizon.xyz * (0.86 + 0.14 * (1.0 + mu * mu)) + F.sunRadiance.xyz * (hg * F.horizon.w);
+        return c + F.sunRadiance.xyz * (t8 * 0.04 * F.fog.w);
+    }
+
+    float3 applyFog(FRAME_ARGS float3 colour, float3 p) {
+        float3 d = p - F.eye.xyz;
+        float dist = length(d);
+        float fy = d.y * F.fog.y;
+        float shape = abs(fy) > 0.0001 ? (1.0 - exp(-fy)) / fy : 1.0 - fy * 0.5;
+        float depth = F.fog.x * exp(-F.fog.y * (F.eye.y - F.fog.z)) * dist * shape;
+        float keep = exp(-depth);
+        float3 v = d / max(dist, 0.0001);
+        return colour * keep + fogInscatter(F_PASS v) * (1.0 - keep);
+    }
+
+    float3 viewRay(FRAME_ARGS float2 ndc) {
+        float t = F.forward.w;
+        return normalize(F.forward.xyz + F.right.xyz * (ndc.x * t * F.right.w) + F.up.xyz * (ndc.y * t));
+    }
+
+    float3 toneMap(float3 c) {
+        float3 v = float3(0.59719 * c.x + 0.35458 * c.y + 0.04823 * c.z,
+                          0.07600 * c.x + 0.90834 * c.y + 0.01566 * c.z,
+                          0.02840 * c.x + 0.13383 * c.y + 0.83777 * c.z);
+        float3 a = v * (v + 0.0245786) - 0.000090537;
+        float3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+        v = a / b;
+        float3 o = float3(1.60475 * v.x - 0.53108 * v.y - 0.07367 * v.z,
+                          -0.10208 * v.x + 1.10813 * v.y - 0.00605 * v.z,
+                          -0.00327 * v.x - 0.07276 * v.y + 1.07602 * v.z);
+        return clamp(o, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+    }
+
+    float3 encodeSrgb(float3 c) {
+        float3 x = clamp(c, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+        float3 low = x * 12.92;
+        float3 high = 1.055 * pow(x, float3(1.0 / 2.4, 1.0 / 2.4, 1.0 / 2.4)) - 0.055;
+        return mix(high, low, step(x, float3(0.0031308, 0.0031308, 0.0031308)));
+    }
+
+    float3 finish(FRAME_ARGS float3 hdr) {
+        return encodeSrgb(toneMap(max(hdr, float3(0.0, 0.0, 0.0)) * F.tone.x));
+    }
+
+    float ggx(float nh, float a) {
+        float a2 = a * a;
+        float d = nh * nh * (a2 - 1.0) + 1.0;
+        return a2 / (PI * d * d);
+    }
+
+    float smith(float nv, float nl, float roughness) {
+        float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
+        return (nv / (nv * (1.0 - k) + k)) * (nl / (nl * (1.0 - k) + k));
+    }
+
+    float3 schlick(float3 f0, float cosine) {
+        float m = 1.0 - clamp(cosine, 0.0, 1.0);
+        float m5 = m * m * m * m * m;
+        return f0 + (float3(1.0, 1.0, 1.0) - f0) * m5;
+    }
+
+    float3 sunSpecular(FRAME_ARGS float3 n, float3 v, float roughness, float3 f0) {
+        float3 l = F.sun.xyz;
+        float3 h = normalize(v + l);
+        float nl = max(dot(n, l), 0.0);
+        float nv = max(dot(n, v), 0.0001);
+        float nh = max(dot(n, h), 0.0);
+        float a = max(roughness * roughness, 0.0004);
+        float3 fresnel = schlick(f0, dot(v, h));
+        return fresnel * (ggx(nh, a) * smith(nv, nl, roughness) / max(4.0 * nv * nl, 0.0001)) * nl;
+    }
+
+    float3 lightSurface(FRAME_ARGS float3 p, float3 n, float3 albedo, float roughness, float metalness, float sunlight, float occlusion) {
+        float3 v = normalize(F.eye.xyz - p);
+        float3 l = F.sun.xyz;
+        float nl = max(dot(n, l), 0.0);
+        float nv = max(dot(n, v), 0.0001);
+        float3 f0 = mix(float3(0.04, 0.04, 0.04), albedo, float3(metalness, metalness, metalness));
+        float3 h = normalize(v + l);
+        float3 fresnel = schlick(f0, dot(v, h));
+        float3 diffuse = (float3(1.0, 1.0, 1.0) - fresnel) * (1.0 - metalness) * albedo / PI;
+        float3 direct = (diffuse * nl + sunSpecular(F_PASS n, v, roughness, f0)) * F.sunRadiance.xyz * sunlight;
+        float3 ambient = albedo * (1.0 - metalness) * skyAmbient(F_PASS n) * occlusion;
+        float3 r = reflect(-v, n);
+        r.y = abs(r.y);
+        float3 shine = schlick(f0, nv) * skyRadiance(F_PASS r, 0.0) * occlusion * (1.0 - roughness) * (1.0 - roughness);
+        return direct + ambient + shine;
+    }
+
+    float4 terrainAlbedo(DRAW_ARGS float3 p, float3 n) {
+        float2 q = p.xz * D.detail.y;
+        float3 broad = noised(p.xz * 0.0021);
+        float3 mid = fractalNoise(q * 0.25, 3);
+        float3 fine = noised(q * 3.1);
+        float upness = n.y;
+        float h = p.y + broad.x * 70.0 + mid.x * 14.0;
+        float t = clamp(broad.x * 0.9 + 0.5 + mid.x * 0.3, 0.0, 1.0);
+        float3 grass = mix(D.grass.xyz, D.meadow.xyz, float3(t, t, t));
+        float rockW = 1.0 - smoothstep(D.rock.w - D.snow.w, D.rock.w + D.snow.w, upness + mid.x * 0.05);
+        float snowW = smoothstep(D.grass.w - D.meadow.w, D.grass.w + D.meadow.w, h);
+        snowW *= smoothstep(D.sand.w - 0.1, D.sand.w + 0.05, upness + mid.x * 0.06 + fine.x * 0.02);
+        float above = p.y - D.detail.z;
+        float sandW = 1.0 - smoothstep(D.detail.w * 0.4, D.detail.w, above + mid.x * 0.9);
+        float3 rock = D.rock.xyz * (0.75 + 0.35 * (mid.x * 0.5 + 0.5) + 0.12 * fine.x);
+        float3 albedo = mix(grass * (0.85 + 0.3 * (fine.x * 0.5 + 0.5)), rock, float3(rockW, rockW, rockW));
+        float sandMix = sandW * (1.0 - rockW * 0.6);
+        albedo = mix(albedo, D.sand.xyz * (0.9 + 0.15 * fine.x), float3(sandMix, sandMix, sandMix));
+        float3 snow = D.snow.xyz * (0.94 + 0.06 * fine.x);
+        albedo = mix(albedo, snow, float3(snowW, snowW, snowW));
+        float wet = 1.0 - smoothstep(-0.3, 0.5, above);
+        albedo = albedo * (1.0 - 0.5 * wet);
+        float roughness = mix(mix(0.92, 0.72, rockW), 0.42, snowW) * (1.0 - 0.55 * wet);
+        return float4(albedo, roughness);
+    }
+
+    float3 detailNormal(DRAW_ARGS float3 p, float3 n, float dist) {
+        float fade = D.detail.x * clamp(1.0 - dist / 900.0, 0.0, 1.0);
+        if (fade <= 0.0) {
+            return n;
+        }
+        float3 g = fractalNoise(p.xz * D.detail.y, 3);
+        return normalize(n - float3(g.y, 0.0, g.z) * (0.35 * fade));
+    }
+
+    float3 shadeMesh(FRAME_ARGS DRAW_ARGS float3 p, float3 n, float3 albedo, float4 material) {
+        float dist = length(F.eye.xyz - p);
+        float3 normal = normalize(n);
+        float3 colour;
+        if (D.place.w > 0.5) {
+            float4 look = terrainAlbedo(D_PASS p, normal);
+            float3 bumped = detailNormal(D_PASS p, normal, dist);
+            colour = lightSurface(F_PASS p, bumped, look.xyz * albedo, look.w, 0.0, material.z, material.w);
+        } else {
+            colour = lightSurface(F_PASS p, normal, albedo, material.x, material.y, material.z, material.w);
+        }
+        return applyFog(F_PASS colour, p);
+    }
+
+    struct Placed {
+        float3 world;
+        float3 normal;
+        float2 base;
+        float lift;
+    };
+
+    Placed placeVertex(FRAME_ARGS DRAW_ARGS float3 position, float3 normal) {
+        Placed o;
+        float3 world = (D.model * float4(position, 1.0)).xyz + float3(D.place.x, 0.0, D.place.y);
+        o.normal = normalize((D.model * float4(normal, 0.0)).xyz);
+        o.base = world.xz;
+        o.lift = 0.0;
+        if (D.place.z > 0.5) {
+            int count = int(F.water.z);
+            float3 offset = float3(0.0, 0.0, 0.0);
+            for (int i = 0; i < count; i++) {
+                float4 w = F.waves[i];
+                float4 m = F.motion[i];
+                float theta = w.z * dot(w.xy, world.xz) - m.x * F.eye.w + m.z;
+                float c = cos(theta);
+                float s = sin(theta);
+                offset += float3(m.y * w.w * w.x * c, w.w * s, m.y * w.w * w.y * c);
+            }
+            world += offset;
+            o.lift = offset.y;
+        }
+        o.world = world;
+        return o;
+    }
+
+    bool clipped(FRAME_ARGS float3 world) {
+        return F.up.w > 0.5 && world.y < F.water.x - 0.05;
+    }
+
+    float crestAt(FRAME_ARGS float2 base, float t, float footprint) {
+        int displaced = min(int(F.water.z), 8);
+        float jxx = 1.0;
+        float jzz = 1.0;
+        float jxz = 0.0;
+        for (int i = 0; i < displaced; i++) {
+            float4 w = F.waves[i];
+            float4 m = F.motion[i];
+            float keep = clamp((2.0 * PI / w.z / max(footprint, 0.0001) - 3.0) / 6.0, 0.0, 1.0);
+            if (keep <= 0.0) {
+                continue;
+            }
+            float s = sin(w.z * dot(w.xy, base) - m.x * t + m.z);
+            float k = m.y * w.z * w.w * keep * s;
+            jxx -= k * w.x * w.x;
+            jzz -= k * w.y * w.y;
+            jxz -= k * w.x * w.y;
+        }
+        float j = jxx * jzz - jxz * jxz;
+        return clamp((0.8 - j) * 3.2, 0.0, 1.0);
+    }
+
+    float2 rainRings(FRAME_ARGS float2 p) {
+        float cell = 1.5;
+        float2 g = floor(p / cell);
+        float period = 1.0 / max(F.rain.x, 0.01);
+        float2 slope = float2(0.0, 0.0);
+        for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+                float2 c = g + float2(float(i), float(j));
+                float h1 = hash2(c);
+                float h2 = hash2(c + float2(71.0, 13.0));
+                float h3 = hash2(c + float2(137.0, 291.0));
+                float age = fract(F.eye.w / period + h3) * period;
+                float2 d = p - (c + float2(h1, h2)) * cell;
+                float r = length(d);
+                float x = r - age * 0.6;
+                float life = max(1.0 - age / min(period, 1.6), 0.0);
+                float envelope = exp(-x * x * 60.0) * life * life;
+                slope += (d / max(r, 0.001)) * (sin(x * 34.0) * envelope);
+            }
+        }
+        return slope * F.rain.y;
+    }
+
+    float2 bodyRipples(FRAME_ARGS float2 p) {
+        float2 slope = float2(0.0, 0.0);
+        int count = int(F.wind.z);
+        for (int i = 0; i < count; i++) {
+            float4 b = F.bodies[i];
+            float2 d = p - b.xy;
+            float r = length(d);
+            float outside = max(r - b.z, 0.0);
+            float k = 6.0 / max(b.z, 0.1);
+            float envelope = exp(-outside / (b.z * 7.0)) * clamp(outside / (b.z * 0.4), 0.0, 1.0);
+            slope += (d / max(r, 0.001)) * (sin(k * outside - 5.0 * F.eye.w) * envelope * b.w);
+        }
+        return slope;
+    }
+
+    struct WaterPrep {
+        float3 normal;
+        float3 view;
+        float3 sky;
+        float2 reflectUV;
+        float2 refractUV;
+        float fresnel;
+        float jacobian;
+        float foam;
+        float variance;
+        float distance;
+    };
+
+    WaterPrep prepareWater(FRAME_ARGS float3 p, float2 base, float depth, float2 pixel) {
+        WaterPrep o;
+        float3 toEye = F.eye.xyz - p;
+        float dist = length(toEye);
+        float3 v = toEye / max(dist, 0.0001);
+        float footprint = dist * 2.0 * F.forward.w * F.viewport.w / max(abs(dot(v, float3(0.0, 1.0, 0.0))), 0.08);
+        int count = int(F.water.w);
+        int displaced = int(F.water.z);
+        float nx = 0.0;
+        float ny = 1.0;
+        float nz = 0.0;
+        float jxx = 1.0;
+        float jzz = 1.0;
+        float jxz = 0.0;
+        float variance = 0.0;
+        for (int i = 0; i < count; i++) {
+            float4 w = F.waves[i];
+            float4 m = F.motion[i];
+            float wavelength = 2.0 * PI / w.z;
+            float keep = clamp((wavelength / max(footprint, 0.0001) - 3.0) / 6.0, 0.0, 1.0);
+            if (keep <= 0.0) {
+                float gone = w.z * w.w;
+                variance += gone * gone * 0.5;
+                continue;
+            }
+            float theta = w.z * dot(w.xy, base) - m.x * F.eye.w + m.z;
+            float c = cos(theta);
+            float s = sin(theta);
+            float ka = w.z * w.w * keep;
+            nx -= w.x * ka * c;
+            nz -= w.y * ka * c;
+            ny -= m.y * ka * s;
+            if (i < displaced) {
+                jxx -= m.y * ka * s * w.x * w.x;
+                jzz -= m.y * ka * s * w.y * w.y;
+                jxz -= m.y * ka * s * w.x * w.y;
+            }
+            float lost = w.z * w.w * (1.0 - keep);
+            variance += lost * lost * 0.5;
+        }
+        float3 n = normalize(float3(nx, ny, nz));
+        float2 slope = float2(0.0, 0.0);
+        if (F.waterSurface.y > 0.0) {
+            float gust = 1.0;
+            if (F.rain.z > 0.0) {
+                float2 g = (base - F.wind.xy * F.eye.w) * F.rain.w;
+                float gn = fractalNoise(g, 3).x;
+                gust = mix(1.0, smoothstep(-0.3, 0.4, gn) * 1.9 + 0.08, F.rain.z);
+            }
+            float fade = clamp(1.0 - dist / 400.0, 0.0, 1.0) * F.waterSurface.y * gust;
+            if (fade > 0.0) {
+                float scale = F.waterSurface.z;
+                float2 drift = F.wind.xy * (F.eye.w * F.waterSurface.w);
+                float3 r1 = fractalNoise((base - drift) * scale, 3);
+                float3 r2 = fractalNoise((base - drift * 1.7) * scale * 2.7 + float2(31.0, -17.0), 2);
+                slope += (float2(r1.y, r1.z) + float2(r2.y, r2.z) * 0.5) * scale * 0.06 * fade;
+            }
+            float distant = (1.0 - clamp(1.0 - dist / 400.0, 0.0, 1.0)) * F.waterSurface.y * gust * 0.02;
+            variance += distant * distant;
+        }
+        float closeBy = clamp(1.0 - dist / 90.0, 0.0, 1.0);
+        if (F.rain.x > 0.0 && closeBy > 0.0) {
+            slope += rainRings(F_PASS base) * closeBy;
+        }
+        if (F.wind.z > 0.0) {
+            slope += bodyRipples(F_PASS base) * clamp(1.0 - dist / 300.0, 0.0, 1.0);
+        }
+        n = normalize(n - float3(slope.x, 0.0, slope.y));
+        if (dot(n, v) < 0.02) {
+            n = normalize(n + v * (0.02 - dot(n, v)));
+        }
+        float nv = max(dot(n, v), 0.0001);
+        o.normal = n;
+        o.view = v;
+        o.fresnel = schlick(float3(0.02, 0.02, 0.02), nv).x;
+        float3 r = reflect(-v, n);
+        r.y = abs(r.y);
+        o.sky = skyWithClouds(F_PASS r, 0.0);
+        float2 uv = pixel * F.viewport.zw;
+        float bend = clamp(1.0 - dist / 600.0, 0.2, 1.0);
+        o.reflectUV = uv + float2(n.x, n.z * F.tone.z) * 0.06 * bend;
+        float shore = clamp(depth * 0.5, 0.0, 1.0);
+        o.refractUV = uv - float2(n.x, n.z * F.tone.z) * F.waterScatter.w * shore * bend;
+        o.jacobian = jxx * jzz - jxz * jxz;
+        float t = F.eye.w;
+        float foam = clamp((0.8 - o.jacobian) * 3.2, 0.0, 1.0);
+        if (dist < 1500.0) {
+            foam = max(foam, crestAt(F_PASS base, t - 0.9, footprint) * 0.65);
+            foam = max(foam, crestAt(F_PASS base, t - 2.2, footprint) * 0.3);
+        }
+        o.foam = foam;
+        o.variance = variance;
+        o.distance = dist;
+        return o;
+    }
+
+    float3 shadeWater(FRAME_ARGS WaterPrep w, float3 p, float2 base, float lift, float depth, float sunlight, float3 reflected, float3 behind) {
+        float3 n = w.normal;
+        float3 v = w.view;
+        float3 l = F.sun.xyz;
+        float nv = max(dot(n, v), 0.0001);
+        float roughness = sqrt(F.waterSurface.x * F.waterSurface.x + w.variance);
+        roughness = clamp(roughness, 0.02, 0.6);
+        float3 path = F.waterAbsorption.xyz * (depth / max(v.y, 0.12) + depth);
+        float3 through = exp(-path);
+        float3 light = F.sunRadiance.xyz * max(l.y, 0.0) * sunlight;
+        float3 ambient = skyAmbient(F_PASS float3(0.0, 1.0, 0.0));
+        float3 body = F.waterScatter.xyz * (light * 0.6 + ambient);
+        float toward = clamp(dot(v, -l) * 0.5 + 0.5, 0.0, 1.0);
+        float crest = clamp(lift * 0.35 + 0.45, 0.0, 1.5);
+        float glow = pow(toward, 4.0) * 2.0 + 0.1;
+        float thin = pow(1.0 - nv, 2.0);
+        float3 subsurface = F.waterSubsurface.xyz * F.sunRadiance.xyz * sunlight * crest * glow * (0.35 + 0.65 * thin);
+        float3 inside = body + subsurface;
+        float3 water = behind * through + inside * (float3(1.0, 1.0, 1.0) - through);
+        float fresnel = w.fresnel;
+        float3 spec = sunSpecular(F_PASS n, v, roughness, float3(0.02, 0.02, 0.02)) * F.sunRadiance.xyz * sunlight;
+        float3 colour = reflected * fresnel + water * (1.0 - fresnel) + spec;
+        float crestFoam = w.foam * F.waterSubsurface.w;
+        float shoreFoam = (1.0 - smoothstep(0.0, 0.9, depth)) * F.waterAbsorption.w;
+        float foamFade = clamp(1.0 - w.distance / 3500.0, 0.0, 1.0);
+        float foam = 0.0;
+        if ((crestFoam > 0.0 || shoreFoam > 0.0) && foamFade > 0.0) {
+            float t = F.eye.w * 0.07;
+            float3 grain = fractalNoise(base * 0.32 + float2(t, -t * 0.7), 4);
+            float3 lace = noised(base * 2.4 - float2(t * 2.0, t));
+            float pattern = clamp(grain.x * 0.9 + 0.55 + lace.x * 0.25, 0.0, 1.0);
+            foam = clamp(crestFoam * (0.3 + 1.6 * pattern) - (1.0 - pattern) * 0.55, 0.0, 1.0);
+            foam = max(foam, clamp(shoreFoam * (pattern * 1.6 - 0.3), 0.0, 1.0));
+            foam *= foamFade;
+        }
+        float3 foamLight = float3(0.85, 0.88, 0.9) * (F.sunRadiance.xyz * max(dot(n, l), 0.0) * sunlight / PI + skyAmbient(F_PASS n));
+        colour = mix(colour, foamLight, float3(foam, foam, foam));
+        return applyFog(F_PASS colour, p);
+    }
+    """
+
+    static let metal = join("""
+    #include <metal_stdlib>
+    using namespace metal;
+    #define FRAME_ARGS constant Frame &F,
+    #define FRAME_LAST constant Frame &F
+    #define DRAW_ARGS constant Draw &D,
+    #define DRAW_LAST constant Draw &D
+    #define F_PASS F,
+    #define F_ONLY F
+    #define D_PASS D,
+    #define SHADOW_PARAM , depth2d<float> shadowMap
+    #define SHADOW_PASS , shadowMap
+    #define FETCH_SHADOW(c) shadowMap.read(uint2(c))
+    """, types, functions, """
+
+    struct VertexIn {
+        packed_float3 position;
+        packed_float3 normal;
+        packed_float3 albedo;
+        float roughness;
+        float metalness;
+        float sunlight;
+        float occlusion;
+        float depth;
+    };
+
+    struct Shaded {
+        float4 clip [[position]];
+        float3 world;
+        float3 normal;
+        float3 albedo;
+        float4 material;
+        float depth;
+        float2 base;
+        float lift;
+    };
+
+    struct Screen {
+        float4 clip [[position]];
+        float2 ndc;
+    };
+
+    vertex Screen screen_vertex(uint id [[vertex_id]]) {
+        float2 corners[3] = { float2(-1.0, -1.0), float2(3.0, -1.0), float2(-1.0, 3.0) };
+        Screen out;
+        out.clip = float4(corners[id], 0.0, 1.0);
+        out.ndc = corners[id];
+        return out;
+    }
+
+    fragment float4 sky_fragment(Screen in [[stage_in]], constant Frame &frame [[buffer(1)]]) {
+        return float4(skyWithClouds(frame, viewRay(frame, in.ndc), 1.0), 1.0);
+    }
+
+    vertex Shaded mesh_vertex(uint id [[vertex_id]], const device VertexIn *vertices [[buffer(0)]],
+                              constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]]) {
+        VertexIn v = vertices[id];
+        Placed p = placeVertex(frame, draw, float3(v.position), float3(v.normal));
+        Shaded out;
+        out.clip = frame.viewProjection * float4(p.world, 1.0);
+        out.world = p.world;
+        out.normal = p.normal;
+        out.albedo = float3(v.albedo);
+        out.material = float4(v.roughness, v.metalness, v.sunlight, v.occlusion);
+        out.depth = v.depth;
+        out.base = p.base;
+        out.lift = p.lift;
+        return out;
+    }
+
+    vertex float4 shadow_vertex(uint id [[vertex_id]], const device VertexIn *vertices [[buffer(0)]],
+                                constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]]) {
+        VertexIn v = vertices[id];
+        Placed p = placeVertex(frame, draw, float3(v.position), float3(v.normal));
+        return frame.lightViewProjection * float4(p.world, 1.0);
+    }
+
+    fragment float4 mesh_fragment(Shaded in [[stage_in]], constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]],
+                                  depth2d<float> shadowMap [[texture(2)]]) {
+        if (clipped(frame, in.world)) {
+            discard_fragment();
+        }
+        float4 material = in.material;
+        material.z *= shadowFactor(frame, in.world, normalize(in.normal) SHADOW_PASS) * cloudShadow(frame, in.world);
+        return float4(shadeMesh(frame, draw, in.world, in.normal, in.albedo, material), 1.0);
+    }
+
+    fragment float4 water_fragment(Shaded in [[stage_in]], constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]],
+                                   texture2d<float> reflection [[texture(0)]], texture2d<float> scene [[texture(1)]],
+                                   depth2d<float> shadowMap [[texture(2)]]) {
+        constexpr sampler linear(filter::linear, address::clamp_to_edge);
+        WaterPrep w = prepareWater(frame, in.world, in.base, in.depth, in.clip.xy);
+        float3 reflected = frame.water.y > 0.5 ? reflection.sample(linear, w.reflectUV).xyz : w.sky;
+        float3 behind = scene.sample(linear, w.refractUV).xyz;
+        float sunlight = in.material.z * shadowFactor(frame, in.world, float3(0.0, 1.0, 0.0) SHADOW_PASS) * cloudShadow(frame, in.world);
+        float3 colour = shadeWater(frame, w, in.world, in.base, in.lift, in.depth, sunlight, reflected, behind);
+        return float4(colour, 1.0);
+    }
+
+    fragment float4 tone_fragment(Screen in [[stage_in]], constant Frame &frame [[buffer(1)]], texture2d<float> hdr [[texture(0)]]) {
+        float3 c = hdr.read(uint2(in.clip.xy)).xyz;
+        return float4(finish(frame, c), 1.0);
+    }
+    """)
+
+    static let glslPrelude = """
+    #version 410 core
+    #define float2 vec2
+    #define float3 vec3
+    #define float4 vec4
+    #define float4x4 mat4
+    #define int2 ivec2
+    #define uint2 uvec2
+    #define FRAME_ARGS
+    #define FRAME_LAST
+    #define DRAW_ARGS
+    #define DRAW_LAST
+    #define F_PASS
+    #define F_ONLY
+    #define D_PASS
+    #define F frame
+    #define D draw
+    #define SHADOW_PARAM
+    #define SHADOW_PASS
+    #define FETCH_SHADOW(c) texelFetch(shadowMap, ivec2(c), 0).x
+    uniform sampler2D shadowMap;
+    """
+
+    static let glslBlocks = """
+    layout(std140) uniform FrameBlock { Frame frame; };
+    layout(std140) uniform DrawBlock { Draw draw; };
+    """
+
+    static let glslScreenVertex = join(glslPrelude, types, glslBlocks, functions, """
+    out vec2 ndc;
+    void main() {
+        vec2 corners[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+        ndc = corners[gl_VertexID];
+        gl_Position = vec4(ndc, 0.0, 1.0);
+    }
+    """)
+
+    static let glslSkyFragment = join(glslPrelude, types, glslBlocks, functions, """
+    in vec2 ndc;
+    out vec4 result;
+    void main() {
+        result = vec4(skyWithClouds(viewRay(ndc), 1.0), 1.0);
+    }
+    """)
+
+    static let glslMeshAttributes = """
+    layout(location = 0) in vec3 position;
+    layout(location = 1) in vec3 normal;
+    layout(location = 2) in vec3 albedo;
+    layout(location = 3) in vec4 material;
+    layout(location = 4) in float depth;
+    """
+
+    static let glslMeshVertex = join(glslPrelude, types, glslBlocks, functions, glslMeshAttributes, """
+    out vec3 vWorld;
+    out vec3 vNormal;
+    out vec3 vAlbedo;
+    out vec4 vMaterial;
+    out float vDepth;
+    out vec2 vBase;
+    out float vLift;
+    void main() {
+        Placed p = placeVertex(position, normal);
+        gl_Position = frame.viewProjection * vec4(p.world, 1.0);
+        vWorld = p.world;
+        vNormal = p.normal;
+        vAlbedo = albedo;
+        vMaterial = material;
+        vDepth = depth;
+        vBase = p.base;
+        vLift = p.lift;
+    }
+    """)
+
+    static let glslShadowVertex = join(glslPrelude, types, glslBlocks, functions, glslMeshAttributes, """
+    void main() {
+        Placed p = placeVertex(position, normal);
+        gl_Position = frame.lightViewProjection * vec4(p.world, 1.0);
+    }
+    """)
+
+    static let glslShadowFragment = """
+    #version 410 core
+    out vec4 result;
+    void main() {
+        result = vec4(1.0);
+    }
+    """
+
+    static let glslMeshInputs = """
+    in vec3 vWorld;
+    in vec3 vNormal;
+    in vec3 vAlbedo;
+    in vec4 vMaterial;
+    in float vDepth;
+    in vec2 vBase;
+    in float vLift;
+    out vec4 result;
+    """
+
+    static let glslMeshFragment = join(glslPrelude, types, glslBlocks, functions, glslMeshInputs, """
+    void main() {
+        if (clipped(vWorld)) {
+            discard;
+        }
+        vec4 material = vMaterial;
+        material.z *= shadowFactor(vWorld, normalize(vNormal)) * cloudShadow(vWorld);
+        result = vec4(shadeMesh(vWorld, vNormal, vAlbedo, material), 1.0);
+    }
+    """)
+
+    static let glslWaterFragment = join(glslPrelude, types, glslBlocks, functions, glslMeshInputs, """
+    uniform sampler2D reflection;
+    uniform sampler2D scene;
+    void main() {
+        WaterPrep w = prepareWater(vWorld, vBase, vDepth, gl_FragCoord.xy);
+        vec3 reflected = frame.water.y > 0.5 ? texture(reflection, w.reflectUV).xyz : w.sky;
+        vec3 behind = texture(scene, w.refractUV).xyz;
+        float sunlight = vMaterial.z * shadowFactor(vWorld, vec3(0.0, 1.0, 0.0)) * cloudShadow(vWorld);
+        result = vec4(shadeWater(w, vWorld, vBase, vLift, vDepth, sunlight, reflected, behind), 1.0);
+    }
+    """)
+
+    static let glslToneFragment = join(glslPrelude, types, glslBlocks, functions, """
+    uniform sampler2D hdr;
+    out vec4 result;
+    void main() {
+        vec3 c = texelFetch(hdr, ivec2(gl_FragCoord.xy), 0).xyz;
+        result = vec4(finish(c), 1.0);
+    }
+    """)
+}

@@ -1,0 +1,8 @@
+module NumenRender {
+    header "camera.hpp"
+    header "light.hpp"
+    header "mesh.hpp"
+    header "frame.hpp"
+    requires cplusplus
+    export *
+}

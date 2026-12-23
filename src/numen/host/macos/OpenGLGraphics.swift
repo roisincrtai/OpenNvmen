@@ -1,13 +1,20 @@
 import AppKit
+import NumenRender
 import OpenGL.GL3
 
 final class OpenGLGraphics: Graphics {
     let kind = GraphicsKind.opengl
     let view: NSView
+    let retina: Bool
     private let surface: NSOpenGLView
     private var program: GLuint = 0
     private var vertexArray: GLuint = 0
     private var vertexBuffer: GLuint = 0
+    private var scenery: OpenGLScenery?
+    private var queries: [GLuint] = [0, 0]
+    private var queryUsed = [false, false]
+    private var queryIndex = 0
+    private var timings = Timings()
 
     private static let vertexShader = """
     #version 410 core
@@ -29,27 +36,21 @@ final class OpenGLGraphics: Graphics {
     }
     """
 
-    init?(frame: NSRect) {
+    init?(frame: NSRect, retina: Bool) {
         let attributes = [NSOpenGLPFAOpenGLProfile, NSOpenGLProfileVersion4_1Core, NSOpenGLPFAColorSize, 24, NSOpenGLPFAAlphaSize, 8,
                           NSOpenGLPFADoubleBuffer, NSOpenGLPFAAccelerated, 0]
         guard let format = NSOpenGLPixelFormat(attributes: attributes.map { NSOpenGLPixelFormatAttribute($0) }),
               let surface = NSOpenGLView(frame: frame, pixelFormat: format),
               let context = surface.openGLContext else { return nil }
-        surface.wantsBestResolutionOpenGLSurface = true
+        surface.wantsBestResolutionOpenGLSurface = retina
+        self.retina = retina
         self.surface = surface
         self.view = surface
         context.makeCurrentContext()
-        guard let vertex = Self.compile(GLenum(GL_VERTEX_SHADER), Self.vertexShader),
-              let fragment = Self.compile(GLenum(GL_FRAGMENT_SHADER), Self.fragmentShader) else { return nil }
-        program = glCreateProgram()
-        glAttachShader(program, vertex)
-        glAttachShader(program, fragment)
-        glLinkProgram(program)
-        glDeleteShader(vertex)
-        glDeleteShader(fragment)
-        var linked: GLint = 0
-        glGetProgramiv(program, GLenum(GL_LINK_STATUS), &linked)
-        guard linked != 0 else { return nil }
+        var interval: GLint = 0
+        context.setValues(&interval, for: .swapInterval)
+        guard let program = OpenGLGraphics.link(Self.vertexShader, Self.fragmentShader) else { return nil }
+        self.program = program
         glGenVertexArrays(1, &vertexArray)
         glGenBuffers(1, &vertexBuffer)
         glBindVertexArray(vertexArray)
@@ -60,9 +61,12 @@ final class OpenGLGraphics: Graphics {
         glEnableVertexAttribArray(1)
         glVertexAttribPointer(1, 4, GLenum(GL_FLOAT), GLboolean(GL_FALSE), stride, UnsafeRawPointer(bitPattern: 2 * MemoryLayout<Float>.stride))
         glBindVertexArray(0)
+        glGenQueries(2, &queries)
     }
 
-    private static func compile(_ stage: GLenum, _ source: String) -> GLuint? {
+    var gpuMilliseconds: Double { timings.average }
+
+    static func compile(_ stage: GLenum, _ source: String) -> GLuint? {
         let shader = glCreateShader(stage)
         source.withCString { text in
             var pointer: UnsafePointer<GLchar>? = text
@@ -72,16 +76,39 @@ final class OpenGLGraphics: Graphics {
         var compiled: GLint = 0
         glGetShaderiv(shader, GLenum(GL_COMPILE_STATUS), &compiled)
         if compiled == 0 {
+            var log = [GLchar](repeating: 0, count: 4096)
+            glGetShaderInfoLog(shader, 4096, nil, &log)
+            FileHandle.standardError.write("opengl shader: \(String(cString: log))\n".data(using: .utf8)!)
             glDeleteShader(shader)
             return nil
         }
         return shader
     }
 
+    static func link(_ vertexSource: String, _ fragmentSource: String) -> GLuint? {
+        guard let vertex = compile(GLenum(GL_VERTEX_SHADER), vertexSource),
+              let fragment = compile(GLenum(GL_FRAGMENT_SHADER), fragmentSource) else { return nil }
+        let program = glCreateProgram()
+        glAttachShader(program, vertex)
+        glAttachShader(program, fragment)
+        glLinkProgram(program)
+        glDeleteShader(vertex)
+        glDeleteShader(fragment)
+        var linked: GLint = 0
+        glGetProgramiv(program, GLenum(GL_LINK_STATUS), &linked)
+        guard linked != 0 else {
+            glDeleteProgram(program)
+            return nil
+        }
+        return program
+    }
+
     private func render(_ picture: Picture) {
         let (width, height) = pixelSize
         let (r, g, b, a) = picture.clear.unit
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
         glViewport(0, 0, GLsizei(width), GLsizei(height))
+        glDisable(GLenum(GL_DEPTH_TEST))
         glClearColor(r, g, b, a)
         glClear(GLbitfield(GL_COLOR_BUFFER_BIT))
         let vertices = picture.vertices
@@ -96,19 +123,51 @@ final class OpenGLGraphics: Graphics {
         glBindVertexArray(0)
     }
 
-    func draw(_ picture: Picture) {
+    private func render(_ stage: Stage) {
+        switch stage {
+        case .picture(let picture):
+            render(picture)
+        case .scene(let scene):
+            if scenery == nil { scenery = OpenGLScenery() }
+            let (width, height) = pixelSize
+            scenery?.render(scene, width: width, height: height)
+        }
+    }
+
+    private func collectTiming() {
+        let index = queryIndex
+        guard queryUsed[index] else { return }
+        var available: GLint = 0
+        glGetQueryObjectiv(queries[index], GLenum(GL_QUERY_RESULT_AVAILABLE), &available)
+        guard available != 0 else { return }
+        var nanoseconds: GLuint64 = 0
+        glGetQueryObjectui64v(queries[index], GLenum(GL_QUERY_RESULT), &nanoseconds)
+        queryUsed[index] = false
+        timings.add(Double(nanoseconds) / 1_000_000)
+    }
+
+    func draw(_ stage: Stage) {
         guard let context = surface.openGLContext else { return }
         context.makeCurrentContext()
-        render(picture)
+        collectTiming()
+        let timed = !queryUsed[queryIndex]
+        if timed { glBeginQuery(GLenum(GL_TIME_ELAPSED), queries[queryIndex]) }
+        render(stage)
+        if timed {
+            glEndQuery(GLenum(GL_TIME_ELAPSED))
+            queryUsed[queryIndex] = true
+        }
+        queryIndex = 1 - queryIndex
         context.flushBuffer()
     }
 
-    func read(_ picture: Picture) -> Pixels? {
+    func read(_ stage: Stage) -> Pixels? {
         guard let context = surface.openGLContext else { return nil }
         context.makeCurrentContext()
-        render(picture)
+        render(stage)
         let (width, height) = pixelSize
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        glBindFramebuffer(GLenum(GL_READ_FRAMEBUFFER), 0)
         glReadBuffer(GLenum(GL_BACK))
         glPixelStorei(GLenum(GL_PACK_ALIGNMENT), 1)
         glReadPixels(0, 0, GLsizei(width), GLsizei(height), GLenum(GL_RGBA), GLenum(GL_UNSIGNED_BYTE), &bytes)
@@ -120,5 +179,297 @@ final class OpenGLGraphics: Graphics {
             flipped[(y * row)..<(y * row + row)] = bytes[from..<(from + row)]
         }
         return Pixels(width: width, height: height, rgba: flipped)
+    }
+}
+
+final class OpenGLScenery {
+    private struct Target {
+        var framebuffer: GLuint = 0
+        var colour: GLuint = 0
+        var depth: GLuint = 0
+        var textured = false
+    }
+
+    private var sky: GLuint = 0
+    private var mesh: GLuint = 0
+    private var water: GLuint = 0
+    private var tone: GLuint = 0
+    private var shadow: GLuint = 0
+    private var shadowFramebuffer: GLuint = 0
+    private var shadowMap: GLuint = 0
+    private var shadowSize = 0
+    private var noShadow: GLuint = 0
+    private var ready = false
+    private var emptyArray: GLuint = 0
+    private var frameBuffers: [GLuint] = [0, 0]
+    private var drawBuffer: GLuint = 0
+    private var meshes: [ObjectIdentifier: (array: GLuint, vertices: GLuint, indices: GLuint)] = [:]
+    private var size = (width: 0, height: 0)
+    private var multisampled = Target()
+    private var behind = Target()
+    private var hdr = Target()
+    private var mirrored = Target()
+
+    init() {
+        guard let sky = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslSkyFragment),
+              let mesh = OpenGLGraphics.link(Shading.glslMeshVertex, Shading.glslMeshFragment),
+              let water = OpenGLGraphics.link(Shading.glslMeshVertex, Shading.glslWaterFragment),
+              let tone = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslToneFragment),
+              let shadow = OpenGLGraphics.link(Shading.glslShadowVertex, Shading.glslShadowFragment) else { return }
+        self.shadow = shadow
+        self.sky = sky
+        self.mesh = mesh
+        self.water = water
+        self.tone = tone
+        for program in [sky, mesh, water, tone, shadow] {
+            let frame = glGetUniformBlockIndex(program, "FrameBlock")
+            if frame != GLuint(GL_INVALID_INDEX) { glUniformBlockBinding(program, frame, 0) }
+            let draw = glGetUniformBlockIndex(program, "DrawBlock")
+            if draw != GLuint(GL_INVALID_INDEX) { glUniformBlockBinding(program, draw, 1) }
+        }
+        glUseProgram(water)
+        glUniform1i(glGetUniformLocation(water, "reflection"), 0)
+        glUniform1i(glGetUniformLocation(water, "scene"), 1)
+        glUniform1i(glGetUniformLocation(water, "shadowMap"), 2)
+        glUseProgram(mesh)
+        glUniform1i(glGetUniformLocation(mesh, "shadowMap"), 2)
+        glUseProgram(tone)
+        glUniform1i(glGetUniformLocation(tone, "hdr"), 0)
+        glUseProgram(0)
+        glGenVertexArrays(1, &emptyArray)
+        glGenBuffers(2, &frameBuffers)
+        glGenBuffers(1, &drawBuffer)
+        for buffer in frameBuffers + [drawBuffer] {
+            glBindBuffer(GLenum(GL_UNIFORM_BUFFER), buffer)
+            glBufferData(GLenum(GL_UNIFORM_BUFFER), Int(numen.render.kFrameFloats) * 4, nil, GLenum(GL_DYNAMIC_DRAW))
+        }
+        glBindBuffer(GLenum(GL_UNIFORM_BUFFER), 0)
+        noShadow = depthTexture(1)
+        glGenFramebuffers(1, &shadowFramebuffer)
+        ready = true
+    }
+
+    private func depthTexture(_ size: Int) -> GLuint {
+        var name: GLuint = 0
+        glGenTextures(1, &name)
+        glBindTexture(GLenum(GL_TEXTURE_2D), name)
+        glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_DEPTH_COMPONENT32F, GLsizei(size), GLsizei(size), 0, GLenum(GL_DEPTH_COMPONENT), GLenum(GL_FLOAT), nil)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MIN_FILTER), GL_NEAREST)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MAG_FILTER), GL_NEAREST)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_S), GL_CLAMP_TO_EDGE)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_T), GL_CLAMP_TO_EDGE)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_COMPARE_MODE), GL_NONE)
+        glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+        return name
+    }
+
+    private func renderShadows(_ scene: Scene) -> GLuint {
+        guard scene.shadows else { return noShadow }
+        let size = scene.shadowSize
+        if shadowSize != size {
+            if shadowMap != 0 { glDeleteTextures(1, &shadowMap) }
+            shadowMap = depthTexture(size)
+            shadowSize = size
+            glBindFramebuffer(GLenum(GL_FRAMEBUFFER), shadowFramebuffer)
+            glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_DEPTH_ATTACHMENT), GLenum(GL_TEXTURE_2D), shadowMap, 0)
+            glDrawBuffer(GLenum(GL_NONE))
+            glReadBuffer(GLenum(GL_NONE))
+        }
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), shadowFramebuffer)
+        glViewport(0, 0, GLsizei(size), GLsizei(size))
+        glEnable(GLenum(GL_DEPTH_TEST))
+        glDepthMask(GLboolean(GL_TRUE))
+        glClear(GLbitfield(GL_DEPTH_BUFFER_BIT))
+        glUseProgram(shadow)
+        drawMeshes(scene, water: false, shadowPass: true)
+        return shadowMap
+    }
+
+    private func release(_ target: inout Target) {
+        if target.framebuffer != 0 { glDeleteFramebuffers(1, &target.framebuffer) }
+        if target.colour != 0 {
+            if target.textured {
+                glDeleteTextures(1, &target.colour)
+            } else {
+                glDeleteRenderbuffers(1, &target.colour)
+            }
+        }
+        if target.depth != 0 { glDeleteRenderbuffers(1, &target.depth) }
+        target = Target()
+    }
+
+    private func makeMultisampled(_ width: Int, _ height: Int) -> Target {
+        var target = Target()
+        glGenFramebuffers(1, &target.framebuffer)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), target.framebuffer)
+        glGenRenderbuffers(1, &target.colour)
+        glBindRenderbuffer(GLenum(GL_RENDERBUFFER), target.colour)
+        glRenderbufferStorageMultisample(GLenum(GL_RENDERBUFFER), GLsizei(multisamples), GLenum(GL_RGBA16F), GLsizei(width), GLsizei(height))
+        glFramebufferRenderbuffer(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_RENDERBUFFER), target.colour)
+        glGenRenderbuffers(1, &target.depth)
+        glBindRenderbuffer(GLenum(GL_RENDERBUFFER), target.depth)
+        glRenderbufferStorageMultisample(GLenum(GL_RENDERBUFFER), GLsizei(multisamples), GLenum(GL_DEPTH_COMPONENT32F), GLsizei(width), GLsizei(height))
+        glFramebufferRenderbuffer(GLenum(GL_FRAMEBUFFER), GLenum(GL_DEPTH_ATTACHMENT), GLenum(GL_RENDERBUFFER), target.depth)
+        return target
+    }
+
+    private func makeTextured(_ width: Int, _ height: Int, depth: Bool) -> Target {
+        var target = Target()
+        target.textured = true
+        glGenFramebuffers(1, &target.framebuffer)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), target.framebuffer)
+        glGenTextures(1, &target.colour)
+        glBindTexture(GLenum(GL_TEXTURE_2D), target.colour)
+        glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RGBA16F, GLsizei(width), GLsizei(height), 0, GLenum(GL_RGBA), GLenum(GL_HALF_FLOAT), nil)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MIN_FILTER), GL_LINEAR)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MAG_FILTER), GL_LINEAR)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_S), GL_CLAMP_TO_EDGE)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_T), GL_CLAMP_TO_EDGE)
+        glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D), target.colour, 0)
+        if depth {
+            glGenRenderbuffers(1, &target.depth)
+            glBindRenderbuffer(GLenum(GL_RENDERBUFFER), target.depth)
+            glRenderbufferStorage(GLenum(GL_RENDERBUFFER), GLenum(GL_DEPTH_COMPONENT32F), GLsizei(width), GLsizei(height))
+            glFramebufferRenderbuffer(GLenum(GL_FRAMEBUFFER), GLenum(GL_DEPTH_ATTACHMENT), GLenum(GL_RENDERBUFFER), target.depth)
+        }
+        return target
+    }
+
+    private func prepare(width: Int, height: Int) {
+        guard size.width != width || size.height != height else { return }
+        size = (width, height)
+        release(&multisampled)
+        release(&behind)
+        release(&hdr)
+        release(&mirrored)
+        multisampled = makeMultisampled(width, height)
+        behind = makeTextured(width, height, depth: false)
+        hdr = makeTextured(width, height, depth: false)
+        mirrored = makeTextured(max(width / 2, 1), max(height / 2, 1), depth: true)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
+    }
+
+    private func arrays(for item: Mesh) -> (array: GLuint, vertices: GLuint, indices: GLuint) {
+        let key = ObjectIdentifier(item)
+        if let found = meshes[key] { return found }
+        var array: GLuint = 0, vertices: GLuint = 0, indices: GLuint = 0
+        glGenVertexArrays(1, &array)
+        glBindVertexArray(array)
+        glGenBuffers(1, &vertices)
+        glBindBuffer(GLenum(GL_ARRAY_BUFFER), vertices)
+        let floats = Int(numen.render.kVertexFloats)
+        var vertexData = [Float](repeating: 0, count: item.vertexCount * floats)
+        vertexData.withUnsafeMutableBufferPointer { item.copyVertices(into: $0.baseAddress!) }
+        vertexData.withUnsafeBytes { glBufferData(GLenum(GL_ARRAY_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STATIC_DRAW)) }
+        let stride = GLsizei(floats * 4)
+        let layout: [(GLuint, GLint, Int)] = [(0, 3, 0), (1, 3, 3), (2, 3, 6), (3, 4, 9), (4, 1, 13)]
+        for (location, count, offset) in layout {
+            glEnableVertexAttribArray(location)
+            glVertexAttribPointer(location, count, GLenum(GL_FLOAT), GLboolean(GL_FALSE), stride, UnsafeRawPointer(bitPattern: offset * 4))
+        }
+        glGenBuffers(1, &indices)
+        glBindBuffer(GLenum(GL_ELEMENT_ARRAY_BUFFER), indices)
+        var indexData = [UInt32](repeating: 0, count: item.indexCount)
+        indexData.withUnsafeMutableBufferPointer { item.copyIndices(into: $0.baseAddress!) }
+        indexData.withUnsafeBytes { glBufferData(GLenum(GL_ELEMENT_ARRAY_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STATIC_DRAW)) }
+        glBindVertexArray(0)
+        let found = (array, vertices, indices)
+        meshes[key] = found
+        return found
+    }
+
+    private func upload(_ values: [Float], to buffer: GLuint) {
+        glBindBuffer(GLenum(GL_UNIFORM_BUFFER), buffer)
+        values.withUnsafeBytes { glBufferData(GLenum(GL_UNIFORM_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STREAM_DRAW)) }
+        glBindBuffer(GLenum(GL_UNIFORM_BUFFER), 0)
+    }
+
+    private func drawMeshes(_ scene: Scene, water: Bool, shadowPass: Bool = false) {
+        for item in scene.meshes where item.water == water && item.indexCount > 0 && item.visible && (!shadowPass || item.castsShadow) {
+            let found = arrays(for: item)
+            upload(scene.drawConstants(item), to: drawBuffer)
+            glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 1, drawBuffer)
+            glBindVertexArray(found.array)
+            glDrawElements(GLenum(GL_TRIANGLES), GLsizei(item.indexCount), GLenum(GL_UNSIGNED_INT), nil)
+        }
+        glBindVertexArray(0)
+    }
+
+    private func screen(_ program: GLuint) {
+        glUseProgram(program)
+        glBindVertexArray(emptyArray)
+        glDrawArrays(GLenum(GL_TRIANGLES), 0, 3)
+        glBindVertexArray(0)
+    }
+
+    private func resolve(into target: Target, width: Int, height: Int) {
+        glBindFramebuffer(GLenum(GL_READ_FRAMEBUFFER), multisampled.framebuffer)
+        glBindFramebuffer(GLenum(GL_DRAW_FRAMEBUFFER), target.framebuffer)
+        glBlitFramebuffer(0, 0, GLint(width), GLint(height), 0, 0, GLint(width), GLint(height),
+                          GLbitfield(GL_COLOR_BUFFER_BIT), GLenum(GL_NEAREST))
+    }
+
+    func render(_ scene: Scene, width: Int, height: Int) {
+        guard ready else { return }
+        prepare(width: width, height: height)
+        glDisable(GLenum(GL_CULL_FACE))
+        glDisable(GLenum(GL_BLEND))
+        glDepthFunc(GLenum(GL_LESS))
+        upload(scene.frameConstants(width: width, height: height, depth: .MinusOneToOne, ySign: -1, reflection: false), to: frameBuffers[0])
+        glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
+        let lightMap = renderShadows(scene)
+        glActiveTexture(GLenum(GL_TEXTURE2))
+        glBindTexture(GLenum(GL_TEXTURE_2D), lightMap)
+        glActiveTexture(GLenum(GL_TEXTURE0))
+        if scene.reflects {
+            upload(scene.frameConstants(width: width, height: height, depth: .MinusOneToOne, ySign: -1, reflection: true), to: frameBuffers[1])
+            glBindFramebuffer(GLenum(GL_FRAMEBUFFER), mirrored.framebuffer)
+            glViewport(0, 0, GLsizei(max(width / 2, 1)), GLsizei(max(height / 2, 1)))
+            glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[1])
+            glDepthMask(GLboolean(GL_TRUE))
+            glClear(GLbitfield(GL_DEPTH_BUFFER_BIT))
+            glDisable(GLenum(GL_DEPTH_TEST))
+            glDepthMask(GLboolean(GL_FALSE))
+            screen(sky)
+            glEnable(GLenum(GL_DEPTH_TEST))
+            glDepthMask(GLboolean(GL_TRUE))
+            glUseProgram(mesh)
+            drawMeshes(scene, water: false)
+        }
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
+        glViewport(0, 0, GLsizei(width), GLsizei(height))
+        glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
+        glDepthMask(GLboolean(GL_TRUE))
+        glClear(GLbitfield(GL_DEPTH_BUFFER_BIT))
+        glDisable(GLenum(GL_DEPTH_TEST))
+        glDepthMask(GLboolean(GL_FALSE))
+        screen(sky)
+        glEnable(GLenum(GL_DEPTH_TEST))
+        glDepthMask(GLboolean(GL_TRUE))
+        glUseProgram(mesh)
+        drawMeshes(scene, water: false)
+        if scene.hasWater {
+            resolve(into: behind, width: width, height: height)
+            glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
+            glUseProgram(water)
+            glActiveTexture(GLenum(GL_TEXTURE0))
+            glBindTexture(GLenum(GL_TEXTURE_2D), scene.reflects ? mirrored.colour : behind.colour)
+            glActiveTexture(GLenum(GL_TEXTURE1))
+            glBindTexture(GLenum(GL_TEXTURE_2D), behind.colour)
+            drawMeshes(scene, water: true)
+            glActiveTexture(GLenum(GL_TEXTURE1))
+            glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+        }
+        resolve(into: hdr, width: width, height: height)
+        glDisable(GLenum(GL_DEPTH_TEST))
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
+        glViewport(0, 0, GLsizei(width), GLsizei(height))
+        glActiveTexture(GLenum(GL_TEXTURE0))
+        glBindTexture(GLenum(GL_TEXTURE_2D), hdr.colour)
+        screen(tone)
+        glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+        glActiveTexture(GLenum(GL_TEXTURE2))
+        glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+        glActiveTexture(GLenum(GL_TEXTURE0))
     }
 }

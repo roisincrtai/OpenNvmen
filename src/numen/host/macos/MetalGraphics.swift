@@ -1,14 +1,37 @@
 import AppKit
 import Metal
 import MetalKit
+import NumenRender
+
+final class MetalSurface: MTKView {
+    var retina = true
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        fit()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        fit()
+    }
+
+    func fit() {
+        if !retina { drawableSize = CGSize(width: max(bounds.width, 1), height: max(bounds.height, 1)) }
+    }
+}
 
 final class MetalGraphics: Graphics {
     let kind = GraphicsKind.metal
     let view: NSView
-    private let surface: MTKView
+    let retina: Bool
+    private let surface: MetalSurface
     private let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
+    private var scenery: MetalScenery?
+    private let timing = NSLock()
+    private var timings = Timings()
 
     private static let shaders = """
     #include <metal_stdlib>
@@ -36,7 +59,7 @@ final class MetalGraphics: Graphics {
     }
     """
 
-    init?(frame: NSRect) {
+    init?(frame: NSRect, retina: Bool) {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return nil }
         guard let library = try? device.makeLibrary(source: Self.shaders, options: nil),
               let vertex = library.makeFunction(name: "shape_vertex"),
@@ -46,16 +69,25 @@ final class MetalGraphics: Graphics {
         description.fragmentFunction = fragment
         description.colorAttachments[0].pixelFormat = .bgra8Unorm
         guard let pipeline = try? device.makeRenderPipelineState(descriptor: description) else { return nil }
-        let surface = MTKView(frame: frame, device: device)
+        let surface = MetalSurface(frame: frame, device: device)
+        surface.retina = retina
         surface.colorPixelFormat = .bgra8Unorm
         surface.isPaused = true
         surface.enableSetNeedsDisplay = false
-        surface.autoResizeDrawable = true
+        surface.autoResizeDrawable = retina
+        surface.fit()
+        self.retina = retina
         self.device = device
         self.queue = queue
         self.pipeline = pipeline
         self.surface = surface
         self.view = surface
+    }
+
+    var gpuMilliseconds: Double {
+        timing.lock()
+        defer { timing.unlock() }
+        return timings.average
     }
 
     private func encode(_ picture: Picture, into texture: MTLTexture, on commands: MTLCommandBuffer) {
@@ -76,25 +108,271 @@ final class MetalGraphics: Graphics {
         encoder.endEncoding()
     }
 
-    func draw(_ picture: Picture) {
+    private func encode(_ stage: Stage, into texture: MTLTexture, on commands: MTLCommandBuffer) {
+        switch stage {
+        case .picture(let picture):
+            encode(picture, into: texture, on: commands)
+        case .scene(let scene):
+            if scenery == nil { scenery = MetalScenery(device: device) }
+            scenery?.encode(scene, into: texture, on: commands)
+        }
+    }
+
+    func draw(_ stage: Stage) {
         guard let drawable = surface.currentDrawable, let commands = queue.makeCommandBuffer() else { return }
-        encode(picture, into: drawable.texture, on: commands)
+        encode(stage, into: drawable.texture, on: commands)
+        commands.addCompletedHandler { [weak self] buffer in
+            let milliseconds = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
+            guard let self, milliseconds > 0 else { return }
+            self.timing.lock()
+            self.timings.add(milliseconds)
+            self.timing.unlock()
+        }
         commands.present(drawable)
         commands.commit()
     }
 
-    func read(_ picture: Picture) -> Pixels? {
+    func read(_ stage: Stage) -> Pixels? {
         let (width, height) = pixelSize
         let description = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         description.usage = [.renderTarget]
         description.storageMode = .shared
         guard let texture = device.makeTexture(descriptor: description), let commands = queue.makeCommandBuffer() else { return nil }
-        encode(picture, into: texture, on: commands)
+        encode(stage, into: texture, on: commands)
         commands.commit()
         commands.waitUntilCompleted()
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         texture.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         for i in stride(from: 0, to: bytes.count, by: 4) { bytes.swapAt(i, i + 2) }
         return Pixels(width: width, height: height, rgba: bytes)
+    }
+}
+
+final class MetalScenery {
+    private let device: MTLDevice
+    private var sky: MTLRenderPipelineState?
+    private var skyReflected: MTLRenderPipelineState?
+    private var mesh: MTLRenderPipelineState?
+    private var meshReflected: MTLRenderPipelineState?
+    private var water: MTLRenderPipelineState?
+    private var tone: MTLRenderPipelineState?
+    private var shadow: MTLRenderPipelineState?
+    private var shadowMap: MTLTexture?
+    private var noShadow: MTLTexture?
+    private let depthOn: MTLDepthStencilState?
+    private let depthOff: MTLDepthStencilState?
+    private var buffers: [ObjectIdentifier: (vertices: MTLBuffer, indices: MTLBuffer)] = [:]
+    private var size = (width: 0, height: 0)
+    private var colour: MTLTexture?
+    private var depth: MTLTexture?
+    private var behind: MTLTexture?
+    private var hdr: MTLTexture?
+    private var mirrored: MTLTexture?
+    private var mirroredDepth: MTLTexture?
+
+    init(device: MTLDevice) {
+        self.device = device
+        let on = MTLDepthStencilDescriptor()
+        on.depthCompareFunction = .less
+        on.isDepthWriteEnabled = true
+        depthOn = device.makeDepthStencilState(descriptor: on)
+        let off = MTLDepthStencilDescriptor()
+        off.depthCompareFunction = .always
+        off.isDepthWriteEnabled = false
+        depthOff = device.makeDepthStencilState(descriptor: off)
+        let options = MTLCompileOptions()
+        if #available(macOS 15.0, *) {
+            options.mathMode = .fast
+        } else {
+            options.fastMathEnabled = true
+        }
+        let library: MTLLibrary
+        do {
+            library = try device.makeLibrary(source: Shading.metal, options: options)
+        } catch {
+            FileHandle.standardError.write("metal shaders: \(error)\n".data(using: .utf8)!)
+            return
+        }
+        func make(_ vertex: String, _ fragment: String, _ format: MTLPixelFormat, samples: Int, depth: Bool) -> MTLRenderPipelineState? {
+            let description = MTLRenderPipelineDescriptor()
+            description.vertexFunction = library.makeFunction(name: vertex)
+            description.fragmentFunction = library.makeFunction(name: fragment)
+            description.colorAttachments[0].pixelFormat = format
+            description.rasterSampleCount = samples
+            if depth { description.depthAttachmentPixelFormat = .depth32Float }
+            do {
+                return try device.makeRenderPipelineState(descriptor: description)
+            } catch {
+                FileHandle.standardError.write("metal pipeline \(fragment): \(error)\n".data(using: .utf8)!)
+                return nil
+            }
+        }
+        sky = make("screen_vertex", "sky_fragment", .rgba16Float, samples: multisamples, depth: true)
+        skyReflected = make("screen_vertex", "sky_fragment", .rgba16Float, samples: 1, depth: true)
+        mesh = make("mesh_vertex", "mesh_fragment", .rgba16Float, samples: multisamples, depth: true)
+        meshReflected = make("mesh_vertex", "mesh_fragment", .rgba16Float, samples: 1, depth: true)
+        water = make("mesh_vertex", "water_fragment", .rgba16Float, samples: multisamples, depth: true)
+        tone = make("screen_vertex", "tone_fragment", .bgra8Unorm, samples: 1, depth: false)
+        let depthOnly = MTLRenderPipelineDescriptor()
+        depthOnly.vertexFunction = library.makeFunction(name: "shadow_vertex")
+        depthOnly.depthAttachmentPixelFormat = .depth32Float
+        shadow = try? device.makeRenderPipelineState(descriptor: depthOnly)
+        noShadow = texture(.depth32Float, 1, 1, samples: 1, read: true)
+    }
+
+    private func shadowTexture(_ size: Int) -> MTLTexture? {
+        if let shadowMap, shadowMap.width == size { return shadowMap }
+        shadowMap = texture(.depth32Float, size, size, samples: 1, read: true)
+        return shadowMap
+    }
+
+    private func texture(_ format: MTLPixelFormat, _ width: Int, _ height: Int, samples: Int, read: Bool) -> MTLTexture? {
+        let description = MTLTextureDescriptor()
+        description.pixelFormat = format
+        description.width = width
+        description.height = height
+        description.textureType = samples > 1 ? .type2DMultisample : .type2D
+        description.sampleCount = samples
+        description.storageMode = .private
+        description.usage = read ? [.renderTarget, .shaderRead] : [.renderTarget]
+        return device.makeTexture(descriptor: description)
+    }
+
+    private func prepare(width: Int, height: Int) {
+        guard size.width != width || size.height != height else { return }
+        size = (width, height)
+        colour = texture(.rgba16Float, width, height, samples: multisamples, read: false)
+        depth = texture(.depth32Float, width, height, samples: multisamples, read: false)
+        behind = texture(.rgba16Float, width, height, samples: 1, read: true)
+        hdr = texture(.rgba16Float, width, height, samples: 1, read: true)
+        let half = (max(width / 2, 1), max(height / 2, 1))
+        mirrored = texture(.rgba16Float, half.0, half.1, samples: 1, read: true)
+        mirroredDepth = texture(.depth32Float, half.0, half.1, samples: 1, read: false)
+    }
+
+    private func buffers(for mesh: Mesh) -> (vertices: MTLBuffer, indices: MTLBuffer)? {
+        let key = ObjectIdentifier(mesh)
+        if let found = buffers[key] { return found }
+        guard let vertices = device.makeBuffer(length: max(mesh.vertexCount * Int(numen.render.kVertexFloats) * 4, 16), options: .storageModeShared),
+              let indices = device.makeBuffer(length: max(mesh.indexCount * 4, 16), options: .storageModeShared) else { return nil }
+        mesh.copyVertices(into: vertices.contents().assumingMemoryBound(to: Float.self))
+        mesh.copyIndices(into: indices.contents().assumingMemoryBound(to: UInt32.self))
+        buffers[key] = (vertices, indices)
+        return (vertices, indices)
+    }
+
+    private func drawMeshes(_ scene: Scene, _ encoder: MTLRenderCommandEncoder, water: Bool, shadowPass: Bool = false) {
+        for item in scene.meshes where item.water == water && item.indexCount > 0 && item.visible && (!shadowPass || item.castsShadow) {
+            guard let found = buffers(for: item) else { continue }
+            var draw = scene.drawConstants(item)
+            encoder.setVertexBuffer(found.vertices, offset: 0, index: 0)
+            encoder.setVertexBytes(&draw, length: draw.count * 4, index: 2)
+            encoder.setFragmentBytes(&draw, length: draw.count * 4, index: 2)
+            encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32,
+                                          indexBuffer: found.indices, indexBufferOffset: 0)
+        }
+    }
+
+    private func bindFrame(_ frame: inout [Float], _ encoder: MTLRenderCommandEncoder) {
+        encoder.setVertexBytes(&frame, length: frame.count * 4, index: 1)
+        encoder.setFragmentBytes(&frame, length: frame.count * 4, index: 1)
+    }
+
+    func encode(_ scene: Scene, into target: MTLTexture, on commands: MTLCommandBuffer) {
+        let width = target.width, height = target.height
+        prepare(width: width, height: height)
+        guard let sky, let skyReflected, let mesh, let meshReflected, let water, let tone, let colour, let depth, let behind,
+              let hdr, let mirrored, let mirroredDepth else { return }
+        var frame = scene.frameConstants(width: width, height: height, depth: .ZeroToOne, ySign: 1, reflection: false)
+        let hasWater = scene.hasWater
+        var lightMap = noShadow
+        if scene.shadows, let shadow, let map = shadowTexture(scene.shadowSize) {
+            let pass = MTLRenderPassDescriptor()
+            pass.depthAttachment.texture = map
+            pass.depthAttachment.loadAction = .clear
+            pass.depthAttachment.clearDepth = 1
+            pass.depthAttachment.storeAction = .store
+            if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
+                bindFrame(&frame, encoder)
+                encoder.setRenderPipelineState(shadow)
+                encoder.setDepthStencilState(depthOn)
+                drawMeshes(scene, encoder, water: false, shadowPass: true)
+                encoder.endEncoding()
+            }
+            lightMap = map
+        }
+        if scene.reflects {
+            var reflected = scene.frameConstants(width: width, height: height, depth: .ZeroToOne, ySign: 1, reflection: true)
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = mirrored
+            pass.colorAttachments[0].loadAction = .dontCare
+            pass.colorAttachments[0].storeAction = .store
+            pass.depthAttachment.texture = mirroredDepth
+            pass.depthAttachment.loadAction = .clear
+            pass.depthAttachment.clearDepth = 1
+            pass.depthAttachment.storeAction = .dontCare
+            if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
+                bindFrame(&reflected, encoder)
+                encoder.setFragmentTexture(lightMap, index: 2)
+                encoder.setRenderPipelineState(skyReflected)
+                encoder.setDepthStencilState(depthOff)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                encoder.setRenderPipelineState(meshReflected)
+                encoder.setDepthStencilState(depthOn)
+                drawMeshes(scene, encoder, water: false)
+                encoder.endEncoding()
+            }
+        }
+        let opaque = MTLRenderPassDescriptor()
+        opaque.colorAttachments[0].texture = colour
+        opaque.colorAttachments[0].resolveTexture = hasWater ? behind : hdr
+        opaque.colorAttachments[0].loadAction = .dontCare
+        opaque.colorAttachments[0].storeAction = hasWater ? .storeAndMultisampleResolve : .multisampleResolve
+        opaque.depthAttachment.texture = depth
+        opaque.depthAttachment.loadAction = .clear
+        opaque.depthAttachment.clearDepth = 1
+        opaque.depthAttachment.storeAction = hasWater ? .store : .dontCare
+        if let encoder = commands.makeRenderCommandEncoder(descriptor: opaque) {
+            bindFrame(&frame, encoder)
+            encoder.setFragmentTexture(lightMap, index: 2)
+            encoder.setRenderPipelineState(sky)
+            encoder.setDepthStencilState(depthOff)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.setRenderPipelineState(mesh)
+            encoder.setDepthStencilState(depthOn)
+            drawMeshes(scene, encoder, water: false)
+            encoder.endEncoding()
+        }
+        if hasWater {
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = colour
+            pass.colorAttachments[0].resolveTexture = hdr
+            pass.colorAttachments[0].loadAction = .load
+            pass.colorAttachments[0].storeAction = .multisampleResolve
+            pass.depthAttachment.texture = depth
+            pass.depthAttachment.loadAction = .load
+            pass.depthAttachment.storeAction = .dontCare
+            if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
+                bindFrame(&frame, encoder)
+                encoder.setRenderPipelineState(water)
+                encoder.setDepthStencilState(depthOn)
+                encoder.setFragmentTexture(scene.reflects ? mirrored : behind, index: 0)
+                encoder.setFragmentTexture(behind, index: 1)
+                encoder.setFragmentTexture(lightMap, index: 2)
+                drawMeshes(scene, encoder, water: true)
+                encoder.endEncoding()
+            }
+        }
+        let final = MTLRenderPassDescriptor()
+        final.colorAttachments[0].texture = target
+        final.colorAttachments[0].loadAction = .dontCare
+        final.colorAttachments[0].storeAction = .store
+        if let encoder = commands.makeRenderCommandEncoder(descriptor: final) {
+            bindFrame(&frame, encoder)
+            encoder.setRenderPipelineState(tone)
+            encoder.setFragmentTexture(hdr, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
     }
 }

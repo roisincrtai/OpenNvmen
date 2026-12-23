@@ -1,0 +1,7 @@
+add_library(numen_procedural STATIC noise.cpp terrain.cpp waves.cpp)
+target_include_directories(numen_procedural PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(numen_procedural PUBLIC numen_core)
+target_compile_options(numen_procedural PRIVATE -Wall -Wextra -Wpedantic)
+if(NOT CMAKE_BUILD_TYPE)
+    target_compile_options(numen_procedural PRIVATE -O2)
+endif()

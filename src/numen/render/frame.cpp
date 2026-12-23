@@ -1,0 +1,154 @@
+#include "frame.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace numen::render {
+
+namespace {
+
+void put(float *&out, Vec3 v, float w) {
+    *out++ = v.x;
+    *out++ = v.y;
+    *out++ = v.z;
+    *out++ = w;
+}
+
+void put(float *&out, float x, float y, float z, float w) {
+    *out++ = x;
+    *out++ = y;
+    *out++ = z;
+    *out++ = w;
+}
+
+void put(float *&out, const Mat4 &m) {
+    for (float value : m.m) *out++ = value;
+}
+
+}
+
+void WaterLook::setBody(int index, Vec2 position, float radius, float strength) {
+    if (index < 0 || index >= kMaxBodies) return;
+    if (bodies.size() <= static_cast<std::size_t>(index)) bodies.resize(static_cast<std::size_t>(index) + 1);
+    bodies[static_cast<std::size_t>(index)] = {position, radius, strength};
+}
+
+Mat4 lightViewProjection(const Environment &environment, const Camera &camera, ClipDepth depth) {
+    const Shadows &shadows = environment.shadows;
+    Vec3 toward = environment.sun.direction();
+    if (toward.y < 0.02f) toward = normalize(Vec3{toward.x, 0.02f, toward.z});
+    Vec3 flat = camera.forward();
+    flat.y = 0;
+    flat = length(flat) > 1e-4f ? normalize(flat) : Vec3{0, 0, -1};
+    Vec3 focus = camera.position + flat * (shadows.radius * 0.6f);
+    Vec3 up = std::fabs(toward.y) > 0.99f ? Vec3{0, 0, 1} : Vec3{0, 1, 0};
+    Mat4 look = Mat4::lookAt(focus + toward * (shadows.depth * 0.5f), focus, up);
+    float texel = 2 * shadows.radius / static_cast<float>(std::max(shadows.size, 1));
+    Vec3 origin = look.transformPoint(Vec3{});
+    float sx = std::floor(origin.x / texel) * texel - origin.x;
+    float sy = std::floor(origin.y / texel) * texel - origin.y;
+    Mat4 snap = Mat4::translation({sx, sy, 0});
+    return orthographic(shadows.radius, shadows.radius, 1, shadows.depth, depth) * snap * look;
+}
+
+void packFrame(const View &view, const Environment &environment, const WaterLook &water, float time, bool reflection, float *out) {
+    float *start = out;
+    const Camera &camera = view.camera;
+    float aspect = static_cast<float>(std::max(view.width, 1)) / static_cast<float>(std::max(view.height, 1));
+    Mat4 viewProjection = camera.viewProjection(aspect, view.depth);
+    Vec3 eye = camera.position, forward = camera.forward(), right = camera.right(), up = camera.trueUp();
+    if (reflection) {
+        viewProjection = viewProjection * mirror(water.level);
+        eye = mirror(eye, water.level);
+        forward.y = -forward.y;
+        right.y = -right.y;
+        up.y = -up.y;
+    }
+    Daylight light = daylightFor(environment.sun, environment.atmosphere);
+    const Atmosphere &air = environment.atmosphere;
+    const Fog &fog = environment.fog;
+    put(out, viewProjection);
+    put(out, eye, time);
+    put(out, forward, std::tan(camera.verticalFov * 0.5f));
+    put(out, right, aspect);
+    put(out, up, reflection ? 1.0f : 0.0f);
+    put(out, environment.sun.direction(), std::cos(air.discRadius));
+    put(out, light.sunRadiance, air.discBrightness);
+    put(out, light.zenith, air.horizonSharpness);
+    put(out, light.horizon, air.glow);
+    put(out, light.ground, air.glowFocus);
+    put(out, fog.density, fog.falloff, fog.baseHeight, fog.sunScatter);
+    put(out, environment.tone.exposure, environment.tone.ambient, view.ySign, camera.farPlane);
+    put(out, static_cast<float>(view.width), static_cast<float>(view.height), 1.0f / static_cast<float>(std::max(view.width, 1)),
+        1.0f / static_cast<float>(std::max(view.height, 1)));
+    int total = std::min(static_cast<int>(water.waves.size()), kMaxWaves);
+    int displaced = std::clamp(water.displacedWaves, 0, total);
+    put(out, water.level, water.planarReflection ? 1.0f : 0.0f, static_cast<float>(displaced), static_cast<float>(total));
+    put(out, water.scatter, water.refraction);
+    put(out, water.subsurface, water.foam);
+    put(out, water.absorption, water.shoreFoam);
+    put(out, water.roughness, water.ripple, water.rippleScale, water.flow);
+    const Clouds &clouds = environment.clouds;
+    put(out, clouds.coverage, clouds.altitude, clouds.scale, clouds.shadow);
+    put(out, clouds.wind.x, clouds.wind.y, clouds.density, clouds.brightness);
+    const Shadows &shadows = environment.shadows;
+    put(out, lightViewProjection(environment, camera, view.depth));
+    bool zeroToOne = view.depth == ClipDepth::ZeroToOne;
+    put(out, shadows.enabled && environment.sun.elevation > 0 ? 1.0f : 0.0f, zeroToOne ? 1.0f : 0.5f, zeroToOne ? 0.0f : 0.5f, static_cast<float>(std::max(shadows.size, 1)));
+    put(out, shadows.bias, shadows.normalOffset * 2 * shadows.radius / static_cast<float>(std::max(shadows.size, 1)), 0, 0);
+    put(out, water.rain, water.rainStrength, water.gusts, water.gustScale);
+    put(out, water.wind.x, water.wind.y, static_cast<float>(std::min(static_cast<int>(water.bodies.size()), kMaxBodies)), 0);
+    for (int i = 0; i < kMaxBodies; ++i) {
+        if (i < static_cast<int>(water.bodies.size())) {
+            const Body &b = water.bodies[static_cast<std::size_t>(i)];
+            put(out, b.position.x, b.position.y, b.radius, b.strength);
+        } else {
+            put(out, 0, 0, 1, 0);
+        }
+    }
+    for (int i = 0; i < kMaxWaves; ++i) {
+        if (i < total) {
+            const procedural::Wave &w = water.waves[static_cast<std::size_t>(i)];
+            Vec2 d = w.direction;
+            float l = length(d);
+            if (l > 0) d = d * (1 / l);
+            put(out, d.x, d.y, w.number(), w.amplitude);
+        } else {
+            put(out, 1, 0, 1, 0);
+        }
+    }
+    for (int i = 0; i < kMaxWaves; ++i) {
+        if (i < total) {
+            const procedural::Wave &w = water.waves[static_cast<std::size_t>(i)];
+            put(out, w.angularFrequency(), w.steepness, w.phase, 0);
+        } else {
+            put(out, 0, 0, 0, 0);
+        }
+    }
+    while (out < start + kFrameFloats) *out++ = 0;
+}
+
+Vec2 anchor(const Material &material, const Camera &camera) {
+    if (!material.followsCamera) return {};
+    float snap = material.snap > 0 ? material.snap : 1;
+    return {std::floor(camera.position.x / snap) * snap, std::floor(camera.position.z / snap) * snap};
+}
+
+void packDraw(const Material &material, const Transform &transform, const Camera &camera, float *out) {
+    float *start = out;
+    put(out, transform.matrix());
+    Vec2 offset = anchor(material, camera);
+    const TerrainPalette &p = material.palette;
+    float kind = material.shading == Shading::Water ? 2.0f : material.shading == Shading::Terrain ? 1.0f : 0.0f;
+    put(out, offset.x, offset.y, material.shading == Shading::Water ? 1.0f : 0.0f, kind);
+    bool terrain = material.shading == Shading::Terrain;
+    put(out, terrain ? p.detail : material.detail, terrain ? p.detailScale : material.detailScale, p.waterLevel, p.sandHeight);
+    put(out, p.grass, p.snowLine);
+    put(out, p.meadow, p.snowBlend);
+    put(out, p.rock, p.rockSlope);
+    put(out, p.snow, p.rockBlend);
+    put(out, p.sand, p.snowSlope);
+    while (out < start + kDrawFloats) *out++ = 0;
+}
+
+}

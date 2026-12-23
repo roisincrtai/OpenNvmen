@@ -1,14 +1,21 @@
 import AppKit
 import Foundation
 import NumenControl
+import NumenRender
+
+public enum Resolution: String {
+    case points
+    case retina
+}
 
 public struct Options {
     public var session = "default"
     public var graphics = GraphicsKind.metal
+    public var resolution: Resolution?
     public var width = 960
     public var height = 540
 
-    static let usage = "usage: PROGRAM [--session NAME] [--graphics metal|opengl] [--size WIDTHxHEIGHT]\n"
+    static let usage = "usage: PROGRAM [--session NAME] [--graphics metal|opengl] [--size WIDTHxHEIGHT] [--resolution points|retina]\n"
 
     public static func parse(_ arguments: [String]) -> Options? {
         var options = Options()
@@ -22,6 +29,9 @@ public struct Options {
             case "--graphics":
                 guard let kind = GraphicsKind(rawValue: value) else { return nil }
                 options.graphics = kind
+            case "--resolution":
+                guard let resolution = Resolution(rawValue: value) else { return nil }
+                options.resolution = resolution
             case "--size":
                 let parts = value.split(separator: "x").compactMap { Int($0) }
                 guard parts.count == 2, (64...16384).contains(parts[0]), (64...16384).contains(parts[1]) else { return nil }
@@ -67,7 +77,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     public static let version = "0.1.0"
     public typealias Command = ([String]) -> String
 
-    public var picture: Picture
+    public var stage: Stage
     public let options: Options
     private let title: String
     private var commands: [String: Command] = [:]
@@ -78,16 +88,33 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var frames = 0
     private let started = Date()
     private var ending = false
+    private var lastTick: Date?
+    private var intervals = Timings()
+    private var work = Timings()
+    private var awake: NSObjectProtocol?
 
-    public init(title: String, picture: Picture, arguments: [String] = Array(CommandLine.arguments.dropFirst())) {
+    public init(title: String, stage: Stage, arguments: [String] = Array(CommandLine.arguments.dropFirst())) {
         guard let options = Options.parse(arguments) else {
             FileHandle.standardError.write(Options.usage.data(using: .utf8)!)
             exit(2)
         }
         self.title = title
-        self.picture = picture
+        self.stage = stage
         self.options = options
         super.init()
+    }
+
+    public convenience init(title: String, picture: Picture, arguments: [String] = Array(CommandLine.arguments.dropFirst())) {
+        self.init(title: title, stage: .picture(picture), arguments: arguments)
+    }
+
+    public convenience init(title: String, scene: Scene, arguments: [String] = Array(CommandLine.arguments.dropFirst())) {
+        self.init(title: title, stage: .scene(scene), arguments: arguments)
+    }
+
+    public var scene: Scene? {
+        if case .scene(let scene) = stage { return scene }
+        return nil
     }
 
     public func handle(_ name: String, _ command: @escaping Command) {
@@ -97,6 +124,8 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     public func run() -> Never {
         let application = NSApplication.shared
         application.setActivationPolicy(.regular)
+        awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled],
+                                                       reason: "drawing every frame while other windows are in front")
         application.delegate = self
         application.run()
         exit(0)
@@ -104,7 +133,8 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         let frame = NSRect(x: 0, y: 0, width: options.width, height: options.height)
-        guard let graphics = makeGraphics(options.graphics, frame: frame) else {
+        let retina = (options.resolution ?? (scene == nil ? .retina : .points)) == .retina
+        guard let graphics = makeGraphics(options.graphics, frame: frame, retina: retina) else {
             fail("\(options.graphics.rawValue) graphics could not start")
         }
         guard server.start(std.string(options.session)) else {
@@ -140,7 +170,16 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func tick() {
         guard let graphics, !ending else { return }
-        graphics.draw(picture)
+        let now = Date()
+        if let lastTick {
+            let seconds = now.timeIntervalSince(lastTick)
+            intervals.add(seconds * 1000)
+            scene?.advance(by: min(seconds, 0.25))
+        }
+        lastTick = now
+        scene?.prepare()
+        graphics.draw(stage)
+        work.add(Date().timeIntervalSince(now) * 1000)
         frames += 1
         serve()
     }
@@ -177,6 +216,9 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return screenshot(arguments)
         case "resize":
             return resize(arguments)
+        case "pause", "resume", "time", "camera", "sun":
+            guard let scene else { return failure("this program shows no scene") }
+            return sceneCommand(name, arguments, scene)
         case "quit":
             ending = true
             return success()
@@ -203,14 +245,101 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("visible", window.isVisible ? "true" : "false"),
             ("active", NSApplication.shared.isActive ? "true" : "false"),
             ("level", String(window.level.rawValue)),
-        ])
+            ("key", window.isKeyWindow ? "true" : "false"),
+            ("stage", json(scene == nil ? "picture" : "scene")),
+            ("frame_ms", String(format: "%.3f", intervals.average)),
+            ("cpu_ms", String(format: "%.3f", work.average)),
+            ("gpu_ms", String(format: "%.3f", graphics.gpuMilliseconds)),
+        ] + sceneFields())
+    }
+
+    private func sceneFields() -> [(String, String)] {
+        guard let scene else { return [] }
+        return [
+            ("time", String(format: "%.4f", scene.time)),
+            ("paused", scene.paused ? "true" : "false"),
+            ("meshes", String(scene.meshes.count)),
+            ("triangles", String(scene.triangles)),
+        ]
+    }
+
+    private func clock(_ scene: Scene) -> String {
+        success([("time", String(format: "%.4f", scene.time)), ("paused", scene.paused ? "true" : "false")])
+    }
+
+    private func list(_ v: numen.Vec3) -> String {
+        String(format: "[%.3f,%.3f,%.3f]", v.x, v.y, v.z)
+    }
+
+    private func sceneCommand(_ name: String, _ arguments: [String], _ scene: Scene) -> String {
+        switch name {
+        case "pause":
+            guard arguments.isEmpty else { return failure("usage: pause") }
+            scene.paused = true
+            return clock(scene)
+        case "resume":
+            guard arguments.isEmpty else { return failure("usage: resume") }
+            scene.paused = false
+            return clock(scene)
+        case "time":
+            if arguments.isEmpty { return clock(scene) }
+            guard arguments.count == 1, let seconds = Double(arguments[0]), seconds.isFinite, seconds >= 0 else {
+                return failure("usage: time [SECONDS]")
+            }
+            scene.time = seconds
+            return clock(scene)
+        case "camera":
+            if arguments == ["path"] {
+                guard !scene.path.empty() else { return failure("this scene has no camera path") }
+                scene.followsPath = true
+            } else if !arguments.isEmpty {
+                let values = arguments.compactMap { Float($0) }
+                guard values.count == arguments.count, values.count == 6 || values.count == 7, values.allSatisfy({ $0.isFinite }) else {
+                    return failure("usage: camera [path | X Y Z TARGET_X TARGET_Y TARGET_Z [FOV_DEGREES]]")
+                }
+                var camera = scene.view
+                camera.position = numen.Vec3(x: values[0], y: values[1], z: values[2])
+                camera.target = numen.Vec3(x: values[3], y: values[4], z: values[5])
+                if values.count == 7 {
+                    guard (1...170).contains(values[6]) else { return failure("the field of view is 1 to 170 degrees") }
+                    camera.verticalFov = values[6] * .pi / 180
+                }
+                guard numen.length(camera.target - camera.position) > 0 else { return failure("the camera cannot look at itself") }
+                scene.camera = camera
+                scene.followsPath = false
+            }
+            let camera = scene.view
+            return success([("position", list(camera.position)), ("target", list(camera.target)),
+                            ("fov", String(format: "%.3f", camera.verticalFov * 180 / .pi)),
+                            ("path", scene.followsPath && !scene.path.empty() ? "true" : "false")])
+        default:
+            if arguments == ["path"] {
+                guard scene.sunPath != nil else { return failure("this scene has no sun path") }
+                scene.followsSunPath = true
+                scene.prepare()
+            } else if !arguments.isEmpty {
+                guard arguments.count == 2, let azimuth = Float(arguments[0]), let elevation = Float(arguments[1]),
+                      azimuth.isFinite, (-90...90).contains(elevation) else {
+                    return failure("usage: sun [path | AZIMUTH_DEGREES ELEVATION_DEGREES]")
+                }
+                scene.followsSunPath = false
+                scene.environment.sun.azimuth = azimuth * .pi / 180
+                scene.environment.sun.elevation = elevation * .pi / 180
+            }
+            let sun = scene.environment.sun
+            return success([("azimuth", String(format: "%.3f", sun.azimuth * 180 / .pi)),
+                            ("elevation", String(format: "%.3f", sun.elevation * 180 / .pi)),
+                            ("direction", list(sun.direction())),
+                            ("path", scene.followsSunPath && scene.sunPath != nil ? "true" : "false")])
+        }
     }
 
     private func pixel(_ arguments: [String]) -> String {
         guard arguments.count == 2, let x = Int(arguments[0]), let y = Int(arguments[1]) else {
             return failure("usage: pixel X Y")
         }
-        guard let pixels = graphics?.read(picture) else { return failure("the picture could not be read") }
+        scene?.prepare()
+        guard let pixels = graphics?.read(stage) else { return failure("the picture could not be read") }
         guard let colour = pixels.colour(x: x, y: y) else {
             return failure("(\(x), \(y)) is outside the \(pixels.width)x\(pixels.height) picture")
         }
@@ -220,7 +349,8 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func screenshot(_ arguments: [String]) -> String {
         guard arguments.count == 1 else { return failure("usage: screenshot PATH") }
         let path = (arguments[0] as NSString).expandingTildeInPath
-        guard let pixels = graphics?.read(picture) else { return failure("the picture could not be read") }
+        scene?.prepare()
+        guard let pixels = graphics?.read(stage) else { return failure("the picture could not be read") }
         guard writePNG(pixels, to: path) else { return failure("cannot write \(path)") }
         return success([("path", json(path)), ("pixels", "[\(pixels.width),\(pixels.height)]")])
     }

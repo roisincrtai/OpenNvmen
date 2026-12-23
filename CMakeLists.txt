@@ -24,6 +24,8 @@ endif()
 
 add_subdirectory(src/numen/core)
 add_subdirectory(src/numen/control)
+add_subdirectory(src/numen/procedural)
+add_subdirectory(src/numen/render)
 add_subdirectory(src/numen/tools)
 add_subdirectory(src/numen/scene)
 add_subdirectory(src/numen/animation)

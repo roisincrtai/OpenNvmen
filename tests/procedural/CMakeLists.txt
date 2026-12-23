@@ -1,0 +1,4 @@
+add_executable(numen_procedural_tests procedural_tests.cpp)
+target_link_libraries(numen_procedural_tests PRIVATE numen_procedural)
+target_compile_options(numen_procedural_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME numen.procedural COMMAND numen_procedural_tests)
