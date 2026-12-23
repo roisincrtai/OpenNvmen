@@ -333,12 +333,13 @@ scene.update = { scene in
 }
 
 let sound = Soundtrack()
-sound.bed("works", numen.audio.hum(sound.rate, 12, 60, 2), volume: 0.3)
-sound.bed("air", numen.audio.wind(sound.rate, 12, 0.3, 3), volume: 0.15)
-sound.music(sound.mood(.Space, root: 48, minor: true, tempo: 76, bars: 8, energy: 0.4, seed: 9), volume: 0.16)
-sound.store("gear", numen.audio.engine(sound.rate, 6, 0.6, 7), voices: 6)
+sound.endless("works", volume: 0.3) { numen.audio.hum(sound.rate, 12, 60, $0) }
+sound.endless("air", volume: 0.15) { numen.audio.wind(sound.rate, 12, 0.3, $0) }
+sound.music(sound.mood(.Space, root: 48, minor: true, tempo: 76, bars: 16, energy: 0.4, seed: 9), volume: 0.16)
 for (index, wheel) in wheels.prefix(6).enumerated() {
-    sound.emit("gear", at: ground(wheel.x, wheel.z, wheel.height), volume: 0.6, loop: true, near: 20, far: 1200, key: "wheel\(index)")
+    sound.endless("gear\(index)", takes: 2, volume: 0.6, fade: 1.5, drift: 0.2, bus: "effects", at: ground(wheel.x, wheel.z, wheel.height), near: 20, far: 1200) {
+        numen.audio.engine(sound.rate, 6, 0.6, $0)
+    }
 }
 sound.follow(scene) { scene in
     let altitude = numen.length(scene.view.position) - radius

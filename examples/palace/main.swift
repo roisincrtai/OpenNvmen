@@ -28,11 +28,11 @@ host.handle("pause") { _ in answer(show.pause()) }
 host.handle("resume") { _ in answer(show.resume()) }
 host.handle("time") { answer(show.setTime($0)) }
 let sound = Soundtrack()
-sound.bed("water", numen.audio.lapping(sound.rate, 10, 2), volume: 0.18)
-sound.bed("garden", numen.audio.birds(sound.rate, 20, 3), volume: 0.22)
-sound.bed("braziers", numen.audio.crackle(sound.rate, 10, 4), volume: 0.3)
-sound.bed("breeze", numen.audio.wind(sound.rate, 12, 0.15, 5), volume: 0.12)
-sound.music(sound.mood(.Calm, root: 55, minor: false, tempo: 66, bars: 8, energy: 0.25, seed: 7), volume: 0.16)
+sound.endless("water", volume: 0.18) { numen.audio.lapping(sound.rate, 10, $0) }
+sound.endless("garden", volume: 0.22) { numen.audio.birds(sound.rate, 20, $0) }
+sound.endless("braziers", volume: 0.3) { numen.audio.crackle(sound.rate, 10, $0) }
+sound.endless("breeze", volume: 0.12) { numen.audio.wind(sound.rate, 12, 0.15, $0) }
+sound.music(sound.mood(.Calm, root: 55, minor: false, tempo: 66, bars: 16, energy: 0.25, seed: 7), volume: 0.16)
 let ticks = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in sound.update() }
 sound.attach(to: host)
 host.run()

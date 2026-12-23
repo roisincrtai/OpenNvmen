@@ -211,13 +211,12 @@ scene.cameraRig = { _ in rig }
 scene.camera = rig
 
 let sound = Soundtrack()
-sound.bed("deep", numen.audio.drone(sound.rate, 16, 33, 2), volume: 0.35)
-sound.bed("plasma", numen.audio.mixed(numen.audio.rumble(sound.rate, 12, 4), numen.audio.crackle(sound.rate, 12, 5), 0.7, 0.25), volume: 0.2)
-sound.music(sound.mood(.Space, root: 45, minor: false, tempo: 62, bars: 8, energy: 0.3, seed: 4), volume: 0.2)
-sound.store("ring", numen.audio.hum(sound.rate, 10, 55, 6), voices: 1)
-sound.emit("ring", at: giantCentre(0), volume: 0.5, loop: true, near: 400, far: 9000, key: "giant")
+sound.endless("deep", volume: 0.35) { numen.audio.drone(sound.rate, 16, 33, $0) }
+sound.endless("plasma", volume: 0.2) { numen.audio.mixed(numen.audio.rumble(sound.rate, 12, $0), numen.audio.crackle(sound.rate, 12, $0 &+ 1), 0.7, 0.25) }
+sound.music(sound.mood(.Space, root: 45, minor: false, tempo: 62, bars: 16, energy: 0.3, seed: 4), volume: 0.2)
+sound.endless("ring", volume: 0.5, fade: 3, drift: 0.2, bus: "effects", at: giantCentre(0), near: 400, far: 9000) { numen.audio.hum(sound.rate, 10, 55, $0) }
 sound.follow(scene) { scene in
-    sound.move("giant", to: giantCentre(Float(scene.time)))
+    sound.move("ring", to: giantCentre(Float(scene.time)))
     let toStar = numen.length(scene.view.position)
     sound.level("plasma", 0.2 + 0.4 * max(0, 1 - toStar / 9000))
 }

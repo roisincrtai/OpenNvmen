@@ -132,10 +132,10 @@ for k in 0..<samples {
 }
 
 let sound = Soundtrack()
-sound.bed("wind", numen.audio.wind(sound.rate, 14, 0.4, 2), volume: 0.4)
-sound.bed("gusts", numen.audio.wind(sound.rate, 12, 1, 3), volume: 0.2)
-sound.bed("stream", numen.audio.stream(sound.rate, 8, 4), volume: 0.1)
-sound.store("cry", numen.audio.gull(sound.rate, 41), voices: 2)
+sound.endless("wind", volume: 0.4) { numen.audio.wind(sound.rate, 14, 0.4, $0) }
+sound.endless("gusts", volume: 0.2) { numen.audio.wind(sound.rate, 12, 1, $0) }
+sound.endless("stream", volume: 0.1) { numen.audio.stream(sound.rate, 8, $0) }
+sound.variants("cry", count: 8, voices: 2) { numen.audio.gull(sound.rate, $0) }
 var cries = Cue(14, 30, seed: 6)
 sound.follow(scene) { scene in
     let view = scene.view
@@ -147,7 +147,7 @@ sound.follow(scene) { scene in
     sound.level("stream", 0.14 * max(0, 1 - above / 300))
     if cries.due(scene.time) {
         let at = view.position + v3(cries.range(-1500, 1500), cries.range(150, 600), cries.range(-1500, 1500))
-        sound.emit("cry", at: at, volume: 0.5, near: 60, far: 3000)
+        sound.call("cry", at: at, volume: 0.5, near: 60, far: 3000)
     }
 }
 

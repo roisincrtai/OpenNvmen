@@ -338,38 +338,37 @@ for k in 0..<orbit {
 }
 
 let sound = Soundtrack()
-sound.bed("rumble", numen.audio.rumble(sound.rate, 16, 2), volume: 0.6)
-sound.bed("wind", numen.audio.wind(sound.rate, 12, 0.6, 4), volume: 0.25)
-sound.store("bubbling", numen.audio.bubbling(sound.rate, 10, 6), voices: 2)
-sound.store("crackle", numen.audio.crackle(sound.rate, 10, 8), voices: 8)
-sound.store("thunder", numen.audio.thunder(sound.rate, 10), voices: 4)
-sound.store("thunder-far", numen.audio.thunder(sound.rate, 11), voices: 4)
-sound.store("blast", numen.audio.blast(sound.rate, 1.6, 12), voices: 4)
-sound.emit("bubbling", at: v3(0, craterFloor + 10, 0), volume: 1, loop: true, near: 300, far: 14000, key: "crater")
+sound.endless("rumble", volume: 0.6) { numen.audio.rumble(sound.rate, 16, $0) }
+sound.endless("wind", volume: 0.25) { numen.audio.wind(sound.rate, 12, 0.6, $0) }
+sound.variants("blast", count: 6, voices: 4) { numen.audio.blast(sound.rate, 1.6, $0) }
+sound.endless("bubbling", volume: 1, fade: 2, drift: 0.4, bus: "effects", at: v3(0, craterFloor + 10, 0), near: 300, far: 14000) {
+    numen.audio.bubbling(sound.rate, 10, $0)
+}
 for (index, m) in middles.prefix(6).enumerated() {
-    sound.emit("crackle", at: m, volume: 0.8, loop: true, near: 120, far: 5000, key: "flow\(index)")
+    sound.endless("crackle\(index)", takes: 2, volume: 0.8, fade: 2, drift: 0.4, bus: "effects", at: m, near: 120, far: 5000) {
+        numen.audio.crackle(sound.rate, 10, $0)
+    }
 }
 var lastStrike = -1.0
-var pending: [(time: Double, at: numen.Vec3, far: Bool)] = []
 var blasts = Cue(6, 16, seed: 17)
 sound.follow(scene) { scene in
     let time = scene.time
-    let view = scene.view
     let s = lightning.strike(at: time)
     if s.index >= 0, s.brightness > 0.2, time - Double(s.since) > lastStrike + 0.5 {
         lastStrike = time - Double(s.since)
-        let box = bolts[s.index].bounds
-        let mid = v3((box.lower.x + box.upper.x) / 2, (box.lower.y + box.upper.y) / 2, (box.lower.z + box.upper.z) / 2)
-        let distance = numen.length(mid - view.position)
-        pending.append((lastStrike + Double(distance / 343), mid, distance > 6000))
-    }
-    pending.removeAll { item in
-        guard time >= item.time else { return time < item.time - 60 }
-        sound.emit(item.far ? "thunder-far" : "thunder", at: item.at, volume: 1, near: 800, far: 30000)
-        return true
+        var points = Samples()
+        var last: numen.Vec3?
+        let segments = bolts[s.index].segments
+        for k in 0..<Int(segments.size()) where segments[k].level == 0 {
+            let segment = segments[k]
+            points.push_back(segment.a.x); points.push_back(segment.a.y); points.push_back(segment.a.z)
+            last = segment.b
+        }
+        if let last { points.push_back(last.x); points.push_back(last.y); points.push_back(last.z) }
+        _ = sound.engine.thunder(points, UInt32(s.index * 31) &+ UInt32(lastStrike), 1, 0)
     }
     if blasts.due(time) {
-        sound.emit("blast", at: v3(0, craterFloor + 60, 0), volume: 0.9, near: 500, far: 25000)
+        sound.call("blast", at: v3(0, craterFloor + 60, 0), volume: 0.9, near: 500, far: 25000)
     }
 }
 

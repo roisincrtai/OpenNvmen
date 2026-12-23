@@ -194,25 +194,26 @@ key(500, -600, 16, -400, 700, 60, 0.9)
 key(400, 400, 8, -120, 160, 2, 0.8)
 
 let sound = Soundtrack()
-sound.bed("lapping", numen.audio.lapping(sound.rate, 12, 2), volume: 0.45)
-sound.bed("birds", numen.audio.birds(sound.rate, 20, 6), volume: 0.4)
-sound.bed("breeze", numen.audio.wind(sound.rate, 12, 0.2, 9), volume: 0.16)
-sound.bed("rain", numen.audio.mixed(numen.audio.stream(sound.rate, 8, 14), numen.audio.crackle(sound.rate, 8, 15), 0.8, 0.5), volume: 0, fade: 0)
-sound.store("knock", numen.audio.creak(sound.rate, 21), voices: 3)
-sound.store("chirp", numen.audio.chirp(sound.rate, 33), voices: 4)
-sound.store("slap", numen.audio.lapping(sound.rate, 6, 3), voices: 1)
-sound.emit("slap", at: rowing.transform.position, volume: 0.5, loop: true, near: 2, far: 60, key: "hull")
+sound.endless("lapping", volume: 0.45) { numen.audio.lapping(sound.rate, 12, $0) }
+sound.endless("birds", volume: 0.4) { numen.audio.birds(sound.rate, 20, $0) }
+sound.endless("breeze", volume: 0.16) { numen.audio.wind(sound.rate, 12, 0.2, $0) }
+sound.endless("rain", volume: 0) { numen.audio.rain(sound.rate, 10, 0.7, $0) }
+sound.variants("knock", count: 10, voices: 3) { numen.audio.creak(sound.rate, $0) }
+sound.variants("chirp", count: 10, voices: 4) { numen.audio.chirp(sound.rate, $0) }
+sound.endless("hull", takes: 2, volume: 0.5, fade: 1.5, drift: 0.4, bus: "effects", at: rowing.transform.position, near: 2, far: 60) {
+    numen.audio.lapping(sound.rate, 6, $0)
+}
 var knocks = Cue(3, 8, seed: 5)
 var calls = Cue(4, 11, seed: 8)
 sound.follow(scene) { scene in
     sound.level("rain", min(scene.water.rain, 1) * 0.7)
     sound.level("birds", 0.4 * (1 - min(scene.water.rain, 1) * 0.7))
     sound.move("hull", to: rowing.transform.position)
-    if knocks.due(scene.time) { sound.emit("knock", at: rowing.transform.position, volume: 0.45, near: 2, far: 80) }
+    if knocks.due(scene.time) { sound.call("knock", at: rowing.transform.position, volume: 0.45, near: 2, far: 80) }
     if calls.due(scene.time) {
         let view = scene.view
         let at = view.position + v3(calls.range(-120, 120), calls.range(4, 30), calls.range(-160, 40))
-        sound.emit("chirp", at: at, volume: 0.6, near: 5, far: 300)
+        sound.call("chirp", at: at, volume: 0.6, near: 5, far: 300)
     }
 }
 

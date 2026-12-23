@@ -127,14 +127,14 @@ func fittedNormal(_ ship: Ship, _ time: Float) -> numen.Vec3 {
 }
 
 let sound = Soundtrack()
-sound.bed("surf", numen.audio.surf(sound.rate, 16, 3), volume: 0.55)
-sound.bed("wind", numen.audio.wind(sound.rate, 12, 0.45, 5), volume: 0.22)
-sound.store("gull", numen.audio.gull(sound.rate, 11), voices: 3)
-sound.store("gull-far", numen.audio.gull(sound.rate, 12), voices: 3)
-sound.store("creak", numen.audio.creak(sound.rate, 4), voices: 6)
-sound.store("wash", numen.audio.stream(sound.rate, 6, 8), voices: 8)
+sound.endless("surf", volume: 0.55) { numen.audio.surf(sound.rate, 16, $0) }
+sound.endless("wind", volume: 0.22) { numen.audio.wind(sound.rate, 12, 0.45, $0) }
+sound.variants("gull", count: 12, voices: 4) { numen.audio.gull(sound.rate, $0) }
+sound.variants("creak", count: 10, voices: 6) { numen.audio.creak(sound.rate, $0) }
 for (index, ship) in fleet.enumerated() {
-    sound.emit("wash", at: ship.transform.position, volume: 0.6, loop: true, near: 6, far: 240, key: "wash\(index)")
+    sound.endless("wash\(index)", takes: 2, volume: 0.6, fade: 1.5, drift: 0.35, bus: "effects", at: ship.transform.position, near: 6, far: 240) {
+        numen.audio.stream(sound.rate, 6, $0)
+    }
 }
 var gulls = Cue(5, 13, seed: 3)
 var creaks = Cue(2, 6, seed: 9)
@@ -146,11 +146,11 @@ sound.follow(scene) { scene in
     }
     if gulls.due(scene.time) {
         let at = view.position + numen.Vec3(x: gulls.range(-70, 70), y: gulls.range(20, 55), z: gulls.range(-90, 10))
-        sound.emit(gulls.unit() < 0.5 ? "gull" : "gull-far", at: at, volume: 0.7, near: 8, far: 400)
+        sound.call("gull", at: at, volume: 0.7, near: 8, far: 400, pitch: 0.85...1.15)
     }
     if creaks.due(scene.time), fleetShown, !fleet.isEmpty {
         let ship = fleet[Int(creaks.unit() * Float(fleet.count)) % fleet.count]
-        sound.emit("creak", at: ship.transform.position, volume: 0.5, near: 4, far: 160)
+        sound.call("creak", at: ship.transform.position, volume: 0.5, near: 4, far: 160)
     }
 }
 

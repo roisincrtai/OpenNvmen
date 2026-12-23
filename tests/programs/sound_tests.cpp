@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
     Ran stored = ask({"audio", "sounds"});
     check(stored.status == 0, "audio sounds is answered: " + stored.out);
     for (const auto &sound : sounds)
-        check(stored.out.find("\"" + sound + "\"") != std::string::npos, name + " has the computed sound " + sound + ": " + stored.out);
+        check(stored.out.find("\"" + sound) != std::string::npos, name + " has the computed sound " + sound + ": " + stored.out);
 
     Ran first = ask({"audio", "status"});
     check(first.out.find("\"output\":0") != std::string::npos, name + " runs silent: nothing reaches the speakers: " + first.out);

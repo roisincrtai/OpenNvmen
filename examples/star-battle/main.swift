@@ -715,15 +715,16 @@ scene.update = { scene in
 scene.cameraRig = { _ in rig }
 
 let sound = Soundtrack()
-sound.bed("space", numen.audio.drone(sound.rate, 16, 41, 3), volume: 0.18)
-sound.music(sound.mood(.Action, root: 50, minor: true, tempo: 132, bars: 8, energy: 0.75, seed: 11), volume: 0.22)
-sound.store("zap", numen.audio.zap(sound.rate, 5), voices: 10)
-sound.store("cannon", numen.audio.blast(sound.rate, 0.5, 6), voices: 6)
-sound.store("blast", numen.audio.blast(sound.rate, 1.2, 7), voices: 6)
+sound.endless("space", volume: 0.18) { numen.audio.drone(sound.rate, 16, 41, $0) }
+sound.music(sound.mood(.Action, root: 50, minor: true, tempo: 132, bars: 16, energy: 0.75, seed: 11), volume: 0.22)
+sound.variants("zap", count: 10, voices: 10) { numen.audio.zap(sound.rate, $0) }
+sound.variants("cannon", count: 10, voices: 6) { numen.audio.blast(sound.rate, 0.5, $0) }
+sound.variants("blast", count: 10, voices: 6) { numen.audio.blast(sound.rate, 1.2, $0) }
 sound.store("engine", numen.audio.engine(sound.rate, 6, 1, 8), voices: 4)
-sound.store("capital", numen.audio.hum(sound.rate, 10, 46, 9), voices: 2)
 for fleet in 0..<2 {
-    sound.emit("capital", at: capitals[fleet].transform.position, volume: 0.6, loop: true, near: 120, far: 3000, key: "capital\(fleet)")
+    sound.endless("capital\(fleet)", takes: 2, volume: 0.6, fade: 3, drift: 0.15, bus: "effects", at: capitals[fleet].transform.position, near: 120, far: 3000) {
+        numen.audio.hum(sound.rate, 10, 46, $0)
+    }
 }
 for k in 0..<4 { sound.emit("engine", at: v3(0, 0, 0), volume: 0, loop: true, near: 10, far: 400, key: "engine\(k)") }
 var heardShots = -1
@@ -747,13 +748,13 @@ sound.follow(scene) { scene in
     if heardShots < 0 || battle.shots < heardShots { heardShots = battle.shots }
     let newShots = min(battle.shots - heardShots, battle.fired.count, 4)
     for shot in battle.fired.suffix(newShots) {
-        sound.emit(shot.heavy ? "cannon" : "zap", at: shot.position, volume: shot.heavy ? 0.7 : 0.45, near: shot.heavy ? 40 : 12, far: shot.heavy ? 2500 : 700)
+        sound.call(shot.heavy ? "cannon" : "zap", at: shot.position, volume: shot.heavy ? 0.7 : 0.45, near: shot.heavy ? 40 : 12, far: shot.heavy ? 2500 : 700)
     }
     heardShots = battle.shots
     if heardBlasts < 0 || battle.blastCount < heardBlasts { heardBlasts = battle.blastCount }
     let newBlasts = min(battle.blastCount - heardBlasts, battle.blasts.count, 3)
     for blast in battle.blasts.suffix(newBlasts) {
-        sound.emit("blast", at: blast.position, volume: min(0.5 + blast.size * 0.02, 1), near: 30, far: 3000)
+        sound.call("blast", at: blast.position, volume: min(0.5 + blast.size * 0.02, 1), near: 30, far: 3000)
     }
     heardBlasts = battle.blastCount
 }
