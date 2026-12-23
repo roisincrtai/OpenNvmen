@@ -13,3 +13,5 @@ if(APPLE)
                  COMMAND numen_program_tests $<TARGET_FILE:numen_hello> $<TARGET_FILE:numen> ${graphics})
     endforeach()
 endif()
+
+add_subdirectory(scene)
