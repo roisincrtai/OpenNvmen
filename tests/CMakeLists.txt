@@ -110,7 +110,7 @@ set(NUMEN_SCREENSHOT_DIRECTORY "" CACHE PATH "Where program tests keep one scree
 function(numen_lock_programs directory)
     get_property(tests DIRECTORY "${directory}" PROPERTY TESTS)
     foreach(test IN LISTS tests)
-        if(test MATCHES "^numen\\.(example|program)\\.")
+        if(test MATCHES "^numen\\.(sample|game|program)\\." OR test MATCHES "^numen\\.light\\.(metal|opengl)$")
             set_tests_properties(${test} DIRECTORY "${directory}" PROPERTIES RESOURCE_LOCK numen_program)
             if(NUMEN_SCREENSHOT_DIRECTORY)
                 set_property(TEST ${test} DIRECTORY "${directory}" APPEND PROPERTY ENVIRONMENT_MODIFICATION "NUMEN_SCREENSHOTS=set:${NUMEN_SCREENSHOT_DIRECTORY}")
