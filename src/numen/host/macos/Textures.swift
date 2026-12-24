@@ -98,7 +98,7 @@ public struct SurfaceTextures {
     }
 
     private static var made: [String: SurfaceTextures] = [:]
-    private static let lock = NSLock()
+    static let lock = NSLock()
 
     public static func computed(_ recipe: SurfaceRecipe) -> SurfaceTextures {
         let key = "\(recipe.kind.rawValue)/\(recipe.size)/\(recipe.seed)/\(recipe.base.x),\(recipe.base.y),\(recipe.base.z)/\(recipe.second.x),\(recipe.second.y),\(recipe.second.z)/\(recipe.wear)/\(recipe.roughness)"
@@ -125,7 +125,47 @@ public struct SurfaceTextures {
     }
 }
 
+extension SurfaceTextures {
+    private static var atlases: [String: SurfaceTextures] = [:]
+
+    static func maps(_ t: SurfaceTextures) -> numen.render.SurfaceMaps {
+        var m = numen.render.SurfaceMaps()
+        if let a = t.albedo { m.albedo = a.data }
+        if let n = t.normal { m.normal = n.data }
+        if let o = t.orm { m.orm = o.data }
+        return m
+    }
+
+    static func terrain(_ layers: [SurfaceTextures], colours: [numen.Vec3]) -> SurfaceTextures {
+        let key = layers.map { t in [t.albedo, t.normal, t.orm].map { $0.map { "\(ObjectIdentifier($0).hashValue)" } ?? "-" }.joined(separator: ",") }.joined(separator: "|")
+            + colours.map { "\($0.x),\($0.y),\($0.z)" }.joined(separator: "|")
+        lock.lock()
+        if let found = atlases[key] {
+            lock.unlock()
+            return found
+        }
+        lock.unlock()
+        let made = numen.render.terrainAtlas(maps(layers[0]), maps(layers[1]), maps(layers[2]), maps(layers[3]), colours[0], colours[1], colours[2], colours[3])
+        let out = SurfaceTextures(albedo: Texture(made.albedo), normal: Texture(made.normal), orm: Texture(made.orm))
+        lock.lock()
+        atlases[key] = out
+        lock.unlock()
+        return out
+    }
+}
+
 public extension Mesh {
+    func dressTerrain(rock: SurfaceTextures = .computed(.Rock), ground: SurfaceTextures = .computed(.Grass), shore: SurfaceTextures = .computed(.Sand),
+                      snow: SurfaceTextures = .computed(.Snow), matchPalette: Bool = true, scale: Float = 1) {
+        let p = material.palette
+        let keep = numen.Vec3(x: -1, y: -1, z: -1)
+        let ground3 = numen.Vec3(x: (p.grass.x + p.meadow.x) * 0.5, y: (p.grass.y + p.meadow.y) * 0.5, z: (p.grass.z + p.meadow.z) * 0.5)
+        let colours = matchPalette ? [p.rock, ground3, p.sand, p.snow] : [keep, keep, keep, keep]
+        textures = SurfaceTextures.terrain([rock, ground, shore, snow], colours: colours)
+        material.palette.layerTiles = numen.Vec4(x: rock.tilesPerMetre * scale, y: ground.tilesPerMetre * scale, z: shore.tilesPerMetre * scale,
+                                                 w: snow.tilesPerMetre * scale)
+    }
+
     func dress(_ textures: SurfaceTextures, scale: Float = 1) {
         self.textures = textures
         let tiles = textures.tilesPerMetre * scale

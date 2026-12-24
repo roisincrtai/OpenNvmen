@@ -155,11 +155,15 @@ void packDraw(const Material &material, const Transform &transform, const Camera
     put(out, p.sand, p.snowSlope);
     const SurfaceLook &f = material.surface;
     put(out, maps & kMapAlbedo ? 1.0f : 0.0f, maps & kMapNormal ? 1.0f : 0.0f, maps & kMapOrm ? 1.0f : 0.0f, maps & kMapEmissive ? 1.0f : 0.0f);
-    put(out, f.uvScale.x, f.uvScale.y, f.uvOffset.x, f.uvOffset.y);
+    if (terrain) {
+        put(out, p.layerTiles.x, p.layerTiles.y, p.layerTiles.z, p.layerTiles.w);
+    } else {
+        put(out, f.uvScale.x, f.uvScale.y, f.uvOffset.x, f.uvOffset.y);
+    }
     put(out, f.normalScale, f.occlusionStrength, f.roughness, f.metalness);
     put(out, f.tint, surfaceStream ? 1.0f : 0.0f);
     put(out, f.emissive * f.emissiveIntensity, f.triplanarScale);
-    put(out, f.triplanarSharpness, 0, 0, 0);
+    put(out, f.triplanarSharpness, terrain ? p.layerFade : 0.0f, 0, 0);
     put(out, transform.matrix());
     while (out < start + kDrawFloats) *out++ = 0;
 }

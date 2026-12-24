@@ -7,6 +7,9 @@ enum LightShading {
     #define LIGHTS_PARAM , const device float4 *lightData, const device uint2 *clusterData, const device uint *lightIndex, depth2d<float> localShadows, const device float4 *shadowData
     #define LIGHTS_PASS , lightData, clusterData, lightIndex, localShadows, shadowData
     #define SAMPLE_MAP(t, uv) t.sample(materialSampler, uv)
+    #define SAMPLE_GRAD(t, uv, dx, dy) t.sample(materialSampler, uv, gradient2d(dx, dy))
+    #define DERIV_X(v) dfdx(v)
+    #define DERIV_Y(v) dfdy(v)
     #define SAMPLE_CUBE(t, d, lod) t.sample(cubeSampler, d, level(lod))
     #define LIGHT_AT(i) lightData[i]
     #define CLUSTER_AT(i) clusterData[i]
@@ -26,6 +29,9 @@ enum LightShading {
     #define LIGHTS_PARAM
     #define LIGHTS_PASS
     #define SAMPLE_MAP(t, uv) texture(t, uv)
+    #define SAMPLE_GRAD(t, uv, dx, dy) textureGrad(t, uv, dx, dy)
+    #define DERIV_X(v) dFdx(v)
+    #define DERIV_Y(v) dFdy(v)
     #define SAMPLE_CUBE(t, d, lod) textureLod(t, d, lod)
     #define LIGHT_AT(i) texelFetch(lightData, int(i))
     #define CLUSTER_AT(i) texelFetch(clusterData, int(i)).xy
@@ -97,6 +103,77 @@ enum LightShading {
         float3 m = c * 2.0 - 1.0;
         m.xy *= scale;
         return normalize(float3(m.x, -m.y, max(m.z, 0.001)));
+    }
+
+    struct TerrainLayers {
+        float3 albedo;
+        float3 normal;
+        float roughness;
+        float occlusion;
+    };
+
+    float2 atlasPoint(float2 uv, int tile) {
+        float inset = 0.004;
+        return (float2(float(tile % 2), float(tile / 2)) + float2(inset, inset) + fract(uv) * (1.0 - 2.0 * inset)) * 0.5;
+    }
+
+    TerrainLayers terrainLayers(DRAW_ARGS float3 p, float3 n, float3 dpx, float3 dpy, float4 blend MAPS_PARAM) {
+        float layer[4];
+        layer[0] = blend.x * (1.0 - blend.y) * (1.0 - blend.z);
+        layer[1] = (1.0 - blend.x) * (1.0 - blend.y) * (1.0 - blend.z);
+        layer[2] = blend.y * (1.0 - blend.z);
+        layer[3] = blend.z;
+        float3 w = pow(abs(n), float3(4.0, 4.0, 4.0));
+        w = w / max(w.x + w.y + w.z, 0.0001);
+        float3 albedo = float3(0.0, 0.0, 0.0);
+        float3 orm = float3(0.0, 0.0, 0.0);
+        float3 normal = float3(0.0, 0.0, 0.0);
+        float total = 0.0;
+        for (int k = 0; k < 4; k++) {
+            float lw = layer[k];
+            if (lw < 0.01) {
+                continue;
+            }
+            float tiles = D.surfaceUV[k];
+            for (int axis = 0; axis < 3; axis++) {
+                float aw = axis == 0 ? w.x : (axis == 1 ? w.y : w.z);
+                if (aw < 0.02) {
+                    continue;
+                }
+                float2 uv = axis == 0 ? p.zy : (axis == 1 ? p.xz : p.xy);
+                float2 gx = (axis == 0 ? dpx.zy : (axis == 1 ? dpx.xz : dpx.xy)) * (tiles * 0.5);
+                float2 gy = (axis == 0 ? dpy.zy : (axis == 1 ? dpy.xz : dpy.xy)) * (tiles * 0.5);
+                float g = max(length(gx), length(gy));
+                if (g > 0.0625) {
+                    gx *= 0.0625 / g;
+                    gy *= 0.0625 / g;
+                }
+                float2 at = atlasPoint(uv * tiles, k);
+                float weight = lw * aw;
+                albedo += SAMPLE_GRAD(albedoMap, at, gx, gy).xyz * weight;
+                orm += SAMPLE_GRAD(ormMap, at, gx, gy).xyz * weight;
+                float3 m = unpackNormal(SAMPLE_GRAD(normalMap, at, gx, gy).xyz, D.surfaceFactors.x);
+                float3 bent;
+                if (axis == 0) {
+                    float3 t = float3(m.xy + n.zy, abs(m.z) * n.x);
+                    bent = float3(t.z, t.y, t.x);
+                } else if (axis == 1) {
+                    float3 t = float3(m.xy + n.xz, abs(m.z) * n.y);
+                    bent = float3(t.x, t.z, t.y);
+                } else {
+                    bent = float3(m.xy + n.xy, abs(m.z) * n.z);
+                }
+                normal += bent * weight;
+                total += weight;
+            }
+        }
+        TerrainLayers made;
+        float scale = 1.0 / max(total, 0.0001);
+        made.albedo = albedo * scale;
+        made.roughness = clamp(orm.y * scale, 0.02, 1.0);
+        made.occlusion = mix(1.0, orm.x * scale, D.surfaceFactors.y);
+        made.normal = length(normal) > 0.0001 ? normalize(normal) : n;
+        return made;
     }
 
     SurfaceSample sampleSurface(DRAW_ARGS float3 albedo, float3 n, float4 material, float2 uv, float4 tangent, float3 local, float3 localNormal MAPS_PARAM) {

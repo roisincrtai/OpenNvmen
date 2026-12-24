@@ -441,7 +441,12 @@ enum Shading {
         return direct + ambient + shine;
     }
 
-    float4 terrainAlbedo(DRAW_ARGS float3 p, float3 n, float dist) {
+    struct TerrainLook {
+        float4 look;
+        float4 blend;
+    };
+
+    TerrainLook terrainLook(DRAW_ARGS float3 p, float3 n, float dist) {
         float2 q = p.xz * D.detail.y;
         float3 broad = noised(p.xz * 0.0021);
         float3 mid = float3(0.0, 0.0, 0.0);
@@ -471,7 +476,14 @@ enum Shading {
         float wet = 1.0 - smoothstep(-0.3, 0.5, above);
         albedo = albedo * (1.0 - 0.5 * wet);
         float roughness = mix(mix(0.92, 0.72, rockW), 0.42, snowW) * (1.0 - 0.55 * wet);
-        return float4(albedo, roughness);
+        TerrainLook made;
+        made.look = float4(albedo, roughness);
+        made.blend = float4(rockW, sandMix, snowW, wet);
+        return made;
+    }
+
+    float4 terrainAlbedo(DRAW_ARGS float3 p, float3 n, float dist) {
+        return terrainLook(D_PASS p, n, dist).look;
     }
 
     float3 detailNormal(DRAW_ARGS float3 p, float3 n, float dist) {
@@ -758,11 +770,23 @@ enum Shading {
         float occlusion = material.w;
         float3 emission = float3(0.0, 0.0, 0.0);
         if (D.place.w > 0.5) {
-            float4 look = terrainAlbedo(D_PASS p, normal, dist);
+            TerrainLook terrain = terrainLook(D_PASS p, normal, dist);
+            float4 look = terrain.look;
             shading = detailNormal(D_PASS p, normal, dist);
             base = look.xyz * albedo;
             rough = look.w;
             metal = 0.0;
+            float3 dpx = DERIV_X(p);
+            float3 dpy = DERIV_Y(p);
+            if (D.maps.x > 0.5 && dist < D.surfaceExtra.y) {
+                TerrainLayers layers = terrainLayers(D_PASS p, normal, dpx, dpy, terrain.blend MAPS_PASS);
+                float near = 1.0 - smoothstep(D.surfaceExtra.y * 0.6, D.surfaceExtra.y, dist);
+                float wet = terrain.blend.w;
+                base = mix(base, layers.albedo * albedo * (1.0 - 0.5 * wet), float3(near, near, near));
+                rough = mix(rough, layers.roughness * (1.0 - 0.55 * wet), near);
+                shading = normalize(mix(shading, layers.normal, near));
+                occlusion *= mix(1.0, layers.occlusion, near);
+            }
         } else {
             SurfaceSample s = sampleSurface(D_PASS albedo, normal, material, uv, tangent, local, localNormal MAPS_PASS);
             base = s.albedo;

@@ -75,6 +75,8 @@ struct TerrainPalette {
     float waterLevel = -1e6f;
     float detail = 1;
     float detailScale = 0.08f;
+    Vec4 layerTiles{0.5f, 0.67f, 0.5f, 0.33f};
+    float layerFade = 400;
 };
 
 struct SurfaceLook {

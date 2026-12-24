@@ -53,7 +53,8 @@ void textures() {
     check(std::abs(a - b) < 1e-4f, "periodic noise tiles");
 
     for (SurfaceKind kind : {SurfaceKind::Bricks, SurfaceKind::Planks, SurfaceKind::Tiles, SurfaceKind::Cobbles, SurfaceKind::Concrete, SurfaceKind::Rock,
-                             SurfaceKind::Metal, SurfaceKind::Rust, SurfaceKind::Sand, SurfaceKind::Marble, SurfaceKind::Plaster, SurfaceKind::Asphalt}) {
+                             SurfaceKind::Metal, SurfaceKind::Rust, SurfaceKind::Sand, SurfaceKind::Marble, SurfaceKind::Plaster, SurfaceKind::Asphalt,
+                             SurfaceKind::Grass, SurfaceKind::Earth, SurfaceKind::Snow, SurfaceKind::Ripstop, SurfaceKind::Fleece}) {
         SurfaceRecipe recipe = surfaceRecipe(kind, 3);
         recipe.size = 64;
         SurfaceMaps maps = computeSurface(recipe);
@@ -63,7 +64,7 @@ void textures() {
         check(maps.albedo.width == 64 && maps.albedo.levelCount() == 7 && maps.normal.encoding == Encoding::Normal && maps.orm.encoding == Encoding::Linear,
               "a computed surface has mipmapped albedo, normal and ORM maps");
         Vec4 albedo = maps.albedo.average(maps.albedo.levelCount() - 1);
-        check(albedo.x > 0.02f && albedo.x < 0.9f && albedo.y > 0.02f && albedo.z > 0.01f, "a computed surface has a believable albedo");
+        check(albedo.x > 0.02f && albedo.x < (kind == SurfaceKind::Snow ? 1.0f : 0.9f) && albedo.y > 0.02f && albedo.z > 0.01f, "a computed surface has a believable albedo");
         Vec4 orm = maps.orm.average(maps.orm.levelCount() - 1);
         check(orm.x > 0.4f && orm.x <= 1 && orm.y > 0.05f && orm.y <= 1, "a computed surface keeps occlusion and roughness in range");
         bool metallic = kind == SurfaceKind::Metal;
@@ -75,6 +76,27 @@ void textures() {
         float seam = std::abs(left.x - right.x), step = std::abs(left.x - next.x);
         check(seam < step + 0.25f, "a computed surface tiles without a seam");
     }
+
+    auto layer = [](SurfaceKind kind) {
+        SurfaceRecipe recipe = surfaceRecipe(kind, 5);
+        recipe.size = 32;
+        return computeSurface(recipe);
+    };
+    Vec3 rockColour{0.2f, 0.18f, 0.16f}, keep{-1, -1, -1};
+    SurfaceMaps atlas = terrainAtlas(layer(SurfaceKind::Rock), layer(SurfaceKind::Grass), layer(SurfaceKind::Sand), SurfaceMaps{}, rockColour, keep, keep, keep);
+    check(atlas.albedo.width == 64 && atlas.normal.width == 64 && atlas.orm.width == 64 && atlas.normal.encoding == Encoding::Normal,
+          "a terrain atlas puts four layers side by side");
+    double sum[3] = {0, 0, 0};
+    for (int y = 0; y < 32; ++y)
+        for (int x = 0; x < 32; ++x) {
+            Vec4 t = atlas.albedo.texel(0, x, y);
+            sum[0] += t.x;
+            sum[1] += t.y;
+            sum[2] += t.z;
+        }
+    check(std::abs(sum[0] / 1024 - rockColour.x) < 0.02 && std::abs(sum[2] / 1024 - rockColour.z) < 0.02, "a terrain layer takes the palette's colour on average");
+    Vec4 missing = atlas.normal.texel(0, 40, 40);
+    check(missing.z > 0.99f, "a missing layer gets a flat normal");
 }
 
 bool unit(Vec3 v) { return std::abs(length(v) - 1) < 1e-3f; }

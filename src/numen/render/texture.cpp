@@ -326,6 +326,87 @@ void asphalt(Canvas &c, const SurfaceRecipe &r) {
     });
 }
 
+void grass(Canvas &c, const SurfaceRecipe &r) {
+    Vec3 soil{0.09f, 0.065f, 0.04f};
+    c.each([&](std::size_t i, float u, float v) {
+        float clump = fbm(u, v, 4, 4, r.seed) * 0.5f + 0.5f;
+        float along = noise(u, v, 384, 64, r.seed + 1) * 0.5f + 0.5f;
+        float across = noise(u, v, 64, 384, r.seed + 2) * 0.5f + 0.5f;
+        float blade = std::pow(std::max(along, across), 2.2f);
+        float bare = smooth(0.32f, 0.12f, clump * 0.7f + 0.3f * (noise(u, v, 24, 24, r.seed + 3) * 0.5f + 0.5f)) * r.wear;
+        float dry = std::clamp(fbm(u, v, 3, 3, r.seed + 4) * 0.8f + 0.3f, 0.0f, 1.0f);
+        Vec3 leaf = mixed(r.base, r.second, dry * 0.6f + 0.25f * blade) * (0.7f + 0.55f * blade);
+        c.albedo[i] = mixed(leaf, soil, bare * (1 - blade * 0.5f));
+        c.height[i] = 0.008f * blade * (1 - bare) + 0.003f * clump;
+        c.roughness[i] = std::clamp(r.roughness - 0.12f * blade, 0.55f, 1.0f);
+        c.occlusion[i] = 0.55f + 0.45f * blade;
+    });
+}
+
+void earth(Canvas &c, const SurfaceRecipe &r) {
+    Vec3 stoneColour{0.2f, 0.19f, 0.17f};
+    c.each([&](std::size_t i, float u, float v) {
+        Cell stone = worley(u * 40, v * 40, 40, r.seed, 1);
+        float kept = random(stone.id, 3, r.seed) > 0.6f ? 1.0f : 0.0f;
+        float pebble = smooth(0.06f, 0.28f, stone.f2 - stone.f1) * kept;
+        float shade = random(stone.id, 5, r.seed);
+        float tone = fbm(u, v, 4, 5, r.seed + 1) * 0.5f + 0.5f;
+        float grain = noise(u, v, 512, 512, r.seed + 2);
+        float crack = 1 - smooth(0.0f, 0.04f, std::fabs(fbm(u, v, 6, 3, r.seed + 3))) * 1.0f;
+        crack *= r.wear;
+        Vec3 dirt = mixed(r.base, r.second, tone) * (1 + 0.12f * grain) * (1 - 0.35f * crack);
+        c.albedo[i] = mixed(dirt, stoneColour * (0.7f + 0.6f * shade), pebble);
+        c.height[i] = 0.005f * pebble + 0.002f * tone + 0.0003f * grain - 0.0015f * crack;
+        c.roughness[i] = std::clamp(r.roughness + 0.04f * grain - 0.15f * pebble, 0.5f, 1.0f);
+    });
+}
+
+void snow(Canvas &c, const SurfaceRecipe &r) {
+    c.each([&](std::size_t i, float u, float v) {
+        float drift = fbm(u, v, 3, 4, r.seed);
+        float ripple = std::sin((u * 3 + v + drift * 0.6f) * 2 * kPi) * 0.5f + 0.5f;
+        float grain = noise(u, v, 512, 512, r.seed + 1);
+        float crust = fbm(u, v, 8, 3, r.seed + 2) * 0.5f + 0.5f;
+        c.albedo[i] = mixed(r.second, r.base, 0.65f + 0.35f * ripple) * (1 + 0.02f * grain);
+        c.height[i] = 0.004f * ripple + 0.0015f * drift + 0.0006f * crust + 0.0001f * grain;
+        c.roughness[i] = std::clamp(r.roughness + 0.12f * grain - 0.1f * crust * r.wear, 0.3f, 1.0f);
+    });
+}
+
+void ripstop(Canvas &c, const SurfaceRecipe &r) {
+    const int threads = 64, grid = 16;
+    c.each([&](std::size_t i, float u, float v) {
+        float x = u * threads, y = v * threads;
+        int ix = static_cast<int>(std::floor(x)), iy = static_cast<int>(std::floor(y));
+        bool warpOver = ((ix + iy) & 1) == 0;
+        float warp = std::sin(kPi * (x - std::floor(x)));
+        float weft = std::sin(kPi * (y - std::floor(y)));
+        bool heavy = ix % grid == 0 || iy % grid == 0;
+        float top = warpOver ? warp : weft;
+        float h = top * (heavy ? 1.7f : 1.0f);
+        float fibre = noise(u, v, 512, 512, r.seed) * 0.5f + 0.5f;
+        float fade = fbm(u, v, 2, 3, r.seed + 1) * r.wear;
+        c.albedo[i] = r.base * (0.86f + 0.14f * top + 0.04f * fibre - 0.12f * fade) * (heavy ? 0.94f : 1.0f);
+        c.height[i] = 0.00012f * h + 0.00001f * fibre;
+        c.roughness[i] = std::clamp(r.roughness + 0.12f * (1 - top) + 0.05f * fade, 0.25f, 1.0f);
+        c.occlusion[i] = 0.75f + 0.25f * top;
+    });
+}
+
+void fleece(Canvas &c, const SurfaceRecipe &r) {
+    c.each([&](std::size_t i, float u, float v) {
+        float pile = fbm(u, v, 24, 4, r.seed) * 0.5f + 0.5f;
+        float tuft = noise(u, v, 96, 96, r.seed + 1) * 0.5f + 0.5f;
+        float pill = smooth(0.78f, 0.9f, noise(u, v, 40, 40, r.seed + 2) * 0.5f + 0.5f) * r.wear;
+        float fibre = noise(u, v, 512, 512, r.seed + 3) * 0.5f + 0.5f;
+        float h = pile * 0.6f + tuft * 0.4f;
+        c.albedo[i] = mixed(r.base, r.second, 0.3f * pill) * (0.8f + 0.25f * h + 0.05f * fibre);
+        c.height[i] = 0.0006f * h + 0.0004f * pill + 0.00005f * fibre;
+        c.roughness[i] = std::clamp(r.roughness + 0.05f * fibre, 0.7f, 1.0f);
+        c.occlusion[i] = 0.7f + 0.3f * h;
+    });
+}
+
 float tileMetres(SurfaceKind kind) {
     switch (kind) {
     case SurfaceKind::Bricks: return 0.9f;
@@ -340,6 +421,11 @@ float tileMetres(SurfaceKind kind) {
     case SurfaceKind::Marble: return 1.2f;
     case SurfaceKind::Plaster: return 2.0f;
     case SurfaceKind::Asphalt: return 1.0f;
+    case SurfaceKind::Grass: return 1.5f;
+    case SurfaceKind::Earth: return 1.5f;
+    case SurfaceKind::Snow: return 3.0f;
+    case SurfaceKind::Ripstop: return 0.04f;
+    case SurfaceKind::Fleece: return 0.1f;
     }
     return 1;
 }
@@ -628,6 +714,36 @@ SurfaceRecipe surfaceRecipe(SurfaceKind kind, std::uint32_t seed) {
         r.roughness = 0.9f;
         r.wear = 0.5f;
         break;
+    case SurfaceKind::Grass:
+        r.base = linear(0.3f, 0.4f, 0.13f);
+        r.second = linear(0.52f, 0.48f, 0.25f);
+        r.roughness = 0.9f;
+        r.wear = 0.5f;
+        break;
+    case SurfaceKind::Earth:
+        r.base = linear(0.42f, 0.32f, 0.22f);
+        r.second = linear(0.3f, 0.22f, 0.15f);
+        r.roughness = 0.92f;
+        r.wear = 0.5f;
+        break;
+    case SurfaceKind::Snow:
+        r.base = linear(0.96f, 0.97f, 0.99f);
+        r.second = linear(0.82f, 0.86f, 0.93f);
+        r.roughness = 0.55f;
+        r.wear = 0.5f;
+        break;
+    case SurfaceKind::Ripstop:
+        r.base = linear(0.75f, 0.2f, 0.12f);
+        r.second = r.base;
+        r.roughness = 0.5f;
+        r.wear = 0.3f;
+        break;
+    case SurfaceKind::Fleece:
+        r.base = linear(0.3f, 0.36f, 0.42f);
+        r.second = linear(0.42f, 0.46f, 0.5f);
+        r.roughness = 0.92f;
+        r.wear = 0.4f;
+        break;
     }
     return r;
 }
@@ -650,6 +766,11 @@ SurfaceMaps computeSurface(const SurfaceRecipe &recipe) {
     case SurfaceKind::Marble: marble(c, recipe); break;
     case SurfaceKind::Plaster: plaster(c, recipe); break;
     case SurfaceKind::Asphalt: asphalt(c, recipe); break;
+    case SurfaceKind::Grass: grass(c, recipe); break;
+    case SurfaceKind::Earth: earth(c, recipe); break;
+    case SurfaceKind::Snow: snow(c, recipe); break;
+    case SurfaceKind::Ripstop: ripstop(c, recipe); break;
+    case SurfaceKind::Fleece: fleece(c, recipe); break;
     }
     HeightMap height;
     height.width = size;
@@ -672,5 +793,78 @@ SurfaceMaps computeSurface(const SurfaceRecipe &recipe) {
 }
 
 float tilesPerMetre(const SurfaceMaps &maps) { return maps.metresPerTile > 0 ? 1 / maps.metresPerTile : 1; }
+
+namespace {
+
+int levelOfWidth(const TextureData &t, int size) {
+    for (int l = 0; l < t.levelCount(); ++l)
+        if (t.levelWidth(l) == size && t.levelHeight(l) == size) return l;
+    return -1;
+}
+
+void placeTile(std::vector<std::uint8_t> &atlas, int size, int tile, const TextureData &source, std::array<std::uint8_t, 4> neutral, Vec3 colour) {
+    int ox = (tile % 2) * size, oy = (tile / 2) * size, stride = size * 2;
+    int level = source.empty() ? -1 : levelOfWidth(source, size);
+    bool recolour = colour.x >= 0 && level >= 0 && source.encoding == Encoding::Srgb;
+    Vec3 scale{1, 1, 1};
+    if (recolour) {
+        double sum[3] = {0, 0, 0};
+        const std::uint8_t *bytes = source.levelBytes(level);
+        for (int i = 0; i < size * size; ++i)
+            for (int k = 0; k < 3; ++k) sum[k] += decodeSrgb(static_cast<float>(bytes[i * 4 + k]) / 255.0f);
+        double count = static_cast<double>(size) * size;
+        scale = {colour.x / static_cast<float>(std::max(sum[0] / count, 1e-4)), colour.y / static_cast<float>(std::max(sum[1] / count, 1e-4)),
+                 colour.z / static_cast<float>(std::max(sum[2] / count, 1e-4))};
+    }
+    for (int y = 0; y < size; ++y)
+        for (int x = 0; x < size; ++x) {
+            std::size_t to = (static_cast<std::size_t>(oy + y) * static_cast<std::size_t>(stride) + static_cast<std::size_t>(ox + x)) * 4;
+            if (level < 0) {
+                for (int k = 0; k < 4; ++k) atlas[to + static_cast<std::size_t>(k)] = neutral[static_cast<std::size_t>(k)];
+                continue;
+            }
+            const std::uint8_t *from = source.levelBytes(level) + (static_cast<std::size_t>(y) * static_cast<std::size_t>(size) + static_cast<std::size_t>(x)) * 4;
+            if (recolour) {
+                float c[3] = {scale.x, scale.y, scale.z};
+                for (int k = 0; k < 3; ++k)
+                    atlas[to + static_cast<std::size_t>(k)] = toByte(encodeLinear(std::clamp(decodeSrgb(static_cast<float>(from[k]) / 255.0f) * c[k], 0.0f, 1.0f)));
+                atlas[to + 3] = 255;
+            } else {
+                for (int k = 0; k < 4; ++k) atlas[to + static_cast<std::size_t>(k)] = from[k];
+            }
+        }
+}
+
+}
+
+SurfaceMaps terrainAtlas(const SurfaceMaps &rock, const SurfaceMaps &ground, const SurfaceMaps &shore, const SurfaceMaps &snow,
+                         Vec3 rockColour, Vec3 groundColour, Vec3 shoreColour, Vec3 snowColour) {
+    const SurfaceMaps *layers[4] = {&rock, &ground, &shore, &snow};
+    Vec3 colours[4] = {rockColour, groundColour, shoreColour, snowColour};
+    int size = 4096;
+    for (const SurfaceMaps *m : layers)
+        for (const TextureData *t : {&m->albedo, &m->normal, &m->orm})
+            if (!t->empty()) size = std::min(size, std::min(t->width, t->height));
+    int power = 8;
+    while (power * 2 <= size) power *= 2;
+    size = power;
+    std::size_t bytes = static_cast<std::size_t>(size) * static_cast<std::size_t>(size) * 16;
+    std::vector<std::uint8_t> albedo(bytes), normal(bytes), orm(bytes);
+    for (int i = 0; i < 4; ++i) {
+        Vec3 c = colours[i];
+        std::array<std::uint8_t, 4> plain{toByte(encodeLinear(std::clamp(c.x, 0.0f, 1.0f))), toByte(encodeLinear(std::clamp(c.y, 0.0f, 1.0f))),
+                                          toByte(encodeLinear(std::clamp(c.z, 0.0f, 1.0f))), 255};
+        if (c.x < 0) plain = {128, 128, 128, 255};
+        placeTile(albedo, size, i, layers[i]->albedo, plain, c);
+        placeTile(normal, size, i, layers[i]->normal, {128, 128, 255, 255}, Vec3{-1, -1, -1});
+        placeTile(orm, size, i, layers[i]->orm, {255, 230, 0, 255}, Vec3{-1, -1, -1});
+    }
+    SurfaceMaps out;
+    out.albedo = makeTexture(size * 2, size * 2, Encoding::Srgb, albedo);
+    out.normal = makeTexture(size * 2, size * 2, Encoding::Normal, normal);
+    out.orm = makeTexture(size * 2, size * 2, Encoding::Linear, orm);
+    out.metresPerTile = 1;
+    return out;
+}
 
 }

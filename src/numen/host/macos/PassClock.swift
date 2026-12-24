@@ -91,10 +91,20 @@ final class MetalPassClock {
             guard let data = try? buffer.resolveCounterRange(0..<count) else { return }
             let stamps = data.withUnsafeBytes { Array($0.bindMemory(to: MTLCounterResultTimestamp.self)) }
             var frame: [(String, Double)] = []
+            let valid: (UInt64) -> Bool = { $0 != 0 && $0 != MTLCounterErrorValue }
+            var previous: UInt64 = 0
+            if let first = stamps.first, stamps.count > 1, valid(first.timestamp), valid(stamps[1].timestamp), stamps[1].timestamp > first.timestamp,
+               Double(stamps[1].timestamp - first.timestamp) * scale < 1e8 {
+                previous = first.timestamp
+            }
             for (i, name) in labels.enumerated() where 2 * i + 1 < stamps.count {
-                let start = stamps[2 * i].timestamp, end = stamps[2 * i + 1].timestamp
-                guard start != 0, end != MTLCounterErrorValue, start != MTLCounterErrorValue, end > start else { continue }
-                frame.append((name, Double(end - start) * scale / 1_000_000))
+                let end = stamps[2 * i + 1].timestamp
+                guard valid(end) else { continue }
+                if previous != 0, end >= previous {
+                    let milliseconds = Double(end - previous) * scale / 1_000_000
+                    if milliseconds < 100 { frame.append((name, milliseconds)) }
+                }
+                previous = end
             }
             totals.add(frame)
         }

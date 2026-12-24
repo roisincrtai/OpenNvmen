@@ -45,7 +45,7 @@ struct HeightMap {
 TextureData normalsFromHeight(const HeightMap &height, float strength);
 std::vector<float> cavity(const HeightMap &height, int radius, float depth);
 
-enum class SurfaceKind { Bricks, Planks, Tiles, Cobbles, Concrete, Rock, Metal, Rust, Sand, Marble, Plaster, Asphalt };
+enum class SurfaceKind { Bricks, Planks, Tiles, Cobbles, Concrete, Rock, Metal, Rust, Sand, Marble, Plaster, Asphalt, Grass, Earth, Snow, Ripstop, Fleece };
 
 struct SurfaceRecipe {
     SurfaceKind kind = SurfaceKind::Bricks;
@@ -68,6 +68,8 @@ struct SurfaceMaps {
 SurfaceRecipe surfaceRecipe(SurfaceKind kind, std::uint32_t seed);
 SurfaceMaps computeSurface(const SurfaceRecipe &recipe);
 float tilesPerMetre(const SurfaceMaps &maps);
+SurfaceMaps terrainAtlas(const SurfaceMaps &rock, const SurfaceMaps &ground, const SurfaceMaps &shore, const SurfaceMaps &snow,
+                         Vec3 rockColour, Vec3 groundColour, Vec3 shoreColour, Vec3 snowColour);
 
 float periodicNoise(float x, float y, int periodX, int periodY, std::uint32_t seed);
 float periodicFbm(float x, float y, int periodX, int periodY, int octaves, std::uint32_t seed);
