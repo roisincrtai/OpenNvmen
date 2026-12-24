@@ -209,12 +209,12 @@ enum LightShading {
                     t = t / tl;
                     float3 b = cross(n, t) * tangent.w;
                     float3 m = unpackNormal(SAMPLE_MAP(normalMap, st).xyz, D.surfaceFactors.x);
-                    s.normal = normalize(t * m.x + b * m.y + n * m.z);
+                    s.normal = unitOr(t * m.x + b * m.y + n * m.z, n);
                 }
             }
             return s;
         }
-        float3 ln = normalize(localNormal);
+        float3 ln = unitOr(localNormal, float3(0.0, 1.0, 0.0));
         float3 w = pow(abs(ln), float3(D.surfaceExtra.x, D.surfaceExtra.x, D.surfaceExtra.x));
         w = w / max(w.x + w.y + w.z, 0.0001);
         float scale = D.emission.w;
@@ -242,7 +242,7 @@ enum LightShading {
             tx = float3(tx.xy + ln.zy, abs(tx.z) * ln.x);
             ty = float3(ty.xy + ln.xz, abs(ty.z) * ln.y);
             tz = float3(tz.xy + ln.xy, abs(tz.z) * ln.z);
-            float3 objectNormal = normalize(float3(tx.z, tx.y, tx.x) * w.x + float3(ty.x, ty.z, ty.y) * w.y + tz * w.z);
+            float3 objectNormal = unitOr(float3(tx.z, tx.y, tx.x) * w.x + float3(ty.x, ty.z, ty.y) * w.y + tz * w.z, ln);
             float3 world = (D.model * float4(objectNormal, 0.0)).xyz;
             if (length(world) > 0.0001) {
                 s.normal = normalize(world);
@@ -295,7 +295,7 @@ enum LightShading {
         float3 l = F.sun.xyz;
         float nl = max(dot(n, l), 0.0);
         float3 f0 = mix(float3(0.04, 0.04, 0.04), albedo, float3(metalness, metalness, metalness));
-        float3 h = normalize(v + l);
+        float3 h = unitOr(v + l, v);
         float3 fresnel = schlick(f0, dot(v, h));
         float3 diffuse = (float3(1.0, 1.0, 1.0) - fresnel) * (1.0 - metalness) * albedo / PI;
         return (diffuse * nl + sunSpecular(F_PASS n, v, roughness, f0)) * F.sunRadiance.xyz * sunlight;
@@ -307,7 +307,7 @@ enum LightShading {
             return float3(0.0, 0.0, 0.0);
         }
         float3 f0 = mix(float3(0.04, 0.04, 0.04), albedo, float3(metalness, metalness, metalness));
-        float3 h = normalize(v + l);
+        float3 h = unitOr(v + l, v);
         float nv = max(dot(n, v), 0.0001);
         float nh = max(dot(n, h), 0.0);
         float a = max(roughness * roughness, 0.002);
@@ -430,7 +430,7 @@ enum LightShading {
             float widened = clamp(alpha + sqrt(area) / (3.0 * hd), 0.0, 1.0);
             float energy = (alpha / widened) * (alpha / widened);
             float3 f0 = mix(float3(0.04, 0.04, 0.04), albedo, float3(metalness, metalness, metalness));
-            float3 h = normalize(v + ls);
+            float3 h = unitOr(v + ls, v);
             float nl = max(dot(n, ls), 0.0);
             float nv = max(dot(n, v), 0.0001);
             float3 specular = schlick(f0, dot(v, h)) * (ggx(max(dot(n, h), 0.0), widened) * smith(nv, nl, sqrt(widened)) / max(4.0 * nv * max(nl, 0.0001), 0.0001)) * energy * nl;

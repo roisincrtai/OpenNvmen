@@ -88,6 +88,11 @@ enum Shading {
         return float(h >> 8u) * (1.0 / 16777216.0);
     }
 
+    float3 unitOr(float3 x, float3 fallback) {
+        float k = dot(x, x);
+        return k > 1e-12 ? x / sqrt(k) : fallback;
+    }
+
     float3 noised(float2 x) {
         float2 i = floor(x);
         float2 f = x - i;
@@ -122,7 +127,7 @@ enum Shading {
 
     float3 skyRadiance(FRAME_ARGS float3 v, float disc) {
         float up = max(v.y, 0.0);
-        float t = pow(1.0 - up, F.zenith.w);
+        float t = pow(max(1.0 - up, 0.0), F.zenith.w);
         float3 base = mix(F.zenith.xyz, F.horizon.xyz, float3(t, t, t));
         float mu = dot(v, F.sun.xyz);
         base = base * (0.86 + 0.14 * (1.0 + mu * mu));
@@ -414,7 +419,7 @@ enum Shading {
 
     float3 sunSpecular(FRAME_ARGS float3 n, float3 v, float roughness, float3 f0) {
         float3 l = F.sun.xyz;
-        float3 h = normalize(v + l);
+        float3 h = unitOr(v + l, v);
         float nl = max(dot(n, l), 0.0);
         float nv = max(dot(n, v), 0.0001);
         float nh = max(dot(n, h), 0.0);
@@ -429,7 +434,7 @@ enum Shading {
         float nl = max(dot(n, l), 0.0);
         float nv = max(dot(n, v), 0.0001);
         float3 f0 = mix(float3(0.04, 0.04, 0.04), albedo, float3(metalness, metalness, metalness));
-        float3 h = normalize(v + l);
+        float3 h = unitOr(v + l, v);
         float3 fresnel = schlick(f0, dot(v, h));
         float3 diffuse = (float3(1.0, 1.0, 1.0) - fresnel) * (1.0 - metalness) * albedo / PI;
         float3 direct = (diffuse * nl + sunSpecular(F_PASS n, v, roughness, f0)) * F.sunRadiance.xyz * sunlight;
@@ -497,7 +502,7 @@ enum Shading {
 
     float3 shadeMesh(FRAME_ARGS DRAW_ARGS float3 p, float3 n, float3 albedo, float4 material) {
         float dist = length(F.eye.xyz - p);
-        float3 normal = normalize(n);
+        float3 normal = unitOr(n, float3(0.0, 1.0, 0.0));
         float3 colour;
         if (D.place.w > 0.5) {
             float4 look = terrainAlbedo(D_PASS p, normal, dist);
@@ -533,7 +538,8 @@ enum Shading {
     Instanced instanceVertex(FRAME_ARGS DRAW_ARGS float3 position, float3 normal, float4 a, float4 b, float4 c, float4 d) {
         Instanced made;
         made.position = a.xyz * position.x + b.xyz * position.y + c.xyz * position.z + d.xyz;
-        made.normal = normalize(a.xyz * normal.x + b.xyz * normal.y + c.xyz * normal.z);
+        float3 turned = a.xyz * normal.x + b.xyz * normal.y + c.xyz * normal.z;
+        made.normal = length(turned) > 0.000001 ? normalize(turned) : normal;
         made.shade = c.w;
         float sway = D.surfaceExtra.w * b.w;
         if (sway > 0.0) {
@@ -555,7 +561,7 @@ enum Shading {
     Placed placeVertex(FRAME_ARGS DRAW_ARGS float3 position, float3 normal) {
         Placed o;
         float3 world = (D.model * float4(position, 1.0)).xyz + float3(D.place.x, 0.0, D.place.y);
-        o.normal = normalize((D.model * float4(normal, 0.0)).xyz);
+        o.normal = unitOr((D.model * float4(normal, 0.0)).xyz, float3(0.0, 1.0, 0.0));
         o.base = world.xz;
         o.lift = 0.0;
         if (D.place.z > 0.5) {
@@ -764,7 +770,7 @@ enum Shading {
         float toward = clamp(dot(v, -l) * 0.5 + 0.5, 0.0, 1.0);
         float crest = clamp(lift * 0.35 + 0.45, 0.0, 1.5);
         float glow = pow(toward, 4.0) * 2.0 + 0.1;
-        float thin = pow(1.0 - nv, 2.0);
+        float thin = pow(clamp(1.0 - nv, 0.0, 1.0), 2.0);
         float3 subsurface = F.waterSubsurface.xyz * F.sunRadiance.xyz * sunlight * crest * glow * (0.35 + 0.65 * thin);
         float3 inside = body + subsurface;
         float3 water = behind * through + inside * (float3(1.0, 1.0, 1.0) - through);
@@ -798,7 +804,7 @@ enum Shading {
             return shadeMesh(F_PASS D_PASS p, n, albedo, material);
         }
         float dist = length(F.eye.xyz - p);
-        float3 normal = normalize(n);
+        float3 normal = unitOr(n, float3(0.0, 1.0, 0.0));
         float3 base = albedo;
         float3 shading = normal;
         float rough = material.x;
@@ -820,7 +826,8 @@ enum Shading {
                 float wet = terrain.blend.w;
                 base = mix(base, layers.albedo * albedo * (1.0 - 0.5 * wet), float3(near, near, near));
                 rough = mix(rough, layers.roughness * (1.0 - 0.55 * wet), near);
-                shading = normalize(mix(shading, layers.normal, near));
+                float3 bent = mix(shading, layers.normal, near);
+                shading = length(bent) > 0.0001 ? normalize(bent) : shading;
                 occlusion *= mix(1.0, layers.occlusion, near);
             }
         } else {

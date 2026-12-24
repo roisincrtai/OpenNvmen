@@ -58,7 +58,7 @@ With `scene.tracing` on (see [light.md](light.md)), the traced passes run before
 - **Bounce.** Indirect light replaces the irradiance map.
 - **Reflections.** Traced reflections are blended over the prefiltered environment by their weight.
 
-Each signal comes in only when its pass is on, so the raster result is unchanged otherwise. In path mode the path tracer draws the picture before tone mapping, in place of the scene passes. The textures are on Metal fragment textures 16 to 18 and OpenGL units 27 to 29, and the pass shows as `trace` in `gpu_passes_ms` on OpenGL.
+Each signal comes in only when its pass is on, so the raster result is unchanged otherwise. In path mode the path tracer draws the picture before tone mapping, in place of the scene passes. The textures are on Metal fragment textures 16 to 18 and OpenGL units 27 to 29, and its stages show in `gpu_passes_ms` on both back ends as `trace.gbuffer`, `trace.probes`, `trace.rays`, `trace.denoise` and `trace.resolve`, or `trace.path` in path mode.
 
 ## Anti-aliasing
 

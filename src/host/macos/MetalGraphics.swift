@@ -382,6 +382,8 @@ final class MetalScenery {
         if !traceTried {
             traceTried = true
             trace = MetalSceneTrace(device: device)
+            trace?.timeRender = { [weak self] pass, name in self?.clock?.attach(pass, name) }
+            trace?.timeCompute = { [weak self] pass, name in self?.clock?.attach(pass, name) }
         }
         return trace
     }

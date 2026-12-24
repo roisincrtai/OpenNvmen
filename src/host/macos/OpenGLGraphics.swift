@@ -650,11 +650,11 @@ final class OpenGLScenery {
         if scene.tracing.path || scene.tracing.inFrame, !traceTried {
             traceTried = true
             trace = OpenGLSceneTrace()
+            trace?.mark = { [weak self] name in self?.clock?.mark(name) }
         }
         if scene.tracing.path, let trace {
             lighting?.traced = nil
             trace.path(scene, width: width, height: height, into: hdr.framebuffer, environment: lighting?.environment ?? 0)
-            clock?.mark("trace")
             restoreAfterTrace()
             toneOut(hdr.colour, output: output, width: width, height: height)
             return
@@ -669,7 +669,6 @@ final class OpenGLScenery {
             upload(frame, to: frameBuffers[0])
         }
         if scene.tracing.inFrame {
-            clock?.mark("trace")
             restoreAfterTrace()
         }
         if spaceWork == nil && (scene.space.enabled || scene.hasLooks || scene.space.bloom.enabled) { spaceWork = OpenGLSpace() }

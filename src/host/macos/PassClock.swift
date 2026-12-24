@@ -83,6 +83,15 @@ final class MetalPassClock {
         used += 2
     }
 
+    func attach(_ pass: MTLComputePassDescriptor, _ name: String) {
+        guard used + 2 <= capacity, let attachment = pass.sampleBufferAttachments[0] else { return }
+        attachment.sampleBuffer = buffers[slot]
+        attachment.startOfEncoderSampleIndex = used
+        attachment.endOfEncoderSampleIndex = used + 1
+        names[slot].append(name)
+        used += 2
+    }
+
     func finish(_ commands: MTLCommandBuffer) {
         let buffer = buffers[slot], labels = names[slot], count = used, scale = nanosecondsPerTick
         guard count > 0 else { return }
