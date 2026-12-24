@@ -71,9 +71,16 @@ int main(int argc, char **argv) {
         std::this_thread::sleep_for(50ms);
     }
     check(shown(status.out), name + " shows its window: " + status.out);
-    check(number(status.out, "frames").value_or(0) >= 10, name + " draws frames");
+    check(number(status.out, "frames").value_or(0) >= 10, name + " draws frames: " + status.out);
 
-    Ran stored = ask({"audio", "sounds"});
+    Ran stored;
+    for (int i = 0; i < 300; ++i) {
+        stored = ask({"audio", "sounds"});
+        bool all = stored.status == 0;
+        for (const auto &sound : sounds) all = all && stored.out.find("\"" + sound) != std::string::npos;
+        if (all) break;
+        std::this_thread::sleep_for(100ms);
+    }
     check(stored.status == 0, "audio sounds is answered: " + stored.out);
     for (const auto &sound : sounds)
         check(stored.out.find("\"" + sound) != std::string::npos, name + " has the computed sound " + sound + ": " + stored.out);

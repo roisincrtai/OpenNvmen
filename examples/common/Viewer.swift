@@ -6,6 +6,7 @@ final class Viewer {
     private(set) var yaw: Float = 0
     private(set) var pitch: Float = 0
     private(set) var zoom: Float = 1
+    private var grip: (yaw: Float, pitch: Float)?
     private let scene: Scene
     private var still: Camera
     private let pitchLimit: Float
@@ -20,10 +21,17 @@ final class Viewer {
             let base: (Scene) -> Camera = scene.cameraRig ?? { s in s.path.empty() ? s.camera : s.path.sample(Float(s.time), s.camera) }
             scene.cameraRig = { [unowned self] s in self.turned(base(s)) }
         }
-        host.mouse.onDrag = { [unowned self] drag in
+        host.mouse.onDragStart = { [unowned self] drag in
             guard drag.button == .left else { return }
-            self.turn(Float(drag.delta.x) * 0.006, Float(drag.delta.y) * 0.005)
+            self.grip = (self.yaw, self.pitch)
         }
+        host.mouse.onDrag = { [unowned self] drag in
+            guard drag.button == .left, let grip = self.grip else { return }
+            self.yaw = grip.yaw
+            self.pitch = grip.pitch
+            self.turn(Float(drag.total.x) * 0.006, Float(drag.total.y) * 0.005)
+        }
+        host.mouse.onDragEnd = { [unowned self] _ in self.grip = nil }
         host.mouse.onScroll = { [unowned self] delta in self.scale(exp(Float(-delta.y) * 0.04)) }
         host.mouse.onZoom = { [unowned self] factor in self.scale(1 / Float(max(factor, 0.05))) }
         host.mouse.onDown = { [unowned self] button, _ in

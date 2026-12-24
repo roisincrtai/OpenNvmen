@@ -103,11 +103,16 @@ public final class Soundtrack {
         return voice
     }
 
-    @discardableResult
-    public func music(_ mood: Mood, volume: Float = 0.45, name: String = "music", fade: Float = 3) -> UInt32 {
-        let song = numen.audio.compose(mood)
-        if let old = named[name] { engine.stop(old, 1.5) }
-        return bed(name, numen.audio.render(song, rate), volume: volume, fade: fade, bus: "music")
+    public func music(_ mood: Mood, volume: Float = 0.45, name: String = "music", fade: Float = 3) {
+        let rate = self.rate
+        making.async { [weak self] in
+            let samples = numen.audio.render(numen.audio.compose(mood), rate)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let old = self.named[name] { self.engine.stop(old, 1.5) }
+                self.bed(name, samples, volume: volume, fade: fade, bus: "music")
+            }
+        }
     }
 
     public func mood(_ style: MusicStyle, root: Int32, minor: Bool, tempo: Float, bars: Int32 = 8, energy: Float = 0.6, seed: UInt32 = 1) -> Mood {
