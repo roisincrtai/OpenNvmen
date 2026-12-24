@@ -227,6 +227,42 @@ void driving() {
     check(length(doll.linearMomentum() - before) < 1e-2f * doll.mass(), "a relaxed ragdoll floats on with its momentum");
 }
 
+void thrown() {
+    Figure f = human();
+    World world;
+    ground(world);
+    BodySettings wall;
+    wall.shape = Shape::box({0.02f, 1.5f, 2});
+    wall.type = BodyType::Static;
+    wall.position = {2, 1.5f, 0};
+    world.createBody(wall);
+    RagdollSettings settings = humanSettings();
+    settings.root.position = {0, 0.02f, 0};
+    Ragdoll doll(world, f.skeleton, f.rest(), settings);
+    doll.setVelocity({14, 1, 0}, {});
+    float farthest = -INFINITY, gap = 0;
+    std::vector<Vec3> inParent(doll.size());
+    {
+        std::vector<Transform> placed;
+        doll.modelTransforms(placed);
+        for (std::size_t i = 0; i < doll.size(); ++i)
+            if (doll.parent(i) >= 0) inParent[i] = world.pose(doll.body(std::size_t(doll.parent(i)))).applyInverse(placed[std::size_t(doll.skeletonJoint(i))].position);
+    }
+    for (int i = 0; i < 120; ++i) {
+        world.step();
+        for (BodyId b : doll.bodies()) farthest = std::max(farthest, world.centreOfMass(b).x);
+        std::vector<Transform> placed;
+        doll.modelTransforms(placed);
+        for (std::size_t k = 0; k < doll.size(); ++k) {
+            if (doll.parent(k) < 0) continue;
+            Vec3 fromParent = world.pose(doll.body(std::size_t(doll.parent(k)))).apply(inParent[k]);
+            gap = std::max(gap, length(fromParent - placed[std::size_t(doll.skeletonJoint(k))].position));
+        }
+    }
+    check(farthest < 2 - 0.02f, "a ragdoll thrown across a floor into a thin wall stays on its side: " + std::to_string(farthest));
+    check(gap < 0.05f, "and stays in one piece: " + std::to_string(gap));
+}
+
 void determinism() {
     auto once = [] {
         Figure f = human();
@@ -253,6 +289,7 @@ int main() {
     building();
     falling();
     driving();
+    thrown();
     determinism();
     return numen::testing::finish("physics ragdoll");
 }

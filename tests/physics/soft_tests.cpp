@@ -38,7 +38,8 @@ float potential(const SoftWorld &soft, SoftId id) {
 
 float lowest(const SoftWorld &soft, SoftId id) { return soft.bounds(id).lower.y; }
 
-void ropes() {
+void ropes(float stretch) {
+    std::string kind = stretch > 0 ? "an elastic rope" : "an inextensible rope";
     World world;
     SoftWorld soft(&world);
     RopeSettings r;
@@ -46,7 +47,7 @@ void ropes() {
     r.end = {1, 2, 0};
     r.segments = 20;
     r.damping = 0.5f;
-    r.stretchCompliance = 1e-4f;
+    r.stretchCompliance = stretch;
     SoftId rope = soft.addRope(r);
     check(soft.particleCount(rope) == 21, "a rope of twenty segments has twenty-one particles");
     check(std::fabs(soft.mass(rope) - r.mass) < 1e-5f, "and the mass it was given");
@@ -58,13 +59,14 @@ void ropes() {
         worstEnergy = std::max(worstEnergy, soft.kineticEnergy(rope) + potential(soft, rope) - start);
         worstStretch = std::max(worstStretch, soft.maxStretch(rope));
     }
-    check(worstEnergy < 0.01f * r.mass * g, "a swinging rope never gains energy: " + std::to_string(worstEnergy));
+    check(worstEnergy < 0.01f * r.mass * g, kind + " swinging never gains energy: " + std::to_string(worstEnergy));
     check(worstStretch < 0.02f, "and stretches less than two per cent: " + std::to_string(worstStretch));
     check(soft.positions(rope)[0] == r.start, "its pinned end stays put");
     run(world, soft, 8);
     auto x = soft.positions(rope);
-    check(std::fabs(x[20].x) < 0.05f && std::fabs(x[20].y - 1) < 0.03f, "it comes to hang straight down its own length: " + std::to_string(x[20].x) + ", " + std::to_string(x[20].y));
-    check(soft.kineticEnergy(rope) < 5e-3f * r.mass * g * 0.5f, "and rests, with under half a per cent of the energy it fell with: " + std::to_string(soft.kineticEnergy(rope)) + " J");
+    check(std::fabs(x[20].x) < 0.05f && std::fabs(x[20].y - 1) < 0.03f, kind + " comes to hang straight down its own length: " + std::to_string(x[20].x) + ", " + std::to_string(x[20].y));
+    float rest = stretch > 0 ? 5e-3f * r.mass * g * 0.5f : 1e-3f;
+    check(soft.kineticEnergy(rope) < rest, "and rests: " + std::to_string(soft.kineticEnergy(rope)) + " J");
 }
 
 void hanging() {
@@ -93,6 +95,8 @@ void hanging() {
     check(centre.y < 1.75f && centre.y > 1.2f, "it hangs below the corners and no further than its size: " + std::to_string(centre.y));
     check(std::fabs(centre.x) < 0.02f, "symmetrically between them");
     check(soft.positions(cloth)[0] == c.origin && soft.positions(cloth)[20] == c.origin + c.across, "the pins hold");
+    run(world, soft, 8);
+    check(soft.kineticEnergy(cloth) < 1e-3f, "the inextensible cloth comes to rest: " + std::to_string(soft.kineticEnergy(cloth)) + " J");
 }
 
 void wind() {
@@ -294,7 +298,8 @@ void determinism() {
 }
 
 int main() {
-    ropes();
+    ropes(0);
+    ropes(1e-4f);
     hanging();
     wind();
     draping();

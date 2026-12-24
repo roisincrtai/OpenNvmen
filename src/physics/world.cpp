@@ -755,6 +755,7 @@ void World::updatePairs() {
 
 void World::continuous(float) {
     int hits = 0;
+    std::vector<float> impact(bodies_.size(), 1.0f);
     for (std::uint32_t i = 0; i < bodies_.size(); ++i) {
         BodyData &b = bodies_[i];
         if (!b.alive || !b.dynamic() || !b.awake || b.trigger) continue;
@@ -780,14 +781,34 @@ void World::continuous(float) {
         });
         if (best < 1) {
             float back = settings_.linearSlop / std::sqrt(distance2);
-            float t = std::max(best - back, 0.0f);
-            b.centre = start + translation * t;
-            b.pose.position = b.centre - b.pose.rotation.rotate(b.localCentre);
-            synchronise(b);
+            impact[i] = std::max(best - back, 0.0f);
             ++hits;
         }
     }
     statistics_.continuousHits = hits;
+    if (hits == 0) return;
+    std::vector<std::uint32_t> parent(bodies_.size());
+    for (std::uint32_t i = 0; i < parent.size(); ++i) parent[i] = i;
+    for (const JointData &j : joints_) {
+        if (!j.alive || !bodies_[j.a].dynamic() || !bodies_[j.b].dynamic()) continue;
+        joinRoots(parent, j.a, j.b);
+    }
+    std::vector<float> group(bodies_.size(), 1.0f);
+    for (std::uint32_t i = 0; i < bodies_.size(); ++i)
+        if (impact[i] < 1) {
+            std::uint32_t root = findRoot(parent, i);
+            group[root] = std::min(group[root], impact[i]);
+        }
+    for (std::uint32_t i = 0; i < bodies_.size(); ++i) {
+        BodyData &b = bodies_[i];
+        if (!b.alive || !b.dynamic() || !b.awake || b.trigger) continue;
+        float t = group[findRoot(parent, i)];
+        if (!(t < 1)) continue;
+        Vec3 start = b.previous.apply(b.localCentre);
+        b.centre = start + (b.centre - start) * t;
+        b.pose.position = b.centre - b.pose.rotation.rotate(b.localCentre);
+        synchronise(b);
+    }
 }
 
 void World::updateSleep(float dt) {

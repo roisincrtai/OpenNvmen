@@ -370,6 +370,22 @@ void SoftWorld::solveDistances(Soft &soft, float h) {
     }
 }
 
+void SoftWorld::dampDistances(const Soft &soft) {
+    for (const Distance &c : soft.distances) {
+        if (c.compliance > 0) continue;
+        float wa = w_[c.a], wb = w_[c.b];
+        float sum = wa + wb;
+        if (sum <= 0) continue;
+        Vec3 d = x_[c.b] - x_[c.a];
+        float l = length(d);
+        if (l < 1e-9f) continue;
+        Vec3 n = d / l;
+        float lambda = dot(v_[c.b] - v_[c.a], n) / sum;
+        v_[c.a] += n * (lambda * wa);
+        v_[c.b] = v_[c.b] - n * (lambda * wb);
+    }
+}
+
 void SoftWorld::solveVolumes(Soft &soft, float h) {
     float alpha = soft.volumeCompliance / (h * h);
     for (const Tetra &t : soft.tetrahedra) {
@@ -613,6 +629,7 @@ void SoftWorld::step(float dt) {
                     v_[i] = (x_[i] - p_[i]) / h;
                 }
             }
+            dampDistances(soft);
         }
         for (Proxy &p : proxies_) {
             p.v = (p.x - p.previousX) / h;

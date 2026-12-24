@@ -228,6 +228,24 @@ void continuousCollision() {
     check(shoot(false, true) < 9.95f, "automatic continuous collision also stops it");
     check(shoot(false, false) > 20, "without continuous collision the bullet passes through");
 
+    {
+        World world;
+        add(world, Shape::box({20, 0.5f, 20}), {0, -0.5f, 0}, BodyType::Static);
+        add(world, Shape::box({0.02f, 1, 2}), {3, 1, 0}, BodyType::Static);
+        BodySettings s;
+        s.shape = Shape::sphere(0.1f);
+        s.position = {0, 0.1f, 0};
+        s.linearVelocity = {40, 0, 0};
+        s.angularVelocity = {0, 0, -400};
+        BodyId ball = world.createBody(s);
+        float farthest = 0;
+        for (int i = 0; i < 60; ++i) {
+            world.step();
+            farthest = std::max(farthest, world.position(ball).x);
+        }
+        check(farthest < 3 - 0.02f - 0.1f + 0.01f, "a fast ball rolling on the floor stops at a thin wall, though it touches the floor all the way: " + std::to_string(farthest));
+    }
+
     World world;
     world.settings().gravity = {};
     std::vector<float> flat(std::size_t(4 * 4), 0.0f);

@@ -157,6 +157,7 @@ private:
     float generalised(const Proxy &p, Vec3 r, Vec3 n) const;
     void movePoint(Proxy &p, Vec3 r, Vec3 impulse);
     void solveDistances(Soft &soft, float h);
+    void dampDistances(const Soft &soft);
     void solveVolumes(Soft &soft, float h);
     void solveSelf(Soft &soft);
     void solveAttachments(const std::vector<int> &owners, float h);
