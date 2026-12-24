@@ -4,7 +4,7 @@ target_link_libraries(farlight_core PUBLIC numen_games_kit numen_navigation nume
 target_compile_features(farlight_core PUBLIC cxx_std_20)
 target_compile_options(farlight_core PRIVATE -Wall -Wextra -Wpedantic -O2)
 
-add_executable(numen_farlight MACOSX_BUNDLE main.swift)
+add_executable(numen_farlight MACOSX_BUNDLE main.swift Fire.swift)
 set_target_properties(numen_farlight PROPERTIES OUTPUT_NAME Farlight
     MACOSX_BUNDLE_BUNDLE_NAME "Farlight"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.opennumen.games.farlight"

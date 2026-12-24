@@ -3,6 +3,7 @@
 #include "camera.hpp"
 #include "math.hpp"
 #include "mesh.hpp"
+#include "texture.hpp"
 
 #include <memory>
 #include <string>
@@ -34,13 +35,15 @@ class Game {
 public:
     Game();
 
-    numen::render::MeshData frame() const;
-    numen::render::MeshData ring() const;
+    numen::render::MeshData frame(int part) const;
+    numen::render::MeshData ring(int part) const;
     numen::render::MeshData windows() const;
     numen::render::MeshData arrays() const;
     numen::render::MeshData ice() const;
-    numen::render::MeshData fighter() const;
-    numen::render::MeshData raider(int kind) const;
+    numen::render::MeshData fighter(int part) const;
+    numen::render::MeshData raider(int kind, int part) const;
+    numen::render::SurfaceMaps hull() const;
+    void noteFireballs(int spawned, int active);
     numen::render::MeshData rocket() const;
     numen::render::MeshData shard(int kind) const;
 

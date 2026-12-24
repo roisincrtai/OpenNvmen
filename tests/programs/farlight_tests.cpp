@@ -192,6 +192,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     std::this_thread::sleep_for(300ms);
     Ran after = p.ask({"game"});
     check(number(after.out, "shards").value_or(0) > 0, "the wreck breaks into tumbling pieces: " + after.out);
+    check(number(after.out, "fireballs").value_or(0) > 0, "the kill blows up as a raymarched fireball: " + after.out);
     Image moving1 = p.shot("demo1");
     std::this_thread::sleep_for(400ms);
     Image moving2 = p.shot("demo2");

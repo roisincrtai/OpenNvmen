@@ -156,6 +156,8 @@ struct Ship {
 }
 
 struct Game::State {
+    int fireballs = 0;
+    int fireballsActive = 0;
     std::vector<Obstacle> station = stationObstacles();
     std::vector<Obstacle> rocks;
     MeshData iceMesh;
@@ -1083,13 +1085,18 @@ struct Game::State {
 
 Game::Game() : state_(std::make_shared<State>()) {}
 
-MeshData Game::frame() const { return stationFrame(); }
-MeshData Game::ring() const { return stationRing(); }
+MeshData Game::frame(int part) const { return stationFrame(part); }
+MeshData Game::ring(int part) const { return stationRing(part); }
 MeshData Game::windows() const { return stationWindows(); }
 MeshData Game::arrays() const { return solarArrays(); }
 MeshData Game::ice() const { return state_->iceMesh; }
-MeshData Game::fighter() const { return interceptor(); }
-MeshData Game::raider(int kind) const { return kind == 0 ? skiff() : lancer(); }
+MeshData Game::fighter(int part) const { return interceptor(part); }
+MeshData Game::raider(int kind, int part) const { return kind == 0 ? skiff(part) : lancer(part); }
+numen::render::SurfaceMaps Game::hull() const { return hullMaps(); }
+void Game::noteFireballs(int spawned, int active) {
+    state_->fireballs = spawned;
+    state_->fireballsActive = active;
+}
 MeshData Game::rocket() const { return missile(); }
 MeshData Game::shard(int kind) const { return chunk(std::uint32_t(kind * 7 + 3)); }
 
@@ -1266,6 +1273,8 @@ std::string Game::status() const {
     out += ",\"launches\":" + std::to_string(s.launches);
     out += ",\"hits\":" + std::to_string(s.hits);
     out += ",\"effects\":" + std::to_string(s.sound.effects());
+    out += ",\"fireballs\":" + std::to_string(s.fireballs);
+    out += ",\"fireballs_active\":" + std::to_string(s.fireballsActive);
     out += ",\"ring_angle\":" + number(std::fmod(s.spin, 2 * numen::kPi), 3);
     out += ",\"bodies\":" + std::to_string(s.world.bodyCount());
     out += ",\"view\":" + quoted(s.view == 1 ? "cockpit" : "chase");

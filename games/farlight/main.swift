@@ -94,24 +94,49 @@ func dress(_ mesh: Mesh, _ kind: SurfaceKind, seed: UInt32, scale: Float = 1) {
     mesh.material.surface.tint = v3(2, 2, 2)
 }
 
-dress(scene.add(game.frame()), .Metal, seed: 81, scale: 0.25)
+let hullMaps = game.hull()
+var hullTextures = SurfaceTextures(albedo: Texture(hullMaps.albedo), normal: Texture(hullMaps.normal), orm: Texture(hullMaps.orm))
+hullTextures.tilesPerMetre = 1 / hullMaps.metresPerTile
+
+final class Body {
+    let parts: [Mesh]
+    init(_ parts: [Mesh]) { self.parts = parts }
+    var visible: Bool {
+        get { parts[0].visible }
+        set { for p in parts { p.visible = newValue } }
+    }
+    var transform: Transform {
+        get { parts[0].transform }
+        set { for p in parts { p.transform = newValue } }
+    }
+}
+
+func body(_ make: (Int32) -> MeshData, hullScale: Float, metalSeed: UInt32, metalScale: Float, lights: Float) -> Body {
+    let paint = scene.add(make(0))
+    paint.dress(hullTextures, scale: hullScale)
+    let metal = scene.add(make(1))
+    dress(metal, .Metal, seed: metalSeed, scale: metalScale)
+    let glass = scene.add(make(2))
+    let lamps = scene.add(make(3), material: looked(.Emissive) { $0.emission = lights })
+    lamps.castsShadow = false
+    return Body([paint, metal, glass, lamps])
+}
+
+_ = body({ game.frame($0) }, hullScale: 0.25, metalSeed: 81, metalScale: 0.25, lights: 2.2)
 scene.add(game.arrays())
-let ring = scene.add(game.ring())
-dress(ring, .Metal, seed: 82, scale: 0.25)
+let ring = body({ game.ring($0) }, hullScale: 0.25, metalSeed: 82, metalScale: 0.25, lights: 2.2)
 let windows = scene.add(game.windows(), material: looked(.Emissive) { $0.emission = 2.2 })
 windows.castsShadow = false
 dress(scene.add(game.ice()), .Rock, seed: 83, scale: 0.05)
 
-let player = scene.add(game.fighter())
-dress(player, .Metal, seed: 84, scale: 1.5)
-let raiderShapes = [game.raider(0), game.raider(1)]
-var raiderMeshes: [[Mesh]] = [[], []]
+let player = body({ game.fighter($0) }, hullScale: 1, metalSeed: 84, metalScale: 1.5, lights: 2.5)
+var raiderMeshes: [[Body]] = [[], []]
 for kind in 0..<2 {
+    let shapes = (0..<4).map { game.raider(Int32(kind), Int32($0)) }
     for _ in 0..<(kind == 0 ? 12 : 3) {
-        let mesh = scene.add(raiderShapes[kind])
-        dress(mesh, kind == 0 ? .Metal : .Rust, seed: UInt32(85 + kind), scale: 1)
-        mesh.visible = false
-        raiderMeshes[kind].append(mesh)
+        let made = body({ shapes[Int($0)] }, hullScale: 1, metalSeed: UInt32(85 + kind), metalScale: 1, lights: 2.5)
+        made.visible = false
+        raiderMeshes[kind].append(made)
     }
 }
 let rocketShape = game.rocket()
@@ -245,6 +270,11 @@ dust.sorted = true
 
 let particles = ParticleSystems([fire, smoke, sparks, dust], name: "farlight-particles")
 scene.features.append(particles)
+let fireballs = Fireballs()
+fireballs.sunColour = SIMD3<Float>(scene.space.light.colour.x, scene.space.light.colour.y, scene.space.light.colour.z) * scene.space.light.intensity
+fireballs.ambient = SIMD3<Float>(scene.space.ambient.x, scene.space.ambient.y, scene.space.ambient.z)
+scene.features.append(fireballs)
+var fireSeed: UInt32 = 1
 
 let host = Host(title: "Farlight - Open Numen", scene: scene)
 if host.options.graphics == .opengl {
@@ -356,6 +386,10 @@ scene.update = { scene in
         case 2: systems = [(2, size)]
         default: systems = [(3, size)]
         }
+        if kind == 0 || kind == 1 {
+            fireSeed &+= 1
+            fireballs.spawn(at: at, velocity: game.burstVelocity(Int32(b)), radius: kind == 1 ? 16 : 7, time: scene.time, seed: fireSeed)
+        }
         for (system, count) in systems {
             if used.contains(system) { continue }
             used.insert(system)
@@ -370,6 +404,7 @@ scene.update = { scene in
         }
     }
 
+    game.noteFireballs(Int32(fireballs.spawned), Int32(fireballs.active(at: scene.time)))
     if game.hudRevision() != hudRevision {
         hudRevision = game.hudRevision()
         hud.replace(game.hud())
