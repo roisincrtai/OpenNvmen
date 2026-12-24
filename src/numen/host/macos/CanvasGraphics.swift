@@ -38,6 +38,86 @@ enum CanvasShading {
     fragment float4 sprite_fragment(Placed in [[stage_in]], texture2d<float> image [[texture(0)]], sampler smooth [[sampler(0)]]) {
         return image.sample(smooth, in.uv) * in.colour;
     }
+
+    struct LitPlaced {
+        float4 clip [[position]];
+        float2 uv;
+        float4 colour;
+        float2 point;
+    };
+
+    struct CanvasLit {
+        float4 ambient;
+        float4 info;
+        float4 area;
+        float4 lights[48];
+    };
+
+    vertex LitPlaced lit_vertex(uint id [[vertex_id]], const device SpriteVertex *vertices [[buffer(0)]], constant LayerView &view [[buffer(1)]]) {
+        SpriteVertex v = vertices[id];
+        float2 p = float2(v.point);
+        LitPlaced out;
+        out.clip = float4(dot(view.row0.xy, p) + view.row0.z, dot(view.row1.xy, p) + view.row1.z, 0.0, 1.0);
+        out.uv = float2(v.uv);
+        out.colour = float4(v.colour);
+        out.point = p;
+        return out;
+    }
+
+    float solid(texture2d<float> mask, sampler soft, float4 area, float2 p) {
+        float2 q = (p - area.xy) / area.zw;
+        if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 0.0;
+        return mask.sample(soft, q).a;
+    }
+
+    float unshadowed(texture2d<float> mask, sampler soft, float4 area, float2 from, float2 to, float size) {
+        float2 delta = to - from;
+        float span = length(delta);
+        if (span < 0.0001) return 1.0;
+        float2 side = float2(-delta.y, delta.x) / span;
+        bool outside = solid(mask, soft, area, from) < 0.5;
+        float keep = 1.0;
+        for (int s = 1; s <= 16; ++s) {
+            float t = (float(s) - 0.5) / 16.0;
+            float2 p = from + delta * t;
+            float spread = size * t;
+            float hit = (solid(mask, soft, area, p - side * spread) + solid(mask, soft, area, p) + solid(mask, soft, area, p + side * spread)) / 3.0;
+            if (!outside) {
+                outside = hit < 0.5;
+                continue;
+            }
+            keep *= 1.0 - clamp(hit, 0.0, 1.0);
+            if (keep < 0.01) return 0.0;
+        }
+        return keep;
+    }
+
+    fragment float4 lit_fragment(LitPlaced in [[stage_in]], texture2d<float> image [[texture(0)]], texture2d<float> normals [[texture(1)]],
+                                 texture2d<float> mask [[texture(2)]], sampler smooth [[sampler(0)]], sampler soft [[sampler(1)]],
+                                 constant CanvasLit &lit [[buffer(0)]]) {
+        float4 c = image.sample(smooth, in.uv) * in.colour;
+        if (c.a <= 0.0) return c;
+        float3 n = float3(0.0, 0.0, 1.0);
+        if (lit.info.y > 0.5) {
+            float4 e = normals.sample(smooth, in.uv);
+            if (e.a > 0.0) n = normalize(e.rgb / e.a * 2.0 - 1.0);
+        }
+        float3 light = lit.ambient.rgb;
+        int count = int(lit.info.x);
+        for (int i = 0; i < count; ++i) {
+            float4 a = lit.lights[i * 2];
+            float4 b = lit.lights[i * 2 + 1];
+            float2 toward = a.xy - in.point;
+            float d2 = dot(toward, toward);
+            if (d2 >= a.w * a.w) continue;
+            float q = 1.0 - d2 / (a.w * a.w);
+            float lambert = max(dot(n, normalize(float3(toward, a.z))), 0.0);
+            if (lambert <= 0.0) continue;
+            float shade = lit.info.z > 0.5 ? unshadowed(mask, soft, lit.area, in.point, a.xy, b.w) : 1.0;
+            light += b.rgb * (q * q * lambert * shade);
+        }
+        return float4(c.rgb * light, c.a);
+    }
     """
 
     static let glslVertex = """
@@ -67,6 +147,95 @@ enum CanvasShading {
     }
     """
 
+    static let glslLitVertex = """
+    #version 410 core
+    layout(location = 0) in vec2 point;
+    layout(location = 1) in vec2 uv;
+    layout(location = 2) in vec4 colour;
+    uniform vec4 row0;
+    uniform vec4 row1;
+    out vec2 vUV;
+    out vec4 vColour;
+    out vec2 vPoint;
+    void main() {
+        gl_Position = vec4(dot(row0.xy, point) + row0.z, dot(row1.xy, point) + row1.z, 0.0, 1.0);
+        vUV = uv;
+        vColour = colour;
+        vPoint = point;
+    }
+    """
+
+    static let glslLitFragment = """
+    #version 410 core
+    in vec2 vUV;
+    in vec4 vColour;
+    in vec2 vPoint;
+    uniform sampler2D image;
+    uniform sampler2D normals;
+    uniform sampler2D mask;
+    uniform vec4 ambient;
+    uniform vec4 info;
+    uniform vec4 area;
+    uniform vec4 lights[48];
+    out vec4 result;
+
+    float solid(vec2 p) {
+        vec2 q = (p - area.xy) / area.zw;
+        if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 0.0;
+        return texture(mask, q).a;
+    }
+
+    float unshadowed(vec2 from, vec2 to, float size) {
+        vec2 delta = to - from;
+        float span = length(delta);
+        if (span < 0.0001) return 1.0;
+        vec2 side = vec2(-delta.y, delta.x) / span;
+        bool outside = solid(from) < 0.5;
+        float keep = 1.0;
+        for (int s = 1; s <= 16; ++s) {
+            float t = (float(s) - 0.5) / 16.0;
+            vec2 p = from + delta * t;
+            float spread = size * t;
+            float hit = (solid(p - side * spread) + solid(p) + solid(p + side * spread)) / 3.0;
+            if (!outside) {
+                outside = hit < 0.5;
+                continue;
+            }
+            keep *= 1.0 - clamp(hit, 0.0, 1.0);
+            if (keep < 0.01) return 0.0;
+        }
+        return keep;
+    }
+
+    void main() {
+        vec4 c = texture(image, vUV) * vColour;
+        if (c.a <= 0.0) {
+            result = c;
+            return;
+        }
+        vec3 n = vec3(0.0, 0.0, 1.0);
+        if (info.y > 0.5) {
+            vec4 e = texture(normals, vUV);
+            if (e.a > 0.0) n = normalize(e.rgb / e.a * 2.0 - 1.0);
+        }
+        vec3 light = ambient.rgb;
+        int count = int(info.x);
+        for (int i = 0; i < count; ++i) {
+            vec4 a = lights[i * 2];
+            vec4 b = lights[i * 2 + 1];
+            vec2 toward = a.xy - vPoint;
+            float d2 = dot(toward, toward);
+            if (d2 >= a.w * a.w) continue;
+            float q = 1.0 - d2 / (a.w * a.w);
+            float lambert = max(dot(n, normalize(vec3(toward, a.z))), 0.0);
+            if (lambert <= 0.0) continue;
+            float shade = info.z > 0.5 ? unshadowed(vPoint, a.xy, b.w) : 1.0;
+            light += b.rgb * (q * q * lambert * shade);
+        }
+        result = vec4(c.rgb * light, c.a);
+    }
+    """
+
     static let ring = 3
 
     static func capacity(for bytes: Int, current: Int) -> Int {
@@ -80,6 +249,8 @@ final class MetalCanvas {
     private let device: MTLDevice
     private var alpha: MTLRenderPipelineState?
     private var additive: MTLRenderPipelineState?
+    private var litAlpha: MTLRenderPipelineState?
+    private var litAdditive: MTLRenderPipelineState?
     private var smooth: MTLSamplerState?
     private var sharp: MTLSamplerState?
     private var textures: [ObjectIdentifier: (texture: MTLTexture, version: Int)] = [:]
@@ -89,10 +260,10 @@ final class MetalCanvas {
     init(device: MTLDevice) {
         self.device = device
         guard let library = try? device.makeLibrary(source: CanvasShading.metal, options: nil) else { return }
-        func make(_ additiveBlend: Bool) -> MTLRenderPipelineState? {
+        func make(_ additiveBlend: Bool, lit: Bool = false) -> MTLRenderPipelineState? {
             let d = MTLRenderPipelineDescriptor()
-            d.vertexFunction = library.makeFunction(name: "sprite_vertex")
-            d.fragmentFunction = library.makeFunction(name: "sprite_fragment")
+            d.vertexFunction = library.makeFunction(name: lit ? "lit_vertex" : "sprite_vertex")
+            d.fragmentFunction = library.makeFunction(name: lit ? "lit_fragment" : "sprite_fragment")
             guard let c = d.colorAttachments[0] else { return nil }
             c.pixelFormat = .bgra8Unorm
             c.isBlendingEnabled = true
@@ -106,6 +277,8 @@ final class MetalCanvas {
         }
         alpha = make(false)
         additive = make(true)
+        litAlpha = make(false, lit: true)
+        litAdditive = make(true, lit: true)
         for linear in [true, false] {
             let s = MTLSamplerDescriptor()
             s.minFilter = linear ? .linear : .nearest
@@ -161,7 +334,17 @@ final class MetalCanvas {
             defer { offset += count }
             guard let image = texture(canvas.textures[layer.texture]) else { continue }
             numen.render.copySprites(layer.batch, base + offset)
-            encoder.setRenderPipelineState(layer.blend == .additive ? additive : alpha)
+            let lit = layer.lit ? (layer.blend == .additive ? litAdditive : litAlpha) : nil
+            encoder.setRenderPipelineState(lit ?? (layer.blend == .additive ? additive : alpha))
+            if lit != nil {
+                var lighting = layer.lighting(textures: canvas.textures.count)
+                encoder.setFragmentBytes(&lighting, length: lighting.count * 4, index: 0)
+                let normals = layer.normals.flatMap { $0 >= 0 && $0 < canvas.textures.count ? texture(canvas.textures[$0]) : nil } ?? image
+                let mask = layer.shadows.flatMap { $0.mask >= 0 && $0.mask < canvas.textures.count ? texture(canvas.textures[$0.mask]) : nil } ?? image
+                encoder.setFragmentTexture(normals, index: 1)
+                encoder.setFragmentTexture(mask, index: 2)
+                encoder.setFragmentSamplerState(smooth, index: 1)
+            }
             encoder.setVertexBuffer(buffer, offset: offset * 4, index: 0)
             var view: (Float, Float, Float, Float, Float, Float, Float, Float) =
                 (layer.transform[0], layer.transform[1], layer.transform[2], 0, layer.transform[3], layer.transform[4], layer.transform[5], 0)
@@ -182,6 +365,13 @@ final class OpenGLCanvas {
     private var staging: [Float] = []
     private var row0: GLint = 0
     private var row1: GLint = 0
+    private var lit: GLuint = 0
+    private var litRow0: GLint = 0
+    private var litRow1: GLint = 0
+    private var litAmbient: GLint = 0
+    private var litInfo: GLint = 0
+    private var litArea: GLint = 0
+    private var litLights: GLint = 0
     private var textures: [ObjectIdentifier: (name: GLuint, version: Int, width: Int, height: Int)] = [:]
 
     init() {
@@ -191,6 +381,19 @@ final class OpenGLCanvas {
         row1 = glGetUniformLocation(program, "row1")
         glUseProgram(program)
         glUniform1i(glGetUniformLocation(program, "image"), 0)
+        if let lit = OpenGLGraphics.link(CanvasShading.glslLitVertex, CanvasShading.glslLitFragment) {
+            self.lit = lit
+            litRow0 = glGetUniformLocation(lit, "row0")
+            litRow1 = glGetUniformLocation(lit, "row1")
+            litAmbient = glGetUniformLocation(lit, "ambient")
+            litInfo = glGetUniformLocation(lit, "info")
+            litArea = glGetUniformLocation(lit, "area")
+            litLights = glGetUniformLocation(lit, "lights")
+            glUseProgram(lit)
+            glUniform1i(glGetUniformLocation(lit, "image"), 0)
+            glUniform1i(glGetUniformLocation(lit, "normals"), 1)
+            glUniform1i(glGetUniformLocation(lit, "mask"), 2)
+        }
         glUseProgram(0)
         glGenVertexArrays(GLsizei(arrays.count), &arrays)
         glGenBuffers(GLsizei(buffers.count), &buffers)
@@ -264,15 +467,38 @@ final class OpenGLCanvas {
             defer { first += count }
             staging.withUnsafeMutableBufferPointer { numen.render.copySprites(layer.batch, $0.baseAddress!) }
             glBufferSubData(GLenum(GL_ARRAY_BUFFER), first * 4, count * 4, staging)
-            glBindTexture(GLenum(GL_TEXTURE_2D), texture(canvas.textures[layer.texture]))
+            let image = texture(canvas.textures[layer.texture])
+            let normals = layer.normals.flatMap { $0 >= 0 && $0 < canvas.textures.count ? texture(canvas.textures[$0]) : nil } ?? image
+            let mask = layer.shadows.flatMap { $0.mask >= 0 && $0.mask < canvas.textures.count ? texture(canvas.textures[$0.mask]) : nil } ?? image
+            glBindTexture(GLenum(GL_TEXTURE_2D), image)
             glBlendFunc(GLenum(GL_ONE), GLenum(layer.blend == .additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA))
             let t = layer.transform
-            glUniform4f(row0, t[0], t[1], t[2], 0)
-            glUniform4f(row1, t[3], t[4], t[5], 0)
+            if layer.lit && lit != 0 {
+                glUseProgram(lit)
+                let lighting = layer.lighting(textures: canvas.textures.count)
+                glUniform4f(litRow0, t[0], t[1], t[2], 0)
+                glUniform4f(litRow1, t[3], t[4], t[5], 0)
+                glUniform4f(litAmbient, lighting[0], lighting[1], lighting[2], lighting[3])
+                glUniform4f(litInfo, lighting[4], lighting[5], lighting[6], lighting[7])
+                glUniform4f(litArea, lighting[8], lighting[9], lighting[10], lighting[11])
+                Array(lighting[12...]).withUnsafeBufferPointer { glUniform4fv(litLights, GLsizei(CanvasLayer.maximumLights * 2), $0.baseAddress) }
+                glActiveTexture(GLenum(GL_TEXTURE1))
+                glBindTexture(GLenum(GL_TEXTURE_2D), normals)
+                glActiveTexture(GLenum(GL_TEXTURE2))
+                glBindTexture(GLenum(GL_TEXTURE_2D), mask)
+                glActiveTexture(GLenum(GL_TEXTURE0))
+            } else {
+                glUseProgram(program)
+                glUniform4f(row0, t[0], t[1], t[2], 0)
+                glUniform4f(row1, t[3], t[4], t[5], 0)
+            }
             glDrawArrays(GLenum(GL_TRIANGLES), GLint(first / floatsPerVertex), GLsizei(count / floatsPerVertex))
         }
         glDisable(GLenum(GL_BLEND))
-        glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+        for unit in [GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0] {
+            glActiveTexture(GLenum(unit))
+            glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+        }
         glBindVertexArray(0)
         glUseProgram(0)
     }
