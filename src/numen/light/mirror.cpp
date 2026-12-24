@@ -81,7 +81,7 @@ Mirror::Mirror() {
     settings.maxBounces = 4;
 }
 
-void Mirror::begin(const render::Camera &camera, const render::Environment &environment, int width, int height) {
+void Mirror::start(const render::Camera &camera, const render::Environment &environment, int width, int height) {
     for (auto &[key, entry] : entries_) entry.seen = false;
     lights_.clear();
     camera_ = camera;
@@ -242,7 +242,7 @@ int Mirror::instanceOf(std::uint64_t key) const {
     return found == entries_.end() ? -1 : found->second.instance;
 }
 
-void Mirror::end() {
+void Mirror::finish() {
     for (auto &[key, entry] : entries_)
         if (!entry.seen && entry.instance >= 0) world_.setVisible(entry.instance, false);
     Settings next = settings;

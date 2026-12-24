@@ -81,7 +81,7 @@ A canvas answers `camera` and `sun` with an error. A program adds its own comman
 
 ## Light commands
 
-The palace and pharaoh examples draw a light-traced stage (`stage` is `light`, see [light.md](light.md)) and answer these commands. Every answer carries `mode`, `samples` per frame, `time`, `paused`, `denoise`, `accumulated` samples, `triangles`, `light_ms` (the time to encode or render a frame on the processor side), `fps` (frames drawn per second, averaged) and `hardware` (whether Metal hardware ray tracing is in use).
+The palace and pharaoh samples draw a light-traced stage (`stage` is `light`, see [light.md](light.md)) and answer these commands. Every answer carries `mode`, `samples` per frame, `time`, `paused`, `denoise`, `accumulated` samples, `triangles`, `light_ms` (the time to encode or render a frame on the processor side), `fps` (frames drawn per second, averaged) and `hardware` (whether Metal hardware ray tracing is in use).
 
 | Command | Answer |
 |---|---|
@@ -94,6 +94,19 @@ The palace and pharaoh examples draw a light-traced stage (`stage` is `light`, s
 | `time` or `time SECONDS` | answers or sets the scene clock; the camera walk, the sun and everything that moves follow it |
 
 An unknown mode, a sample count outside 1 to 64, and a negative time are errors.
+
+Every other scene answers `light` too, for the traced passes of its scene renderer (see [light.md](light.md)). Every answer carries `mode`, `shadows`, `reflections`, `ao`, `gi`, `samples`, `denoise` and `hardware`.
+
+| Command | Answer |
+|---|---|
+| `light` or `light status` | the fields above |
+| `light mode raster` | turns every traced pass and the path-traced picture off |
+| `light mode hybrid` | draws the raster frame with the traced passes that are on, or all four when none is |
+| `light mode path` | draws a path-traced picture of the scene |
+| `light shadows`, `reflections`, `ao` or `gi` `on` or `off` | turns one traced pass on or off |
+| `light samples N` | path samples per pixel per frame, 1 to 64 |
+| `light denoise on` or `off` | turns the denoiser on or off |
+| `light hardware on` or `off` | uses Metal's hardware ray tracing, or the tree walk |
 
 ## Options every program takes
 

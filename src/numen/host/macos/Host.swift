@@ -418,6 +418,9 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return input.answer(arguments)
         case "mouse":
             return mouse.answer(arguments)
+        case "light":
+            guard let scene else { return failure("this program shows no scene") }
+            return tracingCommand(arguments, scene)
         case "pause", "resume", "time", "step":
             if let canvas { return canvasCommand(name, arguments, canvas) }
             guard let scene else { return failure("this program shows no scene") }

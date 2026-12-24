@@ -176,7 +176,7 @@ void mirror() {
     camera.target = {0, 0, 0};
     render::Environment environment;
     environment.sun.elevation = 0.7f;
-    m.begin(camera, environment, 64, 32);
+    m.start(camera, environment, 64, 32);
     render::MeshData cube = render::box({1, 1, 1}, {0.8f, 0.2f, 0.1f}, 0.4f);
     render::Material plain;
     check(m.wants(1, 0, plain), "a new mesh is wanted");
@@ -192,8 +192,8 @@ void mirror() {
     LocalLight lamp;
     lamp.position = {1, 2, 1};
     m.addLight(lamp);
-    m.end();
-    const World &w = m.world();
+    m.finish();
+    World w = m.world();
     check(w.meshCount() == 2 && w.instanceCount() == 2, "the mirror holds one mesh and one instance for each scene mesh");
     check(!m.wants(1, 0, plain), "an unchanged mesh is not wanted again");
     render::Material tinted = plain;
@@ -211,9 +211,9 @@ void mirror() {
     check(flags.y == 2 && flags.z == 1, "water lets shadow rays through and stays out of the guide raster");
     check(std::fabs(w.transform(m.instanceOf(1)).at(1, 3) - 0.5f) < 1e-5f, "the scene transform moves the mirrored instance");
     check(std::fabs(w.sun.direction.y - std::sin(0.7f)) < 1e-4f, "the scene sun becomes the traced sun");
-    m.begin(camera, environment, 64, 32);
+    m.start(camera, environment, 64, 32);
     m.place(1, at, true, true);
-    m.end();
+    m.finish();
     check(m.world().packedInstanceCount() == 1, "a scene mesh that is gone is hidden");
     float roughness = 0;
     render::TerrainPalette palette;

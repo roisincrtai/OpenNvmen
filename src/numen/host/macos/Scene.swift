@@ -77,6 +77,7 @@ public final class Scene {
     public var features = FeatureList()
     public var lights: [SceneLight] = []
     public var rendering = Rendering()
+    public var tracing = Tracing()
     public private(set) var meshes: [Mesh] = []
 
     public init() {}

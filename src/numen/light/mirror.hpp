@@ -22,15 +22,15 @@ public:
     Settings settings;
     float environmentScale = 1;
 
-    void begin(const render::Camera &camera, const render::Environment &environment, int width, int height);
+    void start(const render::Camera &camera, const render::Environment &environment, int width, int height);
     bool wants(std::uint64_t key, std::int64_t revision, const render::Material &material) const;
     void build(std::uint64_t key, std::int64_t revision, const render::MeshData &data, const render::Material &material, const render::TextureData *albedo,
                const render::TextureData *orm, const render::TextureData *emissive);
     void place(std::uint64_t key, const Transform &transform, bool visible, bool castsShadow);
     void addLight(const LocalLight &light);
-    void end();
+    void finish();
 
-    const World &world() const { return world_; }
+    World world() const { return world_; }
     World &edit() { return world_; }
     int meshes() const { return static_cast<int>(entries_.size()); }
     int instanceOf(std::uint64_t key) const;
