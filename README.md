@@ -1,3 +1,5 @@
+<p align="center"><b>Demo video:</b> <a href="https://youtu.be/EbJpajnu914?si=Ee2JR3I2vgwhMtOl">https://youtu.be/EbJpajnu914?si=Ee2JR3I2vgwhMtOl</a></p>
+
 <p align="center"><img src="logos/01.svg" alt="Open Numen" width="200"></p>
 
 # Open Numen
