@@ -151,3 +151,45 @@ FlowField toBase;
 toBase.build(map, {{60, 60}});
 Vec2 heading = toBase.sample(unitPosition);
 ```
+
+## Behaviour trees, utility and state machines
+
+`behaviour.hpp` (Swift module `NumenBehaviour`) decides what an agent does; the navigation above decides how it gets there.
+
+**Blackboard.** A `Blackboard` is the agent's memory: named `Value`s (numbers, flags, text, arrays, objects) read with `number`, `flag`, `text` or `find`. Its `version` changes on every write.
+
+**Nodes.** Every `BehaviourNode` is ticked and answers `Success`, `Failure` or `Running`. A node is entered on its first tick, updated each tick while it runs, and exited when it finishes or is aborted; an aborted node passes the abort down to the children it is running, so a branch that loses control stops cleanly (an animation is cancelled, a reservation released).
+
+- Composites: **`Sequence`** runs its children in order until one fails, **`Selector`** until one succeeds. With memory (the default) they resume at the running child; without it (`reactiveSequence`, `reactiveSelector`) they start again from the first child each tick and abort a running child once an earlier one changes its answer, so higher priorities, such as fleeing, break in at once. **`Parallel`** ticks all its children and succeeds when a given number succeed or fails when a given number fail.
+- Decorators: **`Inverter`**, **`ForceResult`** (succeed or fail whatever the child says), **`Repeat`** (a number of times or for ever, one run per tick), **`Retry`** (up to a number of attempts), **`Timeout`** (fail and abort after a time), **`Cooldown`** (not again until a time has passed), **`Guard`** (a condition checked every tick; the child is aborted the moment it fails).
+- Leaves: **`Action`** and **`Condition`** call the game's functions, **`Wait`** waits, **`SetValue`** writes to the blackboard and **`Compare`** checks a blackboard value (`==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`) against numbers, flags or text.
+
+**Utility.** A **`UtilitySelector`** scores each option every tick and runs the best one, aborting the one it was running. A score is built from **considerations**: an input (a blackboard key or a function) mapped from a range onto 0 to 1 and shaped by a **`Curve`** (linear, power, logistic, step, optionally inverted). The considerations are multiplied, with a make-up for their number so that options with more considerations are not punished for it, and weighted. **Inertia** keeps the current option until another beats it by a margin, so an agent does not flicker between two near choices.
+
+**State machines.** A `StateMachine` has named states, each with an optional behaviour (a tree of its own), enter and exit actions, and a final flag. Transitions go from a state, or from any state, to another, when a condition node succeeds, optionally only once the state's behaviour has succeeded, failed or finished, and only after a time in the state; higher priorities are tried first, and one transition is taken per update. A `MachineNode` puts a state machine inside a tree, and a state's behaviour can be a tree, so the two nest either way.
+
+**Data.** A `BehaviourRegistry` holds the game's actions, conditions and scorers by name, and builds trees and machines from JSON (comments and trailing commas are allowed), so designers can change behaviour without building the game. Each node is an object with a `type` and an optional `name`; a registered action or condition can be used as a type of its own, and its `args` object is passed to it. Subtrees are named under `trees` and used with `subtree`; a subtree that includes itself is refused. Mistakes come back as an `Error` that names the node.
+
+```json
+{
+  "trees": {"patrol": {"type": "repeat", "child": {"type": "followRoute", "args": {"route": "walls"}}}},
+  "root": {"type": "reactiveSelector", "children": [
+    {"type": "sequence", "children": [
+      {"type": "compare", "key": "health", "op": "<", "value": 25},
+      {"type": "flee"}]},
+    {"type": "utility", "inertia": 0.1, "options": [
+      {"score": {"considerations": [{"key": "noise", "curve": "logistic"}]}, "node": {"type": "investigate"}},
+      {"score": 0.2, "node": {"type": "subtree", "tree": "patrol"}}]}]}
+}
+```
+
+```cpp
+BehaviourRegistry registry;
+registry.action("flee", [&](BehaviourContext &c, const Value &) { return guard.flee(c) ? BehaviourStatus::Running : BehaviourStatus::Success; });
+registry.action("investigate", [&](BehaviourContext &c, const Value &) { return guard.investigate(c); });
+registry.action("followRoute", [&](BehaviourContext &c, const Value &args) { return guard.follow(args["route"].asString()); });
+auto brain = registry.load(guardJson);
+Blackboard memory;
+memory.set("health", guard.health);
+brain->tick(memory, dt);
+```
