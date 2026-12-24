@@ -34,6 +34,8 @@ void WaterLook::setBody(int index, Vec2 position, float radius, float strength) 
     bodies[static_cast<std::size_t>(index)] = {position, radius, strength};
 }
 
+void WaterLook::setImpact(int index, Vec2 position, float age, float strength) { setBody(index, position, -std::max(age, 0.0001f), strength); }
+
 Mat4 lightViewProjection(const Environment &environment, const Camera &camera, ClipDepth depth) {
     const Shadows &shadows = environment.shadows;
     Vec3 toward = environment.sun.direction();
@@ -118,9 +120,9 @@ void packFrame(const View &view, const Environment &environment, const WaterLook
             put(out, 1, 0, 1, 0);
         }
     }
-    const float rain[4] = {water.rainScale, water.rainRadius, water.rainCentre.x, water.rainCentre.y};
+    const float rain[5] = {water.rainScale, water.rainRadius, water.rainCentre.x, water.rainCentre.y, water.rainHeavy};
     for (int i = 0; i < kMaxWaves; ++i) {
-        const float extra = i < 4 ? rain[i] : 0.0f;
+        const float extra = i < 5 ? rain[i] : 0.0f;
         if (i < total) {
             const procedural::Wave &w = water.waves[static_cast<std::size_t>(i)];
             put(out, w.angularFrequency(), w.steepness, w.phase, extra);

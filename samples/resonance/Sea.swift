@@ -180,23 +180,29 @@ final class Sea {
             rain.strength = max(pour, 0.35)
             rain.centre = SIMD2(place.x, place.z - 4)
             rain.top = place.y + 14
-            rain.floor = place.y - 16
+            rain.floor = min(0.5, place.y - 3)
+            rain.splash = 2.6
             rain.ambient = SIMD3(0.05, 0.06, 0.075) + SIMD3(0.8, 0.88, 1) * 0.9 * flash
             scene.water.rainStrength = 1
             scene.water.rain = pour
+            scene.water.rainHeavy = min(pour, 1)
         case .Glow:
             scene.environment.sun = Sun(azimuth: .pi + 0.05, elevation: 0.004 + 0.1 * (1 - exp(-t / 55)))
             scene.water.rain = 0
+            scene.water.rainHeavy = 0
         case .SeaNoon:
             scene.environment.sun = Sun(azimuth: .pi + 0.7, elevation: 0.82)
             scene.water.rain = 0
+            scene.water.rainHeavy = 0
         case .SeaNight:
             scene.environment.sun = Sun(azimuth: .pi - 0.22, elevation: 0.27)
             scene.water.rain = 0
+            scene.water.rainHeavy = 0
         default:
             let late = here == .SeaDawn
             scene.environment.sun = Sun(azimuth: .pi + 0.16, elevation: late ? 0.13 + 0.004 * t : 0.085 - 0.0016 * t)
             scene.water.rain = 0
+            scene.water.rainHeavy = 0
         }
     }
 

@@ -6,7 +6,7 @@ enum Shading {
     static let types = """
     #define PI 3.14159265
     #define WAVES 32
-    #define BODIES 4
+    #define BODIES 16
 
     struct Frame {
         float4x4 viewProjection;
@@ -631,6 +631,29 @@ enum Shading {
                 slope += (d / max(r, 0.001)) * (sin(x * 34.0) * envelope);
             }
         }
+        float heavy = F.motion[4].w;
+        if (heavy > 0.0) {
+            float2 wide = at * 1.05;
+            float2 home = floor(wide / 1.6);
+            for (int j = -1; j <= 1; j++) {
+                for (int i = -1; i <= 1; i++) {
+                    float2 c = home + float2(float(i) + 311.0, float(j) - 173.0);
+                    float h1 = hash2(c);
+                    float h2 = hash2(c + float2(17.0, 59.0));
+                    float h3 = hash2(c + float2(83.0, 211.0));
+                    float beat = 1.5 + 0.9 * h2;
+                    float turn = F.eye.w / beat + h3;
+                    float age = fract(turn) * beat;
+                    float2 jump = float2(hash2(c + floor(turn) * 7.0), hash2(c - floor(turn) * 5.0));
+                    float2 d = wide - (c - float2(311.0, -173.0) + jump) * 1.6;
+                    float r = length(d);
+                    float x = r - age * 0.75;
+                    float life = max(1.0 - age / 1.5, 0.0);
+                    float train = exp(-x * x * (70.0 - 34.0 * age)) + 0.45 * exp(-r * r * 22.0) * exp(-age * 3.0);
+                    slope += (d / max(r, 0.001)) * (sin(x * (30.0 - 6.0 * age)) * train * life * (0.6 + 0.8 * h1) * 1.9 * heavy);
+                }
+            }
+        }
         float inside = F.motion[1].w > 0.0 ? 1.0 - smoothstep(F.motion[1].w - 0.5, F.motion[1].w + 0.5, length(at - float2(F.motion[2].w, F.motion[3].w))) : 1.0;
         return slope * (F.rain.y * inside);
     }
@@ -642,6 +665,15 @@ enum Shading {
             float4 b = F.bodies[i];
             float2 d = p - b.xy;
             float r = length(d);
+            if (b.z < 0.0) {
+                float age = -b.z;
+                float front = age * 1.15;
+                float x = r - front;
+                float spread = 0.1 + 0.16 * age;
+                float train = exp(-(x * x) / (2.0 * spread * spread)) + 0.5 * exp(-r * r * 5.0) * exp(-age * 2.2);
+                slope += (d / max(r, 0.001)) * (sin(x * 15.0 / (1.0 + 0.35 * age)) * train * b.w * exp(-age * 0.75) / (1.0 + 0.35 * r));
+                continue;
+            }
             float outside = max(r - b.z, 0.0);
             float k = 6.0 / max(b.z, 0.1);
             float envelope = exp(-outside / (b.z * 7.0)) * clamp(outside / (b.z * 0.4), 0.0, 1.0);

@@ -10,6 +10,7 @@ public final class Lettering: Feature {
         public var wind = SIMD2<Float>(0.75, 0.22)
         public var swirl: Float = 1
         public var brightness: Float = 1.25
+        public var flame: Float = 0
 
         public init() {}
     }
@@ -148,7 +149,7 @@ public final class Lettering: Feature {
             var rows = [Float](repeating: 0, count: EffectsShading.encounterRows * 4)
             rows[0] = Float(word.first); rows[1] = gain * word.style.brightness; rows[2] = Float(now.truncatingRemainder(dividingBy: 1000))
             rows[4] = Float(now - word.shown); rows[5] = Float(max(now - word.hidden, -1)); rows[6] = Float(word.style.forming); rows[7] = Float(word.style.leaving)
-            rows[8] = word.style.wind.x; rows[9] = word.style.wind.y; rows[10] = word.style.swirl
+            rows[8] = word.style.wind.x; rows[9] = word.style.wind.y; rows[10] = word.style.swirl; rows[11] = word.style.flame
             let block = context.bytes(rows.count * 4) { pointer in rows.withUnsafeBufferPointer { pointer.copyMemory(from: $0.baseAddress!, byteCount: rows.count * 4) } }
             context.draw(pipeline, vertexCount: word.count * 6, instanceCount: 1, bytes: [block], states: [state])
         }
@@ -192,7 +193,30 @@ public final class Lettering: Feature {
         float3 ember = float3(1.0, 0.36 + 0.2 * r4, 0.09) * (0.35 + light) * 1.5;
         o.colour = mix(b.xyz, ember, hot) * (strength * ENC(0).y);
         float pixel = 1.0 / F.viewport.y;
-        float size = max(a.z * (1.0 + 0.9 * hot * r3), 0.7 * pixel);
+        float grown = 1.0 + 0.9 * hot * r3;
+        float flame = ENC(2).w;
+        if (flame > 0.0) {
+            float breath = fxNoise3(float3(a.x * 11.0, time * 1.9, 3.0));
+            float bright = strength * ENC(0).y;
+            if (r4 < 0.62) {
+                float phase = fract(time * (0.9 + 1.1 * r3) + r1 * 13.0);
+                float tall = flame * max(0.62 + 0.75 * breath, 0.12) * (0.35 + 1.1 * r2 * r2);
+                float rise = phase * tall;
+                float height = a.y + rise;
+                float sway = 0.55 * sin(a.x * 46.0 + height * 60.0 - time * 8.0) + 1.1 * fxNoise3(float3(a.x * 20.0, height * 24.0 - time * 3.4, 7.0));
+                p += float2(sway * rise * 0.42, rise);
+                float3 burning = mix(float3(1.9, 1.25, 0.46), float3(1.5, 0.42, 0.06), smoothstep(0.0, 0.4, phase));
+                burning = mix(burning, float3(0.55, 0.05, 0.008), smoothstep(0.4, 1.0, phase));
+                o.colour = burning * (bright * smoothstep(0.0, 0.06, phase) * (1.0 - phase) * 0.85);
+                grown = 1.25 + 2.4 * sqrt(phase) * (1.0 - 0.6 * phase) * (1.0 + 0.5 * r1);
+            } else {
+                float lick = 0.5 + 0.5 * fxNoise3(float3(a.x * 26.0, a.y * 26.0 - time * 4.2, 1.0 + time * 0.6));
+                float3 core = mix(float3(1.35, 0.5, 0.08), float3(1.6, 1.2, 0.62), smoothstep(0.15, 0.75, lick));
+                o.colour = mix(core, core * (0.35 + light), 0.35) * (bright * (0.75 + 0.6 * lick));
+            }
+            o.colour *= 1.0 / (1.0 + 0.25 * hot);
+        }
+        float size = max(a.z * grown, 0.7 * pixel);
         o.colour *= (a.z * a.z) / (size * size) * (1.0 + hot);
         float2 at = (p + o.corner * size) * (2.0 * F.forward.w);
         o.world = F.eye.xyz + (F.forward.xyz + F.right.xyz * at.x + F.up.xyz * at.y) * 4.0;

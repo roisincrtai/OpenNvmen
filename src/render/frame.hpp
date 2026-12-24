@@ -12,9 +12,9 @@
 namespace numen::render {
 
 inline constexpr int kMaxWaves = 32;
-inline constexpr int kMaxBodies = 4;
+inline constexpr int kMaxBodies = 16;
 inline constexpr int kFrameFloats = kBaseFrameFloats + kRenderingFloats;
-static_assert(kBaseFrameFloats == 140 + kMaxWaves * 8);
+static_assert(kBaseFrameFloats == 124 + kMaxBodies * 4 + kMaxWaves * 8);
 inline constexpr int kDrawFloats = 88;
 inline constexpr int kPreviousModelOffset = 68;
 
@@ -42,6 +42,7 @@ struct WaterLook {
     float rainScale = 1;
     float rainRadius = 0;
     Vec2 rainCentre;
+    float rainHeavy = 0;
     float gusts = 0;
     float gustScale = 0.012f;
     Vec2 wind{3, 1};
@@ -50,6 +51,7 @@ struct WaterLook {
     std::vector<Body> bodies;
 
     void setBody(int index, Vec2 position, float radius, float strength);
+    void setImpact(int index, Vec2 position, float age, float strength);
 };
 
 struct View {
