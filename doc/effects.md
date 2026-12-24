@@ -6,7 +6,7 @@ The effects module, `src/numen/effects` (library `numen_effects`), computes natu
 
 | Header | Contents |
 |---|---|
-| `effects/particles.hpp` | `Emitter`: stateless particles. A particle's position, speed, size and colour are a closed-form function of its slot and the time, so any instant can be drawn without simulation and a paused frame is exact. Point, sphere, disc, box and line shapes; cones and rims; gravity, drag, wind and turbulence; one-shot bursts, timed windows, moving emitters, wrapped boxes that follow the camera for snow and rain; additive or lit alpha blending |
+| `effects/particles.hpp` | `Emitter`: stateless particles. A particle's position, speed, size and colour are a closed-form function of its slot and the time, so any instant can be drawn without simulation and a paused frame is exact. Point, sphere, disc, box and line shapes; cones and rims; gravity, drag, wind and turbulence; one-shot bursts, timed windows, moving emitters, wrapped boxes that follow the camera for snow and rain; additive or lit alpha blending; `System`: particles with lasting GPU state, simulated each frame (see Particle systems below) |
 | `effects/volume.hpp` | `Volume`: ellipsoid, plume and tower forms filled with 3D value noise; billowing, drift, swirl, lean, glow from below and lightning flashes; slab entry and transmittance for ray marching |
 | `effects/lightning.hpp` | `bolt()`: a forked bolt by midpoint displacement with branches; `boltMesh()`; `strike()` and `flicker()` for a repeatable strike schedule |
 | `effects/flow.hpp` | `downhill()`: a lava or water path that follows the slope of a heightfield with inertia and meander; `ribbon()`: a draped ribbon along it |
@@ -40,3 +40,101 @@ Constant rows bind at buffer 3 (Metal) or uniform block `FeatureBlock0` (OpenGL)
 A step (`step(state, function:, bytes:, reads:, items:)`) sees the frame constants (buffer 1 or `FrameBlock`), the depth of the last frame (texture 5 or `featureDepth`) and up to three other states it only reads (buffers 5 to 7, or `state1` to `state3`). Each item writes only its own entry, so Metal stepping in place and OpenGL stepping into the second buffer agree. `items` runs the step over the first items only; the rest keep their values.
 
 `target(name, format:, scale:)` keeps an offscreen picture by name (`r32Float` or `rgba16Float`, the picture's size times `scale`). `draw(pipeline, into:, clear:, ...)` draws into it in the `offscreen` slot, with no depth. Any draw can read up to four targets through `textures:`, at texture 7 onwards (Metal, vertex and fragment) or `featureTexture0` to `featureTexture3` (OpenGL). The `minimum` blend keeps the smaller value, for nearest depth splats.
+
+## Particle systems
+
+`Emitter` particles are closed-form and cost nothing to keep, but they cannot react to anything. A `System` keeps every particle in GPU state and steps it each frame, so particles can be born and die at any time, feel force fields, hit the scene and each other, and spawn other particles. The Swift feature is `ParticleSystems([system, ...])`; a program changes a system's emitter (`systems[i].source.origin`) as it likes and calls `burst(i, count)` for one-off bursts.
+
+```swift
+var sparks = ParticleSystem(Emitter())
+sparks.capacity = 20000
+sparks.rate = 3000
+sparks.source.origin = numen.Vec3(x: 0, y: 1.2, z: 0)
+sparks.source.speed = 9
+sparks.source.lifetime = 1.4
+sparks.sprite = .Spark
+sparks.shutter = 1.0 / 60
+var wall = numen.effects.Collider()
+wall.kind = .Plane
+wall.position = numen.Vec3(x: 0, y: 0, z: -2)
+wall.normal = numen.Vec3(x: 0, y: 0, z: 1)
+sparks.addCollider(wall)
+sparks.response.bounce = 0.35
+sparks.addColour(0, numen.Vec4(x: 9, y: 5, z: 1.5, w: 1))
+sparks.addColour(1, numen.Vec4(x: 0.8, y: 0.1, z: 0, w: 0))
+scene.features.append(ParticleSystems([sparks]))
+```
+
+### State and spawning
+
+Each particle is sixteen floats: position and age, velocity and lifetime, rotation, spin, a seed and a size factor, and the frames of its last death and collision with two values the interactions use (density and the PBF multiplier for fluids, the depth of smoke toward the sun). A negative age marks a free slot.
+
+Slots form a ring. `advance()` turns the system's rate (or the emitter's count over its lifetime) into a whole number of particles per frame, carrying the fraction to the next frame, and adds pending bursts; the new particles take the slots after the last frame's, so a system holds up to `capacity` particles and a full ring recycles its oldest. Each new particle is placed along the emitter's path during the frame and pre-aged by its share of the frame, so fast emitters leave smooth trails. The emitter's shape, cone, rim, speed, lifetime, sizes, colours, gravity, drag and wind all carry over from `Emitter`; its windows, wrapping and moving origin belong to the closed form only. Every random number is the same `random(seed, slot, cycle, channel)` hash as the closed form.
+
+### Forces
+
+Up to six `ForceField`s act besides gravity, drag toward the wind, and the emitter's turbulence (curl noise of strength `turbulence` at `turbulenceRate` cycles per metre):
+
+| Kind | Acts as |
+|---|---|
+| `Attractor` | pull of `strength` / (r² + `scale`²)^(`falloff`/2) toward its position; negative strength repels |
+| `Vortex` | swirl of `strength` around `axis` through its position, an inward pull of `scale` times that, and a lift of `rate` along the axis |
+| `Noise` | curl-noise acceleration of `strength`, `scale` cycles per metre, drifting at `rate`; free of divergence, so it stirs without bunching |
+| `Wind` | inside the box of half size `extent`, pulls velocity toward `axis` times `strength` at `scale` per second |
+| `Drag` | slows particles by `strength` per second inside `radius` |
+
+Fields with a finite `radius` fade out over its last fifth (boxes over a border `radius` wide). Particles are moved by semi-implicit Euler, which keeps orbits and bounces stable.
+
+### Collisions
+
+Up to eight `Collider`s (`Plane`, `Sphere`, `Box`, and `InsideSphere` and `InsideBox` that keep particles in), the emitter's floor height, a baked `DistanceGrid` (`bake()` of spheres, boxes, capsules, tori and cylinders, joined smoothly or carved), and, with `depthCollision`, the scene as the camera last saw it: the particle is projected into the previous frame's depth, and if it lies less than `depthThickness` behind the surface, the surface normal is rebuilt from the neighbouring depth pixels. `radius` keeps particles that far off every surface. The `Response` sets the share of speed kept off the surface (`bounce`), the share lost along it (`friction`), the chance to stay where it hit (`stick`), and whether it dies (`kill`).
+
+### Look over life
+
+Colour follows up to four keys (`addColour(time, rgba)`), size up to four (`addSize(time, size)`), both over the share of life lived; without keys the emitter's start and end colours and sizes apply. Particles start at a random angle within `rotation` and turn at `spin` (with `spinSpread`). The emitter's `stretch` stretches a particle along its velocity; `shutter` instead smears it over the distance it covers in that time, dimming it by the same amount, for motion-blurred sparks.
+
+| Sprite | Look |
+|---|---|
+| `Round` | soft disc |
+| `Smoke` | a turning puff of fractal noise with its own bumped normal |
+| `Spark` | a hot white core in a coloured glow |
+| `Droplet` | a little sphere that reflects the sky and the sun, with Fresnel |
+| `Dust` | a soft gaussian mote |
+
+Lit particles (`source.lit`) take the sun through a Henyey-Greenstein phase, sky light from above and below, and up to four `PointLight`s. With `shadow` above zero, smoke shades itself: each particle counts the particles in the eight grid cells toward the sun and dims by that depth. `soft` fades particles that come within that distance of the scene behind them. Alpha systems (`source.blend = .Alpha`) set `sorted` to be drawn from the farthest to the nearest.
+
+### Sub-emitters
+
+A system whose `sub.trigger` is `Death` or `Collision` spawns only from its `sub.parent` (an earlier system of the same feature): each parent slot owns `perParent` child slots, which start where the parent died or hit, with `inherit` of its velocity, their cone around its direction when `align` is set.
+
+### Interactions
+
+All three use the same uniform hash grid, rebuilt each frame: a key per particle (its hashed cell and index), a bitonic sort of the keys, a table with each cell's first and last sorted key, and a sorted copy of the particles.
+
+| `interaction` | Method |
+|---|---|
+| `Fluid` | position-based fluids (Macklin and Müller): particles are moved by the outside forces, then `iterations` passes each compute density and the constraint multiplier (poly6 and spiky kernels of radius `fluid.radius`, mass from a rest spacing of half the radius) and move every particle by the combined corrections, with artificial pressure against clumping, colliding as they go; velocity comes from the change in position, smoothed by XSPH viscosity |
+| `Gravity` | direct summation over all pairs, with `softening`; forces are equal and opposite, so momentum is conserved exactly and semi-implicit Euler keeps the energy bounded |
+| `Flock` | boids: separation inside `spacing`, alignment and cohesion within `radius`, a pull home outside `homeRadius`, and speeds held between `minSpeed` and `maxSpeed` |
+
+### Fluid surface
+
+A fluid with `fluid.surface` set is drawn as one liquid surface instead of particles, in screen space. In the `offscreen` slot each particle is splatted as a sphere of its size: the nearest distance into one target (the `minimum` blend) and the summed depth through the spheres into another (the thickness). The distance is smoothed by two passes of a separable bilateral blur, across and down, whose width follows the particle size on screen and which keeps edges between near and far water (`smoothing` scales it). In the `post` slot the surface normal is rebuilt from the smoothed distances, and the picture behind is bent by the normal times `refraction` and the thickness, dimmed by Beer-Lambert absorption (`absorption` per metre, per channel), with light scattered inside the water (`tint`), Schlick Fresnel reflection of the sky and a sharp sun highlight; scene geometry in front of the water hides it. Give the system a size near the fluid's rest spacing.
+
+### Passes
+
+| Pass | Kernel | Writes | Reads |
+|---|---|---|---|
+| spawn, age, forces, collisions | `fx_sys_update` | particles | parent, -, distance grid |
+| grid keys, bitonic steps, cell table, sorted copy | `fx_sys_cellkeys`, `fx_sys_sort`, `fx_sys_cells`, `fx_sys_gather` | keys, keys, cells, sorted particles | particles; keys; sorted keys; particles and keys |
+| fluid density, fluid correction (repeated), velocity | `fx_sys_lambda`, `fx_sys_delta`, `fx_sys_final` | sorted particles, other sorted copy, particles | cells; sorted copy, cells, grid; solved copy, cells, keys |
+| gravity | `fx_sys_copy`, `fx_sys_gravity` | copy, particles | particles; copy |
+| flocking | `fx_sys_flock` | particles | sorted copy, cells, grid |
+| self-shadow | `fx_sys_shadow` | particles | cells |
+| depth order | `fx_sys_depthkeys`, `fx_sys_sort` | draw keys | particles; draw keys |
+| fluid surface | `fx_sys_splat_depth`, `fx_sys_splat_thickness`, `fx_sys_blur_across`, `fx_sys_blur_down`, `fx_sys_surface` | distance, thickness, smoothed, distance, picture | particles; particles; distance; smoothed; distance, thickness, picture, depth |
+
+Every pass writes only its own items and reads others only from states it does not write, so the Metal kernels and the OpenGL transform-feedback steps compute the same thing. A bitonic sort of n keys takes log n (log n + 1) / 2 passes, so grid and depth sorting suit systems of tens of thousands; systems without interactions or sorting take one pass and run to millions.
+
+`Simulation` runs the same passes on the processor in the same order with the same random numbers. The tests in `tests/effects/particles_tests.cpp` check it: spawn counts and ring recycling, deaths, falling and terminal speeds, orbits in an attractor, curl noise without divergence, every collider and response, a baked torus, depth collisions, sort order, self-shadowing, a settled tank of fluid at its rest density, energy and momentum under mutual gravity, and a flock that lines up.
+
