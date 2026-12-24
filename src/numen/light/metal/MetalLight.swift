@@ -35,6 +35,9 @@ public final class MetalLight {
     public let queue: MTLCommandQueue
     public let hardwareSupported: Bool
     public var hardware: Bool
+    public var timeRender: ((MTLRenderPassDescriptor, String) -> Void)?
+    public var timeCompute: ((MTLComputePassDescriptor, String) -> Void)?
+    private var stage = "trace"
     public private(set) var gpuMilliseconds: Double = 0
     public private(set) var width = 0
     public private(set) var height = 0
@@ -330,7 +333,7 @@ public final class MetalLight {
 
     private func run(_ commands: MTLCommandBuffer, _ name: String, hardware: Bool = false, scene: Bool = false, textures names: [String],
                      constants: [(Int, [Float])] = [], integers: [(Int, Int32)] = [], extra: [(Int, MTLTexture)] = [], size: (Int, Int)? = nil) {
-        guard let state = pipeline(name, hardware: hardware), let encoder = commands.makeComputeCommandEncoder() else { return }
+        guard let state = pipeline(name, hardware: hardware), let encoder = computeEncoder(commands) else { return }
         if scene { bindScene(encoder, hardware: hardware) } else { encoder.setBuffer(slot.buffers[6], offset: 0, index: 6) }
         for (i, name) in names.enumerated() { encoder.setTexture(texture(name), index: i) }
         for (index, value) in extra { encoder.setTexture(value, index: index) }
@@ -341,6 +344,13 @@ public final class MetalLight {
         }
         dispatch(encoder, state, width: size?.0 ?? width, height: size?.1 ?? height)
         encoder.endEncoding()
+    }
+
+    private func computeEncoder(_ commands: MTLCommandBuffer) -> MTLComputeCommandEncoder? {
+        guard let timeCompute else { return commands.makeComputeCommandEncoder() }
+        let pass = MTLComputePassDescriptor()
+        timeCompute(pass, stage)
+        return commands.makeComputeCommandEncoder(descriptor: pass)
     }
 
     private func rasterize(_ world: World, _ commands: MTLCommandBuffer) {
@@ -358,6 +368,7 @@ public final class MetalLight {
         pass.depthAttachment.loadAction = .clear
         pass.depthAttachment.clearDepth = 1
         pass.depthAttachment.storeAction = .dontCare
+        timeRender?(pass, stage)
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         encoder.setRenderPipelineState(state)
         encoder.setDepthStencilState(depthState)
@@ -573,6 +584,7 @@ public final class MetalLight {
         pass.depthAttachment.loadAction = .clear
         pass.depthAttachment.clearDepth = 1
         pass.depthAttachment.storeAction = .dontCare
+        timeRender?(pass, stage)
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         encoder.setRenderPipelineState(state)
         encoder.setDepthStencilState(depthState)
@@ -621,6 +633,7 @@ public final class MetalLight {
         geometry = world.geometryVersion()
         let flags = (data[31 * 4], data[31 * 4 + 1], data[31 * 4 + 2], data[31 * 4 + 3])
         guard let sky = environment ?? cube() else { return nil }
+        stage = "trace.gbuffer"
         rasterize(world, commands)
         run(commands, "fillKernel", textures: ["white"], constants: [(11, [1, 1, 1, 1])])
         let probeRays = (Int(numen.light.kProbeRays), Int(numen.light.kProbeCount))
@@ -629,6 +642,7 @@ public final class MetalLight {
         _ = sized("probesNext", probeTexels.0, probeTexels.1, .rgba32Float)
         _ = sized("probeRays", probeRays.0, probeRays.1, .rgba32Float)
         if flags.2 > 0.5 {
+            stage = "trace.probes"
             if !probesValid {
                 run(commands, "fillKernel", textures: ["probes"], constants: [(11, [0, 0, 0, 0])], size: probeTexels)
                 probesValid = true
@@ -638,11 +652,13 @@ public final class MetalLight {
             run(commands, "probeUpdateKernel", hardware: useHardware, scene: true, textures: ["probeRays", "probes", "probesNext"], size: probeTexels)
             swap("probes", "probesNext")
         }
+        stage = "trace.rays"
         run(commands, "traceKernel", hardware: useHardware, scene: true, textures: ["g0", "g1", "g3", "probes"],
             extra: [(4, sky), (5, texture("t.shade")), (6, texture("t.indirect")), (7, texture("t.reflection")), (8, texture("t.weights"))])
         let denoise = data[30 * 4] > 0.5
         var shade = "t.shade", indirect = "t.indirect", reflection = "t.reflection"
         if denoise {
+            stage = "trace.denoise"
             if flags.0 > 0.5 || flags.1 > 0.5 { shade = denoiseSignal(commands, "t.shade", passes: 3) }
             if flags.2 > 0.5 { indirect = denoiseSignal(commands, "t.indirect", passes: 4) }
             if flags.3 > 0.5 { reflection = denoiseSignal(commands, "t.reflection", passes: 2) }
@@ -653,6 +669,7 @@ public final class MetalLight {
             traceHistory = false
         }
         let lowG0 = denoise ? "pg0" : "g0", lowG1 = denoise ? "pg1" : "g1"
+        stage = "trace.resolve"
         rasterizeGuide(world, commands, width: fullWidth, height: fullHeight)
         let outShade = sized("out.shade", fullWidth, fullHeight, .rgba16Float)
         let outIndirect = sized("out.indirect", fullWidth, fullHeight, .rgba16Float)
@@ -676,12 +693,14 @@ public final class MetalLight {
     }
 
     public func encodePath(_ world: World, commands: MTLCommandBuffer, into target: MTLTexture) {
+        stage = "trace.path"
         encode(world, commands: commands)
         guard let linear, let state = linearBlit(target.pixelFormat) else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = target
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
+        timeRender?(pass, stage)
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         encoder.setRenderPipelineState(state)
         encoder.setFragmentTexture(linear, index: 0)

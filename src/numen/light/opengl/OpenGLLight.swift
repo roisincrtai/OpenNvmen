@@ -3,6 +3,7 @@ import NumenLightCore
 import OpenGL.GL3
 
 public final class OpenGLLight {
+    public var mark: ((String) -> Void)?
     public private(set) var width = 0
     public private(set) var height = 0
     public private(set) var milliseconds: Double = 0
@@ -552,6 +553,7 @@ public final class OpenGLLight {
         let flags = (values[31 * 4], values[31 * 4 + 1], values[31 * 4 + 2], values[31 * 4 + 3])
         rasterize(world)
         fill("white", [1, 1, 1, 1])
+        mark?("trace.gbuffer")
         let rays = (Int(numen.light.kProbeRays), Int(numen.light.kProbeCount))
         let texels = (Int(numen.light.kProbeTexels), Int(numen.light.kProbeCount))
         _ = sized("probes", texels.0, texels.1, GL_RGBA32F)
@@ -565,9 +567,11 @@ public final class OpenGLLight {
             pass(.ProbeRays, world, inputs: [("probes", "probes")], outputs: ["probeRays"], size: rays, cube: environment)
             pass(.ProbeUpdate, world, inputs: [("rays", "probeRays"), ("previous", "probes")], outputs: ["probesNext"], size: texels)
             swap("probes", "probesNext")
+            mark?("trace.probes")
         }
         pass(.Trace, world, inputs: [("g0", "g0"), ("g1", "g1"), ("g3", "g3"), ("probes", "probes")],
              outputs: ["t.shade", "t.indirect", "t.reflection", "t.weights"], banded: true, cube: environment)
+        mark?("trace.rays")
         let denoise = values[30 * 4] > 0.5
         var shade = "t.shade", indirect = "t.indirect", reflection = "t.reflection"
         if denoise {
@@ -577,6 +581,7 @@ public final class OpenGLLight {
             swap("g0", "pg0")
             swap("g1", "pg1")
             traceHistory = true
+            mark?("trace.denoise")
         } else {
             traceHistory = false
         }
@@ -588,6 +593,7 @@ public final class OpenGLLight {
         pass(.Resolve, world, inputs: [("guideFull", "full.guide"), ("g0", lowG0), ("g1", lowG1), ("shade", shade), ("indirect", indirect),
                                        ("reflection", reflection), ("weights", "t.weights")],
              outputs: ["out.shade", "out.indirect", "out.reflection"], size: (fullWidth, fullHeight))
+        mark?("trace.resolve")
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
         return Traced(shade: outShade, indirect: outIndirect, reflection: outReflection)
     }
@@ -599,6 +605,7 @@ public final class OpenGLLight {
         glReadBuffer(GLenum(GL_COLOR_ATTACHMENT0))
         glBindFramebuffer(GLenum(GL_DRAW_FRAMEBUFFER), target)
         glBlitFramebuffer(0, 0, GLsizei(width), GLsizei(height), 0, 0, GLsizei(w), GLsizei(h), GLbitfield(GL_COLOR_BUFFER_BIT), GLenum(GL_NEAREST))
+        mark?("trace.path")
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
     }
 }

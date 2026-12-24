@@ -134,6 +134,14 @@ public final class MetalSceneTrace {
     private let light: MetalLight
     private let mirror = SceneMirror()
     public var cpuMilliseconds: Double { mirror.milliseconds }
+    public var timeRender: ((MTLRenderPassDescriptor, String) -> Void)? {
+        get { light.timeRender }
+        set { light.timeRender = newValue }
+    }
+    public var timeCompute: ((MTLComputePassDescriptor, String) -> Void)? {
+        get { light.timeCompute }
+        set { light.timeCompute = newValue }
+    }
 
     public init?(device: MTLDevice) {
         guard let made = MetalLight(device: device) else { return nil }
@@ -163,6 +171,10 @@ public final class OpenGLSceneTrace {
     private let light: OpenGLLight
     private let mirror = SceneMirror()
     public var cpuMilliseconds: Double { mirror.milliseconds }
+    public var mark: ((String) -> Void)? {
+        get { light.mark }
+        set { light.mark = newValue }
+    }
 
     public init?() {
         guard let made = OpenGLLight() else { return nil }
