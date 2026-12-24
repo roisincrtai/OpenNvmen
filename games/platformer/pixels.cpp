@@ -1,6 +1,7 @@
 #include "pixels.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <thread>
@@ -87,6 +88,39 @@ void frameNormals(Atlas &atlas, int index, float lift, float detail) {
         }
 }
 
+}
+
+void blurFrame(Atlas &atlas, int index, int radius) {
+    if (index < 0 || index >= atlas.frames() || radius <= 0) return;
+    const numen::render::AtlasFrame &f = atlas.frame(index);
+    numen::procedural::Image &image = atlas.image();
+    int w = f.width, h = f.height;
+    if (w < 2 || h < 2) return;
+    std::size_t n = static_cast<std::size_t>(w * h);
+    std::array<std::vector<float>, 4> channel;
+    for (auto &c : channel) c.resize(n);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            Rgba c = image.at(f.x + x, f.y + y);
+            std::size_t i = static_cast<std::size_t>(y * w + x);
+            channel[0][i] = c.r * c.a;
+            channel[1][i] = c.g * c.a;
+            channel[2][i] = c.b * c.a;
+            channel[3][i] = c.a;
+        }
+    int r = std::max(1, radius / 2);
+    for (auto &c : channel)
+        for (int pass = 0; pass < 3; ++pass) c = boxBlur(c, w, h, r);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            std::size_t i = static_cast<std::size_t>(y * w + x);
+            float a = channel[3][i];
+            if (a <= 0.0001f) {
+                image.set(f.x + x, f.y + y, {0, 0, 0, 0});
+                continue;
+            }
+            image.set(f.x + x, f.y + y, {channel[0][i] / a, channel[1][i] / a, channel[2][i] / a, a});
+        }
 }
 
 void normals(Atlas &atlas, const float *relief, int count, float detail) {

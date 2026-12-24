@@ -318,6 +318,8 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"step", "0.8"});
     Image cave = p.shot("cave");
     check(!cave.empty(), "the cave can be pictured");
+    p.ask({"step", "2.2"});
+    keepPicture(numen, p.session, "platformer-cave", graphics);
 
     p.ask({"level", "1"});
     p.ask({"key", "down", "right"});
@@ -337,7 +339,6 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"key", "down", "right", "shift"});
     p.ask({"step", "1.5"});
     Image first = p.shot("first");
-    keepPicture(numen, p.session, "platformer", graphics);
     Image same = p.shot("same");
     p.ask({"key", "release"});
     p.ask({"level", "1"});
@@ -351,6 +352,9 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"step", "0.5"});
     check(compare(first, p.shot("later")).mean > 1, "the picture changes as the game steps on");
     p.ask({"key", "release"});
+    p.ask({"level", "1"});
+    p.ask({"step", "3"});
+    keepPicture(numen, p.session, "platformer", graphics);
 
     check(p.ask({"key", "down", "nosuchkey"}).status == 1, "an unknown key is an error");
     check(p.ask({"step", "-1"}).status == 1, "a negative step is an error");
@@ -385,6 +389,8 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(number(keep.out, "torches").value_or(0) >= 4, "the ruin is lit by torches: " + keep.out);
     p.ask({"step", "0.8"});
     check(!p.shot("ruin").empty(), "the ruin by night can be pictured");
+    p.ask({"step", "2.2"});
+    keepPicture(numen, p.session, "platformer-ruin", graphics);
     check(p.ask({"finish"}).status == 0 && p.phase() == "cleared", "finish clears the last level");
     p.ask({"step", "3.5"});
     check(p.phase() == "ending", "clearing the last level shows the ending: " + p.phase());

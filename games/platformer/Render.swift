@@ -66,14 +66,23 @@ final class Renderer {
     var endCamera = Camera2D()
     var width: Float = 16
 
-    init(_ canvas: Canvas, sprites: Int, themes: [Int], sceneries: [Int], map mapTexture: Int, normals: (Int, [Int], [Int])) {
+    let themeSlot: Slot
+    let scenerySlot: Slot
+    var painted = Theme.forest
+    var firstFrame = true
+
+    init(_ canvas: Canvas, sprites slot: Slot, theme: Slot, scenery: Slot, map mapTexture: Int) {
         self.canvas = canvas
+        let sprites = slot.colour
         spriteTexture = sprites
-        themeTextures = themes
-        sceneryTextures = sceneries
-        spriteNormals = normals.0
-        themeNormals = normals.1
-        sceneryNormals = normals.2
+        themeSlot = theme
+        scenerySlot = scenery
+        themeTextures = Array(repeating: theme.colour, count: Theme.allCases.count)
+        sceneryTextures = Array(repeating: scenery.colour, count: Theme.allCases.count)
+        spriteNormals = slot.normals
+        themeNormals = Array(repeating: theme.normals, count: Theme.allCases.count)
+        sceneryNormals = Array(repeating: scenery.normals, count: Theme.allCases.count)
+        let themes = themeTextures, sceneries = sceneryTextures
         mask = ShadowMask(canvas)
         sky = canvas.layer(sprites)
         farGlow = canvas.layer(sprites, blend: .additive)
@@ -99,7 +108,25 @@ final class Renderer {
 
     func tile(_ layer: CanvasLayer, _ theme: Theme, _ s: Sprite) { layer.batch.add(themeAtlas, s) }
 
+    func paint(_ theme: Theme) {
+        guard painted != theme else { return }
+        let started = Date()
+        let canvas = self.canvas, themeSlot = self.themeSlot, scenerySlot = self.scenerySlot
+        DispatchQueue.concurrentPerform(iterations: 2) { job in
+            if job == 0 {
+                var a = paintThemeArt(theme)
+                _ = upload(canvas, &a.sheet, detail: 3, into: themeSlot)
+            } else {
+                var a = paintScenery(theme)
+                _ = upload(canvas, &a.sheet, detail: 2, into: scenerySlot)
+            }
+        }
+        painted = theme
+        note(String(format: "platformer: painted the %@ in %.2f s", String(describing: theme), Date().timeIntervalSince(started)))
+    }
+
     func use(_ theme: Theme) {
+        paint(theme)
         guard atlasTheme != theme.rawValue else { return }
         themeAtlas = scenes[theme.rawValue].sheet.atlas
         atlasTheme = theme.rawValue
@@ -129,6 +156,12 @@ final class Renderer {
 
     func lit(_ p: V2, _ base: Rgba) -> Rgba { base }
 
+    func strata(_ x: Float, _ y: Float) -> Float {
+        let band = noise1(y * 0.55 + noise1(x * 0.08, 7) * 1.6, 13)
+        let patch = noise1(x * 0.21 + y * 0.13, 29)
+        return 0.84 + 0.2 * band + 0.1 * patch
+    }
+
     func flyPosition(_ f: Firefly, _ t: Float) -> V2 {
         v(f.base.x + sin(t * f.speed + f.phase) * 1.6 + sin(t * f.speed * 2.3) * 0.4, f.base.y + sin(t * f.speed * 1.4 + f.phase * 2) * 0.8)
     }
@@ -155,7 +188,7 @@ final class Renderer {
     func light(_ theme: Theme, _ camera: Camera2D, _ aspect: Float, level: Bool) {
         let c = camera.centre
         let (ambient, sun) = skyLight(theme, c, far: false)
-        let near = lamps.sorted { len(sub($0.position, c)) < len(sub($1.position, c)) }.prefix(CanvasLayer.maximumLights - 1)
+        let near = lamps.sorted { len(sub($0.position, c)) < len(sub($1.position, c)) }.prefix(11)
         let lights = [sun] + near.map { lamp in
             pointLight(lamp.position, lamp.colour, height: lamp.radius * 0.16, radius: lamp.radius, flat: lamp.strength * 0.8, distance: lamp.radius * 0.2, size: 0.3)
         }
@@ -164,8 +197,12 @@ final class Renderer {
         for layer in [back, ground, actors, dust, water] {
             layer.ambient = ambient
             layer.lights = lights
-            layer.shadows = shadows
+            layer.shadows = nil
         }
+        ground.shadows = shadows
+        actors.shadows = shadows
+        back.lights = Array(lights.prefix(7))
+        dust.lights = Array(lights.prefix(7))
         back.ambient = (ambient.0 * 0.88, ambient.1 * 0.88, ambient.2 * 0.9)
         back.normals = themeNormals[theme.rawValue]
         ground.normals = themeNormals[theme.rawValue]
@@ -201,6 +238,10 @@ final class Renderer {
     }
 
     func draw(_ aspect: Float) {
+        if firstFrame {
+            firstFrame = false
+            note(String(format: "platformer: first frame drawn %.2f s after launch", Date().timeIntervalSince(launched)))
+        }
         width = 9 * aspect
         for layer in worldLayers + [shade, map, hud] { layer.batch.clear() }
         map.visible = game.phase == .map
@@ -379,7 +420,7 @@ final class Renderer {
                 let centre = v(x + 0.5, y + 0.5)
                 switch game.cells[i] {
                 case .solid:
-                    let k = darkening[Int(game.depth[i])]
+                    let k = darkening[Int(game.depth[i])] * strata(x, y)
                     tile(ground, theme, sprite(game.tileFrames[i], v(x, y), v(1.002, 1.002), pivot: v(0, 0), colour: lit(centre, scaled(look.ambient, k))))
                 case .oneWay:
                     tile(ground, theme, sprite(scene.plank, v(x, y + 0.5), v(1.002, 0.5), pivot: v(0, 0), colour: lit(centre, look.ambient)))
@@ -405,6 +446,13 @@ final class Renderer {
                     break
                 }
             }
+        }
+        for (at, kind, flip, depth) in game.soil where at.x > low.x - 1.5 && at.x < high.x + 1.5 && at.y > low.y - 1.5 && at.y < high.y + 1.5 {
+            let k = darkening[min(Int(depth), darkening.count - 1)] * strata(at.x, at.y)
+            tile(ground, theme, sprite(scene.soil[kind], at, v(2, 1.4), pivot: v(0.5, 0.5), flip: flip, colour: scaled(look.ambient, k)))
+        }
+        for (at, left) in game.lips where at.x > low.x - 1 && at.x < high.x + 1 && at.y > low.y - 1 && at.y < high.y + 1 {
+            tile(ground, theme, sprite(scene.lip, at, v(0.8, 1.0), pivot: v(left ? 0.625 : 0.375, 0.9), flip: left, colour: look.ambient))
         }
         for m in game.movers where m.box.high.x > low.x && m.box.low.x < high.x {
             let at = v(m.box.low.x, m.box.high.y - 0.6)

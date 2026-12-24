@@ -5,7 +5,7 @@ target_compile_features(platformer_pixels PUBLIC cxx_std_20)
 target_compile_options(platformer_pixels PRIVATE -Wall -Wextra -Wpedantic -O2)
 
 add_executable(numen_platformer MACOSX_BUNDLE main.swift Basics.swift Fox.swift Creatures.swift Levels.swift Terrain.swift Backdrops.swift Props.swift Map.swift
-    Game.swift Sound.swift Render.swift Texture.swift Lighting.swift)
+    Game.swift Sound.swift Render.swift Texture.swift Lighting.swift Typeface.swift Foliage.swift)
 set_target_properties(numen_platformer PROPERTIES OUTPUT_NAME Platformer
     MACOSX_BUNDLE_BUNDLE_NAME "Platformer"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.opennumen.games.platformer"

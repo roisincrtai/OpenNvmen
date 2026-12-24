@@ -77,34 +77,6 @@ func paintMushroom(_ d: inout Drawing, _ squeeze: Float) {
     d.ellipse(v(0.38, capTop + 0.11), v(0.14, 0.04), -0.15, Paint(alpha(white, 0.22)))
 }
 
-func paintLetter(_ d: inout Drawing, _ c: Character, _ fillPaint: Paint, _ outline: Rgba, at origin: V2, height: Float, weight: Float) {
-    let u = height / 6
-    func line(_ pts: [(Float, Float)], _ r: Float, _ p: Paint) { d.path(pts.map { v(origin.x + $0.0 * u, origin.y + $0.1 * u) }, r, p) }
-    func dotAt(_ x: Float, _ y: Float, _ r: Float, _ p: Paint) { d.circle(v(origin.x + x * u, origin.y + y * u), r, p) }
-    let outer = Paint(outline)
-    switch c {
-    case ".": dotAt(1.5, 0.5, weight * 1.4, outer); dotAt(1.5, 0.5, weight * 0.9, fillPaint)
-    case ",": line([(1.6, 0.8), (1.0, -0.6)], weight * 1.3, outer); line([(1.6, 0.8), (1.0, -0.6)], weight * 0.8, fillPaint)
-    case "'": line([(1.6, 6), (1.3, 4.6)], weight * 1.3, outer); line([(1.6, 6), (1.3, 4.6)], weight * 0.8, fillPaint)
-    case "-": line([(0.6, 3), (3.6, 3)], weight * 1.5, outer); line([(0.6, 3), (3.6, 3)], weight, fillPaint)
-    case ":": for y in [Float(1), Float(4)] { dotAt(1.6, y, weight * 1.4, outer); dotAt(1.6, y, weight * 0.9, fillPaint) }
-    case "!":
-        line([(1.6, 6), (1.6, 2)], weight * 1.5, outer); line([(1.6, 6), (1.6, 2)], weight, fillPaint)
-        dotAt(1.6, 0.5, weight * 1.4, outer); dotAt(1.6, 0.5, weight * 0.9, fillPaint)
-    case "?":
-        let q: [(Float, Float)] = [(0.6, 4.8), (1.4, 5.9), (3.0, 5.9), (3.8, 4.8), (3.4, 3.6), (2.2, 2.8), (2.2, 2.0)]
-        line(q, weight * 1.5, outer); line(q, weight, fillPaint)
-        dotAt(2.2, 0.5, weight * 1.4, outer); dotAt(2.2, 0.5, weight * 0.9, fillPaint)
-    case "/": line([(0.4, 0), (3.8, 6)], weight * 1.5, outer); line([(0.4, 0), (3.8, 6)], weight, fillPaint)
-    case "&":
-        let a: [(Float, Float)] = [(4.0, 0), (1.2, 3.6), (1.0, 5.0), (2.0, 6.0), (3.0, 5.0), (2.6, 3.8), (0.6, 2.0), (0.8, 0.5), (2.2, 0.0), (3.8, 1.6)]
-        line(a, weight * 1.5, outer); line(a, weight, fillPaint)
-    default:
-        d.text(String(c), origin, height, weight * 1.5, outer)
-        d.text(String(c), origin, height, weight, fillPaint)
-    }
-}
-
 let fontCharacters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZx.,'-:!?/&"
 
 func paintSprites() -> SpriteArt {

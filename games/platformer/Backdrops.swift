@@ -14,8 +14,8 @@ struct StripSpec {
 let stripSpecs: [[StripSpec]] = [
     [StripSpec(size: v(48, 8), density: 24, parallax: 0.03, bottom: 0.2),
      StripSpec(size: v(44, 7), density: 28, parallax: 0.08, bottom: -5.0, base: hex(0x6a5a78), haze: 0.5),
-     StripSpec(size: v(40, 9), density: 36, parallax: 0.2, bottom: -6.0, base: hex(0x3e3450), haze: 0.4),
-     StripSpec(size: v(36, 14), density: 48, parallax: 0.45, bottom: -6.8, base: hex(0x1e1a1e), haze: 0.25),
+     StripSpec(size: v(40, 9), density: 36, parallax: 0.2, bottom: -6.0, base: hex(0x3e3450), haze: 0.55),
+     StripSpec(size: v(36, 14), density: 48, parallax: 0.45, bottom: -6.8, base: hex(0x1e1a1e), haze: 0.32),
      StripSpec(size: v(30, 4), density: 56, parallax: 1.35, bottom: -7.7)],
     [StripSpec(size: v(40, 16), density: 24, parallax: 0.1, bottom: -8),
      StripSpec(size: v(34, 16), density: 32, parallax: 0.25, bottom: -8, haze: 0.35),
@@ -104,65 +104,52 @@ func paintStrip(_ d: inout Drawing, _ theme: Theme, _ index: Int, _ size: V2) {
                 if rng.chance(0.55) {
                     conifer(&d, v(o + x, base), tall, colour, rim: alpha(hex(0xc8806a), 0.35))
                 } else {
-                    d.taper(v(o + x, base), v(o + x, base + tall * 0.6), 0.06, 0.04, Paint(colour))
-                    crown(&d, v(o + x, base + tall * 0.7), tall * 0.3, colour, hex(0xb87a6a), &rng, blobs: 6)
+                    let tone = LeafColours(dark: colour, mid: colour, lit: blend(colour, hex(0xb87a6a), 0.45), glow: colour, bark: colour)
+                    leafTree(&d, v(o + x, base - 0.1), tall * 1.15, tone, v(1, 0.5), &rng, flat: true, leafSize: 0.12, density: 9)
                 }
             }
         }
         d.rect(v(-w, 0), v(2 * w, 2.6), 0, d.gradient(hex(0x3e3450), alpha(hex(0x3e3450), 0), v(0, 1.6), v(0, 2.6)))
     case (.forest, 3):
+        let leaves = LeafColours(dark: hex(0x141a10), mid: hex(0x2a3a1a), lit: hex(0x8a8a3a), glow: hex(0xe0c060), bark: hex(0x2a221c))
         for _ in 0..<9 {
             let x = rng.range(0, w), r = rng.range(0.28, 0.55), lean = rng.range(-0.15, 0.15)
             let bark = rng.chance(0.5) ? hex(0x4a4440) : hex(0x3a2e26)
             wrapped(w, &rng) { o, rng in
                 d.taper(v(o + x, -0.5), v(o + x + lean, h + 0.5), r, r * 0.7, d.gradient(scaled(bark, 0.55), blend(bark, hex(0xd08050), 0.3), v(o + x - r, 0), v(o + x + r, 0)))
-                for _ in 0..<26 {
-                    let y = rng.range(0, h)
-                    d.capsule(v(o + x + lean * y / h + rng.range(-r, r) * 0.7, y), v(o + x + lean * y / h + rng.range(-r, r) * 0.7, y + rng.range(0.1, 0.4)), 0.02, Paint(alpha(black, 0.25)))
+                for _ in 0..<rng.index(6) + 5 {
+                    let start = rng.range(-0.3, h * 0.8), length = rng.range(0.8, 3.6), offset = rng.range(-0.75, 0.75)
+                    var pts: [V2] = []
+                    for k in 0...6 {
+                        let y = start + length * Float(k) / 6
+                        pts.append(v(o + x + lean * y / h + (offset + 0.06 * sin(y * 3 + offset * 9)) * r, y))
+                    }
+                    d.path(pts, rng.range(0.012, 0.03), Paint(alpha(black, rng.range(0.12, 0.3))))
                 }
+                if rng.chance(0.6) { d.soft(v(o + x - r * 0.3, rng.range(0.5, 2.5)), v(r * 0.6, rng.range(0.6, 1.4)), 0, alpha(hex(0x3e5a24), 0.45), layers: 4) }
                 d.taper(v(o + x + r * 0.6, 0), v(o + x + lean + r * 0.5, h), 0.04, 0.03, Paint(alpha(hex(0xffa060), 0.3)))
                 for k in 0..<2 {
                     let y = h * rng.range(0.45, 0.8)
                     let s: Float = k == 0 ? 1 : -1
                     d.taper(v(o + x + lean * y / h, y), v(o + x + lean * y / h + s * rng.range(1.2, 2.4), y + rng.range(0.6, 1.4)), r * 0.3, 0.04, Paint(scaled(bark, 0.6)))
                 }
+                var tone = leaves
+                tone.bark = scaled(bark, 0.6)
+                leafTree(&d, v(o + x + lean * 0.6, h * 0.42), h * 0.9, tone, v(1, 0.55), &rng, trunk: true, leafSize: 0.1, density: 20)
             }
         }
-        for _ in 0..<70 {
-            let x = rng.range(0, w), y = rng.range(h - 3.5, h + 0.8), r = rng.range(0.7, 1.6)
-            let green = blend(hex(0x1e2a18), hex(0x2e3a1e), rng.next())
-            wrapped(w) { o in
-                d.ellipse(v(o + x, y), v(r, r * 0.75), 0, d.gradient(blend(green, hex(0xc88050), 0.25), scaled(green, 0.7), v(o + x + r * 0.5, y + r), v(o + x - r * 0.5, y - r)))
-                d.speckle(v(o + x - r * 0.7, y - r * 0.5), v(o + x + r * 0.7, y + r * 0.5), 18, 0.05, alpha(hex(0x5a6a30), 0.5), UInt32(x * 100))
-            }
-        }
-        for _ in 0..<40 {
-            let x = rng.range(0, w), r = rng.range(0.4, 1.0)
-            wrapped(w, &rng) { o, rng in d.ellipse(v(o + x, r * 0.4), v(r * 1.4, r), 0, Paint(blend(hex(0x1a2214), hex(0x2a321c), rng.next()))) }
-        }
-    case (.forest, _):
-        for _ in 0..<22 {
-            let x = rng.range(0, w)
-            wrapped(w) { o in
-                for k in 0..<7 {
-                    let a = -1.0 + Float(k) * 0.33
-                    var p = v(o + x, 0)
-                    var heading = 1.5708 + a
-                    var pts = [p]
-                    for _ in 0..<6 {
-                        heading -= a * 0.18
-                        p = add(p, mul(dir(heading), 0.3))
-                        pts.append(p)
-                    }
-                    d.path(pts, 0.05, Paint(hex(0x0c0a08)))
-                    for q in pts.dropFirst() { d.ellipse(q, v(0.16, 0.05), heading, Paint(hex(0x100e0a))) }
+        for _ in 0..<16 {
+            let x = rng.range(0, w), r = rng.range(0.5, 1.1)
+            let low = LeafColours(dark: hex(0x10140c), mid: hex(0x1e2814), lit: hex(0x5a6228), glow: hex(0xb89a48), bark: hex(0x1a1610))
+            wrapped(w, &rng) { o, rng in
+                for _ in 0..<3 {
+                    let c = v(o + x + rng.range(-r, r), r * rng.range(0.3, 0.8))
+                    leafCluster(&d, c, r * 0.7, v(o + x, 0), r * 1.2, v(1, 0.55), low, 0.1, 26, &rng, flat: false)
                 }
             }
         }
-        for _ in 0..<60 {
-            let x = rng.range(0, w)
-            wrapped(w, &rng) { o, rng in d.taper(v(o + x, 0), v(o + x + rng.range(-0.4, 0.4), rng.range(0.6, 1.8)), 0.04, 0.01, Paint(hex(0x0e0c0a))) }
-        }
+    case (.forest, _):
+        undergrowth(&d, w, h, hex(0x1a2012), hex(0x9a6a38), &rng, ferns: 9, blades: 140)
     case (.cave, 0):
         d.rect(v(-w, 0), v(2 * w, h), 0, d.gradient(hex(0x1e1c1a), hex(0x0c0c0e), v(0, h * 0.5), v(0, 0)))
         for k in 0..<18 {
@@ -293,7 +280,8 @@ func paintStrip(_ d: inout Drawing, _ theme: Theme, _ index: Int, _ size: V2) {
                     let y = rng.range(0.6, h)
                     d.capsule(v(o + x + rng.range(-0.16, 0), y), v(o + x + rng.range(0.02, 0.16), y), rng.range(0.02, 0.04), Paint(alpha(hex(0x222220), 0.8)))
                 }
-                crown(&d, v(o + x, h - 0.8), 1.6, hex(0x3a5a2a), hex(0xc8d890), &rng, blobs: 12)
+                leafTree(&d, v(o + x, h * 0.4), h * 0.85, LeafColours(dark: hex(0x22361a), mid: hex(0x3a5a2a), lit: hex(0xa8c070), glow: hex(0xe8f0a0), bark: hex(0x5a5650)),
+                         v(0.6, 1), &rng, trunk: true, leafSize: 0.09, density: 18)
             }
         }
         for _ in 0..<26 {
@@ -305,18 +293,17 @@ func paintStrip(_ d: inout Drawing, _ theme: Theme, _ index: Int, _ size: V2) {
         }
         for _ in 0..<30 {
             let x = rng.range(0, w), r = rng.range(0.5, 1.1)
-            wrapped(w, &rng) { o, rng in crown(&d, v(o + x, r * 0.7), r, hex(0x2a3e20), hex(0x8aa060), &rng, blobs: 5) }
+            wrapped(w, &rng) { o, rng in
+                leafCluster(&d, v(o + x, r * 0.6), r * 0.8, v(o + x, 0), r, v(0.6, 1), LeafColours(dark: hex(0x1a2a14), mid: hex(0x2a3e20), lit: hex(0x8aa060), glow: hex(0xd0e090), bark: hex(0x2a2a20)), 0.09, 24, &rng, flat: false)
+            }
         }
     case (.stream, _):
-        for _ in 0..<120 {
-            let x = rng.range(0, w)
-            wrapped(w, &rng) { o, rng in d.taper(v(o + x, 0), v(o + x + rng.range(-0.3, 0.3), rng.range(1.0, 2.6)), 0.04, 0.008, Paint(hex(0x10140c))) }
-        }
+        undergrowth(&d, w, h, hex(0x16200e), hex(0x8aa050), &rng, ferns: 7, blades: 170)
         for _ in 0..<12 {
             let x = rng.range(0, w), y = rng.range(1.8, 2.8)
             wrapped(w) { o in
-                d.path([v(o + x, 0), v(o + x + 0.05, y)], 0.02, Paint(hex(0x10140c)))
-                d.capsule(v(o + x + 0.05, y), v(o + x + 0.05, y + 0.3), 0.06, Paint(hex(0x14100a)))
+                d.path([v(o + x, 0), v(o + x + 0.05, y)], 0.02, Paint(hex(0x18200e)))
+                d.capsule(v(o + x + 0.05, y), v(o + x + 0.05, y + 0.3), 0.06, Paint(hex(0x2a1e10)))
             }
         }
     case (.ruin, 0):
@@ -389,19 +376,14 @@ func paintStrip(_ d: inout Drawing, _ theme: Theme, _ index: Int, _ size: V2) {
         }
     default:
         for _ in 0..<26 {
-            let x = rng.range(0, w), s = rng.range(0.3, 1.0)
-            wrapped(w) { o in d.shape([v(o + x - s, 0), v(o + x - s * 0.6, s * 0.7), v(o + x + s * 0.3, s * 0.9), v(o + x + s, 0)], Paint(hex(0x06070c))) }
+            let x = rng.range(0, w), sz = rng.range(0.3, 1.0)
+            wrapped(w) { o in d.shape([v(o + x - sz, 0), v(o + x - sz * 0.6, sz * 0.7), v(o + x + sz * 0.3, sz * 0.9), v(o + x + sz, 0)], Paint(hex(0x0c0e16))) }
         }
         for _ in 0..<8 {
             let x = rng.range(0, w)
-            wrapped(w, &rng) { o, rng in
-                                paintIvy(&d, v(o + x, 2.8), 2.6, &rng)
-            }
+            wrapped(w, &rng) { o, rng in paintIvy(&d, v(o + x, 2.8), 2.6, &rng) }
         }
-        for _ in 0..<50 {
-            let x = rng.range(0, w)
-            wrapped(w, &rng) { o, rng in d.taper(v(o + x, 0), v(o + x + rng.range(-0.3, 0.3), rng.range(0.4, 1.2)), 0.04, 0.01, Paint(hex(0x08090a))) }
-        }
+        undergrowth(&d, w, h, hex(0x0e1218), hex(0x5a6a90), &rng, ferns: 5, blades: 90)
     }
 }
 
@@ -410,10 +392,11 @@ struct SceneryArt {
     var strips: [Int32] = []
 }
 
-func paintScenery(_ theme: Theme) -> SceneryArt {
-    var art = SceneryArt(sheet: Sheet(2048, 2560, unit: 32))
+func paintScenery(_ theme: Theme, paints: Bool = true) -> SceneryArt {
+    var art = SceneryArt(sheet: Sheet(2048, 2560, unit: 32, paints: paints))
     for (i, spec) in stripSpecs[theme.rawValue].enumerated() {
-        art.strips.append(art.sheet.frame(spec.size.x, spec.size.y, extrude: true, density: spec.density, relief: 0,
+        let front = i == stripSpecs[theme.rawValue].count - 1 && theme != .cave
+        art.strips.append(art.sheet.frame(spec.size.x, spec.size.y, extrude: true, density: spec.density, relief: 0, blur: front ? 7 : 0,
                                           finish: { p, c in brushed(.strip(spec.size), p, c, UInt32(90 + i), strength: 0.22) }) { d in paintStrip(&d, theme, i, spec.size) })
     }
     if art.sheet.missing > 0 { note("platformer: \(art.sheet.missing) strips did not fit the \(theme) scenery") }

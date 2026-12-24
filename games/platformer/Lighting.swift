@@ -12,6 +12,28 @@ extension Sheet {
     }
 }
 
+struct Slot {
+    var colour = -1
+    var normals = -1
+}
+
+let uploads = NSLock()
+
+func upload(_ canvas: Canvas, _ sheet: inout Sheet, detail: Float, normals: Bool = true, into slot: Slot? = nil) -> Slot {
+    var out = slot ?? Slot()
+    uploads.lock()
+    if let slot { canvas.textures[slot.colour].replace(sheet.atlas) } else { out.colour = canvas.texture(sheet.atlas) }
+    uploads.unlock()
+    if normals {
+        sheet.makeNormals(detail: detail)
+        uploads.lock()
+        if let slot { canvas.textures[slot.normals].replace(sheet.atlas) } else { out.normals = canvas.texture(sheet.atlas) }
+        uploads.unlock()
+    }
+    sheet.atlas.dropImage()
+    return out
+}
+
 final class ShadowMask {
     static let columns: Int32 = 256, rows: Int32 = 32
     var atlas = Atlas(ShadowMask.columns, ShadowMask.rows, 0)

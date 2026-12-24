@@ -6,71 +6,55 @@ import NumenProcedural
 import NumenRender
 import NumenSound
 
-final class Painted {
-    var sprites: SpriteArt?
-    var themes: [ThemeArt?] = [nil, nil, nil, nil]
-    var sceneries: [SceneryArt?] = [nil, nil, nil, nil]
-    var map: MapArt?
+let launched = Date()
+let canvas = Canvas(step: Double(step))
+
+func layout<T>(_ make: () -> T, _ sheet: (inout T) -> Void) -> T {
+    var a = make()
+    sheet(&a)
+    return a
 }
 
-let painted = Locked(Painted())
-DispatchQueue.concurrentPerform(iterations: 10) { job in
+let scenes: [ThemeArt] = Theme.allCases.map { theme in layout({ paintThemeArt(theme, paints: false) }) { $0.sheet.atlas.dropImage() } }
+let sceneries: [SceneryArt] = Theme.allCases.map { theme in layout({ paintScenery(theme, paints: false) }) { $0.sheet.atlas.dropImage() } }
+
+final class Startup {
+    var sprites = SpriteArt(sheet: Sheet(16, 16, unit: 1))
+    var map = MapArt(sheet: Sheet(16, 16, unit: 1))
+    var spriteSlot = Slot()
+    var themeSlot = Slot()
+    var scenerySlot = Slot()
+    var mapSlot = Slot()
+}
+
+let startup = Locked(Startup())
+DispatchQueue.concurrentPerform(iterations: 4) { job in
     switch job {
     case 0:
-        let a = paintSprites()
-        painted.set { $0.sprites = a }
-    case 1, 2, 3, 4:
-        let a = paintThemeArt(Theme(rawValue: job - 1) ?? .forest)
-        painted.set { $0.themes[job - 1] = a }
-    case 5, 6, 7, 8:
-        let a = paintScenery(Theme(rawValue: job - 5) ?? .forest)
-        painted.set { $0.sceneries[job - 5] = a }
+        var a = paintSprites()
+        let slot = upload(canvas, &a.sheet, detail: 2.5)
+        startup.set { $0.sprites = a; $0.spriteSlot = slot }
+    case 1:
+        var a = paintThemeArt(.forest)
+        let slot = upload(canvas, &a.sheet, detail: 3)
+        startup.set { $0.themeSlot = slot }
+    case 2:
+        var a = paintScenery(.forest)
+        let slot = upload(canvas, &a.sheet, detail: 2)
+        startup.set { $0.scenerySlot = slot }
     default:
-        let a = paintMapArt()
-        painted.set { $0.map = a }
+        var a = paintMapArt()
+        let slot = upload(canvas, &a.sheet, detail: 0, normals: false)
+        startup.set { $0.map = a; $0.mapSlot = slot }
     }
 }
-
-let canvas = Canvas(step: Double(step))
-let done = painted.get
-var spriteSheet = done.sprites ?? SpriteArt(sheet: Sheet(16, 16, unit: 1))
-let spriteTexture = canvas.texture(spriteSheet.sheet.atlas)
-spriteSheet.sheet.makeNormals(detail: 2.5)
-let spriteNormals = canvas.texture(spriteSheet.sheet.atlas)
-spriteSheet.sheet.atlas.dropImage()
-let art = spriteSheet
-var themeTextures: [Int] = []
-var themeNormals: [Int] = []
-var themeSheets: [ThemeArt] = []
-for k in 0..<4 {
-    var a = done.themes[k] ?? ThemeArt(sheet: Sheet(16, 16, unit: 1))
-    themeTextures.append(canvas.texture(a.sheet.atlas))
-    a.sheet.makeNormals(detail: 3)
-    themeNormals.append(canvas.texture(a.sheet.atlas))
-    a.sheet.atlas.dropImage()
-    themeSheets.append(a)
-}
-let scenes = themeSheets
-var sceneryTextures: [Int] = []
-var sceneryNormals: [Int] = []
-var scenerySheets: [SceneryArt] = []
-for k in 0..<4 {
-    var a = done.sceneries[k] ?? SceneryArt(sheet: Sheet(16, 16, unit: 1))
-    sceneryTextures.append(canvas.texture(a.sheet.atlas))
-    a.sheet.makeNormals(detail: 2)
-    sceneryNormals.append(canvas.texture(a.sheet.atlas))
-    a.sheet.atlas.dropImage()
-    scenerySheets.append(a)
-}
-let sceneries = scenerySheets
-var mapSheet = done.map ?? MapArt(sheet: Sheet(16, 16, unit: 1))
-let mapTexture = canvas.texture(mapSheet.sheet.atlas)
-mapSheet.sheet.atlas.dropImage()
-let mapArt = mapSheet
-painted.set { $0 = Painted() }
+let ready = startup.get
+let art = ready.sprites
+let mapArt = ready.map
+note(String(format: "platformer: painted the sprites, the forest and the map in %.2f s", Date().timeIntervalSince(launched)))
 
 let game = Game()
-let renderer = Renderer(canvas, sprites: spriteTexture, themes: themeTextures, sceneries: sceneryTextures, map: mapTexture, normals: (spriteNormals, themeNormals, sceneryNormals))
+let renderer = Renderer(canvas, sprites: ready.spriteSlot, theme: ready.themeSlot, scenery: ready.scenerySlot, map: ready.mapSlot.colour)
 let audio = Audio()
 
 canvas.clear = (0.02, 0.02, 0.04)

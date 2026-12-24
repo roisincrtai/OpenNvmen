@@ -4,7 +4,9 @@ import NumenRender
 
 struct ThemeArt {
     var sheet: Sheet
-    var tiles: [[Int32]] = [[], []]
+    var tiles: [[Int32]] = [[], [], [], []]
+    var soil: [Int32] = []
+    var lip: Int32 = 0
     var plank: Int32 = 0
     var hazard: [Int32] = []
     var hazardTop: [Int32] = []
@@ -43,6 +45,99 @@ func pebble(_ d: inout Drawing, _ c: V2, _ r: V2, _ angle: Float, _ base: Rgba, 
     let colour = rng.jitter(base, 0.15)
     d.ellipse(c, r, angle, d.gradient(blend(colour, white, 0.22), scaled(colour, 0.62), v(c.x - r.x * 0.4, c.y + r.y), v(c.x + r.x * 0.3, c.y - r.y)))
     d.ellipse(v(c.x - r.x * 0.3, c.y + r.y * 0.4), v(r.x * 0.35, r.y * 0.22), angle, Paint(alpha(white, 0.18)))
+}
+
+func paintSoil(_ d: inout Drawing, _ theme: Theme, _ kind: Int) {
+    let g = grounds[theme.rawValue]
+    var rng = Random(UInt32(theme.rawValue * 211 + kind * 37 + 9))
+    let c = v(1, 0.7)
+    switch (theme, kind) {
+    case (.forest, 0), (.forest, 1), (.stream, 1):
+        d.soft(c, v(0.8, 0.45), rng.range(-0.2, 0.2), alpha(g.deep, 0.55), layers: 5)
+        for _ in 0..<(kind == 0 ? 5 : 3) {
+            var p = v(rng.range(0.1, 0.4), rng.range(1.1, 1.35)), h = rng.range(-0.6, 0.2)
+            var pts = [p]
+            for _ in 0..<9 {
+                h += rng.range(-0.45, 0.45)
+                p = add(p, mul(dir(h), rng.range(0.12, 0.22)))
+                p = v(min(max(p.x, 0.1), 1.9), min(max(p.y, 0.1), 1.3))
+                pts.append(p)
+            }
+            let r = rng.range(0.025, 0.05)
+            d.path(pts.map { v($0.x + 0.012, $0.y - 0.012) }, r * 1.3, Paint(alpha(g.line, 0.6)))
+            d.path(pts, r, d.gradient(hex(0xa8865e), hex(0x6a4a30), v(0, 1.4), v(0, 0)))
+            d.path(pts.map { v($0.x - r * 0.3, $0.y + r * 0.3) }, r * 0.3, Paint(alpha(hex(0xe0c090), 0.35)))
+        }
+        for _ in 0..<3 { pebble(&d, v(rng.range(0.4, 1.6), rng.range(0.3, 1.1)), v(rng.range(0.08, 0.16), rng.range(0.06, 0.11)), rng.range(-0.5, 0.5), g.stone, &rng) }
+    case (.cave, _):
+        let y = rng.range(0.5, 0.9)
+        var top: [V2] = [], bottom: [V2] = []
+        for i in 0...12 {
+            let x = 0.05 + 1.9 * Float(i) / 12
+            let swell = sin(Float(i) / 12 * 3.1416) * rng.range(0.14, 0.24)
+            top.append(v(x, y + swell * 0.6))
+            bottom.append(v(x, y - swell))
+        }
+        d.shape(top + bottom.reversed(), d.gradient(blend(g.stone, white, 0.25), scaled(g.body, 0.8), v(0, y + 0.2), v(0, y - 0.25)))
+        d.path(top, 0.012, Paint(alpha(white, 0.35)))
+        d.path(bottom, 0.014, Paint(alpha(g.line, 0.6)))
+        if kind % 2 == 1 { for _ in 0..<4 { d.ring(v(rng.range(0.3, 1.7), rng.range(0.25, 1.15)), rng.range(0.04, 0.09), 0.012, Paint(alpha(g.stone, 0.5))) } }
+        for _ in 0..<3 { pebble(&d, v(rng.range(0.3, 1.7), rng.range(0.2, 1.2)), v(rng.range(0.06, 0.12), rng.range(0.05, 0.09)), rng.range(-0.5, 0.5), g.stone, &rng) }
+    case (.ruin, 0), (.ruin, 1):
+        let x0 = rng.range(0.15, 0.4), x1 = rng.range(1.4, 1.85), y0 = rng.range(0.15, 0.35), y1 = rng.range(0.95, 1.25)
+        let colour = rng.jitter(g.stone, 0.1)
+        d.rect(v(x0 - 0.03, y0 - 0.03), v(x1 + 0.03, y1 + 0.03), 0.06, Paint(alpha(g.line, 0.7)))
+        d.rect(v(x0, y0), v(x1, y1), 0.05, d.gradient(blend(colour, white, 0.12), scaled(colour, 0.6), v(0, y1), v(0, y0)))
+        if kind == 1 { for k in 0..<5 { d.rect(v(x0 + 0.1 + Float(k) * (x1 - x0 - 0.2) / 5, y0 + 0.08), v(x0 + 0.14 + Float(k) * (x1 - x0 - 0.2) / 5, y1 - 0.08), 0.02, Paint(alpha(black, 0.2))) } }
+        d.path([v(rng.range(x0, x1), y1), v(rng.range(x0, x1), (y0 + y1) / 2), v(rng.range(x0, x1), y0)], 0.01, Paint(alpha(g.line, 0.8)))
+        d.soft(v(x0 + 0.2, y1 - 0.05), v(0.25, 0.08), 0, alpha(hex(0x3e5a2a), 0.6), layers: 3)
+    default:
+        d.soft(c, v(0.85, 0.5), 0, alpha(g.deep, 0.35), layers: 5)
+        for _ in 0..<7 {
+            pebble(&d, v(rng.range(0.2, 1.8), rng.range(0.25, 1.15)), v(rng.range(0.07, 0.2), rng.range(0.05, 0.13)), rng.range(-0.5, 0.5),
+                   rng.pick([g.stone, scaled(g.stone, 0.8), blend(g.stone, hex(0xa89a80), 0.4)]), &rng)
+        }
+    }
+}
+
+func paintLip(_ d: inout Drawing, _ theme: Theme) {
+    let g = grounds[theme.rawValue]
+    var rng = Random(UInt32(theme.rawValue * 59 + 4))
+    let edge: Float = 0.3, top: Float = 0.9
+    let outline = [v(0, top + 0.02), v(edge + 0.2, top + 0.01), v(edge + 0.33, top - 0.06), v(edge + 0.36, top - 0.2), v(edge + 0.28, top - 0.36),
+                   v(edge + 0.12, top - 0.5), v(edge - 0.05, top - 0.62), v(0, top - 0.66)]
+    d.shape(outline, d.gradient(blend(g.body, white, 0.06), g.deep, v(0, top), v(0, top - 0.66)))
+    d.path(Array(outline.dropFirst(2)), 0.02, Paint(alpha(g.line, 0.6)))
+    for _ in 0..<6 {
+        var p = v(edge + rng.range(-0.15, 0.25), top - rng.range(0.4, 0.6)), h: Float = -1.5708 + rng.range(-0.3, 0.3)
+        var pts = [p]
+        let l = rng.range(0.15, 0.45)
+        for _ in 0..<5 {
+            h += rng.range(-0.25, 0.25)
+            p = add(p, mul(dir(h), l / 5))
+            pts.append(v(p.x, max(p.y, 0.02)))
+        }
+        d.path(pts, rng.range(0.006, 0.012), Paint(theme == .cave ? alpha(g.stone, 0.7) : hex(0x7a5a3a)))
+    }
+    switch theme {
+    case .forest, .stream:
+        d.rect(v(0, top - 0.06), v(edge + 0.3, top + 0.04), 0.05, d.gradient(g.top, scaled(g.top, 0.6), v(0, top + 0.04), v(0, top - 0.06)))
+        for _ in 0..<26 {
+            let x = rng.range(0, edge + 0.32), droop = x > edge + 0.12
+            let a: Float = droop ? rng.range(-0.9, -0.2) : rng.range(1.2, 1.9)
+            let l = rng.range(0.06, 0.16)
+            d.taper(v(x, top), add(v(x, top), mul(dir(a), l)), 0.012, 0.002, Paint(rng.chance(0.3) ? g.topLight : g.top))
+        }
+    case .cave:
+        d.rect(v(0, top - 0.05), v(edge + 0.3, top + 0.02), 0.04, Paint(blend(g.topLight, g.top, 0.5)))
+        for _ in 0..<3 {
+            let x = rng.range(edge, edge + 0.3)
+            d.taper(v(x, top - 0.3), v(x, top - 0.3 - rng.range(0.1, 0.25)), 0.03, 0.004, Paint(alpha(hex(0xe8dcc0), 0.6)))
+        }
+    case .ruin:
+        d.rect(v(0, top - 0.12), v(edge + 0.26, top + 0.02), 0.02, d.gradient(g.stone, scaled(g.stone, 0.6), v(0, top), v(0, top - 0.12)))
+        d.soft(v(edge, top - 0.1), v(0.18, 0.06), 0, alpha(hex(0x3e5a2a), 0.7), layers: 3)
+    }
 }
 
 func paintTile(_ d: inout Drawing, _ theme: Theme, _ mask: Int, _ variant: Int) {
@@ -571,13 +666,15 @@ func paintGoal(_ d: inout Drawing, _ theme: Theme) {
     }
 }
 
-func paintThemeArt(_ theme: Theme) -> ThemeArt {
-    var art = ThemeArt(sheet: Sheet(2048, 2048, unit: 128))
-    for variant in 0..<2 {
+func paintThemeArt(_ theme: Theme, paints: Bool = true) -> ThemeArt {
+    var art = ThemeArt(sheet: Sheet(2048, 2048, unit: 128, paints: paints))
+    for variant in 0..<4 {
         for mask in 0..<16 {
             art.tiles[variant].append(art.sheet.frame(1, 1, extrude: true, relief: 0, finish: { p, c in surface(theme, .tile, p, c, 71) }) { d in paintTile(&d, theme, mask, variant) })
         }
     }
+    art.soil = (0..<4).map { kind in art.sheet.frame(2, 1.4, density: 72, finish: { p, c in surface(theme, .free, p, c, UInt32(61 + kind)) }) { d in paintSoil(&d, theme, kind) } }
+    art.lip = art.sheet.frame(0.8, 1.0, density: 110) { d in paintLip(&d, theme) }
     art.plank = art.sheet.frame(1, 0.5, extrude: true, relief: 0.3, finish: { p, c in woodGrain(Field(size: v(1, 0.5), wrapX: true), p, c, 73) }) { d in paintPlank(&d, theme) }
     if theme == .stream {
         art.hazard = [art.sheet.frame(1, 1, extrude: true, relief: 0, finish: { p, c in ripples(.tile, p, c, 75) }) { d in paintHazard(&d, theme, 0) }]

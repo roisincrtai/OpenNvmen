@@ -2,6 +2,7 @@ import Foundation
 import NumenHost
 import NumenProcedural
 import NumenRender
+import PlatformerPixels
 
 typealias V2 = numen.Vec2
 typealias Rgba = numen.procedural.Rgba
@@ -123,13 +124,15 @@ struct Sheet {
     let unit: Float
     var missing = 0
     var relief: [Int32: Float] = [:]
+    let paints: Bool
 
-    init(_ width: Int32, _ height: Int32, unit: Float) {
+    init(_ width: Int32, _ height: Int32, unit: Float, paints: Bool = true) {
         atlas = Atlas(width, height, 2)
         self.unit = unit
+        self.paints = paints
     }
 
-    mutating func frame(_ w: Float, _ h: Float, extrude: Bool = false, density: Float = 0, relief: Float = 1, finish: ((V2, Rgba) -> Rgba)? = nil,
+    mutating func frame(_ w: Float, _ h: Float, extrude: Bool = false, density: Float = 0, relief: Float = 1, blur: Int32 = 0, finish: ((V2, Rgba) -> Rgba)? = nil,
                         _ draw: (inout Drawing) -> Void) -> Int32 {
         let scale = density > 0 ? density : unit
         let index = atlas.add(Int32((w * scale).rounded(.up)), Int32((h * scale).rounded(.up)))
@@ -137,12 +140,14 @@ struct Sheet {
             missing += 1
             return atlas.white()
         }
+        if relief != 1 { self.relief[index] = relief }
+        guard paints else { return index }
         var d = Drawing()
         d.origin = v(0, h)
         draw(&d)
         atlas.paint(index, scale, d)
         if let finish { texture(index, scale, finish) }
-        if relief != 1 { self.relief[index] = relief }
+        if blur > 0 { platformer.blurFrame(&atlas, index, blur) }
         if extrude { atlas.extrude(index) }
         return index
     }

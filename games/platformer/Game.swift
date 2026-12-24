@@ -133,6 +133,8 @@ final class Game {
     var depth: [UInt8] = []
     var decor: [(V2, Int32, Float, Float)] = []
     var backs: [(V2, Int32, V2)] = []
+    var lips: [(V2, Bool)] = []
+    var soil: [(V2, Int, Bool, Float)] = []
     var columns = 0
     var rows = 0
     var hero = numen.physics.PlatformerController()
@@ -232,6 +234,8 @@ final class Game {
         checkpoints = []
         decor = []
         backs = []
+        lips = []
+        soil = []
         flies = []
         torches = []
         waterfalls = []
@@ -291,7 +295,9 @@ final class Game {
                     if at(c + 1, r) != "#" { mask |= 2 }
                     if at(c, r - 1) != "#" { mask |= 4 }
                     if at(c - 1, r) != "#" { mask |= 8 }
-                    tileFrames[i] = themeArt.tiles[Int(mixHash(UInt32(c), UInt32(r)) & 1)][mask]
+                    tileFrames[i] = themeArt.tiles[Int(mixHash(UInt32(c), UInt32(r)) & 3)][mask]
+                    if mask & 1 != 0 && mask & 2 != 0 && at(c + 1, r) == " " { lips.append((v(x + 1, y + 1), false)) }
+                    if mask & 1 != 0 && mask & 8 != 0 && at(c - 1, r) == " " { lips.append((v(x, y + 1), true)) }
                     if mask & 1 != 0 && at(c, r + 1) == " " && decorRng.next() < 0.3 {
                         let kind = decorRng.index(themeArt.decor.count)
                         decor.append((v(x + 0.5 + decorRng.range(-0.25, 0.25), y + 1), themeArt.decor[kind], decorRng.range(0.7, 1.15), decorRng.range(0, 6)))
@@ -388,6 +394,10 @@ final class Game {
                     d = k
                 }
                 depth[r * columns + c] = UInt8(d)
+                let h = mixHash(UInt32(c) &* 7 &+ 3, UInt32(r) &* 13 &+ UInt32(level))
+                if d >= 2 && h % 6 == 0 && !themeArt.soil.isEmpty {
+                    soil.append((v(Float(c) + 0.5, Float(r) + 0.5), Int(h >> 8) % themeArt.soil.count, (h >> 4) & 1 == 0, Float(d)))
+                }
             }
         }
         if theme == .cave {
