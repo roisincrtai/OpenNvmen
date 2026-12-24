@@ -76,6 +76,117 @@ func surfaceRadius(_ latitude: Float) -> Float {
     return radius
 }
 
+let grain = numen.procedural.Noise(17)
+
+func wear(_ d: Vec3) -> Float {
+    var f = numen.procedural.Fractal()
+    f.octaves = 5
+    f.frequency = 1.0 / 90
+    let p = d * radius
+    let streak = grain.fbm(numen.Vec2(x: p.x * 0.35 + p.z, y: p.y * 3), f)
+    let patch = grain.fbm(numen.Vec2(x: p.x - 400, y: p.z + p.y * 0.7), f)
+    return min(max(0.86 + 0.16 * patch - 0.14 * max(streak, 0), 0.55), 1.05)
+}
+
+func wallPoint(_ lat: Float, _ lon: Float, _ r: Float) -> Vec3 {
+    v3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon)) * r
+}
+
+func wallWork() -> MeshData {
+    var mesh = MeshData()
+    let walls: [(Float, Float, Float)] = [(canyonHalf * 0.55, radius - canyonDepth, radius - canyonDepth * 0.62),
+                                          (canyonHalf * 0.75, radius - canyonDepth * 0.62, radius - canyonDepth * 0.3),
+                                          (canyonHalf, radius - canyonDepth * 0.3, radius)]
+    var seed: UInt32 = 900
+    for (w, (lat, low, high)) in walls.enumerated() {
+        for sign: Float in [-1, 1] {
+            let l = lat * sign
+            let steps = 1600
+            for s in 0..<steps {
+                seed &+= 1
+                let pick = unit(seed &* 5)
+                if pick > 0.55 { continue }
+                let lon = 2 * Float.pi * (Float(s) + unit(seed &* 7)) / Float(steps)
+                let up = numen.normalize(wallPoint(l, lon, 1))
+                let east = v3(-sin(lon), 0, cos(lon))
+                let into = v3(0, -sign, 0)
+                let wall = high - low
+                if pick < 0.2 {
+                    let y = low + wall * (0.15 + 0.6 * unit(seed &* 11))
+                    let depth = 0.6 + 1.8 * unit(seed &* 13)
+                    let base = wallPoint(l, lon, y) + into * (depth * 0.5)
+                    addBlock(&mesh, base, up, east, v3(2 + 6 * unit(seed &* 17), 1 + 3 * unit(seed &* 19), depth), v3(0.8, 0.8, 0.83), 0.6)
+                } else if w < 2 && pick < 0.28 {
+                    let base = wallPoint(l * 0.92, lon, low)
+                    addBlock(&mesh, base, up, east, v3(1.2, wall * (0.4 + 0.5 * unit(seed &* 29)), 1.2), v3(0.7, 0.7, 0.74), 0.6)
+                }
+            }
+        }
+    }
+    for (lat, low, high) in walls {
+        for sign: Float in [-1, 1] {
+            let l = lat * sign
+            let into = v3(0, -sign, 0)
+            let runs = 600
+            for (k, share) in [Float(0.18), 0.82].enumerated() {
+                let y = low + (high - low) * share
+                let thick: Float = k == 0 ? 0.8 : 0.5
+                for s in 0..<runs {
+                    let lon = 2 * Float.pi * (Float(s) + 0.5) / Float(runs)
+                    let up = numen.normalize(wallPoint(l, lon, 1))
+                    let east = v3(-sin(lon), 0, cos(lon))
+                    let piece = 2 * Float.pi * (radius - 20) / Float(runs) * 1.02
+                    addBlock(&mesh, wallPoint(l, lon, y) + into * (thick * 0.6), east, up, v3(thick, piece, thick), v3(0.5, 0.5, 0.53), 0.6)
+                    if s % 6 == 0 {
+                        addBlock(&mesh, wallPoint(l, lon, y) + into * (thick * 0.6), east, up, v3(thick * 1.6, 0.5, thick * 1.6), v3(0.62, 0.62, 0.65), 0.6)
+                    }
+                }
+            }
+        }
+    }
+    return mesh
+}
+
+func wallWindows() -> MeshData {
+    var mesh = MeshData()
+    let walls: [(Float, Float, Float)] = [(canyonHalf * 0.55, radius - canyonDepth, radius - canyonDepth * 0.62),
+                                          (canyonHalf * 0.75, radius - canyonDepth * 0.62, radius - canyonDepth * 0.3),
+                                          (canyonHalf, radius - canyonDepth * 0.3, radius)]
+    var seed: UInt32 = 4000
+    for (lat, low, high) in walls {
+        for sign: Float in [-1, 1] {
+            let l = lat * sign
+            let into = v3(0, -sign, 0)
+            let bays = 900
+            for b in 0..<bays {
+                seed &+= 1
+                if unit(seed &* 3) > 0.3 { continue }
+                let lon0 = 2 * Float.pi * Float(b) / Float(bays)
+                let rows = 1 + Int(unit(seed &* 5) * 3)
+                let columns = 3 + Int(unit(seed &* 7) * 6)
+                let warm = unit(seed &* 11) > 0.25
+                let wall = high - low
+                for row in 0..<rows {
+                    let y = low + wall * (0.25 + 0.5 * (Float(row) + 0.5) / Float(rows))
+                    for c in 0..<columns {
+                        seed &+= 1
+                        if unit(seed &* 13) < 0.22 { continue }
+                        let lon = lon0 + Float(c) * 1.6 / radius
+                        let centre = wallPoint(l, lon, y) + into * 0.12
+                        let up = numen.normalize(wallPoint(l, lon, 1))
+                        let east = v3(-sin(lon), 0, cos(lon))
+                        let hx = east * 0.55, hy = up * 0.4
+                        let level = 0.7 + 0.5 * unit(seed &* 17)
+                        let colour = warm ? v3(1.0, 0.8, 0.55) * level : v3(0.6, 0.8, 1.0) * level
+                        addQuad(&mesh, centre - hx - hy, centre + hx - hy, centre + hx + hy, centre - hx + hy, into, colour, 1)
+                    }
+                }
+            }
+        }
+    }
+    return mesh
+}
+
 func hull() -> MeshData {
     var mesh = MeshData()
     var profile: [(Float, Float)] = []
@@ -98,7 +209,8 @@ func hull() -> MeshData {
         for s in 0...segments {
             let lon = 2 * Float.pi * Float(s) / Float(segments)
             let d = v3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon))
-            mesh.add(vertex(d * r, d, v3(1, 1, 1), 0.5, 0.7, mask))
+            let grime = wear(d)
+            mesh.add(vertex(d * r, d, v3(grime, grime, grime * 1.02), 0.5, 0.7, mask))
         }
     }
     let w = UInt32(segments + 1)
@@ -220,7 +332,7 @@ func crown() -> MeshData {
 
 let scene = Scene()
 scene.space.enabled = true
-scene.space.ambient = v3(0.035, 0.037, 0.045)
+scene.space.ambient = v3(0.15, 0.155, 0.175)
 scene.space.light.point = false
 scene.space.light.colour = v3(1.0, 0.93, 0.84)
 scene.space.light.intensity = 4.2
@@ -253,14 +365,14 @@ scene.environment.shadows.bias = 0.0006
 scene.environment.tone.exposure = 1.0
 
 var plating = looked(.Machine) {
-    $0.primary = v3(0.50, 0.52, 0.56)
-    $0.secondary = v3(0.30, 0.32, 0.36)
-    $0.accent = v3(0.45, 0.85, 1.0)
-    $0.glow = v3(1.0, 0.78, 0.48)
-    $0.emission = 1.6
+    $0.primary = v3(0.62, 0.63, 0.66)
+    $0.secondary = v3(0.38, 0.39, 0.42)
+    $0.accent = v3(0.10, 0.16, 0.20)
+    $0.glow = v3(1.0, 0.82, 0.56)
+    $0.emission = 0.9
     $0.scale = 0.03
     $0.seed = 3
-    $0.density = 0.55
+    $0.density = 0.12
     $0.speed = 1
 }
 scene.add(hull(), material: plating)
@@ -272,8 +384,11 @@ scene.add(meridianRibs(), material: ribPlating)
 var blockPlating = plating
 blockPlating.look.scale = 0.12
 blockPlating.look.seed = 5
-blockPlating.look.density = 0.8
+blockPlating.look.density = 0.2
 scene.add(greebles(), material: blockPlating)
+scene.add(wallWork(), material: blockPlating)
+let windows = scene.add(wallWindows(), material: looked(.Emissive) { $0.emission = 1.8 })
+windows.castsShadow = false
 var crownPlating = plating
 crownPlating.look.scale = 0.05
 crownPlating.look.seed = 13

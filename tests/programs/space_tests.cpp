@@ -50,7 +50,7 @@ const std::map<std::string, Look> looks = {
                                  {"the orange face of the star", blazing, 0.01, 0.5},
                                  {"the glow of the corona around the star", warm, 0.005, 1},
                                  {"the lit cloud bands of the ringed giant", clouds, 0.004, 0.5}}}},
-    {"battle-station", {"62", "100", {{"black space around the station", space, 0.03, 1},
+    {"battle-station", {"31", "38", {{"black space around the station", space, 0.03, 1},
                                      {"grey armour plates", metal, 0.08, 1},
                                      {"warm lights in the canyon and on the ribs", warm, 0.0003, 1}}}},
     {"machine-world", {"8", "60", {{"black space around the planet", space, 0.03, 1},
