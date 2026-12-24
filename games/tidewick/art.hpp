@@ -22,6 +22,7 @@ struct Frames {
     int plank = 0, grating = 0, ghost = 0;
 
     std::vector<int> idle, run, walk, glide, swing, kindle, arc, landing, takeoff;
+    std::vector<int> mirror;
     int jump = 0, fall = 0, land = 0, hurt = 0;
     std::vector<int> crab;
     int crabUp = 0, crabDead = 0;

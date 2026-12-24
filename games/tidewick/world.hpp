@@ -11,7 +11,7 @@ struct World {
     rnd::Atlas tiles{2048, 2048, 2};
     rnd::Atlas actors{2048, 2048, 2};
     rnd::Atlas props{2048, 2048, 2};
-    rnd::Atlas cast{2048, 2048, 1};
+    rnd::Atlas cast{4096, 2048, 1};
     rnd::Atlas mask{256, 144, 0};
     Vec2 maskLow;
     int maskVersion = 0;

@@ -102,6 +102,7 @@ public:
     Vec2 point(int x, int y) const { return {(float(x) + 0.5f) / scale_, (float(height_ - y) - 0.5f) / scale_}; }
     void over(int x, int y, Rgba c);
     void normalNext(Vec3 n) { next_ = n; }
+    Pixels mirrored() const;
     Vec3 normalAt(int x, int y) const { return normals_[std::size_t(y) * std::size_t(width_) + std::size_t(x)]; }
     void fill(const std::function<Rgba(Vec2)> &f);
     void region(Vec2 low, Vec2 high, const std::function<Rgba(Vec2)> &f);

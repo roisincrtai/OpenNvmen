@@ -120,6 +120,18 @@ Pixels::Pixels(int width, int height, float scale)
     : width_(std::max(width, 1)), height_(std::max(height, 1)), scale_(scale), pixels_(std::size_t(width_) * std::size_t(height_), Rgba{0, 0, 0, 0}),
       normals_(std::size_t(width_) * std::size_t(height_), Vec3{0, 0, 1}) {}
 
+Pixels Pixels::mirrored() const {
+    Pixels out(width_, height_, scale_);
+    for (int y = 0; y < height_; ++y)
+        for (int x = 0; x < width_; ++x) {
+            std::size_t from = std::size_t(y) * std::size_t(width_) + std::size_t(width_ - 1 - x), to = std::size_t(y) * std::size_t(width_) + std::size_t(x);
+            out.pixels_[to] = pixels_[from];
+            Vec3 n = normals_[from];
+            out.normals_[to] = Vec3{-n.x, n.y, n.z};
+        }
+    return out;
+}
+
 void Pixels::over(int x, int y, Rgba c) {
     Vec3 n = next_;
     next_ = Vec3{0, 0, 1};

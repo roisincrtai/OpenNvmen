@@ -101,6 +101,7 @@ World::World() {
     frames.fall = heroFrames.fall;
     frames.land = heroFrames.land;
     frames.hurt = heroFrames.hurt;
+    frames.mirror = heroFrames.mirror;
     frames.sky = sceneryFrames.sky;
     frames.far = sceneryFrames.far;
     frames.mid = sceneryFrames.mid;

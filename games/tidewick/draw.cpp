@@ -506,7 +506,12 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
         Vec2 pivot{0.5f, 0.12f / 2.1f};
         auto lit = [&](int frame, float a) {
             std::size_t before = batch.quads();
-            sprite(batch, H, frame, p, size, pivot, Rgba{1, 1, 1, a}, rotation, !hero.facingRight);
+            bool flip = !hero.facingRight;
+            if (flip && frame >= 0 && std::size_t(frame) < frames.mirror.size() && frames.mirror[std::size_t(frame)] > 0) {
+                frame = frames.mirror[std::size_t(frame)];
+                flip = false;
+            }
+            sprite(batch, H, frame, p, size, pivot, Rgba{1, 1, 1, a}, rotation, flip);
             float *w = batch.writable() + before * rnd::kSpriteFloats * rnd::kSpriteVertices;
             for (int v = 0; v < rnd::kSpriteVertices; ++v) {
                 float *q = w + v * rnd::kSpriteFloats;

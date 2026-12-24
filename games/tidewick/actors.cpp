@@ -213,7 +213,13 @@ void paintHeroFrames(numen::render::Atlas &atlas, Frames &frames) {
     auto make = [&](const Pose &p) {
         Pixels px(int(1.8f * kActor), int(2.1f * kActor), kActor);
         paintHero(px, p);
-        return store(atlas, px, 1.8f, 2.1f);
+        int frame = store(atlas, px, 1.8f, 2.1f);
+        int flipped = store(atlas, px.mirrored(), 1.8f, 2.1f);
+        if (frame >= 0) {
+            if (int(frames.mirror.size()) <= frame) frames.mirror.resize(std::size_t(frame) + 1, -1);
+            frames.mirror[std::size_t(frame)] = flipped;
+        }
+        return frame;
     };
     std::vector<Pose> idle = idlePoses();
     for (const Pose &p : idle) frames.idle.push_back(make(p));
