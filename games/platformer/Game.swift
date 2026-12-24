@@ -192,6 +192,7 @@ final class Game {
     var music = true
     var stepPhase: Float = 0
     var wading = false
+    var landed: Float = 0
     var cleared: Set<Int> = []
     var levelScore = 0
     var levelSeeds = 0
@@ -257,6 +258,7 @@ final class Game {
         stride = 0
         stepPhase = 0
         wading = false
+        landed = 0
         tilt = 0
         controlsAxis = 0
         runDust = 0
@@ -781,6 +783,7 @@ final class Game {
             play(surface(), at: p, volume: 0.6 + 0.5 * k, pitch: 0.85)
             play("land", at: p, volume: 0.3 + 0.7 * k)
             squash = v(1 + 0.12 * k, 1 - 0.12 * k)
+            landed = 0.3
             burst(p, alpha(look.dust, 0.55), count: Int32(4 + 8 * k), speed: 2.5, frame: art.mote, life: 0.5, size: 0.26, gravity: 0.5, up: 0.6)
         }
         if hero.grounded && abs(hero.body.velocity.x) > 0.5 {
@@ -805,6 +808,7 @@ final class Game {
             }
         }
         wasGrounded = hero.grounded
+        landed = max(0, landed - step)
         stride += abs(hero.body.velocity.x) * step
         invulnerable = max(0, invulnerable - step)
         let box = heroBox()

@@ -108,7 +108,7 @@ func paintLetter(_ d: inout Drawing, _ c: Character, _ fillPaint: Paint, _ outli
 let fontCharacters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZx.,'-:!?/&"
 
 func paintSprites() -> SpriteArt {
-    var art = SpriteArt(sheet: Sheet(4096, 2048, unit: 128))
+    var art = SpriteArt(sheet: Sheet(4096, 3072, unit: 128))
     art.fox = paintFoxFrames(&art.sheet)
     art.creatures = paintCreatures(&art.sheet)
     art.boar = paintBoarFrames(&art.sheet)

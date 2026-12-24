@@ -5,7 +5,7 @@ import NumenRender
 let foxBack = hex(0x9c4216), foxSide = hex(0xd2692a), foxBright = hex(0xeb8f45), foxGlow = hex(0xf7b878)
 let foxCream = hex(0xf1e3cc), foxBelly = hex(0xd9c9b4), foxStocking = hex(0x2b1a12), foxGrizzle = hex(0xbfae9c)
 let foxEar = hex(0x241510), foxEye = hex(0xd99a2b), foxNose = hex(0x17100d)
-let foxWidth: Float = 2.2, foxHeight: Float = 1.3
+let foxWidth: Float = 2.2, foxHeight: Float = 1.3, foxDensity: Float = 104
 
 struct FoxPose {
     var hip = v(-0.33, 0.5)
@@ -21,7 +21,47 @@ struct FoxPose {
     var eye = 0
     var mouth: Float = 0
     var breathe: Float = 0
+    var flick: Float = 0
     var sitting = false
+}
+
+func blendPose(_ a: FoxPose, _ b: FoxPose, _ t: Float) -> FoxPose {
+    var p = a
+    p.hip = mid(a.hip, b.hip, t)
+    p.shoulder = mid(a.shoulder, b.shoulder, t)
+    p.head = mid(a.head, b.head, t)
+    p.tilt = lerp(a.tilt, b.tilt, t)
+    p.ears = lerp(a.ears, b.ears, t)
+    p.tailAngle = lerp(a.tailAngle, b.tailAngle, t)
+    p.tailCurl = lerp(a.tailCurl, b.tailCurl, t)
+    p.tailWave = lerp(a.tailWave, b.tailWave, t)
+    p.paws = (0..<4).map { mid(a.paws[$0], b.paws[$0], t) }
+    p.lifts = (0..<4).map { lerp(a.lifts[$0], b.lifts[$0], t) }
+    p.mouth = lerp(a.mouth, b.mouth, t)
+    p.breathe = lerp(a.breathe, b.breathe, t)
+    p.flick = lerp(a.flick, b.flick, t)
+    p.eye = t < 0.5 ? a.eye : b.eye
+    return p
+}
+
+func coat(_ d: inout Drawing, from a: V2, to b: V2, width: Float, flow: Float, count: Int, length: Float, top: [Rgba], under: [Rgba], _ seed: UInt32) {
+    var rng = Random(seed)
+    let axis = atan2(b.y - a.y, b.x - a.x)
+    let normal = axis + 1.5708
+    for k in 0..<count {
+        let t = rng.next()
+        let s = rng.range(-1, 1)
+        let base = add(mid(a, b, t), mul(dir(normal), s * width))
+        let upper = s > 0
+        let lit = (s + 1) / 2
+        let colours = upper ? top : under
+        var colour = rng.pick(colours)
+        colour = scaled(colour, 0.82 + 0.3 * lit)
+        let l = length * rng.range(0.55, 1.25) * (1 - 0.35 * abs(s))
+        let f = flow + s * 0.35 + rng.range(-0.18, 0.18)
+        let w = (k % 5 == 0 ? 0.012 : 0.0075) * rng.range(0.8, 1.2)
+        d.strand(base, add(base, mul(dir(f), l)), w, colour)
+    }
 }
 
 func reach(_ root: V2, _ target: V2, _ a: Float, _ b: Float, bend: Float) -> V2 {
@@ -56,7 +96,11 @@ func paintFoxLeg(_ d: inout Drawing, _ root: V2, _ paw: V2, lift: Float, fore: B
         let toe = v(wrist.x + 0.06 - lift * 0.05, paw.y + 0.025 + lift * 0.02)
         d.taper(wrist, toe, 0.034, 0.03, Paint(sock))
         d.ellipse(v(toe.x + 0.01, toe.y - 0.005), v(0.045, 0.026), -lift * 0.6, Paint(sock))
-        if !far { d.strand(v(elbow.x - 0.02, elbow.y), v(elbow.x - 0.06, elbow.y - 0.07), 0.012, alpha(foxCream, 0.5)) }
+        if !far {
+            d.strand(v(elbow.x - 0.02, elbow.y), v(elbow.x - 0.06, elbow.y - 0.07), 0.012, alpha(foxCream, 0.5))
+            coat(&d, from: root, to: elbow, width: 0.05, flow: atan2(elbow.y - root.y, elbow.x - root.x), count: 30, length: 0.05,
+                 top: [foxBright, foxGlow, foxSide], under: [foxSide, foxBack], 812)
+        }
     } else {
         let hock = v(paw.x - 0.07 - lift * 0.04, paw.y + 0.15 - lift * 0.02)
         let knee = reach(root, hock, 0.23, 0.25, bend: -1)
@@ -66,7 +110,7 @@ func paintFoxLeg(_ d: inout Drawing, _ root: V2, _ paw: V2, lift: Float, fore: B
         d.taper(hock, toe, 0.036, 0.03, Paint(sock))
         d.ellipse(v(toe.x + 0.012, toe.y - 0.004), v(0.05, 0.026), -lift * 0.7, Paint(sock))
         if !far {
-            furPatch(&d, mid(root, knee, 0.4), v(0.07, 0.06), 0, -1.9, count: 14, length: 0.06, width: 0.01, [foxGlow, foxBack, foxBright], 811)
+            furPatch(&d, mid(root, knee, 0.4), v(0.07, 0.06), 0, -1.9, count: 40, length: 0.055, width: 0.008, [foxGlow, foxBack, foxBright, foxSide], 811)
         }
     }
 }
@@ -97,7 +141,7 @@ func paintTail(_ d: inout Drawing, _ p: FoxPose) {
     for i in 1..<points.count {
         let a = points[i - 1], b = points[i]
         let axis = atan2(b.y - a.y, b.x - a.x)
-        for _ in 0..<14 {
+        for _ in 0..<34 {
             let t = rng.next()
             let base = mid(a, b, t)
             let side: Float = rng.chance(0.5) ? 1 : -1
@@ -132,8 +176,10 @@ func paintHead(_ d: inout Drawing, _ p: FoxPose) {
     d.path([at(0.235, -0.03), at(0.14, -0.045), at(0.06, -0.04)], 0.006, Paint(alpha(foxNose, 0.8)))
     d.ellipse(at(0.24, -0.008), v(0.026, 0.02), t - 0.2, d.gradient(hex(0x3a2a24), foxNose, at(0, 0.01), at(0, -0.02)))
     d.circle(at(0.245, 0.0), 0.006, Paint(alpha(white, 0.5)))
-    furPatch(&d, at(-0.05, 0.02), v(0.1, 0.07), t, 3.4 + t, count: 26, length: 0.05, width: 0.009, [foxGlow, foxBack, foxBright], 211)
-    furPatch(&d, at(-0.08, -0.06), v(0.08, 0.04), t, 3.6 + t, count: 18, length: 0.06, width: 0.01, [foxCream, white, hex(0xd8c4a8)], 212)
+    furPatch(&d, at(-0.05, 0.02), v(0.1, 0.07), t, 3.4 + t, count: 60, length: 0.045, width: 0.007, [foxGlow, foxBack, foxBright, foxSide], 211)
+    furPatch(&d, at(0.08, 0.03), v(0.08, 0.035), t, 3.2 + t, count: 30, length: 0.035, width: 0.006, [foxGlow, foxBright, foxSide], 213)
+    furPatch(&d, at(-0.08, -0.06), v(0.08, 0.04), t, 3.6 + t, count: 44, length: 0.06, width: 0.008, [foxCream, white, hex(0xd8c4a8)], 212)
+    furPatch(&d, at(-0.13, -0.05), v(0.04, 0.05), t, 3.9 + t, count: 20, length: 0.07, width: 0.008, [foxCream, white], 214)
     let eye = at(0.07, 0.022)
     d.path([at(0.075, 0.005), at(0.11, -0.02), at(0.15, -0.03)], 0.008, Paint(alpha(hex(0x3a1a10), 0.7)))
     switch p.eye {
@@ -148,9 +194,10 @@ func paintHead(_ d: inout Drawing, _ p: FoxPose) {
         d.ellipse(eye, v(0.0045, 0.012), t, Paint(foxNose))
         d.circle(add(eye, v(0.008, 0.006)), 0.0045, Paint(alpha(white, 0.9)))
     }
-    let nearEar = [at(-0.08, 0.05), at(0.02, 0.085), at(-0.05 - flat * 0.16, 0.29 - flat * 0.13)]
+    let flick = p.flick
+    let nearEar = [at(-0.08, 0.05), at(0.02, 0.085), at(-0.05 - flat * 0.16 - flick * 0.1, 0.29 - flat * 0.13 - flick * 0.05)]
     d.shape(nearEar, d.gradient(foxSide, foxEar, at(0, 0.08), at(0, 0.22)))
-    let inner = [at(-0.055, 0.07), at(0.0, 0.085), at(-0.045 - flat * 0.14, 0.24 - flat * 0.11)]
+    let inner = [at(-0.055, 0.07), at(0.0, 0.085), at(-0.045 - flat * 0.14 - flick * 0.09, 0.24 - flat * 0.11 - flick * 0.045)]
     d.shape(inner, d.gradient(foxCream, alpha(foxCream, 0.2), at(0, 0.07), at(0, 0.22)))
     var rng = Random(97)
     for _ in 0..<8 {
@@ -173,17 +220,22 @@ func paintFox(_ d: inout Drawing, _ p: FoxPose) {
     d.ellipse(add(waist, v(0.02, -0.09)), v(0.24, 0.07), spine, d.gradient(alpha(foxBelly, 0), foxBelly, v(0, waist.y - 0.04), v(0, waist.y - 0.14)))
     d.taper(add(p.hip, v(0.02, 0.15)), add(p.shoulder, v(-0.02, 0.165)), 0.03, 0.03, Paint(alpha(foxBack, 0.7)))
     d.taper(add(p.hip, v(0.0, 0.16)), add(p.shoulder, v(0.0, 0.18)), 0.012, 0.012, Paint(alpha(foxGlow, 0.45)))
-    furPatch(&d, waist, v(0.32, 0.12), spine, spine + 3.3, count: 70, length: 0.07, width: 0.011, [foxBright, foxBack, foxGlow, foxSide], 301, bias: 0.1)
-    furPatch(&d, add(p.hip, v(-0.02, 0.05)), v(0.13, 0.1), spine, spine + 3.6, count: 24, length: 0.06, width: 0.01, [foxGrizzle, foxBack, hex(0x7a3a1a)], 302)
-    furPatch(&d, add(waist, v(0.0, -0.1)), v(0.22, 0.04), spine, spine + 3.8, count: 26, length: 0.06, width: 0.01, [foxCream, foxBelly, hex(0xf8ecd8)], 303)
+    coat(&d, from: add(p.shoulder, v(0.1, 0.0)), to: add(p.hip, v(-0.1, 0.0)), width: 0.15, flow: spine + 3.25, count: 260, length: 0.075,
+         top: [foxBright, foxBack, foxGlow, foxSide, hex(0x8a3a14)], under: [foxSide, foxBright, foxBack], 301)
+    coat(&d, from: add(p.shoulder, v(0.05, 0.13)), to: add(p.hip, v(-0.05, 0.13)), width: 0.035, flow: spine + 3.2, count: 90, length: 0.07,
+         top: [hex(0x6a2a10), foxBack, foxGrizzle], under: [foxBack, hex(0x7a3414)], 304)
+    furPatch(&d, add(p.hip, v(-0.02, 0.05)), v(0.13, 0.1), spine, spine + 3.6, count: 70, length: 0.06, width: 0.008, [foxGrizzle, foxBack, hex(0x7a3a1a), foxBright], 302)
+    furPatch(&d, add(waist, v(0.0, -0.1)), v(0.22, 0.04), spine, spine + 3.8, count: 70, length: 0.06, width: 0.008, [foxCream, foxBelly, hex(0xf8ecd8)], 303)
+    coat(&d, from: add(p.shoulder, v(0.02, 0.2)), to: add(p.hip, v(0.0, 0.18)), width: 0.012, flow: spine + 3.1, count: 60, length: 0.05,
+         top: [foxGlow, hex(0xffd0a0)], under: [foxBright], 305)
     paintFoxLeg(&d, add(p.hip, v(0.06, 0.0)), p.paws[2], lift: p.lifts[2], fore: false, far: false)
     paintFoxLeg(&d, add(p.shoulder, v(0.03, -0.03)), p.paws[3], lift: p.lifts[3], fore: true, far: false)
     let neckBase = add(p.shoulder, v(0.08, 0.06)), neckTop = add(p.head, v(-0.09, -0.03))
     d.taper(neckBase, neckTop, 0.13, 0.1, d.gradient(foxBright, foxSide, v(0, neckTop.y + 0.1), v(0, neckBase.y - 0.1)))
     d.ellipse(mid(neckBase, neckTop, 0.55), v(0.07, 0.12), atan2(neckTop.y - neckBase.y, neckTop.x - neckBase.x) - 1.2,
               d.gradient(foxCream, hex(0xe0d0b8), v(0, neckTop.y), v(0, neckBase.y)))
-    furPatch(&d, add(mid(neckBase, neckTop, 0.6), v(0.06, -0.03)), v(0.06, 0.1), 0, -1.3, count: 24, length: 0.06, width: 0.01, [foxCream, white, hex(0xd8c8b0)], 401)
-    furPatch(&d, add(mid(neckBase, neckTop, 0.4), v(-0.05, 0.05)), v(0.07, 0.07), 0, 3.6, count: 18, length: 0.06, width: 0.01, [foxBright, foxBack, foxGlow], 402)
+    furPatch(&d, add(mid(neckBase, neckTop, 0.6), v(0.06, -0.03)), v(0.06, 0.1), 0, -1.3, count: 64, length: 0.06, width: 0.008, [foxCream, white, hex(0xd8c8b0)], 401)
+    furPatch(&d, add(mid(neckBase, neckTop, 0.4), v(-0.05, 0.05)), v(0.07, 0.07), 0, 3.6, count: 54, length: 0.06, width: 0.008, [foxBright, foxBack, foxGlow, foxSide], 402)
     paintHead(&d, p)
 }
 
@@ -207,9 +259,12 @@ func foxIdle(_ i: Int, _ count: Int) -> FoxPose {
     p.tailAngle = 3.55
     p.tailCurl = 0.1
     p.tailWave = 0.06 * sin(a)
-    p.ears = i == 3 ? 0.25 : 0
-    p.eye = i == count - 1 ? 1 : 0
-    p.mouth = i == 1 || i == 2 ? 0.3 : 0
+    p.ears = 0
+    let k = Float(i) / Float(count)
+    p.flick = k > 0.55 && k < 0.7 ? sin((k - 0.55) / 0.15 * .pi) : 0
+    p.eye = i == count - 3 ? 1 : (i == count - 2 ? 2 : 0)
+    p.mouth = k > 0.1 && k < 0.25 ? 0.25 : 0
+    p.head.x += 0.012 * sin(a * 0.5)
     return p
 }
 
@@ -312,10 +367,10 @@ struct FoxFrames {
     var idle: [Int32] = []
     var trot: [Int32] = []
     var run: [Int32] = []
-    var rise: Int32 = 0
+    var rise: [Int32] = []
     var apex: Int32 = 0
-    var fall: Int32 = 0
-    var land: Int32 = 0
+    var fall: [Int32] = []
+    var land: [Int32] = []
     var hurt: Int32 = 0
     var sit: Int32 = 0
     var head: Int32 = 0
@@ -323,15 +378,20 @@ struct FoxFrames {
 
 func paintFoxFrames(_ sheet: inout Sheet) -> FoxFrames {
     var f = FoxFrames()
-    f.idle = (0..<6).map { i in sheet.frame(foxWidth, foxHeight) { d in paintFox(&d, foxIdle(i, 6)) } }
-    f.trot = (0..<8).map { i in sheet.frame(foxWidth, foxHeight) { d in paintFox(&d, foxGait(i, 8, gallop: false)) } }
-    f.run = (0..<10).map { i in sheet.frame(foxWidth, foxHeight) { d in paintFox(&d, foxGait(i, 10, gallop: true)) } }
-    f.rise = sheet.frame(foxWidth, foxHeight) { d in paintFox(&d, foxAir(0)) }
-    f.apex = sheet.frame(foxWidth, foxHeight) { d in paintFox(&d, foxAir(1)) }
-    f.fall = sheet.frame(foxWidth, foxHeight) { d in paintFox(&d, foxAir(2)) }
-    f.land = sheet.frame(foxWidth, foxHeight) { d in paintFox(&d, foxAir(3)) }
-    f.hurt = sheet.frame(foxWidth, foxHeight) { d in paintFox(&d, foxAir(4)) }
-    f.sit = sheet.frame(foxWidth, foxHeight) { d in paintSittingFox(&d) }
+    let density = foxDensity
+    f.idle = (0..<16).map { i in sheet.frame(foxWidth, foxHeight, density: density) { d in paintFox(&d, foxIdle(i, 16)) } }
+    f.trot = (0..<12).map { i in sheet.frame(foxWidth, foxHeight, density: density) { d in paintFox(&d, foxGait(i, 12, gallop: false)) } }
+    f.run = (0..<16).map { i in sheet.frame(foxWidth, foxHeight, density: density) { d in paintFox(&d, foxGait(i, 16, gallop: true)) } }
+    let stand = foxIdle(0, 16), crouch = foxAir(3), up = foxAir(0), top = foxAir(1), down = foxAir(2)
+    let rises = [blendPose(stand, crouch, 0.7), blendPose(crouch, up, 0.7), up, blendPose(up, top, 0.5)]
+    f.rise = rises.map { pose in sheet.frame(foxWidth, foxHeight, density: density) { d in paintFox(&d, pose) } }
+    f.apex = sheet.frame(foxWidth, foxHeight, density: density) { d in paintFox(&d, top) }
+    let falls = [blendPose(top, down, 0.5), down, blendPose(down, crouch, 0.25)]
+    f.fall = falls.map { pose in sheet.frame(foxWidth, foxHeight, density: density) { d in paintFox(&d, pose) } }
+    let lands = [crouch, blendPose(crouch, stand, 0.45), blendPose(crouch, stand, 0.8)]
+    f.land = lands.map { pose in sheet.frame(foxWidth, foxHeight, density: density) { d in paintFox(&d, pose) } }
+    f.hurt = sheet.frame(foxWidth, foxHeight, density: density) { d in paintFox(&d, foxAir(4)) }
+    f.sit = sheet.frame(foxWidth, foxHeight, density: density) { d in paintSittingFox(&d) }
     f.head = sheet.frame(0.8, 0.8) { d in
         d.origin = V2(x: d.origin.x - 0.12, y: d.origin.y)
         var p = FoxPose()
@@ -363,8 +423,8 @@ func paintSittingFox(_ d: inout Drawing) {
     d.ellipse(v(-0.2, 0.22), v(0.22, 0.2), 0.4, d.gradient(foxBright, foxBack, v(-0.3, 0.4), v(-0.1, 0.05)))
     d.taper(v(-0.16, 0.24), v(0.1, 0.62), 0.19, 0.16, d.gradient(foxSide, foxBack, v(0.1, 0.4), v(-0.2, 0.4)))
     d.ellipse(v(0.14, 0.5), v(0.12, 0.19), -0.3, d.gradient(foxCream, hex(0xd8c4a8), v(0, 0.66), v(0, 0.3)))
-    furPatch(&d, v(-0.06, 0.4), v(0.14, 0.2), 1.1, 4.2, count: 50, length: 0.07, width: 0.011, [foxBright, foxBack, foxGlow, foxSide], 501)
-    furPatch(&d, v(0.15, 0.52), v(0.08, 0.15), -0.3, -1.6, count: 30, length: 0.06, width: 0.01, [foxCream, white, hex(0xd8c8b0)], 502)
+    furPatch(&d, v(-0.06, 0.4), v(0.14, 0.2), 1.1, 4.2, count: 160, length: 0.07, width: 0.008, [foxBright, foxBack, foxGlow, foxSide], 501)
+    furPatch(&d, v(0.15, 0.52), v(0.08, 0.15), -0.3, -1.6, count: 90, length: 0.06, width: 0.008, [foxCream, white, hex(0xd8c8b0)], 502)
     paintFoxLeg(&d, v(0.12, 0.52), v(0.2, 0), lift: 0, fore: true, far: true)
     paintFoxLeg(&d, v(0.16, 0.5), v(0.28, 0), lift: 0, fore: true, far: false)
     paintFoxLeg(&d, v(-0.1, 0.28), v(0.06, 0), lift: 0, fore: false, far: false)

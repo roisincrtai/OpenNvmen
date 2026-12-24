@@ -473,16 +473,24 @@ final class Renderer {
         if game.phase == .cleared { return fox.sit }
         if h.grounded {
             let speed = abs(h.body.velocity.x)
-            if h.landing > 0 && speed < 2 { return fox.land }
+            if game.landed > 0 && speed < 3 {
+                let k = Int((1 - game.landed / 0.3) * Float(fox.land.count))
+                return fox.land[min(max(k, 0), fox.land.count - 1)]
+            }
             if speed < 0.4 { return fox.idle[Int(game.clock * 5) % fox.idle.count] }
             let phase = game.stepPhase - floor(game.stepPhase)
             if speed > 7.2 { return fox.run[min(fox.run.count - 1, Int(phase * Float(fox.run.count)))] }
             return fox.trot[min(fox.trot.count - 1, Int(phase * Float(fox.trot.count)))]
         }
         let vy = h.body.velocity.y
-        if vy > 3.5 { return fox.rise }
-        if vy > -3.5 { return fox.apex }
-        return fox.fall
+        if h.airTime < 0.05 && vy > 3 { return fox.rise[0] }
+        if vy > 9 { return fox.rise[1] }
+        if vy > 5 { return fox.rise[2] }
+        if vy > 2 { return fox.rise[3] }
+        if vy > -2 { return fox.apex }
+        if vy > -7 { return fox.fall[0] }
+        if vy > -14 { return fox.fall[1] }
+        return fox.fall[2]
     }
 
     func drawHero(_ theme: Theme, _ look: Look) {
