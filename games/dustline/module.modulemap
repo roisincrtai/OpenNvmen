@@ -1,0 +1,5 @@
+module DustlineCore {
+    header "dustline.hpp"
+    requires cplusplus
+    export *
+}
