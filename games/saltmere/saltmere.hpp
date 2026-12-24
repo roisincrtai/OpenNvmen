@@ -31,8 +31,10 @@ public:
 
     std::vector<numen::render::MeshData> terrain() const;
     std::vector<numen::render::MeshData> ground(int layer) const;
-    numen::render::MeshData grass(int part, int parts) const;
-    numen::render::MeshData pebbles() const;
+    numen::render::MeshData tuft(int variant, int variants) const;
+    std::vector<numen::Transform> tufts(int variant, int variants) const;
+    numen::render::MeshData pebble(int variant) const;
+    std::vector<numen::Transform> pebbles(int variant) const;
     numen::render::MeshData seabed() const;
     numen::render::MeshData boulders() const;
     numen::render::MeshData stacks() const;

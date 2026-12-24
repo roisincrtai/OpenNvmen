@@ -345,85 +345,111 @@ std::vector<numen::render::MeshData> groundMeshes(const Island &island, int laye
     return out;
 }
 
-numen::render::MeshData grassMesh(const Island &island, int part, int parts) {
+numen::render::MeshData tuftMesh(int variant, int variants) {
     numen::render::MeshData out;
+    float dry = float(variant) / float(std::max(variants - 1, 1));
+    std::uint32_t seed = 71000 + std::uint32_t(variant) * 97;
+    const int blades = 7;
+    for (int b = 0; b < blades; ++b) {
+        std::uint32_t bs = mixed(seed, std::uint32_t(10 + b));
+        float a = unit(bs) * 2 * numen::kPi;
+        float spread = 0.1f * std::sqrt(unit(bs + 1));
+        Vec3 root{std::cos(a) * spread, -0.02f, std::sin(a) * spread};
+        float height = 0.38f * (0.55f + 0.6f * unit(bs + 2));
+        float face = unit(bs + 3) * 2 * numen::kPi;
+        Vec3 side{std::cos(face), 0, std::sin(face)};
+        float lean = 0.15f + 0.45f * unit(bs + 4);
+        Vec3 bend = Vec3{-side.z, 0, side.x} * (lean * height);
+        float width = 0.012f + 0.01f * unit(bs + 5);
+        float shade = 0.75f + 0.5f * unit(bs + 6);
+        float straw = std::clamp(dry * (0.4f + 0.9f * unit(bs + 7)), 0.0f, 1.0f);
+        Vec3 base = (Vec3{0.05f, 0.085f, 0.025f} * (1 - straw) + Vec3{0.2f, 0.16f, 0.075f} * straw) * shade;
+        Vec3 tipColour = (Vec3{0.11f, 0.16f, 0.05f} * (1 - straw) + Vec3{0.33f, 0.27f, 0.13f} * straw) * shade;
+        Vec3 mid = root + Vec3{0, height * 0.55f, 0} + bend * 0.3f;
+        Vec3 tip = root + Vec3{0, height, 0} + bend;
+        numen::render::Vertex v;
+        v.normal = normalize(Vec3{0, 0.8f, 0} + bend * 0.6f);
+        v.roughness = 0.7f;
+        auto put = [&](Vec3 p, Vec3 colour, float occlusion) {
+            v.position = p;
+            v.albedo = colour;
+            v.occlusion = occlusion;
+            out.add(v);
+            return std::uint32_t(out.vertexCount() - 1);
+        };
+        std::uint32_t r0 = put(root - side * width, base, 0.45f);
+        std::uint32_t r1 = put(root + side * width, base, 0.45f);
+        std::uint32_t m0 = put(mid - side * (width * 0.7f), (base + tipColour) * 0.5f, 0.8f);
+        std::uint32_t m1 = put(mid + side * (width * 0.7f), (base + tipColour) * 0.5f, 0.8f);
+        std::uint32_t t = put(tip, tipColour, 1.0f);
+        out.triangle(r0, m0, r1);
+        out.triangle(r1, m0, m1);
+        out.triangle(m0, t, m1);
+    }
+    return out;
+}
+
+std::vector<numen::Transform> tuftPlaces(const Island &island, int variant, int variants) {
+    std::vector<numen::Transform> out;
     const auto &nz = noise();
     Vec2 centre{island.landing.x, island.landing.z};
     std::uint32_t seed = 70000;
-    int placed = 0;
-    float spacing = 1.6f;
-    for (float z = -150; z <= 150; z += spacing)
-        for (float x = -150; x <= 150; x += spacing) {
+    const float spacing = 0.8f, reach = 230;
+    for (float z = -reach; z <= reach; z += spacing)
+        for (float x = -reach; x <= reach; x += spacing) {
             ++seed;
-            if (int(seed % std::uint32_t(parts)) != part) continue;
             Vec2 at = centre + Vec2{x + (unit(mixed(seed, 1)) - 0.5f) * spacing, z + (unit(mixed(seed, 2)) - 0.5f) * spacing};
             float d = length(at - centre);
-            if (d > 150) continue;
-            float keep = smooth(150, 50, d) * 0.85f + 0.15f;
+            if (d > reach) continue;
+            float dry = smooth(-0.2f, 0.6f, nz.fbm(at * 0.013f, numen::procedural::Fractal{2, 1, 2, 0.5f}));
+            int pick = std::clamp(int((dry + (unit(mixed(seed, 5)) - 0.5f) * 0.3f) * float(variants)), 0, variants - 1);
+            if (pick != variant) continue;
             float clump = nz.fbm(at * 0.11f, numen::procedural::Fractal{3, 1, 2, 0.5f});
+            float keep = smooth(reach, 60, d) * 0.6f + 0.4f;
             if (unit(mixed(seed, 3)) > keep * smooth(-0.35f, 0.25f, clump)) continue;
             float h = island.height(at);
             Vec3 n = island.normal(at);
             if (classify(island, Vec3{at.x, h, at.y}, n, 1).layer != 1) continue;
-            ++placed;
-            float dry = smooth(-0.2f, 0.6f, nz.fbm(at * 0.013f, numen::procedural::Fractal{2, 1, 2, 0.5f}));
-            int blades = 5;
-            float tall = 0.22f + 0.35f * unit(mixed(seed, 4)) * (0.6f + 0.4f * smooth(-0.3f, 0.4f, clump));
-            for (int b = 0; b < blades; ++b) {
-                std::uint32_t bs = mixed(seed, std::uint32_t(10 + b));
-                float a = unit(bs) * 2 * numen::kPi;
-                float spread = 0.09f * std::sqrt(unit(bs + 1));
-                Vec3 root{at.x + std::cos(a) * spread, 0, at.y + std::sin(a) * spread};
-                root.y = island.height(Vec2{root.x, root.z}) - 0.02f;
-                float height = tall * (0.6f + 0.6f * unit(bs + 2));
-                float face = unit(bs + 3) * 2 * numen::kPi;
-                Vec3 side{std::cos(face), 0, std::sin(face)};
-                float lean = 0.15f + 0.45f * unit(bs + 4);
-                Vec3 bend = Vec3{-side.z, 0, side.x} * (lean * height);
-                float width = 0.012f + 0.01f * unit(bs + 5);
-                float shade = 0.75f + 0.5f * unit(bs + 6);
-                float straw = std::clamp(dry * (0.5f + unit(bs + 7)), 0.0f, 1.0f);
-                Vec3 base = (Vec3{0.05f, 0.085f, 0.025f} * (1 - straw) + Vec3{0.2f, 0.16f, 0.075f} * straw) * shade;
-                Vec3 tipColour = (Vec3{0.11f, 0.16f, 0.05f} * (1 - straw) + Vec3{0.33f, 0.27f, 0.13f} * straw) * shade;
-                Vec3 up = normalize(n * 0.6f + Vec3{0, 0.4f, 0});
-                Vec3 mid = root + Vec3{0, height * 0.55f, 0} + bend * 0.3f;
-                Vec3 tip = root + Vec3{0, height, 0} + bend;
-                numen::render::Vertex v;
-                v.normal = up;
-                v.roughness = 0.7f;
-                v.occlusion = 0.6f;
-                auto put = [&](Vec3 p, Vec3 colour, float occlusion) {
-                    v.position = p;
-                    v.albedo = colour;
-                    v.occlusion = occlusion;
-                    out.add(v);
-                    return std::uint32_t(out.vertexCount() - 1);
-                };
-                std::uint32_t r0 = put(root - side * width, base, 0.45f);
-                std::uint32_t r1 = put(root + side * width, base, 0.45f);
-                std::uint32_t m0 = put(mid - side * (width * 0.7f), (base + tipColour) * 0.5f, 0.8f);
-                std::uint32_t m1 = put(mid + side * (width * 0.7f), (base + tipColour) * 0.5f, 0.8f);
-                std::uint32_t t = put(tip, tipColour, 1.0f);
-                out.triangle(r0, m0, r1);
-                out.triangle(r1, m0, m1);
-                out.triangle(m0, t, m1);
-            }
+            float tall = (0.6f + 0.8f * unit(mixed(seed, 4))) * (0.6f + 0.4f * smooth(-0.3f, 0.4f, clump));
+            float wide = 0.8f + 0.5f * unit(mixed(seed, 6));
+            Quat turn = Quat::axisAngle(Vec3{0, 1, 0}, unit(mixed(seed, 7)) * 6.28f);
+            out.push_back(placed(Vec3{at.x, h, at.y}, turn, Vec3{wide, tall, wide}));
         }
-    (void)placed;
     return out;
 }
 
-numen::render::MeshData pebbleMesh(const Island &island) {
-    numen::render::MeshData out;
-    std::vector<numen::render::MeshData> shapes;
-    for (int k = 0; k < 6; ++k) shapes.push_back(numen::render::rock(1, 1, std::uint32_t(400 + k), 0.35f, Vec3{1, 1, 1}, 0.8f));
+numen::render::MeshData pebbleShape(int variant) {
+    numen::render::MeshData piece = numen::render::rock(1, 1, std::uint32_t(400 + variant % 6), 0.35f, Vec3{1, 1, 1}, 0.8f);
+    bool wet = variant >= 6;
+    std::uint32_t s = 91000 + std::uint32_t(variant);
+    float tone = 0.6f + 0.4f * unit(mixed(s, 5));
+    float warm = unit(mixed(s, 6));
+    Vec3 albedo = Vec3{0.3f, 0.29f, 0.27f} * tone * (1 - warm * 0.3f) + Vec3{0.36f, 0.3f, 0.22f} * (tone * warm * 0.3f);
+    if (wet) albedo = albedo * 0.6f;
+    float lowest = 1e9f;
+    for (std::size_t i = 0; i < piece.vertexCount(); ++i) lowest = std::min(lowest, piece.vertices[i * numen::render::kVertexFloats + 1]);
+    piece.bounds = numen::Bounds3{};
+    for (std::size_t i = 0; i < piece.vertexCount(); ++i) {
+        float *v = &piece.vertices[i * numen::render::kVertexFloats];
+        v[1] -= lowest * 0.7f;
+        v[6] = albedo.x;
+        v[7] = albedo.y;
+        v[8] = albedo.z;
+        v[9] = wet ? 0.3f : 0.8f;
+        piece.bounds.include(Vec3{v[0], v[1], v[2]});
+    }
+    return piece;
+}
+
+std::vector<numen::Transform> pebblePlaces(const Island &island, int variant) {
+    std::vector<numen::Transform> out;
     Vec2 centre{island.landing.x, island.landing.z};
     std::uint32_t seed = 90000;
     int count = 0;
-    while (count < 2600 && seed < 400000) {
+    while (count < 9000 && seed < 900000) {
         ++seed;
         float a = unit(mixed(seed, 1)) * 2 * numen::kPi;
-        float d = 220 * std::sqrt(unit(mixed(seed, 2)));
+        float d = 240 * std::sqrt(unit(mixed(seed, 2)));
         Vec2 at = centre + Vec2{std::cos(a), std::sin(a)} * d;
         float h = island.height(at);
         if (h < -0.4f || h > 6) continue;
@@ -431,22 +457,13 @@ numen::render::MeshData pebbleMesh(const Island &island) {
         int layer = classify(island, Vec3{at.x, h, at.y}, n, 1).layer;
         if (layer == 1 && unit(mixed(seed, 3)) > 0.15f) continue;
         ++count;
+        int shape = int(mixed(seed, 7) % 6u) + (h < 0.8f ? 6 : 0);
+        if (shape != variant) continue;
         float size = 0.025f + 0.14f * std::pow(unit(mixed(seed, 4)), 2.5f);
-        float tone = 0.55f + 0.5f * unit(mixed(seed, 5));
-        float warm = unit(mixed(seed, 6));
-        Vec3 albedo = Vec3{0.3f, 0.29f, 0.27f} * tone * (1 - warm * 0.3f) + Vec3{0.36f, 0.3f, 0.22f} * (tone * warm * 0.3f);
-        if (h < 0.8f) albedo = albedo * 0.6f;
-        numen::render::MeshData piece = shapes[mixed(seed, 7) % shapes.size()];
-        for (std::size_t i = 0; i < piece.vertexCount(); ++i) {
-            float *v = &piece.vertices[i * numen::render::kVertexFloats];
-            v[6] = albedo.x;
-            v[7] = albedo.y;
-            v[8] = albedo.z;
-            v[9] = h < 0.8f ? 0.35f : 0.8f;
-        }
-        Quat turn = Quat::axisAngle(normalize(Vec3{unit(mixed(seed, 8)) - 0.5f, 1, unit(mixed(seed, 9)) - 0.5f}), unit(mixed(seed, 10)) * 6.28f);
+        Quat turn = Quat::axisAngle(normalize(Vec3{(unit(mixed(seed, 8)) - 0.5f) * 0.4f, 1, (unit(mixed(seed, 9)) - 0.5f) * 0.4f}),
+                                    unit(mixed(seed, 10)) * 6.28f);
         Vec3 scale{size * (1 + 0.5f * unit(mixed(seed, 11))), size * (0.45f + 0.3f * unit(mixed(seed, 12))), size};
-        numen::render::append(out, piece, placed(Vec3{at.x, h + scale.y * 0.3f, at.y}, turn, scale));
+        out.push_back(placed(Vec3{at.x, h - scale.y * 0.15f, at.y}, turn, scale));
     }
     return out;
 }

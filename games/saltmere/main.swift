@@ -67,11 +67,16 @@ for tile in game.ground(-1) {
     let mesh = scene.add(tile, material: ground)
     mesh.dressTerrain(rock: rockFace, ground: turf, shore: beach, snow: rockFace)
 }
-for part in 0..<6 {
-    let blades = scene.add(game.grass(Int32(part), 6))
-    blades.castsShadow = false
+for variant in 0..<8 {
+    let tufts = scene.instances(game.tuft(Int32(variant), 8), transforms: Array(game.tufts(Int32(variant), 8)), sway: 0.07,
+                                fadeDistance: 75, cellSize: 16)
+    tufts.castsShadow = false
 }
-scene.add(game.pebbles())
+for variant in 0..<12 {
+    let stones = scene.instances(game.pebble(Int32(variant)), transforms: Array(game.pebbles(Int32(variant))), sway: 0, fadeDistance: 90,
+                                 cellSize: 24)
+    stones.castsShadow = false
+}
 var deep = ground
 deep.palette.sandHeight = 40
 scene.add(game.seabed(), material: deep).castsShadow = false

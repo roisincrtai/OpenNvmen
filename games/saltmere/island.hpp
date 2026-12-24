@@ -50,8 +50,10 @@ float shape(float x, float z);
 
 std::vector<numen::render::MeshData> terrainMeshes(const Island &island);
 std::vector<numen::render::MeshData> groundMeshes(const Island &island, int layer);
-numen::render::MeshData grassMesh(const Island &island, int part, int parts);
-numen::render::MeshData pebbleMesh(const Island &island);
+numen::render::MeshData tuftMesh(int variant, int variants);
+std::vector<numen::Transform> tuftPlaces(const Island &island, int variant, int variants);
+numen::render::MeshData pebbleShape(int variant);
+std::vector<numen::Transform> pebblePlaces(const Island &island, int variant);
 numen::render::MeshData seabedMesh(const Island &island);
 numen::render::MeshData boulderMesh(const Island &island);
 numen::render::MeshData stackMesh(const Island &island);
