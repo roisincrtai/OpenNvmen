@@ -9,14 +9,22 @@
 
 namespace numen::effects {
 
-inline constexpr int kMergerRows = 1024;
 inline constexpr int kMergerDrawRows = 64;
 inline constexpr int kMergerHeaderRows = 8;
 inline constexpr int kMergerGalaxyRows = 14;
 inline constexpr int kMergerSampleRow = kMergerHeaderRows + 2 * kMergerGalaxyRows;
 inline constexpr int kMergerPassRow = kMergerSampleRow;
 inline constexpr int kMergerDiscRow = kMergerPassRow + 4;
-inline constexpr int kMergerBlockSteps = (kMergerRows - kMergerSampleRow) / 3 - 1;
+inline constexpr int kMergerSegment = 10;
+inline constexpr int kMergerBlockSteps = kMergerSegment;
+inline constexpr int kMergerRings = 10;
+inline constexpr int kMergerSectors = 16;
+inline constexpr int kMergerCells = kMergerRings * kMergerSectors;
+inline constexpr float kMergerInner = 0.4f;
+inline constexpr float kMergerOuter = 5;
+inline constexpr int kMergerPlaneRow = kMergerSampleRow + 3 * (kMergerSegment + 1);
+inline constexpr int kMergerFieldRow = kMergerPlaneRow + 11;
+inline constexpr int kMergerRows = kMergerFieldRow + 4 * kMergerCells;
 inline constexpr int kMergerDispersions = 12;
 inline constexpr int kMergerFloatsPerStar = 12;
 inline constexpr float kMergerFollow = 0.95f;
@@ -60,6 +68,7 @@ struct MergerSetup {
     GalaxyModel second;
     float gravity = 9;
     float friction = 0.1f;
+    float selfGravity = 0.5f;
     float step = 1.0f / 60;
     int substeps = 4;
     float duration = 172;
@@ -131,6 +140,7 @@ public:
     std::size_t loose(float reach) const;
     float bound(int which, float reach) const;
     DiscState disc(int which) const;
+    float arms(int which) const;
     float opticalDepth(Vec3 star, Vec3 eye) const;
 
     void grab(int which, Vec3 target);

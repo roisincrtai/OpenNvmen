@@ -342,6 +342,7 @@ int play(const std::string &program, const std::string &numen, const std::string
 
     p.reach(60);
     check(p.merger("separation") < start * 0.65, "after the passage they stay bound: " + std::to_string(p.merger("separation")));
+    check(p.merger("arms_first") > 0.15, "the passage raises two tidal arms in the disc: " + std::to_string(p.merger("arms_first")));
     std::string state = p.merger();
     Image encounter = p.shot("encounter");
     check(!encounter.empty(), "a screenshot is taken");

@@ -15,7 +15,7 @@ func list(_ v: V3) -> String { String(format: "[%.3f,%.3f,%.3f]", v.x, v.y, v.z)
 
 var setup = numen.effects.meeting()
 setup.stars = 1_500_000
-let galaxies = GalaxyMerger(setup, sampled: 16000)
+let galaxies = GalaxyMerger(setup, sampled: 48000)
 let massFirst = numen.effects.galaxyMass(setup.first), massSecond = numen.effects.galaxyMass(setup.second)
 
 final class Rig {
@@ -269,6 +269,9 @@ host.handle("merger") { _ in
         ("bound_first", String(format: "%.4f", m.bound(0, 1.2))),
         ("bound_second", String(format: "%.4f", m.bound(1, 1.2))),
         ("stress", String(format: "%.4f", m.stress())),
+        ("arms_first", String(format: "%.4f", m.arms(0))),
+        ("arms_second", String(format: "%.4f", m.arms(1))),
+        ("coherence_first", String(format: "%.4f", m.disc(0).coherence)),
         ("swell", String(format: "%.4f", swell)),
         ("cycle", String(cycle)),
         ("epoch", String(m.epoch())),

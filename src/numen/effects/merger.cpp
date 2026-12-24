@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 
 namespace numen::effects {
 
@@ -77,6 +78,68 @@ void put(float *rows, int row, float a, float b, float c, float d) {
 }
 
 void put(float *rows, int row, Vec3 v, float d) { put(rows, row, v.x, v.y, v.z, d); }
+
+struct Field {
+    std::array<Vec3, 2> u{};
+    std::array<Vec3, 2> n{};
+    std::array<float, 2> coherence{};
+    std::array<std::array<Vec3, kMergerCells>, 2> force{};
+    std::array<std::array<float, kMergerCells>, 2> delta{};
+};
+
+float ringStep() { return std::log(kMergerOuter / kMergerInner) / static_cast<float>(kMergerRings); }
+
+float ringRadius(const GalaxyModel &g, float ring) { return kMergerInner * g.starScale * std::exp((ring + 0.5f) * ringStep()); }
+
+struct Perturbation {
+    Vec3 force;
+    float delta = 0;
+};
+
+Perturbation perturb(const MergerSetup &setup, const Field &f, int galaxy, Vec3 core, Vec3 x) {
+    Perturbation out;
+    const GalaxyModel &g = galaxy == 0 ? setup.first : setup.second;
+    std::size_t w = galaxy == 0 ? 0 : 1;
+    Vec3 n = f.n[w], u = f.u[w];
+    if (dot(n, n) < 0.5f) return out;
+    Vec3 v = cross(n, u);
+    Vec3 r = x - core;
+    float z = dot(r, n);
+    Vec3 q = r - n * z;
+    float radius = length(q);
+    float inner = kMergerInner * g.starScale, step = ringStep();
+    float a = std::log(std::max(radius, 1e-4f) / inner) / step - 0.5f;
+    float fade = 1, inside = 1;
+    float last = static_cast<float>(kMergerRings - 1);
+    if (a < 0) {
+        fade = radius / ringRadius(g, 0);
+        a = 0;
+    }
+    if (a > last) {
+        float edge = ringRadius(g, last) / std::max(radius, 1e-4f);
+        fade = edge * edge;
+        inside = 0;
+        a = last;
+    }
+    int i0 = std::min(static_cast<int>(std::floor(a)), kMergerRings - 2);
+    float fr = a - static_cast<float>(i0);
+    float phi = std::atan2(dot(q, v), dot(q, u));
+    float b = phi / (2 * kPi / kMergerSectors) - 0.5f;
+    float jb = std::floor(b);
+    float fb = b - jb;
+    int j0 = static_cast<int>(jb - kMergerSectors * std::floor(jb / kMergerSectors));
+    int j1 = (j0 + 1) % kMergerSectors;
+    float lift = z / (0.25f * radius + 0.3f);
+    float vertical = 1 / (1 + lift * lift);
+    auto cell = [&](int i, int j) { return static_cast<std::size_t>(i * kMergerSectors + j); };
+    const auto &F = f.force[w];
+    const auto &D = f.delta[w];
+    Vec3 low = F[cell(i0, j0)] * (1 - fb) + F[cell(i0, j1)] * fb, high = F[cell(i0 + 1, j0)] * (1 - fb) + F[cell(i0 + 1, j1)] * fb;
+    float dl = D[cell(i0, j0)] * (1 - fb) + D[cell(i0, j1)] * fb, dh = D[cell(i0 + 1, j0)] * (1 - fb) + D[cell(i0 + 1, j1)] * fb;
+    out.force = (low * (1 - fr) + high * fr) * (fade * vertical);
+    out.delta = (dl * (1 - fr) + dh * fr) * (fade * vertical * inside);
+    return out;
+}
 
 }
 
@@ -303,14 +366,109 @@ struct Merger::State {
     std::vector<int> ids;
     std::vector<MergerStar> stars;
     std::vector<Vec3> pulls;
+    std::array<float, 2> weights{};
+    std::map<int, Field> fields;
     std::array<float, 2 * kMergerGalaxyRows * 4> galaxies{};
 };
 
 namespace {
 
-Vec3 pullOn(const MergerSetup &s, const Moment &m, Vec3 point, int galaxy) {
+Vec3 pullOn(const MergerSetup &s, const Moment &m, const Field &f, Vec3 point, int galaxy) {
     Vec3 a = galaxyField(s.first, point - m.cores[0].position, s.gravity) + galaxyField(s.second, point - m.cores[1].position, s.gravity);
+    a = a + perturb(s, f, 0, m.cores[0].position, point).force + perturb(s, f, 1, m.cores[1].position, point).force;
     return m.pushed == galaxy ? a + m.push * kFollow : a;
+}
+
+Field survey(const MergerSetup &setup, const std::vector<MergerStar> &stars, const std::array<float, 2> &weights,
+             const std::array<CoreState, 2> &cores) {
+    Field f;
+    for (int w = 0; w < 2; ++w) {
+        std::size_t k = static_cast<std::size_t>(w);
+        const GalaxyModel &g = w == 0 ? setup.first : setup.second;
+        Basis b = basisOf(g);
+        Vec3 c = cores[k].position, cv = cores[k].velocity;
+        Vec3 total{};
+        float sum = 0;
+        for (const MergerStar &star : stars) {
+            if (star.galaxy != w || star.population == 0) continue;
+            Vec3 r = star.position - c;
+            if (dot(r, r) > g.extent * g.extent) continue;
+            Vec3 l = cross(r, star.velocity - cv);
+            total = total + l;
+            sum += length(l);
+        }
+        Vec3 n = length(total) > 1e-6f ? normalize(total) : b.n;
+        f.coherence[k] = sum > 0 ? std::clamp(length(total) / sum, 0.0f, 1.0f) : 1.0f;
+        Vec3 u = b.u - n * dot(b.u, n);
+        u = length(u) > 1e-4f ? normalize(u) : normalize(b.w - n * dot(b.w, n));
+        Vec3 v = cross(n, u);
+        f.n[k] = n;
+        f.u[k] = u;
+        std::array<float, kMergerCells> mass{};
+        std::array<Vec3, kMergerCells> centre{};
+        float inner = kMergerInner * g.starScale, outer = kMergerOuter * g.starScale, step = ringStep();
+        float height = std::max(3 * g.thickness, 0.5f);
+        float weight = weights[k];
+        for (const MergerStar &star : stars) {
+            if (star.galaxy != w || star.population == 0) continue;
+            Vec3 r = star.position - c;
+            float z = dot(r, n);
+            if (std::fabs(z) > height) continue;
+            Vec3 q = r - n * z;
+            float radius = length(q);
+            if (radius < inner || radius >= outer) continue;
+            int ring = std::clamp(static_cast<int>(std::log(radius / inner) / step), 0, kMergerRings - 1);
+            float phi = std::atan2(dot(q, v), dot(q, u));
+            if (phi < 0) phi += 2 * kPi;
+            int sector = std::clamp(static_cast<int>(phi / (2 * kPi / kMergerSectors)), 0, kMergerSectors - 1);
+            std::size_t at = static_cast<std::size_t>(ring * kMergerSectors + sector);
+            mass[at] += weight;
+            centre[at] = centre[at] + r * weight;
+        }
+        std::array<float, kMergerCells> excess{};
+        std::array<Vec3, kMergerCells> place{};
+        for (int i = 0; i < kMergerRings; ++i) {
+            float mean = 0;
+            for (int j = 0; j < kMergerSectors; ++j) mean += mass[static_cast<std::size_t>(i * kMergerSectors + j)];
+            mean /= kMergerSectors;
+            float radius = ringRadius(g, static_cast<float>(i));
+            for (int j = 0; j < kMergerSectors; ++j) {
+                std::size_t at = static_cast<std::size_t>(i * kMergerSectors + j);
+                float phi = (static_cast<float>(j) + 0.5f) * 2 * kPi / kMergerSectors;
+                Vec3 ideal = (u * std::cos(phi) + v * std::sin(phi)) * radius;
+                float d = mass[at] - mean;
+                float noise = mean * weight;
+                d *= std::max(0.0f, 1 - noise / (d * d + 1e-12f));
+                excess[at] = d;
+                place[at] = mass[at] > 0 ? centre[at] / mass[at] : ideal;
+                f.delta[k][at] = mean > 0 ? d / mean : 0;
+            }
+        }
+        float scale = setup.gravity * setup.selfGravity * smooth(0.3f, 0.7f, f.coherence[k]);
+        for (int i = 0; i < kMergerRings; ++i) {
+            float ri = ringRadius(g, static_cast<float>(i));
+            for (int j = 0; j < kMergerSectors; ++j) {
+                float phi = (static_cast<float>(j) + 0.5f) * 2 * kPi / kMergerSectors;
+                Vec3 point = (u * std::cos(phi) + v * std::sin(phi)) * ri;
+                Vec3 pull{};
+                if (scale > 0) {
+                    for (int a = 0; a < kMergerRings; ++a) {
+                        float ra = ringRadius(g, static_cast<float>(a));
+                        float soft = 0.045f * (ri * ri + ra * ra);
+                        for (int bsec = 0; bsec < kMergerSectors; ++bsec) {
+                            std::size_t at = static_cast<std::size_t>(a * kMergerSectors + bsec);
+                            if (excess[at] == 0) continue;
+                            Vec3 d = place[at] - point;
+                            float q = dot(d, d) + soft;
+                            pull = pull + d * (excess[at] / (q * std::sqrt(q)));
+                        }
+                    }
+                }
+                f.force[k][static_cast<std::size_t>(i * kMergerSectors + j)] = pull * scale;
+            }
+        }
+    }
+    return f;
 }
 
 Vec3 spring(const CoreState &c, Vec3 target) {
@@ -390,10 +548,17 @@ void Merger::reset() {
     s.stars.resize(s.ids.size());
     s.pulls.resize(s.ids.size());
     chunks(s.ids.size(), [&](std::size_t begin, std::size_t end) {
-        for (std::size_t i = begin; i < end; ++i) {
-            s.stars[i] = seedStar(s.setup, s.ids[i], now.cores[0], now.cores[1]);
-            s.pulls[i] = pullOn(s.setup, now, s.stars[i].position, s.stars[i].galaxy);
-        }
+        for (std::size_t i = begin; i < end; ++i) s.stars[i] = seedStar(s.setup, s.ids[i], now.cores[0], now.cores[1]);
+    });
+    std::array<int, 2> discs{};
+    for (const MergerStar &star : s.stars)
+        if (star.population != 0) ++discs[static_cast<std::size_t>(star.galaxy)];
+    s.weights[0] = discs[0] > 0 ? s.setup.first.diskMass / static_cast<float>(discs[0]) : 0;
+    s.weights[1] = discs[1] > 0 ? s.setup.second.diskMass / static_cast<float>(discs[1]) : 0;
+    s.fields.clear();
+    const Field &f = s.fields[0] = survey(s.setup, s.stars, s.weights, now.cores);
+    chunks(s.ids.size(), [&](std::size_t begin, std::size_t end) {
+        for (std::size_t i = begin; i < end; ++i) s.pulls[i] = pullOn(s.setup, now, f, s.stars[i].position, s.stars[i].galaxy);
     });
 }
 
@@ -443,17 +608,27 @@ void Merger::advanceTo(float t) {
         added.push_back(m);
         s.closest = std::min(s.closest, length(at[0].position - at[1].position));
     }
-    chunks(s.stars.size(), [&](std::size_t begin, std::size_t end) {
-        for (std::size_t k = 1; k < added.size(); ++k) {
+    for (std::size_t k = 1; k < added.size(); ++k) {
+        int instant = s.steps + static_cast<int>(k);
+        chunks(s.stars.size(), [&](std::size_t begin, std::size_t end) {
             for (std::size_t i = begin; i < end; ++i) {
                 MergerStar &star = s.stars[i];
                 star.velocity = star.velocity + s.pulls[i] * (h * 0.5f);
                 star.position = star.position + star.velocity * h;
-                s.pulls[i] = pullOn(s.setup, added[k], star.position, star.galaxy);
+            }
+        });
+        int segment = instant / kMergerSegment;
+        if (instant % kMergerSegment == 0 || s.fields.find(segment) == s.fields.end())
+            s.fields[segment] = survey(s.setup, s.stars, s.weights, added[k].cores);
+        const Field &f = s.fields[segment];
+        chunks(s.stars.size(), [&](std::size_t begin, std::size_t end) {
+            for (std::size_t i = begin; i < end; ++i) {
+                MergerStar &star = s.stars[i];
+                s.pulls[i] = pullOn(s.setup, added[k], f, star.position, star.galaxy);
                 star.velocity = star.velocity + s.pulls[i] * (h * 0.5f);
             }
-        }
-    });
+        });
+    }
     s.cores = at;
     s.steps = target;
     s.history.insert(s.history.end(), added.begin() + 1, added.end());
@@ -462,7 +637,29 @@ void Merger::advanceTo(float t) {
         now.cores = s.cores;
         s.history.assign(1, now);
         s.epoch += 1;
+        s.fields.erase(s.fields.begin(), s.fields.lower_bound(s.steps / kMergerSegment));
     }
+}
+
+float Merger::arms(int which) const {
+    const State &s = *state_;
+    if (s.fields.empty()) return 0;
+    const Field &f = s.fields.rbegin()->second;
+    std::size_t w = which == 0 ? 0 : 1;
+    float total = 0;
+    int rings = 0;
+    for (int i = 2; i < kMergerRings - 2; ++i) {
+        float re = 0, im = 0;
+        for (int j = 0; j < kMergerSectors; ++j) {
+            float phi = (static_cast<float>(j) + 0.5f) * 2 * kPi / kMergerSectors;
+            float d = f.delta[w][static_cast<std::size_t>(i * kMergerSectors + j)];
+            re += d * std::cos(2 * phi);
+            im += d * std::sin(2 * phi);
+        }
+        total += std::sqrt(re * re + im * im) / kMergerSectors;
+        ++rings;
+    }
+    return rings > 0 ? total / static_cast<float>(rings) : 0;
 }
 
 float Merger::stress() const {
@@ -545,6 +742,8 @@ int Merger::pending() const { return static_cast<int>(state_->history.size()) - 
 int Merger::nextBlock(float *rows) {
     State &s = *state_;
     int n = std::clamp(pending(), 0, kMergerBlockSteps);
+    int startStep = s.steps - pending();
+    int segment = startStep / kMergerSegment;
     std::fill(rows, rows + kMergerRows * 4, 0.0f);
     const std::array<CoreState, 2> &end = s.history[static_cast<std::size_t>(n)].cores;
     float start = static_cast<float>(s.steps - pending()) * s.setup.step;
@@ -556,7 +755,7 @@ int Merger::nextBlock(float *rows) {
     put(rows, 5, end[1].velocity, 0);
     const std::array<CoreState, 2> &begin = s.history.front().cores;
     put(rows, 6, start + static_cast<float>(n) * s.setup.step, begin[0].velocity.x, begin[0].velocity.y, begin[0].velocity.z);
-    put(rows, 7, begin[1].velocity, 0);
+    put(rows, 7, begin[1].velocity, static_cast<float>(startStep - segment * kMergerSegment));
     std::copy(s.galaxies.begin(), s.galaxies.end(), rows + kMergerHeaderRows * 4);
     for (int i = 0; i <= n; ++i) {
         const Moment &at = s.history[static_cast<std::size_t>(i)];
@@ -564,7 +763,22 @@ int Merger::nextBlock(float *rows) {
         put(rows, kMergerSampleRow + 3 * i + 1, at.cores[1].position, 0);
         put(rows, kMergerSampleRow + 3 * i + 2, at.push, static_cast<float>(at.pushed));
     }
+    for (int set = 0; set < 2; ++set) {
+        auto found = s.fields.find(segment + set);
+        if (found == s.fields.end()) found = s.fields.find(segment);
+        if (found == s.fields.end()) continue;
+        const Field &f = found->second;
+        for (int w = 0; w < 2; ++w) {
+            std::size_t k = static_cast<std::size_t>(w);
+            int plane = kMergerPlaneRow + (set * 2 + w) * 2;
+            put(rows, plane, f.u[k], 0);
+            put(rows, plane + 1, f.n[k], f.coherence[k]);
+            int base = kMergerFieldRow + (set * 2 + w) * kMergerCells;
+            for (int c = 0; c < kMergerCells; ++c) put(rows, base + c, f.force[k][static_cast<std::size_t>(c)], f.delta[k][static_cast<std::size_t>(c)]);
+        }
+    }
     s.history.erase(s.history.begin(), s.history.begin() + n);
+    s.fields.erase(s.fields.begin(), s.fields.lower_bound((startStep + n) / kMergerSegment));
     return n;
 }
 

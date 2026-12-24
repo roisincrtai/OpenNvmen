@@ -10,7 +10,7 @@ enum GalaxyShading {
     #define uint3 uvec3
     #define int3 ivec3
     #ifdef STEP_STAGE
-    layout(std140) uniform FeatureBlock0 { vec4 v[1024]; } GXB;
+    layout(std140) uniform FeatureBlock0 { vec4 v[720]; } GXB;
     #else
     layout(std140) uniform FeatureBlock0 { vec4 v[64]; } GXB;
     #endif
@@ -26,6 +26,14 @@ enum GalaxyShading {
     #define GX_SAMPLES 36
     #define GX_PASS_ROW 36
     #define GX_DISCS 40
+    #define GX_PLANES 69
+    #define GX_FIELD 80
+    #define GX_CELLS 160
+    #define GX_RINGS 10
+    #define GX_SECTORS 16
+    #define GX_SEGMENT 10
+    #define GX_INNER 0.4
+    #define GX_OUTER 5.0
     #define GX_FOLLOW 0.95
 
     uint gxMix(uint value) {
@@ -178,12 +186,78 @@ enum GalaxyShading {
         return o;
     }
 
+    struct GxPerturb {
+        float3 force;
+        float delta;
+    };
+
+    GxPerturb gxPerturb(GX_ARGS int set, int g, float3 core, float3 x) {
+        GxPerturb o;
+        o.force = float3(0.0, 0.0, 0.0);
+        o.delta = 0.0;
+        int plane = GX_PLANES + (set * 2 + g) * 2;
+        float3 u = GX(plane).xyz;
+        float3 n = GX(plane + 1).xyz;
+        if (dot(n, n) < 0.5) {
+            return o;
+        }
+        float3 v = cross(n, u);
+        float3 r = x - core;
+        float z = dot(r, n);
+        float3 q = r - n * z;
+        float radius = length(q);
+        float rd = GX(gxBase(g) + 1).w;
+        float inner = GX_INNER * rd;
+        float stride = log(GX_OUTER / GX_INNER) / float(GX_RINGS);
+        float a = log(max(radius, 0.0001) / inner) / stride - 0.5;
+        float fade = 1.0;
+        float inside = 1.0;
+        float last = float(GX_RINGS - 1);
+        if (a < 0.0) {
+            fade = radius / (inner * exp(0.5 * stride));
+            a = 0.0;
+        }
+        if (a > last) {
+            float edge = inner * exp((last + 0.5) * stride) / max(radius, 0.0001);
+            fade = edge * edge;
+            inside = 0.0;
+            a = last;
+        }
+        int i0 = min(int(floor(a)), GX_RINGS - 2);
+        float fr = a - float(i0);
+        float phi = GX_ATAN2(dot(q, v), dot(q, u));
+        float b = phi / (GX_TAU / float(GX_SECTORS)) - 0.5;
+        float jb = floor(b);
+        float fb = b - jb;
+        int j0 = int(jb - float(GX_SECTORS) * floor(jb / float(GX_SECTORS)));
+        int j1 = j0 + 1 == GX_SECTORS ? 0 : j0 + 1;
+        float lift = z / (0.25 * radius + 0.3);
+        float vertical = 1.0 / (1.0 + lift * lift);
+        int base = GX_FIELD + (set * 2 + g) * GX_CELLS;
+        float4 c00 = GX(base + i0 * GX_SECTORS + j0);
+        float4 c01 = GX(base + i0 * GX_SECTORS + j1);
+        float4 c10 = GX(base + (i0 + 1) * GX_SECTORS + j0);
+        float4 c11 = GX(base + (i0 + 1) * GX_SECTORS + j1);
+        float4 low = c00 * (1.0 - fb) + c01 * fb;
+        float4 high = c10 * (1.0 - fb) + c11 * fb;
+        float4 blend = low * (1.0 - fr) + high * fr;
+        o.force = blend.xyz * (fade * vertical);
+        o.delta = blend.w * (fade * vertical * inside);
+        return o;
+    }
+
+    int gxSet(GX_ARGS int k) {
+        return int(GX(7).w + 0.5) + k >= GX_SEGMENT ? 1 : 0;
+    }
+
     float3 gxPull(GX_ARGS float3 p, int k, int g) {
         float gravity = GX(0).x;
         float3 a = GX(GX_SAMPLES + 3 * k).xyz;
         float3 b = GX(GX_SAMPLES + 3 * k + 1).xyz;
         float4 push = GX(GX_SAMPLES + 3 * k + 2);
-        float3 pull = gxField(GX_PASS 0, p - a, gravity) + gxField(GX_PASS 1, p - b, gravity);
+        int set = gxSet(GX_PASS k);
+        float3 pull = gxField(GX_PASS 0, p - a, gravity) + gxField(GX_PASS 1, p - b, gravity) + gxPerturb(GX_PASS set, 0, a, p).force +
+                      gxPerturb(GX_PASS set, 1, b, p).force;
         return abs(push.w - float(g)) < 0.5 ? pull + push.xyz * GX_FOLLOW : pull;
     }
 
@@ -228,7 +302,7 @@ enum GalaxyShading {
         float disturbance;
     };
 
-    GxLook gxAppearance(GX_ARGS uint id, int g, int pop, float3 p, float3 v) {
+    GxLook gxAppearance(GX_ARGS uint id, int g, int pop, float3 p, float3 v, float delta) {
         int b = gxBase(g);
         int other = gxBase(1 - g);
         uint seed = uint(GX(0).z + 0.5);
@@ -282,10 +356,11 @@ enum GalaxyShading {
             float lit = arm * young;
             float cycle = floor(t / 6.0 + tone * 7.0);
             float burst = disturbance * (0.35 + 1.6 * near) * step(0.55, gxRandom(seed, id, uint(max(cycle, 0.0)), 22u));
-            float formed = clamp(lit + burst, 0.0, 1.0);
-            colour = gxColour(mix(0.45, -0.12, formed)) * (0.12 + 3.5 * lit + 2.0 * burst);
+            float crowd = calm * pow(max(delta, 0.0), 1.4);
+            float formed = clamp(lit + burst + crowd, 0.0, 1.0);
+            colour = gxColour(mix(0.45, -0.12, formed)) * (0.12 + 3.5 * lit + 2.0 * burst + 2.5 * crowd);
             float hii = (psi - 0.18) / 0.2;
-            aux = (arm * exp(-hii * hii) + burst) * step(0.92, tone);
+            aux = (arm * exp(-hii * hii) + burst + 0.8 * crowd) * step(0.92, tone);
         }
         GxLook o;
         o.colour = float4(colour * bright, aux);
@@ -323,7 +398,8 @@ enum GalaxyShading {
                 v += acc * (h * 0.5);
             }
         }
-        GxLook look = gxAppearance(GX_PASS id, g, pop, p, v);
+        float3 own = g == 0 ? GX(GX_SAMPLES + 3 * n).xyz : GX(GX_SAMPLES + 3 * n + 1).xyz;
+        GxLook look = gxAppearance(GX_PASS id, g, pop, p, v, gxPerturb(GX_PASS gxSet(GX_PASS n), g, own, p).delta);
         GxStar o;
         o.a = float4(p, epoch);
         o.b = float4(v, look.disturbance);

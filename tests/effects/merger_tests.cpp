@@ -76,6 +76,7 @@ void orbit() {
     float start = m.separation();
     check(m.time() == 0 && m.steps() == 0 && m.epoch() == 1, "a merger starts at time zero in its first epoch");
     check(m.loose(1.2f) == 0, "at the start every star lies in its own galaxy");
+    float calm = m.arms(0);
     float closest = start, when = 0, farthest = 0;
     for (int k = 1; k <= 120; ++k) {
         m.advanceTo(static_cast<float>(k) * 0.5f);
@@ -85,6 +86,9 @@ void orbit() {
     check(closest > 6 && closest < 22 && when > 15 && when < 45,
           "the galaxies pass close on a near-parabolic orbit: " + std::to_string(closest) + " at " + std::to_string(when));
     float tails = static_cast<float>(m.loose(1.6f)) / static_cast<float>(m.stars());
+    float arms = m.arms(0);
+    check(calm < 0.08f && arms > 0.15f && arms > 3 * calm,
+          "the passage raises two tidal arms in the self-gravitating disc: " + std::to_string(calm) + " then " + std::to_string(arms));
     for (int k = 121; k <= 344; ++k) {
         m.advanceTo(static_cast<float>(k) * 0.5f);
         if (m.time() > when && m.time() < when + 50) farthest = std::max(farthest, m.separation());
