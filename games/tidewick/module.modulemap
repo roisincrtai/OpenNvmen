@@ -1,0 +1,6 @@
+module TidewickCore {
+    header "game.hpp"
+    header "sound.hpp"
+    requires cplusplus
+    export *
+}

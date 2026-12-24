@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#08101e"/>
+      <stop offset="0.65" stop-color="#14223a"/>
+      <stop offset="1" stop-color="#1e3044"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="512" cy="500" r="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffb860" stop-opacity="0.7"/>
+      <stop offset="0.45" stop-color="#e07a30" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#e07a30" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glass" cx="512" cy="520" r="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff6d6"/>
+      <stop offset="0.45" stop-color="#ffc068"/>
+      <stop offset="1" stop-color="#d0601c"/>
+    </radialGradient>
+    <linearGradient id="iron" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2a2c34"/>
+      <stop offset="0.5" stop-color="#16181e"/>
+      <stop offset="1" stop-color="#0c0d12"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffe08a"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#night)"/>
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#halo)"/>
+  <path d="M0 900 C 180 860 320 940 512 905 C 700 870 840 945 1024 900 L 1024 1024 L 0 1024 Z" fill="#0a1220" opacity="0.85"/>
+  <circle cx="512" cy="172" r="36" fill="url(#iron)"/>
+  <path d="M512 196 L 716 334 L 308 334 Z" fill="url(#iron)"/>
+  <rect x="292" y="322" width="440" height="44" rx="18" fill="url(#iron)"/>
+  <path d="M318 360 L 706 360 L 646 668 L 378 668 Z" fill="url(#iron)"/>
+  <path d="M352 390 L 672 390 L 624 640 L 400 640 Z" fill="url(#glass)"/>
+  <rect x="496" y="390" width="32" height="250" fill="url(#iron)" opacity="0.6"/>
+  <path d="M512 430 C 556 492 566 548 538 590 C 526 606 498 606 486 590 C 458 548 468 492 512 430 Z" fill="url(#flame)"/>
+  <rect x="372" y="652" width="280" height="54" rx="18" fill="url(#iron)"/>
+  <rect x="468" y="700" width="88" height="164" fill="url(#iron)"/>
+  <path d="M424 888 L 600 888 L 572 846 L 452 846 Z" fill="url(#iron)"/>
+</svg>
