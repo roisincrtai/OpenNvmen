@@ -3,34 +3,43 @@ import NumenEffectsCore
 import NumenHost
 
 struct GalaxyLook {
-    var starFlux: Float = 130
-    var glowFlux: Float = 200
-    var glowStride = 24
-    var starSigma: Float = 0.75
-    var glowSigma: Float = 0.28
-    var dustSigma: Float = 0.16
-    var dustStrength: Float = 0.035
+    var discLevel: Float = 0.5
+    var lumCap: Float = 2
+    var spotCut: Float = 10
+    var giantCut: Float = 28
+    var spotSigma: Float = 0.8
+    var knotFlux: Float = 400
     var knotSigma: Float = 0.06
-    var knotFlux: Float = 6000
-    var bulge: Float = 0.9
-    var nucleus: Float = 30
+    var baseScale: Float = 0.5
+    var least: Float = 12
     var sky: Float = 1
+    var fov: Float = 0.75
 }
 
 final class GalaxyMerger: Feature {
     var merger: numen.effects.Merger
     var look = GalaxyLook()
     private(set) var aspect: Float = 16.0 / 9.0
+    private let drawFloats = Int(numen.effects.kMergerDrawRows) * 4
+    private let passFloat = Int(numen.effects.kMergerPassRow) * 4
     private var rows = [Float](repeating: 0, count: Int(numen.effects.kMergerDrawRows) * 4)
     private var block = [Float](repeating: 0, count: Int(numen.effects.kMergerRows) * 4)
+    private let fluxScale: Float
 
     init(_ setup: numen.effects.MergerSetup, sampled: Int) {
         merger = numen.effects.Merger(setup, Int32(sampled))
+        let p = numen.effects.populations(setup, 0)
+        let old = Float(max(p.disk - p.bulge, 1))
+        let rd = setup.first.starScale
+        let meanCapped: Float = 0.79
+        let start = GalaxyLook()
+        let pixel = 2 * tan(start.fov / 2) / 1440
+        fluxScale = start.discLevel * 2 * .pi * rd * rd / (old * pixel * pixel * meanCapped)
     }
 
     var stars: Int { Int(merger.stars()) }
 
-    var slots: Set<FeatureSlot> { [.compute, .sky, .blended] }
+    var slots: Set<FeatureSlot> { [.compute, .sky, .offscreen, .blended] }
     var metalSource: String { GalaxyShading.metalSource }
     var glslSource: String { GalaxyShading.glslSource }
 
@@ -42,31 +51,31 @@ final class GalaxyMerger: Feature {
         numen.effects.populations(merger.setup(), Int32(galaxy))
     }
 
-    private func bytes(_ context: FeatureContext, first: Int, count: Int, stride: Int, kind: Int) -> FeatureBytes {
+    private func bytes(_ context: FeatureContext, first: Int, count: Int, kind: Int) -> FeatureBytes {
         let l = look
         let base = rows
-        let floats = Int(numen.effects.kMergerDrawRows) * 4
+        let floats = drawFloats
+        let at = passFloat
+        let resolution = Float(context.height) / 1440
+        let flux = fluxScale * resolution * resolution
         return context.bytes(floats * 4) { pointer in
             let out = pointer.bindMemory(to: Float.self, capacity: floats)
             for i in 0..<floats { out[i] = base[i] }
-            out[128] = Float(first); out[129] = Float(count); out[130] = Float(max(stride, 1)); out[131] = Float(kind)
-            out[132] = l.starFlux; out[133] = l.glowFlux; out[134] = l.starSigma; out[135] = l.glowSigma
-            out[136] = l.dustSigma; out[137] = l.dustStrength; out[138] = l.knotSigma; out[139] = l.knotFlux
-            out[140] = l.bulge; out[141] = l.nucleus; out[142] = l.sky
+            out[at] = Float(first); out[at + 1] = Float(count); out[at + 2] = Float(kind); out[at + 3] = l.spotCut
+            out[at + 4] = flux; out[at + 5] = l.knotFlux; out[at + 6] = l.spotSigma; out[at + 7] = l.knotSigma
+            out[at + 8] = l.baseScale; out[at + 9] = l.giantCut; out[at + 10] = l.lumCap; out[at + 11] = l.least
+            out[at + 12] = l.sky; out[at + 13] = 0; out[at + 14] = 0; out[at + 15] = 0
         }
     }
 
-    private func sprites(_ context: FeatureContext, _ pipeline: FeaturePipeline, _ state: FeatureState, first: Int, end: Int, stride: Int, kind: Int) {
-        let count = end - first
-        guard count > 0 else { return }
-        let drawn = (count + stride - 1) / stride
-        context.draw(pipeline, vertexCount: 6 * drawn, instanceCount: 1, bytes: [bytes(context, first: first, count: count, stride: stride, kind: kind)],
-                     states: [state])
+    private func levels(_ context: FeatureContext) -> [FeatureTexture] {
+        (0..<4).map { context.target("galaxy level \($0)", format: .rgba16Float, scale: look.baseScale / Float(1 << $0)) }
     }
 
     func encode(_ slot: FeatureSlot, _ context: FeatureContext) {
         aspect = Float(context.width) / Float(max(context.height, 1))
         let state = context.state("galaxies", floatsPerItem: Int(numen.effects.kMergerFloatsPerStar), items: stars, initial: nil)
+        let zero = SIMD4<Float>(0, 0, 0, 0)
         switch slot {
         case .compute:
             let floats = Int(numen.effects.kMergerRows) * 4
@@ -80,24 +89,34 @@ final class GalaxyMerger: Feature {
             } while merger.pending() > 0
         case .sky:
             let sky = context.pipeline(vertex: "gx_screen_vertex", fragment: "gx_sky_fragment", blend: .additive, depthTest: true, depthWrite: false)
-            context.draw(sky, vertexCount: 3, instanceCount: 1, bytes: [bytes(context, first: 0, count: 0, stride: 1, kind: 0)], states: [])
+            context.draw(sky, vertexCount: 3, instanceCount: 1, bytes: [bytes(context, first: 0, count: 0, kind: 0)], states: [])
+        case .offscreen:
+            let light = context.target("galaxy light", format: .rgba16Float, scale: look.baseScale)
+            let count = context.target("galaxy count", format: .r32Float, scale: look.baseScale)
+            let level = levels(context)
+            let tent = context.pipeline(vertex: "gx_sprite_vertex", fragment: "gx_tent_fragment", blend: .additive, depthTest: false, depthWrite: false)
+            let tally = context.pipeline(vertex: "gx_sprite_vertex", fragment: "gx_count_fragment", blend: .additive, depthTest: false, depthWrite: false)
+            let pack = context.pipeline(vertex: "gx_screen_vertex", fragment: "gx_pack_fragment", blend: .opaque, depthTest: false, depthWrite: false)
+            let down = context.pipeline(vertex: "gx_screen_vertex", fragment: "gx_down_fragment", blend: .opaque, depthTest: false, depthWrite: false)
+            context.draw(tent, into: light, clear: zero, vertexCount: 6 * stars, instanceCount: 1,
+                         bytes: [bytes(context, first: 0, count: stars, kind: 0)], states: [state], textures: [])
+            context.draw(tally, into: count, clear: zero, vertexCount: 6 * stars, instanceCount: 1,
+                         bytes: [bytes(context, first: 0, count: stars, kind: 1)], states: [state], textures: [])
+            let plain = bytes(context, first: 0, count: 0, kind: 0)
+            context.draw(pack, into: level[0], clear: zero, vertexCount: 3, instanceCount: 1, bytes: [plain], states: [], textures: [light, count])
+            for k in 1..<4 {
+                context.draw(down, into: level[k], clear: zero, vertexCount: 3, instanceCount: 1, bytes: [plain], states: [], textures: [level[k - 1]])
+            }
         case .blended:
+            let smooth = context.pipeline(vertex: "gx_screen_vertex", fragment: "gx_smooth_fragment", blend: .additive, depthTest: false, depthWrite: false)
             let light = context.pipeline(vertex: "gx_sprite_vertex", fragment: "gx_light_fragment", blend: .additive, depthTest: false, depthWrite: false)
-            let dust = context.pipeline(vertex: "gx_sprite_vertex", fragment: "gx_dust_fragment", blend: .premultiplied, depthTest: false, depthWrite: false)
-            let bulge = context.pipeline(vertex: "gx_bulge_vertex", fragment: "gx_bulge_fragment", blend: .additive, depthTest: false, depthWrite: false)
-            let groups = [populations(0), populations(1)]
-            for p in groups {
-                sprites(context, light, state, first: Int(p.first), end: Int(p.gas), stride: look.glowStride, kind: 1)
-            }
-            context.draw(bulge, vertexCount: 12, instanceCount: 1, bytes: [bytes(context, first: 0, count: 0, stride: 1, kind: 4)], states: [])
-            for p in groups {
-                sprites(context, light, state, first: Int(p.first), end: Int(p.gas), stride: 1, kind: 0)
-            }
-            for p in groups {
-                sprites(context, dust, state, first: Int(p.gas), end: Int(p.dust), stride: 1, kind: 2)
-            }
-            for p in groups {
-                sprites(context, light, state, first: Int(p.disk), end: Int(p.gas), stride: 1, kind: 3)
+            context.draw(smooth, vertexCount: 3, instanceCount: 1, bytes: [bytes(context, first: 0, count: 0, kind: 0)], states: [], textures: levels(context))
+            context.draw(light, vertexCount: 6 * stars, instanceCount: 1, bytes: [bytes(context, first: 0, count: stars, kind: 2)], states: [state])
+            for p in [populations(0), populations(1)] {
+                let first = Int(p.disk), end = Int(p.gas)
+                guard end > first else { continue }
+                context.draw(light, vertexCount: 6 * (end - first), instanceCount: 1, bytes: [bytes(context, first: first, count: end - first, kind: 3)],
+                             states: [state])
             }
         default:
             break

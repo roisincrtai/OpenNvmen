@@ -38,8 +38,9 @@ final class Rig {
 
     func live(_ merger: numen.effects.Merger, time: Float) -> numen.render.Camera {
         let a = merger.core(0), b = merger.core(1)
-        let focus = scale(add(scale(a, massFirst), scale(b, massSecond)), 1 / (massFirst + massSecond))
-        let distance = zoom * (32 + 0.85 * merger.separation())
+        let centre = scale(add(scale(a, massFirst), scale(b, massSecond)), 1 / (massFirst + massSecond))
+        let focus = mixed(centre, scale(add(a, b), 0.5), 0.6)
+        let distance = zoom * (24 + 0.65 * merger.separation())
         let turn = baseYaw + yaw + 0.012 * time
         var c = numen.render.Camera()
         c.target = focus
@@ -166,17 +167,26 @@ scene.update = { scene in
     audio.update()
 }
 
-func pick(_ ray: numen.Ray) -> Int {
+func ndc(_ at: MousePoint) -> numen.Vec2 {
+    numen.Vec2(x: Float(at.x / max(host.mouse.width, 1) * 2 - 1), y: Float(1 - at.y / max(host.mouse.height, 1) * 2))
+}
+
+func pointer(_ at: MousePoint) -> numen.Ray { rig.current.ray(ndc(at), galaxies.aspect) }
+
+func pick(_ at: MousePoint) -> Int {
+    let vp = rig.current.viewProjection(galaxies.aspect, .ZeroToOne)
+    let up = numen.normalize(rig.current.trueUp())
+    let spot = ndc(at)
     var best = -1
     var score: Float = 1
     for which in 0...1 {
         let c = galaxies.merger.core(Int32(which))
-        let rel = sub(c, ray.origin)
-        let along = dot3(rel, ray.direction)
-        guard along > 0 else { continue }
-        let off = sub(rel, scale(ray.direction, along))
         let extent = which == 0 ? setup.first.extent : setup.second.extent
-        let s = sqrt(dot3(off, off)) / (0.55 * extent)
+        let centre = numen.effects.projected(vp, c), edge = numen.effects.projected(vp, add(c, scale(up, 0.55 * extent)))
+        guard centre.z > 1e-4, edge.z > 1e-4 else { continue }
+        let reach = max(abs(edge.y - centre.y), 0.06)
+        let dx = (spot.x - centre.x) * galaxies.aspect, dy = spot.y - centre.y
+        let s = sqrt(dx * dx + dy * dy) / reach
         if s < score {
             score = s
             best = which
@@ -193,9 +203,8 @@ func onPlane(_ ray: numen.Ray) -> V3? {
     return add(ray.origin, scale(ray.direction, t))
 }
 
-host.mouse.onDragStart = { _ in
-    let ray = host.mouse.ray(scene)
-    let which = pick(ray)
+host.mouse.onDragStart = { drag in
+    let which = pick(drag.start)
     if which >= 0 {
         dragging = which
         let c = galaxies.merger.core(Int32(which))
@@ -209,7 +218,7 @@ host.mouse.onDragStart = { _ in
 
 host.mouse.onDrag = { drag in
     if dragging >= 0 {
-        if let target = onPlane(host.mouse.ray(scene)) { galaxies.merger.grab(Int32(dragging), target) }
+        if let target = onPlane(pointer(drag.current)) { galaxies.merger.grab(Int32(dragging), target) }
     } else if orbiting {
         rig.yaw -= Float(drag.delta.x) * 0.006
         rig.pitch = min(max(rig.pitch + Float(drag.delta.y) * 0.006, -1.35), 1.35)

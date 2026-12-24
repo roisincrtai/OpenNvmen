@@ -37,10 +37,10 @@ void layout() {
     MergerSetup s = small(100000);
     Populations a = populations(s, 0), b = populations(s, 1);
     check(a.first == 0 && a.dust == b.first && b.dust == s.stars, "the two galaxies share the star ids without a gap");
-    check(a.first < a.bulge && a.bulge < a.disk && a.disk < a.gas && a.gas < a.dust, "each galaxy has a bulge, an old disc, young stars and gas, and dust");
+    check(a.first < a.bulge && a.bulge < a.disk && a.disk < a.gas && a.gas == a.dust, "each galaxy has a bulge, an old disc and young stars with gas; dust is drawn, not followed");
     check(std::abs((a.dust - a.first) - 60000) <= 1, "the larger galaxy holds its share of the stars: " + std::to_string(a.dust - a.first));
     check(galaxyOf(s, a.dust - 1) == 0 && galaxyOf(s, b.first) == 1, "an id names its galaxy");
-    check(populationOf(s, a.first) == 0 && populationOf(s, a.bulge) == 1 && populationOf(s, a.disk) == 2 && populationOf(s, a.gas) == 3,
+    check(populationOf(s, a.first) == 0 && populationOf(s, a.bulge) == 1 && populationOf(s, a.disk) == 2 && populationOf(s, a.gas - 1) == 2,
           "an id names its population");
 }
 
@@ -147,6 +147,25 @@ void grab() {
     check(m.grabbed() == -1 && length(m.coreVelocity(0)) <= 6.0001f, "a released galaxy keeps a bounded speed");
 }
 
+void dust() {
+    MergerSetup s = small(20000);
+    Merger m(s, 4000);
+    DiscState d = m.disc(0);
+    Vec3 n = normalize(s.first.spin);
+    check(d.coherence > 0.95f && dot(d.normal, n) > 0.99f, "at the start the disc turns in its own plane: " + std::to_string(d.coherence));
+    Vec3 c = m.core(0);
+    Vec3 u = normalize(cross(std::fabs(n.y) < 0.95f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, n));
+    Vec3 eye = c + n * 60.0f;
+    Vec3 front = c + u * (2 * s.first.starScale) + n * 1.0f, back = c + u * (2 * s.first.starScale) - n * 1.0f;
+    float near = m.opticalDepth(front, eye), far = m.opticalDepth(back, eye);
+    check(near < 0.01f && far > 0.15f, "dust dims only the stars behind it: " + std::to_string(near) + " in front, " + std::to_string(far) + " behind");
+    Vec3 side = c + cross(n, u) * 60.0f + n * 4.0f;
+    float slanted = m.opticalDepth(back, side);
+    check(slanted > far, "a disc seen nearly edge on hides more: " + std::to_string(slanted) + " against " + std::to_string(far));
+    for (int k = 1; k <= 344; ++k) m.advanceTo(static_cast<float>(k) * 0.5f);
+    check(m.disc(0).coherence < d.coherence, "the merger stirs the disc out of its plane: " + std::to_string(m.disc(0).coherence));
+}
+
 void stress() {
     MergerSetup s = small(4000);
     Merger m(s, 0);
@@ -168,6 +187,7 @@ int main() {
     chunks();
     blocks();
     grab();
+    dust();
     stress();
     return numen::testing::finish("effects merger");
 }

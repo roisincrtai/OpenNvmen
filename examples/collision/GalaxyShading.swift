@@ -23,7 +23,9 @@ enum GalaxyShading {
 
     static let common = """
     #define GX_TAU 6.2831853
-    #define GX_SAMPLES 32
+    #define GX_SAMPLES 36
+    #define GX_PASS_ROW 36
+    #define GX_DISCS 40
     #define GX_FOLLOW 0.95
 
     uint gxMix(uint value) {
@@ -60,7 +62,7 @@ enum GalaxyShading {
     }
 
     int gxBase(int g) {
-        return 8 + 12 * g;
+        return 8 + 14 * g;
     }
 
     float3 gxField(GX_ARGS int g, float3 d, float gravity) {
@@ -139,9 +141,9 @@ enum GalaxyShading {
         float hole = GX(b + 8).y;
         GxBody o;
         if (pop == 0) {
-            float s = sqrt(gxRandom(seed, id, 0u, 1u) * 0.98 + 0.001);
+            float s = sqrt(gxRandom(seed, id, 0u, 1u) * 0.985 + 0.00001);
             float a = r1.z;
-            float radius = clamp(a * s / (1.0 - s), a * 0.05, a * 8.0);
+            float radius = clamp(a * s / (1.0 - s), a * 0.01, a * 8.0);
             float c = 2.0 * gxRandom(seed, id, 0u, 2u) - 1.0;
             float sine = sqrt(max(1.0 - c * c, 0.0));
             float phi = GX_TAU * gxRandom(seed, id, 0u, 3u);
@@ -185,6 +187,42 @@ enum GalaxyShading {
         return abs(push.w - float(g)) < 0.5 ? pull + push.xyz * GX_FOLLOW : pull;
     }
 
+    float3 gxTableColour(int i) {
+        if (i <= 0) {
+            return float3(0.374, 0.538, 1.0);
+        }
+        if (i == 1) {
+            return float3(0.487, 0.637, 1.0);
+        }
+        if (i == 2) {
+            return float3(0.636, 0.754, 1.0);
+        }
+        if (i == 3) {
+            return float3(0.833, 0.892, 1.0);
+        }
+        if (i == 4) {
+            return float3(1.0, 0.968, 0.918);
+        }
+        if (i == 5) {
+            return float3(1.0, 0.875, 0.701);
+        }
+        if (i == 6) {
+            return float3(1.0, 0.792, 0.536);
+        }
+        return float3(1.0, 0.717, 0.409);
+    }
+
+    float3 gxColour(float bv) {
+        float x = clamp((bv + 0.3) / 0.25, 0.0, 6.999);
+        int i = int(floor(x));
+        float3 c = mix(gxTableColour(i), gxTableColour(i + 1), x - float(i));
+        return c / dot(c, float3(0.2126, 0.7152, 0.0722));
+    }
+
+    float gxLum(uint seed, uint id) {
+        return min(0.4 * pow(max(1.0 - gxRandom(seed, id, 0u, 20u), 0.0001), -0.6), 30.0);
+    }
+
     struct GxLook {
         float4 colour;
         float disturbance;
@@ -224,7 +262,6 @@ enum GalaxyShading {
             disturbance = clamp(smoothstep(1.2, 2.5, length(d) / (r1.z * 8.0)), 0.0, 1.0);
         }
         float calm = 1.0 - disturbance;
-        float lum = min(0.4 * pow(max(1.0 - gxRandom(seed, id, 0u, 20u), 0.0001), -0.6), 30.0);
         float tone = gxRandom(seed, id, 0u, 21u);
         float phi = GX_ATAN2(dot(plane, w), dot(plane, u));
         float spiral = r5.y * (phi - phase0 + armTan * log(radius / rd) - r5.x * t);
@@ -236,25 +273,19 @@ enum GalaxyShading {
         float3 colour = float3(0.0, 0.0, 0.0);
         float aux = 0.0;
         if (pop == 0) {
-            colour = mix(float3(1.0, 0.6, 0.3), float3(1.0, 0.76, 0.5), tone) * lum;
+            colour = gxColour(0.95 + 0.12 * (tone - 0.5));
         } else if (pop == 1) {
-            float3 old = mix(float3(1.0, 0.64, 0.34), float3(1.0, 0.84, 0.66), tone);
-            old = mix(old, float3(0.88, 0.92, 1.0), 0.3 * smoothstep(0.0, 3.0 * rd, radius) * tone);
-            colour = old * (lum * (1.0 + 0.35 * arm * cos(psi)));
+            float bv = 0.86 - 0.24 * smoothstep(0.0, 4.0 * rd, radius) + 0.14 * (tone - 0.5);
+            colour = gxColour(bv) * (1.0 + 0.35 * arm * cos(psi));
         } else if (pop == 2) {
             float young = smoothstep(-0.25, 0.05, psi) * exp(-max(psi - 0.05, 0.0) / 0.8);
             float lit = arm * young;
             float cycle = floor(t / 6.0 + tone * 7.0);
             float burst = disturbance * (0.35 + 1.6 * near) * step(0.55, gxRandom(seed, id, uint(max(cycle, 0.0)), 22u));
-            float shine = 0.12 + 3.5 * lit + 2.0 * burst;
-            colour = mix(float3(0.82, 0.88, 1.0), float3(0.42, 0.58, 1.0), clamp(lit + burst, 0.0, 1.0)) * (lum * shine);
+            float formed = clamp(lit + burst, 0.0, 1.0);
+            colour = gxColour(mix(0.45, -0.12, formed)) * (0.12 + 3.5 * lit + 2.0 * burst);
             float hii = (psi - 0.18) / 0.2;
-            aux = arm * exp(-hii * hii) * step(0.6, tone) + burst * step(0.75, tone);
-        } else {
-            float lane = (psi + 0.32) / 0.26;
-            float ring = (radius - 1.3 * rd) / (1.1 * rd);
-            aux = (0.05 + 0.85 * exp(-lane * lane) * zone * r5.z + 0.25 * exp(-ring * ring)) * calm + 0.12 * disturbance;
-            aux *= 1.0 - 0.7 * smoothstep(0.8, 1.3, radius / extent);
+            aux = (arm * exp(-hii * hii) + burst) * step(0.92, tone);
         }
         GxLook o;
         o.colour = float4(colour * bright, aux);
@@ -306,6 +337,52 @@ enum GalaxyShading {
         float4 colour;
     };
 
+    float gxDust(GX_ARGS int g, float3 star, float3 eye) {
+        int b = gxBase(g);
+        float4 d12 = GX(b + 12);
+        float4 disc = GX(GX_DISCS + g);
+        if (d12.x <= 0.0 || disc.w <= 0.0) {
+            return 0.0;
+        }
+        float3 n = disc.xyz;
+        float h = max(d12.z, 0.001);
+        float3 core = g == 0 ? GX(2).xyz : GX(4).xyz;
+        float zs = dot(star - core, n);
+        float ze = dot(eye - core, n);
+        float column = abs(tanh(ze / h) - tanh(zs / h)) * 0.5;
+        if (column < 0.00001) {
+            return 0.0;
+        }
+        float3 path = eye - star;
+        float span = length(path);
+        if (span < 0.00001) {
+            return 0.0;
+        }
+        float slant = max(abs(dot(path, n)) / span, 0.08);
+        float3 at = star;
+        if (zs * ze < 0.0) {
+            at = star + path * (zs / (zs - ze));
+        }
+        float3 q = at - core;
+        q = q - n * dot(q, n);
+        float radius = max(length(q), 0.0001);
+        float rd = GX(b + 1).w;
+        float4 r5 = GX(b + 5);
+        float phi = GX_ATAN2(dot(q, GX(b + 4).xyz), dot(q, GX(b + 3).xyz));
+        float spiral = r5.y * (phi - GX(b + 4).w + GX(b + 3).w * log(radius / rd) - r5.x * GX(6).x);
+        float psi = spiral - GX_TAU * floor((spiral + 3.14159265) / GX_TAU);
+        float zone = smoothstep(0.45 * rd, 1.1 * rd, radius) * (1.0 - smoothstep(3.6 * rd, 5.2 * rd, radius));
+        float lane = (psi + 0.32) / 0.26;
+        float inner = radius / (0.7 * rd);
+        float surface = d12.x * disc.w * exp(-radius / d12.y) * (1.0 - 0.75 * exp(-inner * inner)) * (0.3 + 1.6 * r5.z * zone * exp(-lane * lane));
+        return surface * column / slant;
+    }
+
+    float3 gxTransmit(GX_ARGS float3 star, float3 eye) {
+        float depth = gxDust(GX_PASS 0, star, eye) + gxDust(GX_PASS 1, star, eye);
+        return exp(-depth * float3(0.83, 1.0, 1.25));
+    }
+
     GxSprite gxSprite(FRAME_ARGS GX_ARGS uint id, int k, float4 s0, float4 s2) {
         GxSprite o;
         o.corner = gxCorner(k);
@@ -314,50 +391,65 @@ enum GalaxyShading {
         if (abs(s0.w - GX(0).w) > 0.5) {
             return o;
         }
-        float4 pass = GX(32);
-        float4 q = GX(33);
-        float4 q2 = GX(34);
-        int kind = int(pass.w + 0.5);
+        float4 pass = GX(GX_PASS_ROW);
+        float4 q = GX(GX_PASS_ROW + 1);
+        float4 q2 = GX(GX_PASS_ROW + 2);
+        int kind = int(pass.z + 0.5);
         float3 p = s0.xyz;
         float4 clip = F.viewProjection * float4(p, 1.0);
         if (clip.w < 0.05) {
             return o;
         }
+        uint seed = uint(GX(0).z + 0.5);
+        int g = gxGalaxy(GX_PASS float(id));
+        int pop = gxPopulation(GX_PASS g, float(id));
+        float lum = gxLum(seed, id);
+        float index = lum * dot(s2.xyz, float3(0.2126, 0.7152, 0.0722));
+        bool spot = (pop == 2 && index > pass.w) || (pop < 2 && lum > q2.y);
         float away = max(length(p - F.eye.xyz), 0.05);
+        float flux = q.x / (away * away);
         float worldPixel = away * 2.0 * F.forward.w * F.viewport.w;
         float sigma = 1.0;
         float3 rgb = float3(0.0, 0.0, 0.0);
-        float alpha = 0.0;
-        if (kind == 0) {
-            float3 f = s2.xyz * (q.x / (away * away));
+        if (kind <= 1) {
+            if (spot) {
+                return o;
+            }
+            float2 texel = 2.0 / max(floor(F.viewport.xy * q2.x + 0.5), float2(1.0, 1.0));
+            if (kind == 0) {
+                rgb = s2.xyz * (min(lum, q2.z) * flux);
+                if (max(rgb.x, max(rgb.y, rgb.z)) <= 0.0) {
+                    return o;
+                }
+                rgb *= gxTransmit(GX_PASS p, F.eye.xyz);
+                o.colour = float4(rgb, 0.0);
+            } else {
+                o.colour = float4(1.0, 0.0, 0.0, 0.0);
+            }
+            o.clip = clip + float4(o.corner.x * texel.x * clip.w, o.corner.y * texel.y * clip.w, 0.0, 0.0);
+            return o;
+        }
+        if (kind == 2) {
+            if (!spot) {
+                return o;
+            }
+            float3 f = s2.xyz * (lum * flux);
             float peak = max(f.x, max(f.y, f.z));
             if (peak < 0.00002) {
                 return o;
             }
             sigma = q.z * clamp(1.0 + 0.3 * log(max(peak * 8.0, 1.0)), 1.0, 3.0);
-            rgb = f / (GX_TAU * sigma * sigma);
-        } else if (kind == 1) {
-            int g = gxGalaxy(GX_PASS float(id));
-            float shrink = gxPopulation(GX_PASS g, float(id)) == 0 ? 0.4 : 1.0;
-            sigma = clamp(q.w * shrink / worldPixel, 1.5, 28.0);
-            rgb = s2.xyz * (q.y * pass.z / (away * away)) / (GX_TAU * sigma * sigma);
-        } else if (kind == 2) {
-            if (s2.w < 0.01) {
-                return o;
-            }
-            sigma = clamp(q2.x / worldPixel, 1.2, 32.0);
-            alpha = clamp(s2.w * q2.y, 0.0, 0.9);
-            rgb = float3(0.010, 0.006, 0.0035) * alpha;
+            rgb = f * gxTransmit(GX_PASS p, F.eye.xyz) / (GX_TAU * sigma * sigma);
         } else {
-            if (s2.w < 0.03) {
+            if (pop != 2 || s2.w < 0.03) {
                 return o;
             }
-            sigma = clamp(q2.z / worldPixel, 0.9, 8.0);
-            rgb = float3(1.0, 0.36, 0.56) * (q2.w * s2.w / (away * away)) / (GX_TAU * sigma * sigma);
+            sigma = clamp(q.w / worldPixel, 0.9, 8.0);
+            rgb = float3(1.0, 0.33, 0.52) * (q.y * s2.w * flux) * gxTransmit(GX_PASS p, F.eye.xyz) / (GX_TAU * sigma * sigma);
         }
         float span = 2.5 * sigma;
         o.clip = clip + float4(o.corner.x * span * 2.0 * F.viewport.z * clip.w, o.corner.y * span * 2.0 * F.viewport.w * clip.w, 0.0, 0.0);
-        o.colour = float4(rgb, alpha);
+        o.colour = float4(rgb, 0.0);
         return o;
     }
 
@@ -367,40 +459,18 @@ enum GalaxyShading {
         return exp(-3.125 * r2) * edge * edge;
     }
 
-    struct GxBulge {
-        float4 clip;
-        float2 offset;
-        float4 shape;
-    };
-
-    GxBulge gxBulgeQuad(FRAME_ARGS GX_ARGS int vid) {
-        int g = vid / 6;
-        int b = gxBase(g);
-        float a = GX(b + 1).z;
-        float bright = GX(b + 8).z;
-        float3 centre = g == 0 ? GX(2).xyz : GX(4).xyz;
-        float2 c = gxCorner(vid - g * 6);
-        float reach = 7.0 * a;
-        float away = max(length(centre - F.eye.xyz), 0.05);
-        float worldPixel = away * 2.0 * F.forward.w * F.viewport.w;
-        float3 world = centre + F.right.xyz * (c.x * reach) + F.up.xyz * (c.y * reach);
-        GxBulge o;
-        o.clip = F.viewProjection * float4(world, 1.0);
-        o.offset = c * reach;
-        o.shape = float4(1.8 * a, GX(35).x * bright, max(0.03 * a, 1.1 * worldPixel), reach);
-        if (dot(centre - F.eye.xyz, F.forward.xyz) < 0.05) {
-            o.clip = float4(2.0, 2.0, 2.0, 1.0);
-        }
-        return o;
+    float gxTent(float2 corner) {
+        return max(1.0 - abs(corner.x), 0.0) * max(1.0 - abs(corner.y), 0.0);
     }
 
-    float3 gxBulgeLight(float2 offset, float4 shape, float nucleus) {
-        float s = length(offset);
-        float soft = sqrt(s * s + 0.0009 * shape.x * shape.x);
-        float edge = max(1.0 - (s * s) / (shape.w * shape.w), 0.0);
-        float profile = shape.y * exp(-7.67 * (pow(soft / shape.x, 0.25) - 1.0)) * edge * edge;
-        float spot = nucleus * exp(-0.5 * s * s / (shape.z * shape.z));
-        return float3(1.0, 0.74, 0.46) * profile + float3(1.0, 0.9, 0.78) * spot;
+    float3 gxBlend(GX_ARGS float4 a0, float4 a1, float4 a2, float4 a3) {
+        float4 q2 = GX(GX_PASS_ROW + 2);
+        float least = q2.w;
+        float3 c = a3.xyz;
+        c = mix(c, a2.xyz, smoothstep(0.5 * least, least, a2.w * 4096.0));
+        c = mix(c, a1.xyz, smoothstep(0.5 * least, least, a1.w * 1024.0));
+        c = mix(c, a0.xyz, smoothstep(0.5 * least, least, a0.w * 256.0));
+        return c * (q2.x * q2.x);
     }
 
     float3 gxFaceDirection(int face, float2 uv) {
@@ -509,11 +579,13 @@ enum GalaxyShading {
         c += gxStarLayer(dir, 420.0, 0.4, 0.15, 37u, pixel);
         c += gxFarGalaxies(dir, 24.0, 0.6, 51u, pixel);
         c += gxFarGalaxies(dir, 60.0, 0.45, 67u, pixel) * 0.5;
-        return c * GX(35).z;
+        return c * GX(GX_PASS_ROW + 3).x;
     }
     """
 
     static let metal = """
+    constexpr sampler gxLinear(filter::linear, address::clamp_to_edge);
+
     kernel void gx_step(constant float4 *P [[buffer(3)]], device float4 *state [[buffer(4)]], constant uint &items [[buffer(30)]],
                         uint id [[thread_position_in_grid]]) {
         if (id >= items) {
@@ -533,9 +605,9 @@ enum GalaxyShading {
 
     vertex GxSpriteOut gx_sprite_vertex(uint vid [[vertex_id]], constant Frame &F [[buffer(1)]], constant float4 *P [[buffer(3)]],
                                         const device float4 *S [[buffer(4)]]) {
-        float4 pass = P[32];
+        float4 pass = P[GX_PASS_ROW];
         uint slot = vid / 6u;
-        float at = pass.x + float(slot) * pass.z;
+        float at = pass.x + float(slot);
         GxSpriteOut o;
         o.clip = float4(2.0, 2.0, 2.0, 1.0);
         o.corner = float2(0.0, 0.0);
@@ -555,28 +627,12 @@ enum GalaxyShading {
         return float4(in.colour.xyz * gxShape(in.corner), 0.0);
     }
 
-    fragment float4 gx_dust_fragment(GxSpriteOut in [[stage_in]]) {
-        float k = gxShape(in.corner);
-        return float4(in.colour.xyz * k, in.colour.w * k);
+    fragment float4 gx_tent_fragment(GxSpriteOut in [[stage_in]]) {
+        return float4(in.colour.xyz * gxTent(in.corner), 0.0);
     }
 
-    struct GxBulgeOut {
-        float4 clip [[position]];
-        float2 offset;
-        float4 shape;
-    };
-
-    vertex GxBulgeOut gx_bulge_vertex(uint vid [[vertex_id]], constant Frame &F [[buffer(1)]], constant float4 *P [[buffer(3)]]) {
-        GxBulge b = gxBulgeQuad(F, P, int(vid));
-        GxBulgeOut o;
-        o.clip = b.clip;
-        o.offset = b.offset;
-        o.shape = b.shape;
-        return o;
-    }
-
-    fragment float4 gx_bulge_fragment(GxBulgeOut in [[stage_in]], constant float4 *P [[buffer(3)]]) {
-        return float4(gxBulgeLight(in.offset, in.shape, P[35].y), 0.0);
+    fragment float4 gx_count_fragment(GxSpriteOut in [[stage_in]]) {
+        return float4(gxTent(in.corner), 0.0, 0.0, 0.0);
     }
 
     struct GxScreenOut {
@@ -595,9 +651,50 @@ enum GalaxyShading {
     fragment float4 gx_sky_fragment(GxScreenOut in [[stage_in]], constant Frame &F [[buffer(1)]], constant float4 *P [[buffer(3)]]) {
         return float4(gxSky(F, P, in.ndc), 0.0);
     }
+
+    fragment float4 gx_pack_fragment(GxScreenOut in [[stage_in]], texture2d<float> light [[texture(7)]], texture2d<float> count [[texture(8)]]) {
+        uint2 at = uint2(in.clip.xy);
+        return float4(light.read(at).xyz, count.read(at).x * (1.0 / 256.0));
+    }
+
+    fragment float4 gx_down_fragment(GxScreenOut in [[stage_in]], texture2d<float> source [[texture(7)]]) {
+        uint2 at = uint2(in.clip.xy) * 2u;
+        uint2 top = uint2(source.get_width() - 1u, source.get_height() - 1u);
+        return 0.25 * (source.read(min(at, top)) + source.read(min(at + uint2(1u, 0u), top)) + source.read(min(at + uint2(0u, 1u), top)) +
+                       source.read(min(at + uint2(1u, 1u), top)));
+    }
+
+    float4 gxCubic(texture2d<float> t, float2 uv) {
+        float2 size = float2(float(t.get_width()), float(t.get_height()));
+        float2 p = uv * size - 0.5;
+        float2 i = floor(p);
+        float2 f = p - i;
+        float2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+        float2 w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+        float2 w3 = f * f * f / 6.0;
+        float2 w2 = 1.0 - w0 - w1 - w3;
+        float2 g0 = w0 + w1;
+        float2 g1 = w2 + w3;
+        float2 h0 = (i - 0.5 + w1 / max(g0, float2(0.0001, 0.0001))) / size;
+        float2 h1 = (i + 1.5 + w3 / max(g1, float2(0.0001, 0.0001))) / size;
+        return g0.y * (g0.x * t.sample(gxLinear, float2(h0.x, h0.y)) + g1.x * t.sample(gxLinear, float2(h1.x, h0.y))) +
+               g1.y * (g0.x * t.sample(gxLinear, float2(h0.x, h1.y)) + g1.x * t.sample(gxLinear, float2(h1.x, h1.y)));
+    }
+
+    fragment float4 gx_smooth_fragment(GxScreenOut in [[stage_in]], constant Frame &F [[buffer(1)]], constant float4 *P [[buffer(3)]],
+                                       texture2d<float> l0 [[texture(7)]], texture2d<float> l1 [[texture(8)]], texture2d<float> l2 [[texture(9)]],
+                                       texture2d<float> l3 [[texture(10)]]) {
+        float2 uv = in.clip.xy * F.viewport.zw;
+        float4 a0 = l0.sample(gxLinear, uv);
+        return float4(gxBlend(P, a0, gxCubic(l1, uv), gxCubic(l2, uv), gxCubic(l3, uv)), 0.0);
+    }
     """
 
     static let glsl = """
+    uniform sampler2D featureTexture0;
+    uniform sampler2D featureTexture1;
+    uniform sampler2D featureTexture2;
+    uniform sampler2D featureTexture3;
     #ifdef STEP_STAGE
     void gx_step(int id, vec4 inA, vec4 inB, vec4 inC, out vec4 outA, out vec4 outB, out vec4 outC) {
         GxStar s = gxAdvance(uint(id), inA, inB, inC);
@@ -609,13 +706,11 @@ enum GalaxyShading {
     #ifdef VERTEX_STAGE
     out vec2 gxCornerOut;
     out vec4 gxColourOut;
-    out vec2 gxOffsetOut;
-    out vec4 gxShapeOut;
     out vec2 gxNdcOut;
     void gx_sprite_vertex() {
-        vec4 pass = GX(32);
+        vec4 pass = GX(GX_PASS_ROW);
         int slot = gl_VertexID / 6;
-        float at = pass.x + float(slot) * pass.z;
+        float at = pass.x + float(slot);
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         gxCornerOut = vec2(0.0);
         gxColourOut = vec4(0.0);
@@ -628,12 +723,6 @@ enum GalaxyShading {
         gxCornerOut = s.corner;
         gxColourOut = s.colour;
     }
-    void gx_bulge_vertex() {
-        GxBulge b = gxBulgeQuad(gl_VertexID);
-        gl_Position = b.clip;
-        gxOffsetOut = b.offset;
-        gxShapeOut = b.shape;
-    }
     void gx_screen_vertex() {
         vec2 corners[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
         gxNdcOut = corners[gl_VertexID];
@@ -643,22 +732,50 @@ enum GalaxyShading {
     #ifdef FRAGMENT_STAGE
     in vec2 gxCornerOut;
     in vec4 gxColourOut;
-    in vec2 gxOffsetOut;
-    in vec4 gxShapeOut;
     in vec2 gxNdcOut;
     out vec4 result;
+    vec4 gxCubic(sampler2D t, vec2 uv) {
+        vec2 size = vec2(textureSize(t, 0));
+        vec2 p = uv * size - 0.5;
+        vec2 i = floor(p);
+        vec2 f = p - i;
+        vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+        vec2 w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+        vec2 w3 = f * f * f / 6.0;
+        vec2 w2 = 1.0 - w0 - w1 - w3;
+        vec2 g0 = w0 + w1;
+        vec2 g1 = w2 + w3;
+        vec2 h0 = (i - 0.5 + w1 / max(g0, vec2(0.0001))) / size;
+        vec2 h1 = (i + 1.5 + w3 / max(g1, vec2(0.0001))) / size;
+        return g0.y * (g0.x * texture(t, vec2(h0.x, h0.y)) + g1.x * texture(t, vec2(h1.x, h0.y))) +
+               g1.y * (g0.x * texture(t, vec2(h0.x, h1.y)) + g1.x * texture(t, vec2(h1.x, h1.y)));
+    }
     void gx_light_fragment() {
         result = vec4(gxColourOut.xyz * gxShape(gxCornerOut), 0.0);
     }
-    void gx_dust_fragment() {
-        float k = gxShape(gxCornerOut);
-        result = vec4(gxColourOut.xyz * k, gxColourOut.w * k);
+    void gx_tent_fragment() {
+        result = vec4(gxColourOut.xyz * gxTent(gxCornerOut), 0.0);
     }
-    void gx_bulge_fragment() {
-        result = vec4(gxBulgeLight(gxOffsetOut, gxShapeOut, GX(35).y), 0.0);
+    void gx_count_fragment() {
+        result = vec4(gxTent(gxCornerOut), 0.0, 0.0, 0.0);
     }
     void gx_sky_fragment() {
         result = vec4(gxSky(gxNdcOut), 0.0);
+    }
+    void gx_pack_fragment() {
+        ivec2 at = ivec2(gl_FragCoord.xy);
+        result = vec4(texelFetch(featureTexture0, at, 0).xyz, texelFetch(featureTexture1, at, 0).x * (1.0 / 256.0));
+    }
+    void gx_down_fragment() {
+        ivec2 at = ivec2(gl_FragCoord.xy) * 2;
+        ivec2 top = textureSize(featureTexture0, 0) - ivec2(1, 1);
+        result = 0.25 * (texelFetch(featureTexture0, min(at, top), 0) + texelFetch(featureTexture0, min(at + ivec2(1, 0), top), 0) +
+                         texelFetch(featureTexture0, min(at + ivec2(0, 1), top), 0) + texelFetch(featureTexture0, min(at + ivec2(1, 1), top), 0));
+    }
+    void gx_smooth_fragment() {
+        vec2 uv = gl_FragCoord.xy * F.viewport.zw;
+        vec4 a0 = texture(featureTexture0, uv);
+        result = vec4(gxBlend(a0, gxCubic(featureTexture1, uv), gxCubic(featureTexture2, uv), gxCubic(featureTexture3, uv)), 0.0);
     }
     #endif
     """

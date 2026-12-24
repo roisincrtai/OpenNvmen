@@ -309,7 +309,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(p.ask({"features"}).out.find("GalaxyMerger") != std::string::npos, "the galaxies are a feature of the scene");
     check(p.merger("stars") >= 1000000, "a million and more stars are simulated on the GPU: " + std::to_string(p.merger("stars")));
     check(p.merger("sampled") >= 8000, "thousands of stars are followed on the processor for measurements");
-    check(p.ask({"audio"}).status == 0, "the ambience answers the audio command");
+    check(p.ask({"audio", "status"}).status == 0, "the ambience answers the audio command");
 
     double before = p.merger("time");
     std::this_thread::sleep_for(600ms);

@@ -200,8 +200,8 @@ MergerStar seedStar(const MergerSetup &setup, int id, const CoreState &first, co
     auto r = [&](std::uint32_t channel) { return random(seed, slot, 0, channel); };
     float gravity = setup.gravity;
     if (star.population == 0) {
-        float s = std::sqrt(r(1) * 0.98f + 0.001f);
-        float radius = std::clamp(g.bulgeRadius * s / (1 - s), g.bulgeRadius * 0.05f, g.bulgeRadius * 8);
+        float s = std::sqrt(r(1) * 0.985f + 0.00001f);
+        float radius = std::clamp(g.bulgeRadius * s / (1 - s), g.bulgeRadius * 0.01f, g.bulgeRadius * 8);
         float c = 2 * r(2) - 1, sine = std::sqrt(std::max(1 - c * c, 0.0f)), phi = 2 * kPi * r(3);
         Vec3 offset = (b.u * (sine * std::cos(phi)) + b.w * (sine * std::sin(phi)) + b.n * (c * 0.75f)) * radius;
         float sigma = bulgeDispersion(g, radius, gravity) * 0.92f;
@@ -246,10 +246,43 @@ void packGalaxy(const MergerSetup &setup, int galaxy, float *rows) {
     put(rows, 6, g.thickness, g.youngThickness, g.dispersion, g.youngDispersion);
     put(rows, 7, static_cast<float>(p.first), static_cast<float>(p.bulge), static_cast<float>(p.disk), static_cast<float>(p.gas));
     put(rows, 8, static_cast<float>(p.dust), g.hole, g.brightness, 0);
+    put(rows, 12, g.dustDepth, g.dustScale * g.starScale, g.dustHeight, 0);
     for (int i = 0; i < kMergerDispersions; ++i) {
         float radius = g.bulgeRadius * std::exp2(0.5f * static_cast<float>(i) - 2);
         rows[9 * 4 + i] = bulgeDispersion(g, radius, setup.gravity);
     }
+}
+
+float dustDepth(const MergerSetup &setup, int galaxy, Vec3 core, const DiscState &disc, float time, Vec3 star, Vec3 eye) {
+    const GalaxyModel &g = galaxy == 0 ? setup.first : setup.second;
+    if (g.dustDepth <= 0 || disc.coherence <= 0) return 0;
+    Basis b = basisOf(g);
+    Vec3 n = disc.normal;
+    float h = std::max(g.dustHeight, 1e-3f);
+    float zs = dot(star - core, n), ze = dot(eye - core, n);
+    float column = std::fabs(std::tanh(ze / h) - std::tanh(zs / h)) * 0.5f;
+    if (column < 1e-5f) return 0;
+    Vec3 path = eye - star;
+    float span = length(path);
+    if (span < 1e-5f) return 0;
+    float slant = std::max(std::fabs(dot(path, n)) / span, 0.08f);
+    Vec3 at = star;
+    if (zs * ze < 0) at = star + path * (zs / (zs - ze));
+    Vec3 q = at - core;
+    q = q - n * dot(q, n);
+    float radius = std::max(length(q), 1e-4f);
+    float rd = g.starScale;
+    float corotation = std::max(g.corotation * g.starScale, 0.1f);
+    float pattern = circularSpeed(g, corotation, setup.gravity) / corotation;
+    float phi = std::atan2(dot(q, b.w), dot(q, b.u));
+    float spiral = g.arms * (phi - g.armPhase + std::log(radius / rd) / std::tan(std::clamp(g.pitch, 0.05f, 1.4f)) - pattern * time);
+    float psi = spiral - 2 * kPi * std::floor((spiral + kPi) / (2 * kPi));
+    float zone = smooth(0.45f * rd, 1.1f * rd, radius) * (1 - smooth(3.6f * rd, 5.2f * rd, radius));
+    float lane = (psi + 0.32f) / 0.26f;
+    float inner = radius / (0.7f * rd);
+    float surface = g.dustDepth * disc.coherence * std::exp(-radius / (g.dustScale * rd)) * (1 - 0.75f * std::exp(-inner * inner)) *
+                    (0.3f + 1.6f * g.armStrength * zone * std::exp(-lane * lane));
+    return surface * column / slant;
 }
 
 Vec3 projected(const Mat4 &viewProjection, Vec3 p) {
@@ -479,6 +512,34 @@ float Merger::bound(int which, float reach) const {
     return own == 0 ? 0.0f : static_cast<float>(near) / static_cast<float>(own);
 }
 
+DiscState Merger::disc(int which) const {
+    const State &s = *state_;
+    int w = which == 0 ? 0 : 1;
+    const GalaxyModel &g = w == 0 ? s.setup.first : s.setup.second;
+    DiscState d;
+    d.normal = normalize(g.spin);
+    Vec3 total{};
+    float sum = 0;
+    for (const MergerStar &star : s.stars) {
+        if (star.galaxy != w || star.population == 0) continue;
+        Vec3 r = star.position - s.cores[static_cast<std::size_t>(w)].position;
+        if (dot(r, r) > g.extent * g.extent) continue;
+        Vec3 l = cross(r, star.velocity - s.cores[static_cast<std::size_t>(w)].velocity);
+        total = total + l;
+        sum += length(l);
+    }
+    if (sum <= 0) return d;
+    float size = length(total);
+    if (size > 1e-6f) d.normal = total / size;
+    d.coherence = std::clamp(size / sum, 0.0f, 1.0f);
+    return d;
+}
+
+float Merger::opticalDepth(Vec3 star, Vec3 eye) const {
+    float t = time();
+    return dustDepth(state_->setup, 0, core(0), disc(0), t, star, eye) + dustDepth(state_->setup, 1, core(1), disc(1), t, star, eye);
+}
+
 int Merger::pending() const { return static_cast<int>(state_->history.size()) - 1; }
 
 int Merger::nextBlock(float *rows) {
@@ -518,6 +579,10 @@ void Merger::drawRows(float *rows) const {
     put(rows, 5, s.cores[1].velocity, 0);
     put(rows, 6, time(), 0, 0, 0);
     std::copy(s.galaxies.begin(), s.galaxies.end(), rows + kMergerHeaderRows * 4);
+    for (int w = 0; w < 2; ++w) {
+        DiscState d = disc(w);
+        put(rows, kMergerDiscRow + w, d.normal, d.coherence);
+    }
 }
 
 }

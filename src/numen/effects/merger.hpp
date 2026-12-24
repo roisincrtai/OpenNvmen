@@ -12,8 +12,10 @@ namespace numen::effects {
 inline constexpr int kMergerRows = 1024;
 inline constexpr int kMergerDrawRows = 64;
 inline constexpr int kMergerHeaderRows = 8;
-inline constexpr int kMergerGalaxyRows = 12;
+inline constexpr int kMergerGalaxyRows = 14;
 inline constexpr int kMergerSampleRow = kMergerHeaderRows + 2 * kMergerGalaxyRows;
+inline constexpr int kMergerPassRow = kMergerSampleRow;
+inline constexpr int kMergerDiscRow = kMergerPassRow + 4;
 inline constexpr int kMergerBlockSteps = (kMergerRows - kMergerSampleRow) / 3 - 1;
 inline constexpr int kMergerDispersions = 12;
 inline constexpr int kMergerFloatsPerStar = 12;
@@ -45,7 +47,10 @@ struct GalaxyModel {
     float youngDispersion = 0.04f;
     float bulgeShare = 0.16f;
     float gasShare = 0.24f;
-    float dustShare = 0.08f;
+    float dustShare = 0;
+    float dustDepth = 3;
+    float dustScale = 1.4f;
+    float dustHeight = 0.06f;
     float brightness = 1;
     float share = 0.6f;
 };
@@ -78,6 +83,11 @@ struct MergerStar {
     int population = 0;
 };
 
+struct DiscState {
+    Vec3 normal{0, 1, 0};
+    float coherence = 1;
+};
+
 struct CoreState {
     Vec3 position;
     Vec3 velocity;
@@ -96,6 +106,7 @@ int populationOf(const MergerSetup &setup, int id);
 MergerStar seedStar(const MergerSetup &setup, int id, const CoreState &first, const CoreState &second);
 void packGalaxy(const MergerSetup &setup, int galaxy, float *rows);
 Vec3 projected(const Mat4 &viewProjection, Vec3 point);
+float dustDepth(const MergerSetup &setup, int galaxy, Vec3 core, const DiscState &disc, float time, Vec3 star, Vec3 eye);
 
 class Merger {
 public:
@@ -119,6 +130,8 @@ public:
     float stress() const;
     std::size_t loose(float reach) const;
     float bound(int which, float reach) const;
+    DiscState disc(int which) const;
+    float opticalDepth(Vec3 star, Vec3 eye) const;
 
     void grab(int which, Vec3 target);
     void release();
