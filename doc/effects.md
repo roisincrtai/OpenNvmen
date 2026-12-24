@@ -31,8 +31,8 @@ The host draws effects through features. A `Feature` names the slots it takes pa
 | `compute` | compute kernels over a shared buffer, one thread per item | a vertex shader per item reads the state as a buffer texture and writes the next state by transform feedback into a second buffer; the two swap |
 | `sky` | drawn after the sky, before the meshes, in the same pass | the same |
 | `opaque` | drawn after the meshes, with depth test and write | the same |
-| `blended` | drawn into the HDR picture over the finished scene, depth tested; a copy of the depth is bound for ray marching through volumes | the depth is blitted into a texture first |
 | `offscreen` | draws into the feature's own targets after the scene's depth is copied, before `blended`; nothing reaches the picture | the same, through framebuffers |
+| `blended` | drawn into the HDR picture over the finished scene, depth tested; a copy of the depth is bound for ray marching through volumes | the depth is blitted into a texture first |
 | `post` | full-screen passes, each reading a copy of the HDR picture so far and the depth (heat haze, bloom) | the same, with blits |
 
 Constant rows bind at buffer 3 (Metal) or uniform block `FeatureBlock0` (OpenGL), state at buffer 4 or the `state0` buffer texture, the scene depth at texture 5 or `featureDepth`, and the picture at texture 6 or `featureColour`. Metal compiles a feature's shaders in the background and draws it once they are ready; a screenshot waits for them, so pictures from the control socket always include every feature.
