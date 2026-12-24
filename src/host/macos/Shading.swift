@@ -56,6 +56,7 @@ enum Shading {
         float4 volumeShape;
         float4 volumeAlbedo;
         float4 volumeWind;
+        float4 occlusion;
         float4 traced;
     };
 
@@ -821,7 +822,7 @@ enum Shading {
             float3 dpx = DERIV_X(p);
             float3 dpy = DERIV_Y(p);
             if (D.maps.x > 0.5 && dist < D.surfaceExtra.y) {
-                TerrainLayers layers = terrainLayers(D_PASS p, normal, dpx, dpy, terrain.blend MAPS_PASS);
+                TerrainLayers layers = terrainLayers(D_PASS p, normal, dpx, dpy, terrain.blend, dist MAPS_PASS);
                 float near = 1.0 - smoothstep(D.surfaceExtra.y * 0.6, D.surfaceExtra.y, dist);
                 float wet = terrain.blend.w;
                 base = mix(base, layers.albedo * albedo * (1.0 - 0.5 * wet), float3(near, near, near));
@@ -829,6 +830,14 @@ enum Shading {
                 float3 bent = mix(shading, layers.normal, near);
                 shading = length(bent) > 0.0001 ? normalize(bent) : shading;
                 occlusion *= mix(1.0, layers.occlusion, near);
+            }
+            if (D.surfaceExtra.x > 0.0) {
+                float2 mq = p.xz / max(D.surfaceExtra.w, 1.0);
+                float broadShade = noised(mq).x * 0.6 + noised(mq * 2.7 + float2(3.1, 7.7)).x * 0.4;
+                float hue = noised(mq * 0.63 + float2(17.0, 5.0)).x;
+                float k = D.surfaceExtra.x;
+                float3 warmth = float3(1.0 + 0.12 * k * hue, 1.0, 1.0 - 0.12 * k * hue);
+                base = base * warmth * (1.0 + 0.35 * k * broadShade);
             }
         } else {
             SurfaceSample s = sampleSurface(D_PASS albedo, normal, material, uv, tangent, local, localNormal MAPS_PASS);
@@ -997,7 +1006,7 @@ enum Shading {
                                   texturecube<float> environmentMap [[texture(13)]], texturecube<float> irradianceMap [[texture(14)]],
                                   depth2d<float> localShadows [[texture(15)]],
                                   texture2d<float> tracedShadeMap [[texture(16)]], texture2d<float> tracedIndirectMap [[texture(17)]],
-                                  texture2d<float> tracedReflectionMap [[texture(18)]],
+                                  texture2d<float> tracedReflectionMap [[texture(18)]], texture2d<float> occlusionMap [[texture(19)]],
                                   const device float4 *lightData [[buffer(10)]], const device uint2 *clusterData [[buffer(11)]],
                                   const device uint *lightIndex [[buffer(12)]], const device float4 *shadowData [[buffer(13)]]) {
         if (clipped(frame, in.world)) {
@@ -1019,6 +1028,17 @@ enum Shading {
             material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shade.x;
         } else {
             material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shadowFactor(frame, in.world, facing SHADOW_PASS);
+        }
+        if (frame.occlusion.x > 0.5) {
+            float2 q = in.clip.xy * 0.5 - float2(0.5, 0.5);
+            int2 i = int2(floor(q));
+            float2 f = q - floor(q);
+            int2 top = int2(int(occlusionMap.get_width()), int(occlusionMap.get_height())) - 1;
+            float4 a = occlusionMap.read(uint2(clamp(i, int2(0, 0), top)));
+            float4 b = occlusionMap.read(uint2(clamp(i + int2(1, 0), int2(0, 0), top)));
+            float4 c = occlusionMap.read(uint2(clamp(i + int2(0, 1), int2(0, 0), top)));
+            float4 d = occlusionMap.read(uint2(clamp(i + int2(1, 1), int2(0, 0), top)));
+            shade.z *= screenOcclusion(a, b, c, d, f, length(in.world - frame.eye.xyz));
         }
         float3 colour = shadeSurface(frame, draw, in.world, in.normal, in.albedo, material, in.uv, in.tangent, in.local, in.localNormal,
                                      shade, indirect, reflected MAPS_PASS ENV_PASS LIGHTS_PASS);
@@ -1059,7 +1079,7 @@ enum Shading {
         float3 w = grade(frame, hdr.read(uint2(clamp(p + int2(-1, 0), int2(0, 0), top))).xyz);
         return float4(smoothEdges(c, n, s, e, w), 1.0);
     }
-    """, LightShading.metalBake, LightShading.metalTemporal)
+    """, LightShading.metalBake, LightShading.metalTemporal, LightShading.metalOcclusion)
 
     static let glslPrelude = """
     #version 410 core
@@ -1233,6 +1253,17 @@ enum Shading {
         } else {
             material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shadowFactor(vWorld, facing);
         }
+        if (frame.occlusion.x > 0.5) {
+            vec2 q = gl_FragCoord.xy * 0.5 - vec2(0.5);
+            ivec2 i = ivec2(floor(q));
+            vec2 f = q - floor(q);
+            ivec2 top = textureSize(occlusionMap, 0) - 1;
+            vec4 a = texelFetch(occlusionMap, clamp(i, ivec2(0), top), 0);
+            vec4 b = texelFetch(occlusionMap, clamp(i + ivec2(1, 0), ivec2(0), top), 0);
+            vec4 c = texelFetch(occlusionMap, clamp(i + ivec2(0, 1), ivec2(0), top), 0);
+            vec4 d = texelFetch(occlusionMap, clamp(i + ivec2(1, 1), ivec2(0), top), 0);
+            shade.z *= screenOcclusion(a, b, c, d, f, length(vWorld - frame.eye.xyz));
+        }
         result = vec4(shadeSurface(vWorld, vNormal, vAlbedo, material, vUV, vTangent, vLocal, vLocalNormal, shade, indirect, reflected), 1.0);
     }
     """)
@@ -1245,6 +1276,8 @@ enum Shading {
     static let glslFilterFragment = glslLighting(LightShading.glslFilterFragment)
     static let glslIrradianceFragment = glslLighting(LightShading.glslIrradianceFragment)
     static let glslTemporalFragment = glslLighting(LightShading.glslTemporalFragment)
+    static let glslOcclusionFragment = glslLighting(LightShading.glslOcclusionFragment)
+    static let glslOcclusionBlurFragment = glslLighting(LightShading.glslOcclusionBlurFragment)
 
     static let glslWaterFragment = join(glslPrelude, types, glslBlocks, functions, glslMeshInputs, """
     uniform sampler2D reflection;

@@ -242,6 +242,10 @@ int play(const std::string &program, const std::string &numen, const std::string
     std::this_thread::sleep_for(400ms);
     Image moving2 = p.shot("moving2");
     check(compare(moving1, moving2).mean > 0.2, "the picture changes by itself while the scene plays");
+    if (look.ground) {
+        double moving = detail(moving1, 0.1, 0.8, 0.8, 0.18);
+        check(moving > 2.5, "the near terrain keeps its texture while the camera moves along its path: mean neighbour difference " + std::to_string(moving));
+    }
 
     Ran paused = p.ask({"pause"});
     check(paused.status == 0 && paused.out.find("\"paused\":true") != std::string::npos, "pause is answered: " + paused.out);

@@ -9,6 +9,7 @@ final class OpenGLLighting {
     static let localUnit: Int32 = 25
     static let shadowDataUnit: Int32 = 26
     static let tracedUnit: Int32 = 27
+    static let occlusionUnit: Int32 = 31
 
     private var bake: GLuint = 0
     private var filter: GLuint = 0
@@ -34,6 +35,7 @@ final class OpenGLLighting {
     private var hasLocal = false
     private var white: GLuint = 0
     var traced: TracedFrame<GLuint>?
+    var occlusion: GLuint = 0
     private var emptyCube: GLuint = 0
     private var emptyDepth: GLuint = 0
     private var buffers: [GLuint] = [0, 0, 0, 0]
@@ -91,6 +93,8 @@ final class OpenGLLighting {
             let location = glGetUniformLocation(program, name)
             if location >= 0 { glUniform1i(location, albedoUnit + Int32(i)) }
         }
+        let occlusionLocation = glGetUniformLocation(program, "occlusionMap")
+        if occlusionLocation >= 0 { glUniform1i(occlusionLocation, occlusionUnit) }
         glUseProgram(0)
     }
 
@@ -201,11 +205,13 @@ final class OpenGLLighting {
             glActiveTexture(GLenum(GL_TEXTURE0 + Self.tracedUnit + Int32(i)))
             glBindTexture(GLenum(GL_TEXTURE_2D), name)
         }
+        glActiveTexture(GLenum(GL_TEXTURE0 + Self.occlusionUnit))
+        glBindTexture(GLenum(GL_TEXTURE_2D), occlusion != 0 ? occlusion : white)
         glActiveTexture(GLenum(GL_TEXTURE0))
     }
 
     func unbind() {
-        for unit in Self.albedoUnit...(Self.tracedUnit + 2) {
+        for unit in Array(Self.albedoUnit...(Self.tracedUnit + 2)) + [Self.occlusionUnit] {
             glActiveTexture(GLenum(GL_TEXTURE0 + unit))
             glBindTexture(GLenum(GL_TEXTURE_2D), 0)
             glBindTexture(GLenum(GL_TEXTURE_CUBE_MAP), 0)

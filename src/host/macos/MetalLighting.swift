@@ -12,6 +12,7 @@ final class MetalLighting {
     private let depthAlways: MTLDepthStencilState?
     var clock: MetalPassClock?
     var traced: TracedFrame<MTLTexture>?
+    var occlusion: MTLTexture?
     var instanceWork: MetalInstances?
     private(set) var sky: MTLTexture?
     private(set) var environment: MTLTexture?
@@ -131,6 +132,7 @@ final class MetalLighting {
         encoder.setFragmentTexture(traced?.shade ?? white, index: 16)
         encoder.setFragmentTexture(traced?.indirect ?? white, index: 17)
         encoder.setFragmentTexture(traced?.reflection ?? white, index: 18)
+        encoder.setFragmentTexture(occlusion ?? white, index: 19)
         for (i, buffer) in lightBuffers.enumerated() { encoder.setFragmentBuffer(buffer ?? emptyBuffer, offset: 0, index: 10 + i) }
     }
 

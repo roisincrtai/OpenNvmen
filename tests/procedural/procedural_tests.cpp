@@ -144,6 +144,11 @@ void shadows() {
     auto open = occlusion(wall, 16);
     check(open[static_cast<std::size_t>(32 * 64 + 39)] < open[static_cast<std::size_t>(32 * 64 + 10)], "a foot of a wall is more occluded than open ground");
     check(open[static_cast<std::size_t>(32 * 64 + 42)] > 0.95f, "the top of a wall is open");
+    Heightfield pit(65, 65, 1, {0, 0});
+    for (int r = 0; r < 65; ++r)
+        for (int c = 0; c < 65; ++c) pit.set(c, r, std::sqrt(static_cast<float>((c - 32) * (c - 32) + (r - 32) * (r - 32))));
+    float floor = occlusion(pit, 16)[static_cast<std::size_t>(32 * 65 + 32)];
+    check(std::fabs(floor - 0.5f) < 0.05f, "the floor of a pit with a 45 degree horizon all round sees half the sky light, as a cosine-weighted sky: " + std::to_string(floor));
 }
 
 void waves() {

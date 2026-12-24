@@ -72,7 +72,8 @@ final class OpenGLGraphics: Graphics {
         glGenQueries(2, &queries)
     }
 
-    var gpuMilliseconds: Double { timings.average }
+    private var clocked = false
+    var gpuMilliseconds: Double { clocked ? (scenery?.clock?.totals.frameAverage ?? timings.average) : timings.average }
     var gpuPasses: [(name: String, milliseconds: Double)] { scenery?.clock?.totals.passes ?? [] }
 
     static func compile(_ stage: GLenum, _ source: String) -> GLuint? {
@@ -177,7 +178,12 @@ final class OpenGLGraphics: Graphics {
         context.makeCurrentContext()
         guard frameSlotFree() else { return false }
         collectTiming()
-        let timed = !queryUsed[queryIndex]
+        if case .scene = stage {
+            clocked = scenery?.clock != nil
+        } else {
+            clocked = false
+        }
+        let timed = !clocked && !queryUsed[queryIndex]
         if case .scene = stage {
             scale.adapt(gpu: gpuMilliseconds, budget: frameBudget, enabled: adaptiveScale)
             scenery?.scale = scale.value
@@ -273,6 +279,15 @@ final class OpenGLScenery {
     private var temporal: GLuint = 0
     private var temporalInverse: GLint = -1
     private var temporalState: GLint = -1
+    private var occlusionDepth = Target()
+    private var occlusionRaw = Target()
+    private var occlusionMap = Target()
+    private var occlusionSize = (width: 0, height: 0)
+    private var occlusionProgram: GLuint = 0
+    private var occlusionBlurProgram: GLuint = 0
+    private var occlusionInverse: GLint = -1
+    private var occlusionViewSize: GLint = -1
+    private var occlusionBlurSize: GLint = -1
 
     init() {
         guard let sky = OpenGLGraphics.link(Shading.glslFarVertex, Shading.glslSkyFragment),
@@ -316,6 +331,23 @@ final class OpenGLScenery {
             glUniform1i(glGetUniformLocation(made, "depthMap"), 3)
             temporalInverse = glGetUniformLocation(made, "inverseView")
             temporalState = glGetUniformLocation(made, "state")
+            glUseProgram(0)
+        }
+        if let made = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslOcclusionFragment),
+           let blur = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslOcclusionBlurFragment) {
+            occlusionProgram = made
+            occlusionBlurProgram = blur
+            for program in [made, blur] {
+                let block = glGetUniformBlockIndex(program, "FrameBlock")
+                if block != GLuint(GL_INVALID_INDEX) { glUniformBlockBinding(program, block, 0) }
+            }
+            glUseProgram(made)
+            glUniform1i(glGetUniformLocation(made, "depthMap"), 0)
+            occlusionInverse = glGetUniformLocation(made, "inverseView")
+            occlusionViewSize = glGetUniformLocation(made, "size")
+            glUseProgram(blur)
+            glUniform1i(glGetUniformLocation(blur, "source"), 0)
+            occlusionBlurSize = glGetUniformLocation(blur, "size")
             glUseProgram(0)
         }
         lighting = OpenGLLighting()
@@ -527,6 +559,88 @@ final class OpenGLScenery {
         return (array, vertices, indices)
     }
 
+    private func occlusionTarget(_ width: Int, _ height: Int, depth: Bool) -> Target {
+        var target = Target()
+        target.textured = true
+        glGenFramebuffers(1, &target.framebuffer)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), target.framebuffer)
+        var name: GLuint = 0
+        glGenTextures(1, &name)
+        glBindTexture(GLenum(GL_TEXTURE_2D), name)
+        if depth {
+            glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_DEPTH_COMPONENT32F, GLsizei(width), GLsizei(height), 0, GLenum(GL_DEPTH_COMPONENT), GLenum(GL_FLOAT), nil)
+            glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_COMPARE_MODE), GL_NONE)
+        } else {
+            glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RG16F, GLsizei(width), GLsizei(height), 0, GLenum(GL_RG), GLenum(GL_HALF_FLOAT), nil)
+        }
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MIN_FILTER), GL_NEAREST)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MAG_FILTER), GL_NEAREST)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_S), GL_CLAMP_TO_EDGE)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_T), GL_CLAMP_TO_EDGE)
+        if depth {
+            target.depth = name
+            glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_DEPTH_ATTACHMENT), GLenum(GL_TEXTURE_2D), name, 0)
+            glDrawBuffer(GLenum(GL_NONE))
+            glReadBuffer(GLenum(GL_NONE))
+        } else {
+            target.colour = name
+            glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D), name, 0)
+        }
+        glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
+        return target
+    }
+
+    private func encodeOcclusion(_ scene: Scene, _ frame: [Float], width: Int, height: Int) -> Bool {
+        guard occlusionProgram != 0, occlusionBlurProgram != 0, let lighting, lighting.caster != 0 else { return false }
+        let w = max((width + 1) / 2, 1), h = max((height + 1) / 2, 1)
+        if occlusionSize.width != w || occlusionSize.height != h {
+            for index in 0..<3 {
+                var target = [occlusionDepth, occlusionRaw, occlusionMap][index]
+                if target.framebuffer != 0 { glDeleteFramebuffers(1, &target.framebuffer) }
+                if target.colour != 0 { glDeleteTextures(1, &target.colour) }
+                if target.depth != 0 { glDeleteTextures(1, &target.depth) }
+            }
+            occlusionDepth = occlusionTarget(w, h, depth: true)
+            occlusionRaw = occlusionTarget(w, h, depth: false)
+            occlusionMap = occlusionTarget(w, h, depth: false)
+            occlusionSize = (w, h)
+        }
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), occlusionDepth.framebuffer)
+        glViewport(0, 0, GLsizei(w), GLsizei(h))
+        glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
+        glEnable(GLenum(GL_DEPTH_TEST))
+        glDepthFunc(GLenum(GL_LESS))
+        glDepthMask(GLboolean(GL_TRUE))
+        glClear(GLbitfield(GL_DEPTH_BUFFER_BIT))
+        glUseProgram(lighting.caster)
+        let caster = Array(frame[0..<16])
+        caster.withUnsafeBufferPointer { glUniformMatrix4fv(lighting.casterMatrix, 1, GLboolean(GL_FALSE), $0.baseAddress) }
+        for item in scene.drawn(.main, width: width, height: height) where !item.blended {
+            drawItem(scene, item)
+        }
+        clock?.mark("occlusion depth")
+        glDisable(GLenum(GL_DEPTH_TEST))
+        let size: [Float] = [Float(w), Float(h), 1 / Float(w), 1 / Float(h)]
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), occlusionRaw.framebuffer)
+        glUseProgram(occlusionProgram)
+        sceneLighting.temporalView.withUnsafeBufferPointer { glUniformMatrix4fv(occlusionInverse, 1, GLboolean(GL_FALSE), $0.baseAddress) }
+        glUniform4f(occlusionViewSize, size[0], size[1], size[2], size[3])
+        glActiveTexture(GLenum(GL_TEXTURE0))
+        glBindTexture(GLenum(GL_TEXTURE_2D), occlusionDepth.depth)
+        screen(occlusionProgram)
+        clock?.mark("occlusion")
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), occlusionMap.framebuffer)
+        glUseProgram(occlusionBlurProgram)
+        glUniform4f(occlusionBlurSize, size[0], size[1], size[2], size[3])
+        glBindTexture(GLenum(GL_TEXTURE_2D), occlusionRaw.colour)
+        screen(occlusionBlurProgram)
+        glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+        glUseProgram(0)
+        clock?.mark("occlusion blur")
+        return true
+    }
+
     private func upload(_ values: [Float], to buffer: GLuint) {
         glBindBuffer(GLenum(GL_UNIFORM_BUFFER), buffer)
         values.withUnsafeBytes { glBufferData(GLenum(GL_UNIFORM_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STREAM_DRAW)) }
@@ -671,6 +785,14 @@ final class OpenGLScenery {
         if scene.tracing.inFrame {
             restoreAfterTrace()
         }
+        let occlusionAt = Int(numen.render.kFrameFloats) - 8
+        let occluded = frame[occlusionAt] > 0.5 && (lighting?.traced?.flags.y ?? 0) < 0.5
+            && encodeOcclusion(scene, frame, width: width, height: height)
+        if !occluded && frame[occlusionAt] != 0 {
+            frame[occlusionAt] = 0
+            upload(frame, to: frameBuffers[0])
+        }
+        lighting?.occlusion = occluded ? occlusionMap.colour : 0
         if spaceWork == nil && (scene.space.enabled || scene.hasLooks || scene.space.bloom.enabled) { spaceWork = OpenGLSpace() }
         spaceWork?.bind(scene, width: width, height: height)
         let features = scene.features

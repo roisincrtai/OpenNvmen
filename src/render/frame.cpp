@@ -163,7 +163,7 @@ void packDraw(const Material &material, const Transform &transform, const Camera
     put(out, f.normalScale, f.occlusionStrength, f.roughness, f.metalness);
     put(out, f.tint, surfaceStream ? 1.0f : 0.0f);
     put(out, f.emissive * f.emissiveIntensity, f.triplanarScale);
-    put(out, f.triplanarSharpness, terrain ? p.layerFade : 0.0f, 0, 0);
+    put(out, terrain ? p.macro : f.triplanarSharpness, terrain ? p.layerFade : 0.0f, 0, terrain ? p.macroScale : 0.0f);
     put(out, transform.matrix());
     while (out < start + kDrawFloats) *out++ = 0;
 }

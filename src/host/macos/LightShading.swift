@@ -53,6 +53,7 @@ enum LightShading {
     uniform sampler2D tracedShadeMap;
     uniform sampler2D tracedIndirectMap;
     uniform sampler2D tracedReflectionMap;
+    uniform sampler2D occlusionMap;
     """
 
     static let functions = """
@@ -90,6 +91,21 @@ enum LightShading {
         return float2(0.5 + 0.5 * p.x, 0.5 - 0.5 * p.y * ySign);
     }
 
+    float3 depthWorld(FRAME_ARGS float4x4 inverse, float2 uv, float depth) {
+        float2 ndc = float2(uv.x * 2.0 - 1.0, (1.0 - uv.y * 2.0) * F.tone.z) - F.jitter.xy;
+        float z = (depth - F.shadow.z) / F.shadow.y;
+        float4 world = inverse * float4(ndc, z, 1.0);
+        return world.xyz / world.w;
+    }
+
+    float screenOcclusion(float4 a, float4 b, float4 c, float4 d, float2 f, float away) {
+        float4 w = float4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+        float4 z = float4(a.y, b.y, c.y, d.y);
+        float4 near = clamp(float4(1.0, 1.0, 1.0, 1.0) - abs(z - float4(away, away, away, away)) / (0.05 * away + 0.05), 0.0, 1.0);
+        w = w * (near + float4(0.001, 0.001, 0.001, 0.001));
+        return dot(w, float4(a.x, b.x, c.x, d.x)) / max(dot(w, float4(1.0, 1.0, 1.0, 1.0)), 0.000001);
+    }
+
     struct SurfaceSample {
         float3 albedo;
         float3 normal;
@@ -117,62 +133,106 @@ enum LightShading {
         return (float2(float(tile % 2), float(tile / 2)) + float2(inset, inset) + fract(uv) * (1.0 - 2.0 * inset)) * 0.5;
     }
 
-    TerrainLayers terrainLayers(DRAW_ARGS float3 p, float3 n, float3 dpx, float3 dpy, float4 blend MAPS_PARAM) {
-        float layer[4];
-        layer[0] = blend.x * (1.0 - blend.y) * (1.0 - blend.z);
-        layer[1] = (1.0 - blend.x) * (1.0 - blend.y) * (1.0 - blend.z);
-        layer[2] = blend.y * (1.0 - blend.z);
-        layer[3] = blend.z;
+    struct LayerSum {
+        float3 albedo;
+        float3 orm;
+        float3 normal;
+        float total;
+    };
+
+    LayerSum layerTap(DRAW_ARGS LayerSum sum, float2 uv, float2 gx, float2 gy, int tile, int axis, float3 n, float ca, float sa, float weight MAPS_PARAM) {
+        float g = max(length(gx), length(gy));
+        float2 dx = gx;
+        float2 dy = gy;
+        if (g > 0.0625) {
+            dx = gx * (0.0625 / g);
+            dy = gy * (0.0625 / g);
+        }
+        float2 at = atlasPoint(uv, tile);
+        sum.albedo += SAMPLE_GRAD(albedoMap, at, dx, dy).xyz * weight;
+        sum.orm += SAMPLE_GRAD(ormMap, at, dx, dy).xyz * weight;
+        float3 m = unpackNormal(SAMPLE_GRAD(normalMap, at, dx, dy).xyz, D.surfaceFactors.x);
+        float2 turned = float2(ca * m.x + sa * m.y, ca * m.y - sa * m.x);
+        float3 bent;
+        if (axis == 0) {
+            float3 t = float3(turned + n.zy, abs(m.z) * n.x);
+            bent = float3(t.z, t.y, t.x);
+        } else if (axis == 1) {
+            float3 t = float3(turned + n.xz, abs(m.z) * n.y);
+            bent = float3(t.x, t.z, t.y);
+        } else {
+            bent = float3(turned + n.xy, abs(m.z) * n.z);
+        }
+        sum.normal += bent * weight;
+        sum.total += weight;
+        return sum;
+    }
+
+    float2 layerTurn(float2 v, float ca, float sa) {
+        return float2(ca * v.x - sa * v.y, sa * v.x + ca * v.y);
+    }
+
+    LayerSum layerLevel(DRAW_ARGS LayerSum sum, float3 p, float3 n, float3 dpx, float3 dpy, float3 w, float tiles, int tile, float level, float weight MAPS_PARAM) {
+        float scale = tiles * exp2(-1.786 * level);
+        float angle = level * 0.6458;
+        float ca = cos(angle);
+        float sa = sin(angle);
+        float2 shift = float2(0.37, 0.61) * level;
+        float halfScale = scale * 0.5;
+        if (w.x >= 0.02) {
+            sum = layerTap(D_PASS sum, layerTurn(p.zy, ca, sa) * scale + shift, layerTurn(dpx.zy, ca, sa) * halfScale, layerTurn(dpy.zy, ca, sa) * halfScale, tile, 0, n, ca, sa, weight * w.x MAPS_PASS);
+        }
+        if (w.y >= 0.02) {
+            sum = layerTap(D_PASS sum, layerTurn(p.xz, ca, sa) * scale + shift, layerTurn(dpx.xz, ca, sa) * halfScale, layerTurn(dpy.xz, ca, sa) * halfScale, tile, 1, n, ca, sa, weight * w.y MAPS_PASS);
+        }
+        if (w.z >= 0.02) {
+            sum = layerTap(D_PASS sum, layerTurn(p.xy, ca, sa) * scale + shift, layerTurn(dpx.xy, ca, sa) * halfScale, layerTurn(dpy.xy, ca, sa) * halfScale, tile, 2, n, ca, sa, weight * w.z MAPS_PASS);
+        }
+        return sum;
+    }
+
+    LayerSum layerSet(DRAW_ARGS LayerSum sum, float3 p, float3 n, float3 dpx, float3 dpy, float3 w, float tiles, int tile, float weight, float dist, float mottle MAPS_PARAM) {
+        if (weight < 0.01) {
+            return sum;
+        }
+        float level = max(log2(max(dist * tiles, 0.0001) / 24.0) * 0.5599, 0.0);
+        float band = floor(level);
+        float upper = smoothstep(0.0, 1.0, level - band);
+        if (band < 0.5) {
+            upper = mix(mottle, 1.0, upper);
+        }
+        if (upper < 0.98) {
+            sum = layerLevel(D_PASS sum, p, n, dpx, dpy, w, tiles, tile, band, weight * (1.0 - upper) MAPS_PASS);
+        }
+        if (upper > 0.02) {
+            sum = layerLevel(D_PASS sum, p, n, dpx, dpy, w, tiles, tile, band + 1.0, weight * upper MAPS_PASS);
+        }
+        return sum;
+    }
+
+    TerrainLayers terrainLayers(DRAW_ARGS float3 p, float3 n, float3 dpx, float3 dpy, float4 blend, float dist MAPS_PARAM) {
+        float rockLayer = blend.x * (1.0 - blend.y) * (1.0 - blend.z);
+        float groundLayer = (1.0 - blend.x) * (1.0 - blend.y) * (1.0 - blend.z);
+        float shoreLayer = blend.y * (1.0 - blend.z);
+        float snowLayer = blend.z;
         float3 w = pow(abs(n), float3(4.0, 4.0, 4.0));
         w = w / max(w.x + w.y + w.z, 0.0001);
-        float3 albedo = float3(0.0, 0.0, 0.0);
-        float3 orm = float3(0.0, 0.0, 0.0);
-        float3 normal = float3(0.0, 0.0, 0.0);
-        float total = 0.0;
-        for (int k = 0; k < 4; k++) {
-            float lw = layer[k];
-            if (lw < 0.01) {
-                continue;
-            }
-            float tiles = D.surfaceUV[k];
-            for (int axis = 0; axis < 3; axis++) {
-                float aw = axis == 0 ? w.x : (axis == 1 ? w.y : w.z);
-                if (aw < 0.02) {
-                    continue;
-                }
-                float2 uv = axis == 0 ? p.zy : (axis == 1 ? p.xz : p.xy);
-                float2 gx = (axis == 0 ? dpx.zy : (axis == 1 ? dpx.xz : dpx.xy)) * (tiles * 0.5);
-                float2 gy = (axis == 0 ? dpy.zy : (axis == 1 ? dpy.xz : dpy.xy)) * (tiles * 0.5);
-                float g = max(length(gx), length(gy));
-                if (g > 0.0625) {
-                    gx *= 0.0625 / g;
-                    gy *= 0.0625 / g;
-                }
-                float2 at = atlasPoint(uv * tiles, k);
-                float weight = lw * aw;
-                albedo += SAMPLE_GRAD(albedoMap, at, gx, gy).xyz * weight;
-                orm += SAMPLE_GRAD(ormMap, at, gx, gy).xyz * weight;
-                float3 m = unpackNormal(SAMPLE_GRAD(normalMap, at, gx, gy).xyz, D.surfaceFactors.x);
-                float3 bent;
-                if (axis == 0) {
-                    float3 t = float3(m.xy + n.zy, abs(m.z) * n.x);
-                    bent = float3(t.z, t.y, t.x);
-                } else if (axis == 1) {
-                    float3 t = float3(m.xy + n.xz, abs(m.z) * n.y);
-                    bent = float3(t.x, t.z, t.y);
-                } else {
-                    bent = float3(m.xy + n.xy, abs(m.z) * n.z);
-                }
-                normal += bent * weight;
-                total += weight;
-            }
-        }
+        float mottle = smoothstep(0.1, 0.6, noised(p.xz * 0.025).x) * 0.6;
+        LayerSum sum;
+        sum.albedo = float3(0.0, 0.0, 0.0);
+        sum.orm = float3(0.0, 0.0, 0.0);
+        sum.normal = float3(0.0, 0.0, 0.0);
+        sum.total = 0.0;
+        sum = layerSet(D_PASS sum, p, n, dpx, dpy, w, D.surfaceUV.x, 0, rockLayer, dist, mottle MAPS_PASS);
+        sum = layerSet(D_PASS sum, p, n, dpx, dpy, w, D.surfaceUV.y, 1, groundLayer, dist, mottle MAPS_PASS);
+        sum = layerSet(D_PASS sum, p, n, dpx, dpy, w, D.surfaceUV.z, 2, shoreLayer, dist, mottle MAPS_PASS);
+        sum = layerSet(D_PASS sum, p, n, dpx, dpy, w, D.surfaceUV.w, 3, snowLayer, dist, mottle MAPS_PASS);
         TerrainLayers made;
-        float scale = 1.0 / max(total, 0.0001);
-        made.albedo = albedo * scale;
-        made.roughness = clamp(orm.y * scale, 0.02, 1.0);
-        made.occlusion = mix(1.0, orm.x * scale, D.surfaceFactors.y);
-        made.normal = length(normal) > 0.0001 ? normalize(normal) : n;
+        float scale = 1.0 / max(sum.total, 0.0001);
+        made.albedo = sum.albedo * scale;
+        made.roughness = clamp(sum.orm.y * scale, 0.02, 1.0);
+        made.occlusion = mix(1.0, sum.orm.x * scale, D.surfaceFactors.y);
+        made.normal = unitOr(sum.normal, n);
         return made;
     }
 
@@ -716,6 +776,170 @@ enum LightShading {
         }
         float3 old = history.sample(smooth, back).xyz;
         return float4(temporalBlend(old, mean, square, centre, view.state.y), 1.0);
+    }
+    """
+
+    static let occlusionBody = """
+        int2 top = int2(OCC_SIZE.xy) - 1;
+        float d = DEPTH_AT(p);
+        if (d >= 1.0) {
+            RESULT(1.0, 60000.0)
+        }
+        float2 uv = (float2(p) + 0.5) * OCC_SIZE.zw;
+        float3 P = depthWorld(F_PASS OCC_INVERSE, uv, d);
+        float3 toEye = F.eye.xyz - P;
+        float dist = length(toEye);
+        float3 V = toEye / max(dist, 0.0001);
+        dist = min(dist, 60000.0);
+        float3 pr = depthWorld(F_PASS OCC_INVERSE, uv + float2(OCC_SIZE.z, 0.0), DEPTH_AT(p + int2(1, 0)));
+        float3 pl = depthWorld(F_PASS OCC_INVERSE, uv - float2(OCC_SIZE.z, 0.0), DEPTH_AT(p - int2(1, 0)));
+        float3 pd = depthWorld(F_PASS OCC_INVERSE, uv + float2(0.0, OCC_SIZE.w), DEPTH_AT(p + int2(0, 1)));
+        float3 pu = depthWorld(F_PASS OCC_INVERSE, uv - float2(0.0, OCC_SIZE.w), DEPTH_AT(p - int2(0, 1)));
+        float3 ex = dot(pr - P, pr - P) < dot(P - pl, P - pl) ? pr - P : P - pl;
+        float3 ey = dot(pd - P, pd - P) < dot(P - pu, P - pu) ? pd - P : P - pu;
+        float3 N = unitOr(cross(ex, ey), V);
+        if (dot(N, V) < 0.0) {
+            N = -N;
+        }
+        float radius = F.occlusion.y;
+        float ahead = max(dot(P - F.eye.xyz, F.forward.xyz), 0.05);
+        float pixels = radius * 0.5 * OCC_SIZE.x / max(F.clusterDepth.w, 0.0001) / ahead;
+        if (pixels < 1.0) {
+            RESULT(1.0, dist)
+        }
+        pixels = min(pixels, 128.0);
+        int directions = int(F.occlusion.x);
+        int steps = int(F.occlusion.w);
+        int cx = p.x & 3;
+        int cy = p.y & 3;
+        int cxy = cx ^ cy;
+        int index = ((cxy & 1) << 3) | ((cy & 1) << 2) | (cxy & 2) | ((cy >> 1) & 1);
+        float turn = F.post.z;
+        float spin = fract((float(index) + 0.5) / 16.0 + turn * 0.618034);
+        float shift = fract(float(index) * 0.618034 + 0.25 + turn * 0.754878);
+        float inner = radius * 0.6;
+        float visible = 0.0;
+        for (int i = 0; i < 8; i++) {
+            if (i >= directions) {
+                break;
+            }
+            float phi = (float(i) + spin) * PI / float(directions);
+            float2 dir = float2(cos(phi), sin(phi));
+            float3 along = depthWorld(F_PASS OCC_INVERSE, uv + dir * OCC_SIZE.zw, d) - P;
+            float3 side = unitOr(along - V * dot(along, V), F.right.xyz);
+            float3 axis = cross(side, V);
+            float3 projected = N - axis * dot(N, axis);
+            float span = length(projected);
+            if (span < 0.0001) {
+                continue;
+            }
+            float cosN = clamp(dot(projected, V) / span, -1.0, 1.0);
+            float n = (dot(projected, side) < 0.0 ? -1.0 : 1.0) * acos(cosN);
+            float lowP = cos(n + PI * 0.5);
+            float lowM = cos(n - PI * 0.5);
+            float cosP = lowP;
+            float cosM = lowM;
+            for (int j = 0; j < 16; j++) {
+                if (j >= steps) {
+                    break;
+                }
+                float t = (float(j) + shift) / float(steps);
+                float2 offset = dir * max(t * t * pixels, float(j) + 1.0);
+                int2 hop = int2(floor(offset + float2(0.5, 0.5)));
+                int2 qa = p + hop;
+                int2 qb = p - hop;
+                float ina = (qa.x >= 0 && qa.y >= 0 && qa.x <= top.x && qa.y <= top.y) ? 1.0 : 0.0;
+                float inb = (qb.x >= 0 && qb.y >= 0 && qb.x <= top.x && qb.y <= top.y) ? 1.0 : 0.0;
+                float3 sa = depthWorld(F_PASS OCC_INVERSE, (float2(qa) + 0.5) * OCC_SIZE.zw, DEPTH_AT(qa)) - P;
+                float3 sb = depthWorld(F_PASS OCC_INVERSE, (float2(qb) + 0.5) * OCC_SIZE.zw, DEPTH_AT(qb)) - P;
+                float la = length(sa);
+                float lb = length(sb);
+                float wa = clamp((radius - la) / (radius - inner), 0.0, 1.0) * ina;
+                float wb = clamp((radius - lb) / (radius - inner), 0.0, 1.0) * inb;
+                cosP = max(cosP, mix(lowP, dot(sa, V) / max(la, 0.0001), wa));
+                cosM = max(cosM, mix(lowM, dot(sb, V) / max(lb, 0.0001), wb));
+            }
+            float hp = n + min(acos(clamp(cosP, -1.0, 1.0)) - n, PI * 0.5);
+            float hm = n + max(-acos(clamp(cosM, -1.0, 1.0)) - n, -PI * 0.5);
+            float sn = sin(n);
+            visible += span * ((cosN + 2.0 * hp * sn - cos(2.0 * hp - n)) + (cosN + 2.0 * hm * sn - cos(2.0 * hm - n))) * 0.25;
+        }
+        float ao = clamp(visible / float(directions), 0.0, 1.0);
+        RESULT(pow(max(ao, 0.0001), F.occlusion.z), dist)
+    """
+
+    static let occlusionBlurBody = """
+        int2 top = int2(OCC_SIZE.xy) - 1;
+        float2 c = AO_AT(p);
+        float sum = 0.0;
+        float total = 0.0;
+        for (int dy = -1; dy <= 2; dy++) {
+            for (int dx = -1; dx <= 2; dx++) {
+                float2 s = AO_AT(clamp(p + int2(dx, dy), int2(0, 0), top));
+                float w = clamp(1.0 - abs(s.y - c.y) / (0.03 * c.y + 0.02), 0.0, 1.0);
+                sum += s.x * w;
+                total += w;
+            }
+        }
+        RESULT(sum / max(total, 0.0001), c.y)
+    """
+
+    static let metalOcclusion = """
+    struct OcclusionView {
+        float4x4 inverse;
+        float4 size;
+    };
+
+    #define OCC_SIZE view.size
+    #define OCC_INVERSE view.inverse
+    #define RESULT(a, b) return float4(a, b, 0.0, 1.0);
+
+    fragment float4 occlusion_fragment(Screen in [[stage_in]], constant Frame &F [[buffer(1)]], constant OcclusionView &view [[buffer(6)]],
+                                       depth2d<float> depthMap [[texture(0)]]) {
+        int2 p = int2(in.clip.xy);
+        #define DEPTH_AT(q) depthMap.read(uint2(clamp(q, int2(0, 0), int2(OCC_SIZE.xy) - 1)))
+    \(occlusionBody)
+        #undef DEPTH_AT
+    }
+
+    fragment float4 occlusion_blur_fragment(Screen in [[stage_in]], constant Frame &F [[buffer(1)]], constant OcclusionView &view [[buffer(6)]],
+                                            texture2d<float> source [[texture(0)]]) {
+        int2 p = int2(in.clip.xy);
+        #define AO_AT(q) source.read(uint2(q)).xy
+    \(occlusionBlurBody)
+        #undef AO_AT
+    }
+
+    #undef OCC_SIZE
+    #undef OCC_INVERSE
+    #undef RESULT
+    """
+
+    static let glslOcclusionFragment = """
+    uniform mat4 inverseView;
+    uniform vec4 size;
+    uniform sampler2D depthMap;
+    out vec4 result;
+    #define OCC_SIZE size
+    #define OCC_INVERSE inverseView
+    #define RESULT(a, b) { result = vec4(a, b, 0.0, 1.0); return; }
+    #define DEPTH_AT(q) texelFetch(depthMap, clamp(q, ivec2(0), ivec2(OCC_SIZE.xy) - 1), 0).x
+    void main() {
+        ivec2 p = ivec2(gl_FragCoord.xy);
+    \(occlusionBody)
+    }
+    """
+
+    static let glslOcclusionBlurFragment = """
+    uniform vec4 size;
+    uniform sampler2D source;
+    out vec4 result;
+    #define OCC_SIZE size
+    #define RESULT(a, b) { result = vec4(a, b, 0.0, 1.0); return; }
+    #define AO_AT(q) texelFetch(source, q, 0).xy
+    void main() {
+        ivec2 p = ivec2(gl_FragCoord.xy);
+    \(occlusionBlurBody)
     }
     """
 

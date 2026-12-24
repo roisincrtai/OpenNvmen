@@ -166,7 +166,7 @@ std::vector<float> occlusion(const Heightfield &field, float radius) {
                     float h = field.sample(Vec2{p.x, p.z} + d * r) - p.y;
                     steepest = std::max(steepest, h / r);
                 }
-                open += 1 - steepest / std::sqrt(1 + steepest * steepest);
+                open += 1 / (1 + steepest * steepest);
             }
             out[static_cast<std::size_t>(row) * static_cast<std::size_t>(field.columns) + static_cast<std::size_t>(column)] = open / 8;
         }

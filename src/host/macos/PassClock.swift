@@ -6,8 +6,18 @@ final class PassTotals {
     private let lock = NSLock()
     private var totals: [String: Timings] = [:]
     private var order: [String] = []
+    private var frames = Timings()
+
+    var frameAverage: Double {
+        lock.lock()
+        defer { lock.unlock() }
+        return frames.average
+    }
 
     func add(_ frame: [(String, Double)]) {
+        lock.lock()
+        frames.add(frame.reduce(0) { $0 + $1.1 })
+        lock.unlock()
         var summed: [String: Double] = [:]
         var names: [String] = []
         for (name, value) in frame {
@@ -75,9 +85,9 @@ final class MetalPassClock {
     func attach(_ pass: MTLRenderPassDescriptor, _ name: String) {
         guard used + 2 <= capacity, let attachment = pass.sampleBufferAttachments[0] else { return }
         attachment.sampleBuffer = buffers[slot]
-        attachment.startOfVertexSampleIndex = used
+        attachment.startOfVertexSampleIndex = MTLCounterDontSample
         attachment.endOfVertexSampleIndex = MTLCounterDontSample
-        attachment.startOfFragmentSampleIndex = MTLCounterDontSample
+        attachment.startOfFragmentSampleIndex = used
         attachment.endOfFragmentSampleIndex = used + 1
         names[slot].append(name)
         used += 2
@@ -101,19 +111,11 @@ final class MetalPassClock {
             let stamps = data.withUnsafeBytes { Array($0.bindMemory(to: MTLCounterResultTimestamp.self)) }
             var frame: [(String, Double)] = []
             let valid: (UInt64) -> Bool = { $0 != 0 && $0 != MTLCounterErrorValue }
-            var previous: UInt64 = 0
-            if let first = stamps.first, stamps.count > 1, valid(first.timestamp), valid(stamps[1].timestamp), stamps[1].timestamp > first.timestamp,
-               Double(stamps[1].timestamp - first.timestamp) * scale < 1e8 {
-                previous = first.timestamp
-            }
             for (i, name) in labels.enumerated() where 2 * i + 1 < stamps.count {
-                let end = stamps[2 * i + 1].timestamp
-                guard valid(end) else { continue }
-                if previous != 0, end >= previous {
-                    let milliseconds = Double(end - previous) * scale / 1_000_000
-                    if milliseconds < 100 { frame.append((name, milliseconds)) }
-                }
-                previous = end
+                let start = stamps[2 * i].timestamp, end = stamps[2 * i + 1].timestamp
+                guard valid(start), valid(end), end >= start else { continue }
+                let milliseconds = Double(end - start) * scale / 1_000_000
+                if milliseconds < 100 { frame.append((name, milliseconds)) }
             }
             totals.add(frame)
         }
@@ -127,6 +129,7 @@ final class OpenGLPassClock {
     private var slot = 0
     private var used = 0
     private let capacity = 32
+    private var open = false
     let totals = PassTotals()
 
     init() {
@@ -145,17 +148,23 @@ final class OpenGLPassClock {
         if pending[slot] { collect(force: slot) }
         used = 0
         labels[slot] = []
-        glQueryCounter(queries[slot][0], GLenum(GL_TIMESTAMP))
+        glBeginQuery(GLenum(GL_TIME_ELAPSED), queries[slot][0])
+        open = true
     }
 
     func mark(_ name: String) {
-        guard used < capacity else { return }
-        used += 1
-        glQueryCounter(queries[slot][used], GLenum(GL_TIMESTAMP))
+        guard open, used < capacity else { return }
+        glEndQuery(GLenum(GL_TIME_ELAPSED))
         labels[slot].append(name)
+        used += 1
+        glBeginQuery(GLenum(GL_TIME_ELAPSED), queries[slot][used])
     }
 
-    func finish() { pending[slot] = !labels[slot].isEmpty }
+    func finish() {
+        if open { glEndQuery(GLenum(GL_TIME_ELAPSED)) }
+        open = false
+        pending[slot] = !labels[slot].isEmpty
+    }
 
     private func collect(force: Int? = nil) {
         for s in 0..<queries.count where pending[s] && (s != slot || force == s) {
@@ -163,11 +172,11 @@ final class OpenGLPassClock {
             var ready: GLint = 0
             glGetQueryObjectiv(queries[s][count], GLenum(GL_QUERY_RESULT_AVAILABLE), &ready)
             guard ready != 0 || force == s else { continue }
-            var stamps = [GLuint64](repeating: 0, count: count + 1)
-            for i in 0...count { glGetQueryObjectui64v(queries[s][i], GLenum(GL_QUERY_RESULT), &stamps[i]) }
+            var elapsed = [GLuint64](repeating: 0, count: count)
+            for i in 0..<count { glGetQueryObjectui64v(queries[s][i], GLenum(GL_QUERY_RESULT), &elapsed[i]) }
             var frame: [(String, Double)] = []
-            for (i, name) in labels[s].enumerated() where stamps[i + 1] >= stamps[i] {
-                frame.append((name, Double(stamps[i + 1] - stamps[i]) / 1_000_000))
+            for (i, name) in labels[s].enumerated() {
+                frame.append((name, Double(elapsed[i]) / 1_000_000))
             }
             totals.add(frame)
             pending[s] = false

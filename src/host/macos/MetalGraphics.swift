@@ -293,6 +293,12 @@ final class MetalScenery {
     private var library: MTLLibrary?
     private var trace: MetalSceneTrace?
     private var instanceWork: MetalInstances?
+    private var occlusionDepthPass: MTLRenderPipelineState?
+    private var occlusionPass: MTLRenderPipelineState?
+    private var occlusionBlur: MTLRenderPipelineState?
+    private var occlusionDepth: MTLTexture?
+    private var occlusionRaw: MTLTexture?
+    private var occlusionMap: MTLTexture?
     private var traceTried = false
     private(set) var clock: MetalPassClock?
 
@@ -355,6 +361,12 @@ final class MetalScenery {
         depthOnly.vertexFunction = library.makeFunction(name: "shadow_vertex")
         depthOnly.depthAttachmentPixelFormat = .depth32Float
         shadow = try? device.makeRenderPipelineState(descriptor: depthOnly)
+        let occlusionDepthOnly = MTLRenderPipelineDescriptor()
+        occlusionDepthOnly.vertexFunction = library.makeFunction(name: "caster_vertex")
+        occlusionDepthOnly.depthAttachmentPixelFormat = .depth32Float
+        occlusionDepthPass = try? device.makeRenderPipelineState(descriptor: occlusionDepthOnly)
+        occlusionPass = make("screen_vertex", "occlusion_fragment", .rg16Float, samples: 1, depth: false)
+        occlusionBlur = make("screen_vertex", "occlusion_blur_fragment", .rg16Float, samples: 1, depth: false)
         noShadow = texture(.depth32Float, 1, 1, samples: 1, read: true)
     }
 
@@ -462,6 +474,56 @@ final class MetalScenery {
         }
     }
 
+    private func encodeOcclusion(_ scene: Scene, _ frame: inout [Float], width: Int, height: Int, on commands: MTLCommandBuffer) -> Bool {
+        guard let occlusionDepthPass, let occlusionPass, let occlusionBlur else { return false }
+        let w = max((width + 1) / 2, 1), h = max((height + 1) / 2, 1)
+        if occlusionMap?.width != w || occlusionMap?.height != h {
+            occlusionDepth = texture(.depth32Float, w, h, samples: 1, read: true)
+            occlusionRaw = texture(.rg16Float, w, h, samples: 1, read: true)
+            occlusionMap = texture(.rg16Float, w, h, samples: 1, read: true)
+        }
+        guard let depthTarget = occlusionDepth, let raw = occlusionRaw, let map = occlusionMap else { return false }
+        let pass = MTLRenderPassDescriptor()
+        pass.depthAttachment.texture = depthTarget
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.clearDepth = 1
+        pass.depthAttachment.storeAction = .store
+        clock?.attach(pass, "occlusion depth")
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return false }
+        bindFrame(&frame, encoder)
+        var caster = Array(frame[0..<16])
+        encoder.setVertexBytes(&caster, length: 64, index: 3)
+        encoder.setRenderPipelineState(occlusionDepthPass)
+        encoder.setDepthStencilState(depthOn)
+        for item in scene.drawn(.main, width: width, height: height) where !item.blended {
+            guard let found = buffers(for: item) else { continue }
+            let copies = instanceWork?.bind(item, eye: scene.view.position, encoder) ?? 1
+            guard copies > 0 else { continue }
+            var draw = scene.drawConstants(item)
+            encoder.setVertexBuffer(found.vertices, offset: 0, index: 0)
+            encoder.setVertexBytes(&draw, length: draw.count * 4, index: 2)
+            encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32,
+                                          indexBuffer: found.indices, indexBufferOffset: 0, instanceCount: copies)
+        }
+        encoder.endEncoding()
+        var view = sceneLighting.temporalView + [Float(w), Float(h), 1 / Float(w), 1 / Float(h)]
+        for (pipeline, target, source, name) in [(occlusionPass, raw, depthTarget, "occlusion"), (occlusionBlur, map, raw, "occlusion blur")] {
+            let screen = MTLRenderPassDescriptor()
+            screen.colorAttachments[0].texture = target
+            screen.colorAttachments[0].loadAction = .dontCare
+            screen.colorAttachments[0].storeAction = .store
+            clock?.attach(screen, name)
+            guard let encoder = commands.makeRenderCommandEncoder(descriptor: screen) else { return false }
+            bindFrame(&frame, encoder)
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setFragmentBytes(&view, length: view.count * 4, index: 6)
+            encoder.setFragmentTexture(source, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
+        return true
+    }
+
     private func bindFrame(_ frame: inout [Float], _ encoder: MTLRenderCommandEncoder) {
         encoder.setVertexBytes(&frame, length: frame.count * 4, index: 1)
         encoder.setFragmentBytes(&frame, length: frame.count * 4, index: 1)
@@ -531,6 +593,11 @@ final class MetalScenery {
             frame[at + 2] = traced.flags.z
             frame[at + 3] = traced.flags.w
         }
+        let occlusionAt = Int(numen.render.kFrameFloats) - 8
+        let occluded = frame[occlusionAt] > 0.5 && (lighting?.traced?.flags.y ?? 0) < 0.5
+            && encodeOcclusion(scene, &frame, width: width, height: height, on: commands)
+        if !occluded { frame[occlusionAt] = 0 }
+        lighting?.occlusion = occluded ? occlusionMap : nil
         let hasWater = scene.hasWater
         let features = scene.features
         if !features.isEmpty && featureWork == nil { featureWork = MetalFeatures(device: device) }
