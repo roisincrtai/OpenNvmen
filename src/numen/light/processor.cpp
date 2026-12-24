@@ -32,6 +32,7 @@ FN bool traceAny(Scene s, float3 o, float3 d, float tMax) { return traceAnyMaske
 
 #include "shaders/path.shade"
 #include "shaders/denoise.shade"
+#include "shaders/tracing.shade"
 
 }
 
@@ -47,7 +48,7 @@ const float4 *cast(const std::vector<Vec4> &v) {
 }
 
 Scene sceneOf(const Packed &p) {
-    return {cast(p.nodes), cast(p.triangles), cast(p.normals), cast(p.instances), cast(p.materials), cast(p.lights), cast(p.frame)};
+    return {cast(p.nodes), cast(p.triangles), cast(p.normals), cast(p.instances), cast(p.materials), cast(p.lights), cast(p.frame), cast(p.locals)};
 }
 
 float3 f3(Vec3 v) { return {v.x, v.y, v.z}; }
@@ -254,6 +255,26 @@ std::vector<std::uint8_t> Processor::display(float exposure) const {
         out[4 * k + 2] = static_cast<std::uint8_t>(std::lround(sat(c.z) * 255.0f));
         out[4 * k + 3] = 255;
     }
+    return out;
+}
+
+TraceSample traceSample(const World &world, int x, int y, std::uint32_t frame) {
+    const Packed &p = world.packed();
+    Scene s = sceneOf(p);
+    static const std::vector<Vec4> probes(static_cast<std::size_t>(kProbeTexels) * kProbeCount, Vec4{0, 0, 0, 0});
+    Image cache = imageOf(probes, kProbeTexels, kProbeCount);
+    Guide g = primaryGuide(s, int2(x, y), false);
+    Traced t = tracePixel(s, g, int2(x, y), frame, cache);
+    float3 indirect = xyz(t.indirect);
+    if (t.indirectMiss.w > 0.0f) indirect += skyRadiance(s, xyz(t.indirectMiss)) * t.indirectMiss.w;
+    float3 reflection = xyz(t.reflection);
+    if (t.reflectionMiss.w > 0.0f) reflection += skyRadiance(s, xyz(t.reflectionMiss)) * t.reflectionMiss.w;
+    TraceSample out;
+    out.shade = v4(t.shade);
+    out.indirect = v4(indirect, 1.0f);
+    out.reflection = v4(reflection, 1.0f);
+    out.weights = v4(t.weights);
+    out.surface = g.position.w >= 0.0f;
     return out;
 }
 

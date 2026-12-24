@@ -1,15 +1,18 @@
 #if VERTEX
-#if PASS == 10
+#if PASS == 10 || PASS == 11
 uniform int instanceIndex;
 out vec3 worldPosition;
 out vec3 previousPosition;
 out vec3 worldNormal;
+out vec3 vertexTint;
 flat out float materialIndex;
 void main() {
     int base = instanceIndex * INSTANCE_TEXELS;
     int vid = gl_VertexID;
     vec4 p = fetchTexel(triangleTexture, vid);
-    vec3 n = fetchTexel(normalTexture, vid).xyz;
+    vec4 n4 = fetchTexel(normalTexture, vid);
+    vec3 n = n4.xyz;
+    vertexTint = unpackTint(n4.w);
     vec3 w = transformPoint(fetchTexel(instanceTexture, base), fetchTexel(instanceTexture, base + 1), fetchTexel(instanceTexture, base + 2), p.xyz);
     worldPosition = w;
     previousPosition = transformPoint(fetchTexel(instanceTexture, base + 6), fetchTexel(instanceTexture, base + 7), fetchTexel(instanceTexture, base + 8), p.xyz);
@@ -197,6 +200,7 @@ void main() { colourOut = texture(image, gl_FragCoord.xy / viewport); }
 in vec3 worldPosition;
 in vec3 previousPosition;
 in vec3 worldNormal;
+in vec3 vertexTint;
 flat in float materialIndex;
 layout(location = 0) out vec4 g0Out;
 layout(location = 1) out vec4 g1Out;
@@ -223,7 +227,7 @@ void main() {
         prev = vec2((cx * 0.5 + 0.5) * frame[F_CAMERA_RIGHT].w, (0.5 - cy * 0.5) * frame[F_CAMERA_UP].w);
     }
     g2Out = vec4(prev, 0.0, 0.0);
-    g3Out = vec4(albedoOf(surface), 1.0);
+    g3Out = vec4(albedoOf(surface) * vertexTint, 1.0);
 }
 #endif
 #endif

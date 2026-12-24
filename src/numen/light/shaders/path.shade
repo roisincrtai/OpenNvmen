@@ -5,6 +5,7 @@ struct Shade {
     float3 previous;
     int material;
     bool front;
+    float3 tint;
 };
 
 struct Guide {
@@ -29,9 +30,12 @@ FN Shade shadeHit(Scene s, float3 direction, Hit h) {
     float3 a = xyz(ta);
     float3 b = xyz(triangleAt(s, h.triangle * TRIANGLE_TEXELS + 1));
     float3 c = xyz(triangleAt(s, h.triangle * TRIANGLE_TEXELS + 2));
-    float3 na = xyz(normalAt(s, h.triangle * TRIANGLE_TEXELS));
-    float3 nb = xyz(normalAt(s, h.triangle * TRIANGLE_TEXELS + 1));
-    float3 nc = xyz(normalAt(s, h.triangle * TRIANGLE_TEXELS + 2));
+    float4 na4 = normalAt(s, h.triangle * TRIANGLE_TEXELS);
+    float4 nb4 = normalAt(s, h.triangle * TRIANGLE_TEXELS + 1);
+    float4 nc4 = normalAt(s, h.triangle * TRIANGLE_TEXELS + 2);
+    float3 na = xyz(na4);
+    float3 nb = xyz(nb4);
+    float3 nc = xyz(nc4);
     float w = 1.0f - h.u - h.v;
     float3 local = a * w + b * h.u + c * h.v;
     Shade sh;
@@ -43,7 +47,14 @@ FN Shade shadeHit(Scene s, float3 direction, Hit h) {
     sh.material = int(ta.w);
     sh.front = dot(sh.geometric, direction) < 0.0f;
     if (dot(sh.normal, sh.geometric) < 0.0f) sh.normal = -sh.normal;
+    sh.tint = unpackTint(na4.w) * w + unpackTint(nb4.w) * h.u + unpackTint(nc4.w) * h.v;
     return sh;
+}
+
+FN Surface surfaceOf(Scene s, Shade sh) {
+    Surface m = materialOf(s, sh.material);
+    m.colour = m.colour * sh.tint;
+    return m;
 }
 
 FN float3 shadowTransmittance(Scene s, float3 origin, float3 direction, float tMax) {
@@ -56,7 +67,7 @@ FN float3 shadowTransmittance(Scene s, float3 origin, float3 direction, float tM
         Hit h = traceMasked(s, o, direction, remaining, MASK_CLEAR);
         if (h.triangle < 0) return through;
         Shade sh = shadeHit(s, direction, h);
-        Surface m = materialOf(s, sh.material);
+        Surface m = surfaceOf(s, sh);
         if (m.transmission <= 0.0f) return float3(0.0f);
         float cosi = abs(dot(sh.normal, direction));
         float eta = sh.front ? m.ior : 1.0f / m.ior;
@@ -233,7 +244,7 @@ FN Guide primaryGuide(Scene s, int2 pixel, bool followSpecular) {
             return g;
         }
         Shade sh = shadeHit(s, direction, h);
-        Surface m = materialOf(s, sh.material);
+        Surface m = surfaceOf(s, sh);
         travelled += h.t;
         bool delta = m.transmission > 0.0f && m.roughness < 0.02f;
         delta = delta || (m.metallic > 0.5f && m.roughness < 0.05f);
@@ -303,7 +314,7 @@ FN float3 tracePath(Scene s, float3 origin, float3 direction, INOUT(Rng) rng) {
             break;
         }
         Shade sh = shadeHit(s, direction, h);
-        Surface m = materialOf(s, sh.material);
+        Surface m = surfaceOf(s, sh);
         if (maxOf(m.emission) > 0.0f && sh.front && !skipLights) {
             float w = 1.0f;
             if (!specular && totalPower > 0.0f) w = powerHeuristic(lastPdf, emitterPdf(s, m, sh, lastOrigin));
@@ -386,7 +397,7 @@ FN float3 shadeSecondary(Scene s, float3 origin, float3 direction, INOUT(Rng) rn
     Hit h = traceClosest(s, origin, direction, BIG);
     if (h.triangle < 0) return emitted ? skyRadiance(s, direction) + sunRadiance(s, direction) : skyRadiance(s, direction);
     Shade sh = shadeHit(s, direction, h);
-    Surface m = materialOf(s, sh.material);
+    Surface m = surfaceOf(s, sh);
     float3 result = sh.front && emitted ? m.emission : float3(0.0f);
     if (m.transmission > 0.0f) return result + skyAmbient(s, reflectAbout(direction, sh.normal)) * 0.5f;
     float3 n = sh.front ? sh.normal : -sh.normal;
@@ -425,7 +436,7 @@ FN float3 hybridPixel(Scene s, Guide g, int2 pixel, uint frameIndex) {
                 return result;
             }
             Shade sh = shadeHit(s, d, h);
-            Surface hm = materialOf(s, sh.material);
+            Surface hm = surfaceOf(s, sh);
             if (hm.transmission <= 0.0f || i == 3) {
                 result += through * shadeSecondary(s, o, d, rng, true);
                 return result;

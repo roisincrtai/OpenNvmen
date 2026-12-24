@@ -26,6 +26,7 @@ struct Mesh {
     std::vector<Vec3> normals;
     std::vector<std::uint32_t> indices;
     std::vector<std::uint32_t> materials;
+    std::vector<Vec3> colours;
 
     std::size_t triangles() const { return indices.size() / 3; }
 };
@@ -54,11 +55,31 @@ struct PointLight {
     float radius = 0;
 };
 
+enum class LocalKind { Point = 1, Spot = 2, Rectangle = 3, Disc = 4 };
+
+struct LocalLight {
+    LocalKind kind = LocalKind::Point;
+    Vec3 position;
+    Vec3 direction{0, -1, 0};
+    Vec3 right{1, 0, 0};
+    Vec3 radiance{1, 1, 1};
+    float range = 0;
+    float radius = 0;
+    float width = 1;
+    float height = 1;
+    float cosInner = 1;
+    float cosOuter = 0;
+    bool twoSided = false;
+    bool shadows = true;
+};
+
 struct Camera {
     Vec3 position{0, 1, 5};
     Vec3 target{0, 1, 0};
     Vec3 up{0, 1, 0};
     float verticalFov = 0.8f;
+    float nearPlane = 0.05f;
+    float farPlane = 1000;
 };
 
 enum class Mode { Raster = 0, Hybrid = 1, Path = 2 };
@@ -75,6 +96,17 @@ struct Settings {
     int denoiseUntil = 64;
     bool denoise = true;
     float indirectLimit = 0;
+    bool shadows = false;
+    bool occlusion = false;
+    bool indirect = false;
+    bool reflections = false;
+    float occlusionRadius = 1.5f;
+    float roughnessCutoff = 0.6f;
+    float softness = 1;
+    float environmentScale = 1;
+    bool environment = false;
+    float probeSpacing = 0;
+    float environmentLevels = 1;
 };
 
 struct Packed {
@@ -84,12 +116,14 @@ struct Packed {
     std::vector<Vec4> instances;
     std::vector<Vec4> materials;
     std::vector<Vec4> lights;
+    std::vector<Vec4> locals;
     std::vector<Vec4> frame;
     std::vector<float> rasterVertices;
     std::uint32_t topNodes = 0;
     std::uint32_t triangleCount = 0;
     std::uint32_t instanceCount = 0;
     std::uint32_t lightCount = 0;
+    std::uint32_t localCount = 0;
     std::uint64_t geometryVersion = 0;
     std::uint64_t topologyVersion = 0;
 };
@@ -102,6 +136,14 @@ constexpr int kInstanceTexels = 12;
 constexpr int kMaterialTexels = 3;
 constexpr int kLightTexels = 4;
 constexpr int kRasterFloatsPerVertex = 8;
+constexpr int kLocalTexels = 5;
+constexpr int kMaxLocals = 1024;
+constexpr int kProbeColumns = 16;
+constexpr int kProbeRows = 8;
+constexpr int kProbeLayers = 16;
+constexpr int kProbeCount = kProbeColumns * kProbeRows * kProbeLayers;
+constexpr int kProbeRays = 32;
+constexpr int kProbeTexels = 4;
 
 struct MeshRange {
     std::uint32_t rootNode = 0;
@@ -125,6 +167,9 @@ public:
     void setVisible(int instance, bool visible);
     void updateMesh(int mesh, const std::vector<Vec3> &positions, const std::vector<Vec3> &normals, bool rebuild = false);
     void setMaterial(int index, const Material &material);
+    void replaceMesh(int mesh, const Mesh &replacement);
+    void setMask(int instance, int mask);
+    void setPrimary(int instance, bool seen);
 
     Material material(int index) const;
     const Mesh &mesh(int index) const;
@@ -136,6 +181,7 @@ public:
     Sun sun;
     Sky sky;
     std::vector<PointLight> points;
+    std::vector<LocalLight> locals;
     Camera camera;
     Settings settings;
 
@@ -161,6 +207,7 @@ public:
     Block instanceBlock() const;
     Block materialBlock() const;
     Block lightBlock() const;
+    Block localBlock() const;
     Block frameBlock() const;
     std::uint64_t geometryVersion() const;
     std::uint64_t topologyVersion() const;

@@ -1,5 +1,5 @@
-set(NUMEN_LIGHT_SHADERS layout.shade common.shade trace.shade path.shade denoise.shade prelude.metal hook.metal kernels.metal prelude.glsl hook.glsl
-    passes.glsl)
+set(NUMEN_LIGHT_SHADERS layout.shade common.shade trace.shade path.shade denoise.shade tracing.shade prelude.metal hook.metal kernels.metal
+    tracekernels.metal prelude.glsl hook.glsl passes.glsl tracepasses.glsl)
 set(NUMEN_LIGHT_TEXT "#include <cstddef>\nnamespace numen::light::text {\n")
 foreach(shader ${NUMEN_LIGHT_SHADERS})
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}" NUMEN_LIGHT_SHADER)
@@ -10,9 +10,9 @@ endforeach()
 string(APPEND NUMEN_LIGHT_TEXT "}\n")
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/shader_text.cpp" CONTENT "${NUMEN_LIGHT_TEXT}" @ONLY)
 
-add_library(numen_light STATIC workers.cpp bvh.cpp world.cpp processor.cpp scenes.cpp pharaoh.cpp sources.cpp bridge.cpp "${CMAKE_CURRENT_BINARY_DIR}/shader_text.cpp")
+add_library(numen_light STATIC workers.cpp bvh.cpp world.cpp processor.cpp scenes.cpp pharaoh.cpp sources.cpp bridge.cpp mirror.cpp "${CMAKE_CURRENT_BINARY_DIR}/shader_text.cpp")
 target_include_directories(numen_light PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(numen_light PUBLIC numen_core)
+target_link_libraries(numen_light PUBLIC numen_core numen_render)
 target_compile_features(numen_light PUBLIC cxx_std_20)
 target_compile_options(numen_light PRIVATE -Wall -Wextra -Wpedantic "$<$<NOT:$<CONFIG:Debug>>:-O2>")
 

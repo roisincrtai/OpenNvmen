@@ -1,0 +1,515 @@
+struct Traced {
+    float4 shade;
+    float4 indirect;
+    float4 indirectMiss;
+    float4 reflection;
+    float4 reflectionMiss;
+    float4 weights;
+};
+
+struct ProbeRay {
+    float4 radiance;
+    float4 miss;
+};
+
+FN float ramp(float a, float b, float x) {
+    float t = sat((x - a) / max(b - a, 1.0e-6f));
+    return t * t * (3.0f - 2.0f * t);
+}
+
+FN int wrapCell(int a, int n) { return a - n * int(floor(float(a) / float(n))); }
+
+FN float unitHash(uint a, uint b) { return unitFloat(hashU(hashCombine(a, b))); }
+
+FN float3 surfaceStart(float3 p, float3 n, float travelled) { return offsetRay(p, n) + n * (travelled * 1.0e-4f); }
+
+FN float rangeWindow(float d, float range) {
+    if (range <= 0.0f) return 1.0f;
+    float ratio = d / range;
+    float r2 = ratio * ratio;
+    float w = sat(1.0f - r2 * r2);
+    return w * w;
+}
+
+FN float3 localCentre(Scene s, int i) { return xyz(localAt(s, i * LOCAL_TEXELS)); }
+
+FN float localWeight(Scene s, int i, float3 p, float3 n) {
+    float4 a = localAt(s, i * LOCAL_TEXELS);
+    float4 b = localAt(s, i * LOCAL_TEXELS + 1);
+    float4 c = localAt(s, i * LOCAL_TEXELS + 2);
+    float4 d = localAt(s, i * LOCAL_TEXELS + 3);
+    float4 e = localAt(s, i * LOCAL_TEXELS + 4);
+    int kind = int(a.w + 0.5f);
+    float3 toLight = xyz(a) - p;
+    float d2 = max(dot(toLight, toLight), 1.0e-8f);
+    float far = sqrt(d2);
+    float3 l = toLight / far;
+    float nl = dot(n, l);
+    if (nl <= 0.0f) return 0.0f;
+    float power = luminance(xyz(c)) * rangeWindow(far, b.w) / d2;
+    if (kind == 2) {
+        float cosAxis = dot(-l, xyz(b));
+        float cone = sat((cosAxis - e.z) / max(e.y - e.z, 1.0e-4f));
+        power = power * cone * cone;
+    }
+    if (kind >= 3) {
+        float facing = dot(-l, xyz(b));
+        facing = e.w - 2.0f * floor(e.w * 0.5f) > 0.5f ? abs(facing) : max(facing, 0.0f);
+        float area = kind == 4 ? 0.785398163f * d.w * e.x : d.w * e.x;
+        power = power * area * max(facing, 0.05f);
+    }
+    return power * nl;
+}
+
+FN float3 localPoint(Scene s, int i, float3 p, float2 u, OUT(float) spread) {
+    float4 a = localAt(s, i * LOCAL_TEXELS);
+    float4 b = localAt(s, i * LOCAL_TEXELS + 1);
+    float4 c = localAt(s, i * LOCAL_TEXELS + 2);
+    float4 d = localAt(s, i * LOCAL_TEXELS + 3);
+    float4 e = localAt(s, i * LOCAL_TEXELS + 4);
+    int kind = int(a.w + 0.5f);
+    float softness = frameAt(s, F_TRACE_SHAPE).z;
+    spread = 0.0f;
+    if (kind <= 2) {
+        float radius = c.w * softness;
+        if (radius <= 0.0f) return xyz(a);
+        float3 toLight = xyz(a) - p;
+        float far = length(toLight);
+        if (far <= radius * 1.001f) return xyz(a);
+        float3 l = toLight / far;
+        float sinMax2 = radius * radius / (far * far);
+        float cosMax = sqrt(max(0.0f, 1.0f - sinMax2));
+        float3 lt;
+        float3 lb;
+        basis(l, lt, lb);
+        float3 towards = normalize(toWorld(sampleCone(u, cosMax), lt, lb, l));
+        spread = radius;
+        return p + towards * (far - radius);
+    }
+    float3 axis = xyz(b);
+    float3 side = xyz(d);
+    float3 upward = cross(axis, side);
+    float2 q = float2(u.x - 0.5f, u.y - 0.5f);
+    if (kind == 4) {
+        float r = sqrt(u.x) * 0.5f;
+        float phi = 2.0f * PI * u.y;
+        q = float2(r * cos(phi), r * sin(phi));
+    }
+    float scale = max(softness, 0.0f);
+    spread = max(d.w, e.x) * 0.5f;
+    return xyz(a) + side * (q.x * d.w * scale) + upward * (q.y * e.x * scale);
+}
+
+FN float3 localIrradiance(Scene s, int i, float3 p, float3 n, float3 target) {
+    float4 a = localAt(s, i * LOCAL_TEXELS);
+    float4 b = localAt(s, i * LOCAL_TEXELS + 1);
+    float4 c = localAt(s, i * LOCAL_TEXELS + 2);
+    float4 d = localAt(s, i * LOCAL_TEXELS + 3);
+    float4 e = localAt(s, i * LOCAL_TEXELS + 4);
+    int kind = int(a.w + 0.5f);
+    float3 toLight = target - p;
+    float d2 = max(dot(toLight, toLight), 1.0e-8f);
+    float far = sqrt(d2);
+    float3 l = toLight / far;
+    float nl = max(dot(n, l), 0.0f);
+    float3 e0 = xyz(c) * (rangeWindow(far, b.w) / d2 * nl);
+    if (kind == 2) {
+        float cosAxis = dot(-l, xyz(b));
+        float cone = sat((cosAxis - e.z) / max(e.y - e.z, 1.0e-4f));
+        e0 = e0 * (cone * cone);
+    }
+    if (kind >= 3) {
+        float facing = dot(-l, xyz(b));
+        facing = e.w - 2.0f * floor(e.w * 0.5f) > 0.5f ? abs(facing) : max(facing, 0.0f);
+        float area = kind == 4 ? 0.785398163f * d.w * e.x : d.w * e.x;
+        e0 = e0 * (area * facing);
+    }
+    return e0;
+}
+
+FN int pickLocal(Scene s, float3 p, float3 n, uint salt, OUT(float) total, OUT(float) chosen) {
+    int count = int(frameAt(s, F_LOCALS).x);
+    total = 0.0f;
+    chosen = 0.0f;
+    if (count <= 0) return -1;
+    int tries = min(count, LOCAL_LOOP);
+    int stride = max(count / tries, 1);
+    int start = count > LOCAL_LOOP ? int(unitHash(salt, 0x51ed270bu) * float(count)) : 0;
+    int picked = -1;
+    float scale = float(count) / float(tries);
+    for (int k = 0; k < LOCAL_LOOP; ++k) {
+        if (k >= tries) break;
+        int i = wrapCell(start + k * stride, count);
+        float w = localWeight(s, i, p, n);
+        if (w <= 0.0f) continue;
+        total += w;
+        if (unitHash(salt, uint(k) + 0x9e3779b9u) * total < w) {
+            picked = i;
+            chosen = w;
+        }
+    }
+    total = total * scale;
+    chosen = chosen * scale;
+    return picked;
+}
+
+FN bool localShadowed(Scene s, int i) {
+    float flags = localAt(s, i * LOCAL_TEXELS + 4).w;
+    return flags >= 1.5f;
+}
+
+FN float localVisibility(Scene s, float3 p, float3 n, float travelled, float2 u, uint salt) {
+    float total = 0.0f;
+    float chosen = 0.0f;
+    int i = pickLocal(s, p, n, salt, total, chosen);
+    if (i < 0) return 1.0f;
+    if (!localShadowed(s, i)) return 1.0f;
+    float spread = 0.0f;
+    float3 target = localPoint(s, i, p, u, spread);
+    float3 origin = surfaceStart(p, n, travelled);
+    float3 toLight = target - origin;
+    float far = length(toLight);
+    if (far <= 1.0e-4f) return 1.0f;
+    return traceAnyMasked(s, origin, toLight / far, far * 0.999f - 1.0e-3f, MASK_SOLID) ? 0.0f : 1.0f;
+}
+
+FN float sunVisibility(Scene s, float3 p, float3 n, float travelled, float2 u) {
+    float4 sun = frameAt(s, F_SUN_DIRECTION);
+    if (frameAt(s, F_SUN_RADIANCE).w <= 0.0f) return 1.0f;
+    float3 sd = xyz(sun);
+    if (dot(sd, n) < -0.05f) return 0.0f;
+    float softness = frameAt(s, F_TRACE_SHAPE).z;
+    float cosMax = cos(acos(min(sun.w, 1.0f)) * softness);
+    float3 st;
+    float3 sb;
+    basis(sd, st, sb);
+    float3 l = softness > 0.0f ? normalize(toWorld(sampleCone(u, cosMax), st, sb, sd)) : sd;
+    float3 origin = surfaceStart(p, n, travelled);
+    return luminance(shadowTransmittance(s, origin, l, BIG));
+}
+
+FN float ambientOcclusion(Scene s, float3 p, float3 n, float travelled, float2 u) {
+    float radius = frameAt(s, F_TRACE_SHAPE).x;
+    float3 t;
+    float3 b;
+    basis(n, t, b);
+    float3 d = normalize(toWorld(sampleCosine(u), t, b, n));
+    Hit h = traceMasked(s, surfaceStart(p, n, travelled), d, radius, MASK_SOLID);
+    if (h.triangle < 0) return 1.0f;
+    float f = sat(h.t / radius);
+    return f * f;
+}
+
+FN int probeSlotOf(float3 cell) {
+    int x = wrapCell(int(cell.x), PROBE_COLUMNS);
+    int y = wrapCell(int(cell.y), PROBE_ROWS);
+    int z = wrapCell(int(cell.z), PROBE_LAYERS);
+    return x + PROBE_COLUMNS * (y + PROBE_ROWS * z);
+}
+
+FN float3 probeCellOf(Scene s, int slot) {
+    float4 o = frameAt(s, F_PROBE_ORIGIN);
+    int sx = slot - PROBE_COLUMNS * (slot / PROBE_COLUMNS);
+    int sy = (slot / PROBE_COLUMNS) - PROBE_ROWS * (slot / (PROBE_COLUMNS * PROBE_ROWS));
+    int sz = slot / (PROBE_COLUMNS * PROBE_ROWS);
+    int ox = int(o.x);
+    int oy = int(o.y);
+    int oz = int(o.z);
+    return float3(float(ox + wrapCell(sx - ox, PROBE_COLUMNS)), float(oy + wrapCell(sy - oy, PROBE_ROWS)), float(oz + wrapCell(sz - oz, PROBE_LAYERS)));
+}
+
+FN float3 probePositionOf(Scene s, int slot) {
+    float spacing = frameAt(s, F_PROBE_ORIGIN).w;
+    return (probeCellOf(s, slot) + float3(0.5f)) * spacing;
+}
+
+FN float shEvaluate(float4 c, float3 n) { return 0.282095f * c.x + 0.325735f * (c.y * n.y + c.z * n.z + c.w * n.x); }
+
+FN float3 skyFallback(Scene s, float3 n) { return skyAmbient(s, n); }
+
+FN float3 probeIrradiance(Scene s, IMAGE probes, float3 p, float3 n) {
+    float4 o = frameAt(s, F_PROBE_ORIGIN);
+    float spacing = o.w;
+    if (frameAt(s, F_PROBE_CONTROL).y < 0.5f || spacing <= 0.0f) return skyFallback(s, n);
+    float3 g = p / spacing - float3(0.5f);
+    float3 base = float3(floor(g.x), floor(g.y), floor(g.z));
+    float3 f = g - base;
+    float3 sum = float3(0.0f);
+    float total = 0.0f;
+    for (int c = 0; c < 8; ++c) {
+        float dx = float(c & 1);
+        float dy = float((c >> 1) & 1);
+        float dz = float((c >> 2) & 1);
+        float3 cell = base + float3(dx, dy, dz);
+        if (cell.x < o.x || cell.y < o.y || cell.z < o.z) continue;
+        if (cell.x >= o.x + float(PROBE_COLUMNS) || cell.y >= o.y + float(PROBE_ROWS) || cell.z >= o.z + float(PROBE_LAYERS)) continue;
+        int slot = probeSlotOf(cell);
+        float4 info = FETCH(probes, int2(3, slot));
+        if (abs(info.x - cell.x) + abs(info.y - cell.y) + abs(info.z - cell.z) > 0.5f || info.w <= 0.05f) continue;
+        float w = (dx > 0.5f ? f.x : 1.0f - f.x) * (dy > 0.5f ? f.y : 1.0f - f.y) * (dz > 0.5f ? f.z : 1.0f - f.z);
+        float3 toProbe = (cell + float3(0.5f)) * spacing - p;
+        float reach = length(toProbe);
+        float facing = reach > 1.0e-4f ? (dot(toProbe / reach, n) + 1.0f) * 0.5f : 1.0f;
+        w = w * (facing * facing + 0.05f) * info.w;
+        if (w <= 1.0e-6f) continue;
+        float4 r = FETCH(probes, int2(0, slot));
+        float4 gr = FETCH(probes, int2(1, slot));
+        float4 b = FETCH(probes, int2(2, slot));
+        sum += float3(shEvaluate(r, n), shEvaluate(gr, n), shEvaluate(b, n)) * w;
+        total += w;
+    }
+    if (total <= 1.0e-4f) return skyFallback(s, n);
+    return max(sum / total, float3(0.0f));
+}
+
+FN float3 hitRadiance(Scene s, float3 direction, Hit h, IMAGE probes, INOUT(Rng) rng, OUT(float4) clear, OUT(bool) front) {
+    Shade sh = shadeHit(s, direction, h);
+    Surface m = surfaceOf(s, sh);
+    clear = float4(0.0f);
+    front = sh.front;
+    float3 result = sh.front ? m.emission : float3(0.0f);
+    float3 n = sh.front ? sh.normal : -sh.normal;
+    float3 ng = sh.front ? sh.geometric : -sh.geometric;
+    if (m.transmission > 0.0f) {
+        float f = fresnelDielectric(sat(dot(-direction, n)), m.ior);
+        float3 r = reflectAbout(direction, n);
+        clear = float4(r.x, r.y, r.z, f);
+        return result;
+    }
+    float3 t;
+    float3 b;
+    basis(n, t, b);
+    float3 v = toLocal(-direction, t, b, n);
+    if (v.z <= 1.0e-4f) v = normalize(float3(v.x, v.y, 1.0e-4f));
+    result += directLight(s, sh.position, ng, t, b, n, v, m, rng, false);
+    float2 u = next2(rng);
+    float2 pick = next2(rng);
+    float total = 0.0f;
+    float chosen = 0.0f;
+    int i = pickLocal(s, sh.position, n, uint(pick.x * 16777216.0f), total, chosen);
+    if (i >= 0 && chosen > 0.0f) {
+        float spread = 0.0f;
+        float3 target = localPoint(s, i, sh.position, u, spread);
+        float3 e = localIrradiance(s, i, sh.position, n, target);
+        if (maxOf(e) > 0.0f) {
+            float3 origin = offsetRay(sh.position, ng);
+            float3 toLight = target - origin;
+            float far = length(toLight);
+            bool blocked = localShadowed(s, i) && far > 1.0e-4f && traceAnyMasked(s, origin, toLight / far, far * 0.999f - 1.0e-3f, MASK_SOLID);
+            if (!blocked) result += m.colour * e * ((1.0f - m.metallic) * INV_PI * total / chosen);
+        }
+    }
+    result += probeIrradiance(s, probes, sh.position, n) * m.colour * (1.0f - m.metallic);
+    return result;
+}
+
+FN float3 fibonacciDirection(float i, float count) {
+    float phi = 2.0f * PI * fract(i * 0.618033989f);
+    float z = 1.0f - (2.0f * i + 1.0f) / count;
+    float r = sqrt(max(0.0f, 1.0f - z * z));
+    return float3(r * cos(phi), z, r * sin(phi));
+}
+
+FN float3 probeDirection(Scene s, int index) {
+    float tick = frameAt(s, F_PROBE_CONTROL).z;
+    float jitter = fract(tick * 0.7548777f);
+    float3 d = fibonacciDirection(min(float(index) + jitter, float(PROBE_RAYS) - 0.001f), float(PROBE_RAYS));
+    float angle = 2.0f * PI * fract(tick * 0.5698403f);
+    float c = cos(angle);
+    float sn = sin(angle);
+    return float3(c * d.x + sn * d.z, d.y, c * d.z - sn * d.x);
+}
+
+FN ProbeRay traceProbe(Scene s, IMAGE probes, int slot, int index) {
+    ProbeRay out_;
+    out_.radiance = float4(0.0f);
+    out_.miss = float4(0.0f);
+    float3 origin = probePositionOf(s, slot);
+    float3 d = probeDirection(s, index);
+    Hit h = traceMasked(s, origin, d, BIG, MASK_SOLID);
+    if (h.triangle < 0) {
+        out_.miss = float4(d.x, d.y, d.z, 1.0f);
+        return out_;
+    }
+    Rng rng = makeRng(uint(frameAt(s, F_PROBE_CONTROL).z), uint(slot) * 7919u + 13u, int2(index, slot));
+    float4 clear;
+    bool front = true;
+    float3 l = hitRadiance(s, d, h, probes, rng, clear, front);
+    if (!front) {
+        out_.radiance = float4(0.0f, 0.0f, 0.0f, 1.0f);
+        return out_;
+    }
+    out_.radiance = float4(l.x, l.y, l.z, 0.0f);
+    if (clear.w > 0.0f) out_.miss = clear;
+    return out_;
+}
+
+FN float4 updateProbe(Scene s, IMAGE rays, IMAGE previous, int slot, int texel) {
+    float3 cell = probeCellOf(s, slot);
+    float4 info = FETCH(previous, int2(3, slot));
+    bool fresh = abs(info.x - cell.x) + abs(info.y - cell.y) + abs(info.z - cell.z) > 0.5f || info.w <= 0.0f;
+    float keep = fresh ? 0.0f : frameAt(s, F_PROBE_CONTROL).x;
+    if (texel == 3) {
+        float back = 0.0f;
+        for (int r = 0; r < PROBE_RAYS; ++r) back += FETCH(rays, int2(r, slot)).w;
+        back = back / float(PROBE_RAYS);
+        float valid = max(1.0f - sat((back - 0.15f) * 4.0f), 0.01f);
+        return float4(cell.x, cell.y, cell.z, fresh ? valid : mix(valid, info.w, keep));
+    }
+    float4 sh = float4(0.0f);
+    for (int r = 0; r < PROBE_RAYS; ++r) {
+        float4 v = FETCH(rays, int2(r, slot));
+        float3 d = probeDirection(s, r);
+        float value = texel == 0 ? v.x : (texel == 1 ? v.y : v.z);
+        sh += float4(0.282095f, 0.488603f * d.y, 0.488603f * d.z, 0.488603f * d.x) * value;
+    }
+    sh = sh * (4.0f * PI / float(PROBE_RAYS));
+    if (fresh) return sh;
+    return FETCH(previous, int2(texel, slot)) * keep + sh * (1.0f - keep);
+}
+
+FN Traced tracePixel(Scene s, Guide g, int2 pixel, uint frameIndex, IMAGE probes) {
+    Traced out_;
+    out_.shade = float4(1.0f);
+    out_.indirect = float4(0.0f, 0.0f, 0.0f, 1.0f);
+    out_.indirectMiss = float4(0.0f);
+    out_.reflection = float4(0.0f, 0.0f, 0.0f, 1.0f);
+    out_.reflectionMiss = float4(0.0f);
+    out_.weights = float4(0.0f);
+    if (g.position.w < 0.0f) return out_;
+    float3 p = xyz(g.position);
+    float3 n = xyz(g.normal);
+    float travelled = g.position.w;
+    Surface m = materialOf(s, int(g.normal.w + 0.5f));
+    m.colour = xyz(g.modulation);
+    float4 flags = frameAt(s, F_TRACE);
+    Rng rng = makeRng(frameIndex, uint(frameAt(s, F_SAMPLING).z), pixel);
+    float2 us = next2(rng);
+    float2 ul = next2(rng);
+    float2 pick = next2(rng);
+    if (flags.x > 0.5f) {
+        out_.shade.x = sunVisibility(s, p, n, travelled, us);
+        out_.shade.y = localVisibility(s, p, n, travelled, ul, hashU(uint(pick.x * 16777216.0f) + 0x2545f491u));
+    }
+    float2 ua = next2(rng);
+    if (flags.y > 0.5f) out_.shade.z = ambientOcclusion(s, p, n, travelled, ua);
+    float3 t;
+    float3 b;
+    basis(n, t, b);
+    float3 origin = surfaceStart(p, n, travelled);
+    float2 ug = next2(rng);
+    if (flags.z > 0.5f) {
+        float3 d = normalize(toWorld(sampleCosine(ug), t, b, n));
+        Hit h = traceMasked(s, origin, d, BIG, MASK_SOLID);
+        if (h.triangle < 0) {
+            out_.indirectMiss = float4(d.x, d.y, d.z, 1.0f);
+        } else {
+            float4 clear;
+            bool front = true;
+            float3 l = hitRadiance(s, d, h, probes, rng, clear, front);
+            out_.indirect = float4(l.x, l.y, l.z, 1.0f);
+            if (clear.w > 0.0f) out_.indirectMiss = clear;
+        }
+    }
+    float2 ur = next2(rng);
+    if (flags.w > 0.5f) {
+        float cutoff = frameAt(s, F_TRACE_SHAPE).y;
+        float weight = 1.0f - ramp(cutoff * 0.7f, cutoff, m.roughness);
+        out_.weights = float4(weight, m.roughness, 0.0f, 0.0f);
+        if (weight > 0.0f) {
+            float3 eye = xyz(frameAt(s, F_CAMERA_POSITION));
+            float3 view = normalize(p - eye);
+            float3 v = toLocal(-view, t, b, n);
+            if (v.z <= 1.0e-4f) v = normalize(float3(v.x, v.y, 1.0e-4f));
+            float3 l = float3(-v.x, -v.y, v.z);
+            if (m.roughness > 0.02f) {
+                float3 hv = sampleGgxVndf(v, alphaOf(m.roughness), ur);
+                float3 sampled = reflectAbout(-v, hv);
+                if (sampled.z > 0.0f) l = sampled;
+            }
+            float3 d = normalize(toWorld(l, t, b, n));
+            Hit h = traceMasked(s, origin, d, BIG, MASK_ALL);
+            if (h.triangle < 0) {
+                out_.reflectionMiss = float4(d.x, d.y, d.z, 1.0f);
+            } else {
+                float4 clear;
+                bool front = true;
+                float3 r = hitRadiance(s, d, h, probes, rng, clear, front);
+                out_.reflection = float4(r.x, r.y, r.z, 1.0f);
+                if (clear.w > 0.0f) out_.reflectionMiss = clear;
+            }
+        }
+    }
+    return out_;
+}
+
+FN float4 upsampleTap(IMAGE signal, IMAGE g0, IMAGE g1, float2 at, int2 low, float4 guide, OUT(float) weightSum) {
+    float2 q = at - float2(0.5f, 0.5f);
+    int x0 = int(floor(q.x));
+    int y0 = int(floor(q.y));
+    float fx = q.x - float(x0);
+    float fy = q.y - float(y0);
+    float4 sum = float4(0.0f);
+    float total = 0.0f;
+    float4 nearest = float4(0.0f);
+    float nearestGap = BIG;
+    for (int k = 0; k < 4; ++k) {
+        int dx = k == 1 || k == 3 ? 1 : 0;
+        int dy = k >= 2 ? 1 : 0;
+        int2 c = int2(clamp(x0 + dx, 0, low.x - 1), clamp(y0 + dy, 0, low.y - 1));
+        float4 cp = LOAD(g0, c);
+        if (cp.w < 0.0f) continue;
+        float4 cn = LOAD(g1, c);
+        float4 value = LOAD(signal, c);
+        float gap = abs(cp.w - guide.w);
+        if (gap < nearestGap) {
+            nearestGap = gap;
+            nearest = value;
+        }
+        float w = (dx == 1 ? fx : 1.0f - fx) * (dy == 1 ? fy : 1.0f - fy);
+        float facing = max(dot(xyz(cn), xyz(guide)), 0.0f);
+        facing = facing * facing;
+        facing = facing * facing;
+        facing = facing * facing;
+        w = w * exp(-gap / (0.02f * guide.w + 1.0e-3f)) * facing;
+        sum += value * w;
+        total += w;
+    }
+    weightSum = total;
+    if (total <= 1.0e-5f) return nearest;
+    return sum / total;
+}
+
+struct Resolved {
+    float4 shade;
+    float4 indirect;
+    float4 reflection;
+};
+
+FN Resolved resolvePixel(IMAGE guideFull, int2 p, int2 full, int2 low, IMAGE g0, IMAGE g1, IMAGE shade, IMAGE indirect, IMAGE reflection,
+                         IMAGE weights, float4 flags) {
+    Resolved out_;
+    out_.shade = float4(1.0f);
+    out_.indirect = float4(0.0f);
+    out_.reflection = float4(0.0f);
+    float4 guide = LOADAT(guideFull, p, full.y);
+    if (guide.w < 0.0f) return out_;
+    float2 at = float2((float(p.x) + 0.5f) * float(low.x) / float(full.x), (float(p.y) + 0.5f) * float(low.y) / float(full.y));
+    float total = 0.0f;
+    float4 a = upsampleTap(shade, g0, g1, at, low, guide, total);
+    if (flags.x > 0.5f) {
+        out_.shade.x = sat(a.x);
+        out_.shade.y = sat(a.y);
+    }
+    if (flags.y > 0.5f) out_.shade.z = sat(a.z);
+    if (flags.z > 0.5f) {
+        float4 b = upsampleTap(indirect, g0, g1, at, low, guide, total);
+        out_.indirect = float4(max(b.x, 0.0f), max(b.y, 0.0f), max(b.z, 0.0f), 1.0f);
+    }
+    if (flags.w > 0.5f) {
+        float4 c = upsampleTap(reflection, g0, g1, at, low, guide, total);
+        float4 w = upsampleTap(weights, g0, g1, at, low, guide, total);
+        out_.reflection = float4(max(c.x, 0.0f), max(c.y, 0.0f), max(c.z, 0.0f), sat(w.x));
+    }
+    return out_;
+}

@@ -72,6 +72,16 @@ private:
     std::uint32_t accumulated_ = 0;
 };
 
+struct TraceSample {
+    Vec4 shade{1, 1, 1, 1};
+    Vec4 indirect{0, 0, 0, 0};
+    Vec4 reflection{0, 0, 0, 0};
+    Vec4 weights{0, 0, 0, 0};
+    bool surface = false;
+};
+
+TraceSample traceSample(const World &world, int x, int y, std::uint32_t frame);
+
 namespace sampling {
 Vec3 cosine(float u1, float u2);
 Vec3 ggxVisible(Vec3 view, float alpha, float u1, float u2);

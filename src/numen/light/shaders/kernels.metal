@@ -3,15 +3,16 @@
     const device float4 *nodes [[buffer(0)]], const device float4 *triangles [[buffer(1)]],                               \
         const device float4 *normals [[buffer(2)]], const device float4 *instances [[buffer(3)]],                         \
         const device float4 *materials [[buffer(4)]], const device float4 *lights [[buffer(5)]],                          \
-        constant float4 *frame [[buffer(6)]], instance_acceleration_structure accel [[buffer(7)]]
-#define MAKE_SCENE Scene s = {nodes, triangles, normals, instances, materials, lights, frame, accel}
+        constant float4 *frame [[buffer(6)]], instance_acceleration_structure accel [[buffer(7)]],                         \
+        const device float4 *locals [[buffer(12)]]
+#define MAKE_SCENE Scene s = {nodes, triangles, normals, instances, materials, lights, frame, locals, accel}
 #else
 #define SCENE_ARGUMENTS                                                                                                    \
     const device float4 *nodes [[buffer(0)]], const device float4 *triangles [[buffer(1)]],                               \
         const device float4 *normals [[buffer(2)]], const device float4 *instances [[buffer(3)]],                         \
         const device float4 *materials [[buffer(4)]], const device float4 *lights [[buffer(5)]],                          \
-        constant float4 *frame [[buffer(6)]]
-#define MAKE_SCENE Scene s = {nodes, triangles, normals, instances, materials, lights, frame}
+        constant float4 *frame [[buffer(6)]], const device float4 *locals [[buffer(12)]]
+#define MAKE_SCENE Scene s = {nodes, triangles, normals, instances, materials, lights, frame, locals}
 #endif
 
 FN int2 sizeOf(constant float4 *frame) { return int2(int(frame[F_CAMERA_RIGHT].w), int(frame[F_CAMERA_UP].w)); }
@@ -154,6 +155,7 @@ struct GVertex {
     float3 world;
     float3 previous;
     float3 normal;
+    float3 tint;
     float material [[flat]];
 };
 
@@ -163,7 +165,8 @@ vertex GVertex gbufferVertex(uint vid [[vertex_id]], uint iid [[instance_id]], c
     int base = int(iid) * INSTANCE_TEXELS;
     int tri = int(vid) / 3;
     float4 p = triangles[vid];
-    float3 n = xyz(normals[vid]);
+    float4 n4 = normals[vid];
+    float3 n = xyz(n4);
     float3 local = xyz(p);
     float3 w = transformPoint(instances[base], instances[base + 1], instances[base + 2], local);
     GVertex out_;
@@ -171,6 +174,7 @@ vertex GVertex gbufferVertex(uint vid [[vertex_id]], uint iid [[instance_id]], c
     out_.previous = transformPoint(instances[base + 6], instances[base + 7], instances[base + 8], local);
     out_.normal = transformNormal(instances[base + 3], instances[base + 4], instances[base + 5], n);
     out_.material = triangles[tri * 3].w;
+    out_.tint = unpackTint(n4.w);
     float4 r0 = frame[F_VIEW_PROJECTION];
     float4 r1 = frame[F_VIEW_PROJECTION + 1];
     float4 r2 = frame[F_VIEW_PROJECTION + 2];
@@ -208,7 +212,7 @@ fragment GOut gbufferFragment(GVertex in [[stage_in]], const device float4 *mate
         prev = float2((cx * 0.5f + 0.5f) * frame[F_CAMERA_RIGHT].w, (0.5f - cy * 0.5f) * frame[F_CAMERA_UP].w);
     }
     out_.g2 = float4(prev.x, prev.y, 0.0f, 0.0f);
-    out_.g3 = float4(albedoOf(surface), 1.0f);
+    out_.g3 = float4(albedoOf(surface) * in.tint, 1.0f);
     return out_;
 }
 

@@ -60,6 +60,12 @@ public final class MetalLight {
     private var topology: UInt64 = .max
     private var geometry: UInt64 = .max
     private var textures: [String: MTLTexture] = [:]
+    private var fixedSizes: [String: (Int, Int, MTLPixelFormat)] = [:]
+    private var guidePipeline: MTLRenderPipelineState?
+    private var linearBlits: [MTLPixelFormat.RawValue: MTLRenderPipelineState] = [:]
+    private var emptyCube: MTLTexture?
+    private var traceHistory = false
+    private var probesValid = false
     private var history = false
     private var lastMode: LightMode?
     private var bottom: [MTLAccelerationStructure] = []
@@ -151,9 +157,14 @@ public final class MetalLight {
     }
 
     private func texture(_ name: String) -> MTLTexture {
-        let format = formatOf(name)
-        if let found = textures[name], found.width == width, found.height == height, found.pixelFormat == format { return found }
-        let description = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: width, height: height, mipmapped: false)
+        if let fixed = fixedSizes[name] { return sized(name, fixed.0, fixed.1, fixed.2) }
+        return sized(name, width, height, formatOf(name))
+    }
+
+    private func sized(_ name: String, _ w: Int, _ h: Int, _ format: MTLPixelFormat) -> MTLTexture {
+        fixedSizes[name] = w == width && h == height && format == formatOf(name) ? nil : (w, h, format)
+        if let found = textures[name], found.width == w, found.height == h, found.pixelFormat == format { return found }
+        let description = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: w, height: h, mipmapped: false)
         description.usage = format == .depth32Float ? [.renderTarget] : [.shaderRead, .shaderWrite, .renderTarget]
         description.storageMode = .private
         let made = device.makeTexture(descriptor: description)!
@@ -206,6 +217,7 @@ public final class MetalLight {
         }
         upload(4, numen.light.materialsOf(world))
         upload(6, numen.light.frameOf(world))
+        upload(12, numen.light.localsOf(world))
     }
 
     private func buildAccelerations(_ world: World, _ commands: MTLCommandBuffer) {
@@ -302,7 +314,7 @@ public final class MetalLight {
     }
 
     private func bindScene(_ encoder: MTLComputeCommandEncoder, hardware: Bool) {
-        for i in 0...6 { encoder.setBuffer(slot.buffers[i], offset: 0, index: i) }
+        for i in [0, 1, 2, 3, 4, 5, 6, 12] { encoder.setBuffer(slot.buffers[i], offset: 0, index: i) }
         if hardware, let top {
             encoder.setAccelerationStructure(top, bufferIndex: 7)
             for structure in bottom { encoder.useResource(structure, usage: .read) }
@@ -317,16 +329,17 @@ public final class MetalLight {
     }
 
     private func run(_ commands: MTLCommandBuffer, _ name: String, hardware: Bool = false, scene: Bool = false, textures names: [String],
-                     constants: [(Int, [Float])] = [], integers: [(Int, Int32)] = []) {
+                     constants: [(Int, [Float])] = [], integers: [(Int, Int32)] = [], extra: [(Int, MTLTexture)] = [], size: (Int, Int)? = nil) {
         guard let state = pipeline(name, hardware: hardware), let encoder = commands.makeComputeCommandEncoder() else { return }
         if scene { bindScene(encoder, hardware: hardware) } else { encoder.setBuffer(slot.buffers[6], offset: 0, index: 6) }
         for (i, name) in names.enumerated() { encoder.setTexture(texture(name), index: i) }
+        for (index, value) in extra { encoder.setTexture(value, index: index) }
         for (index, values) in constants { values.withUnsafeBytes { encoder.setBytes($0.baseAddress!, length: $0.count, index: index) } }
         for (index, value) in integers {
             var v = value
             encoder.setBytes(&v, length: 4, index: index)
         }
-        dispatch(encoder, state, width: width, height: height)
+        dispatch(encoder, state, width: size?.0 ?? width, height: size?.1 ?? height)
         encoder.endEncoding()
     }
 
@@ -356,7 +369,7 @@ public final class MetalLight {
             for i in 0..<Int(world.packedInstanceCount()) {
                 let info = data + (i * Int(numen.light.kInstanceTexels) + 9) * 4
                 let first = Int(info[1]), count = Int(info[2])
-                if count == 0 { continue }
+                if count == 0 || info[6] > 0.5 { continue }
                 encoder.drawPrimitives(type: .triangle, vertexStart: first * 3, vertexCount: count * 3, instanceCount: 1, baseInstance: i)
             }
         }
@@ -469,7 +482,19 @@ public final class MetalLight {
 
     public func readTexture(_ name: String) -> [Float] {
         pending?.waitUntilCompleted()
-        guard let t = textures[name], t.pixelFormat == .rgba32Float else { return [] }
+        guard let t = textures[name] else { return [] }
+        if t.pixelFormat == .rgba16Float {
+            let bytes = readBack(t, bytesPerPixel: 8)
+            let halves = bytes.withUnsafeBytes { Array($0.bindMemory(to: UInt16.self)) }
+            return halves.map { h in
+                let sign: Float = h & 0x8000 != 0 ? -1 : 1
+                let exponent = Int((h >> 10) & 0x1f), mantissa = Float(h & 0x3ff)
+                if exponent == 0 { return sign * mantissa * Float(pow(2.0, -24.0)) }
+                if exponent == 31 { return mantissa == 0 ? sign * .infinity : .nan }
+                return sign * (1 + mantissa / 1024) * Float(pow(2.0, Double(exponent - 15)))
+            }
+        }
+        guard t.pixelFormat == .rgba32Float else { return [] }
         return readFloats(t)
     }
 
@@ -503,5 +528,164 @@ public final class MetalLight {
         guard let hitBuffer else { return ([], ms) }
         let pointer = hitBuffer.contents().bindMemory(to: Float.self, capacity: count * 8)
         return (Array(UnsafeBufferPointer(start: pointer, count: count * 8)), ms)
+    }
+
+    public struct Traced {
+        public let shade: MTLTexture
+        public let indirect: MTLTexture
+        public let reflection: MTLTexture
+    }
+
+    private func guideState() -> MTLRenderPipelineState? {
+        if let guidePipeline { return guidePipeline }
+        guard let lib = library(false) else { return nil }
+        let description = MTLRenderPipelineDescriptor()
+        description.vertexFunction = lib.makeFunction(name: "gbufferVertex")
+        description.fragmentFunction = lib.makeFunction(name: "guideFragment")
+        description.colorAttachments[0].pixelFormat = .rgba32Float
+        description.depthAttachmentPixelFormat = .depth32Float
+        guidePipeline = try? device.makeRenderPipelineState(descriptor: description)
+        if depthState == nil {
+            let depth = MTLDepthStencilDescriptor()
+            depth.depthCompareFunction = .less
+            depth.isDepthWriteEnabled = true
+            depthState = device.makeDepthStencilState(descriptor: depth)
+        }
+        return guidePipeline
+    }
+
+    private func cube() -> MTLTexture? {
+        if let emptyCube { return emptyCube }
+        let description = MTLTextureDescriptor.textureCubeDescriptor(pixelFormat: .rgba16Float, size: 1, mipmapped: false)
+        description.usage = [.shaderRead]
+        emptyCube = device.makeTexture(descriptor: description)
+        return emptyCube
+    }
+
+    private func rasterizeGuide(_ world: World, _ commands: MTLCommandBuffer, width w: Int, height h: Int) {
+        guard let state = guideState() else { return }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = sized("full.guide", w, h, .rgba32Float)
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: -1)
+        pass.depthAttachment.texture = sized("full.depth", w, h, .depth32Float)
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.clearDepth = 1
+        pass.depthAttachment.storeAction = .dontCare
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+        encoder.setRenderPipelineState(state)
+        encoder.setDepthStencilState(depthState)
+        encoder.setCullMode(.none)
+        for i in [1, 2, 3, 6] { encoder.setVertexBuffer(slot.buffers[i], offset: 0, index: i) }
+        encoder.setFragmentBuffer(slot.buffers[6], offset: 0, index: 6)
+        let block = numen.light.instancesOf(world)
+        if let data = block.data {
+            for i in 0..<Int(world.packedInstanceCount()) {
+                let info = data + (i * Int(numen.light.kInstanceTexels) + 9) * 4
+                let first = Int(info[1]), count = Int(info[2])
+                if count == 0 || info[6] > 0.5 { continue }
+                encoder.drawPrimitives(type: .triangle, vertexStart: first * 3, vertexCount: count * 3, instanceCount: 1, baseInstance: i)
+            }
+        }
+        encoder.endEncoding()
+    }
+
+    private func denoiseSignal(_ commands: MTLCommandBuffer, _ signal: String, passes: Int) -> String {
+        run(commands, "temporalKernel", textures: [signal, "g0", "g1", "g2", "white", "pg0", "pg1", signal + ".history", signal + ".historyMoments",
+                                                   signal + ".tColour", signal + ".tMoments"],
+            constants: [(11, [traceHistory ? 1 : 0, 0.1, 0, 0])])
+        run(commands, "varianceKernel", textures: [signal + ".tColour", signal + ".tMoments", "g0", "g1", signal + ".workA"])
+        for i in 0..<passes {
+            run(commands, "atrousKernel", textures: [signal + ".workA", "g0", "g1", signal + ".workB", signal + ".tColour", signal + ".history"],
+                integers: [(11, Int32(1 << i))])
+            swap(signal + ".workA", signal + ".workB")
+        }
+        if passes == 0 { swap(signal + ".tColour", signal + ".history") }
+        swap(signal + ".tMoments", signal + ".historyMoments")
+        return passes == 0 ? signal + ".history" : signal + ".workA"
+    }
+
+    public func encodeTrace(_ world: World, commands: MTLCommandBuffer, fullWidth: Int, fullHeight: Int, environment: MTLTexture?) -> Traced? {
+        prepare(world, commands)
+        let frame = numen.light.frameOf(world)
+        guard let data = frame.data else { return nil }
+        let w = Int(data[2 * 4 + 3]), h = Int(data[3 * 4 + 3])
+        if w != width || h != height || data[28 * 4 + 2] < 0.5 { traceHistory = false }
+        if data[28 * 4 + 2] < 0.5 { probesValid = false }
+        width = w
+        height = h
+        let useHardware = hardware && hardwareSupported
+        if useHardware { buildAccelerations(world, commands) }
+        topology = world.topologyVersion()
+        geometry = world.geometryVersion()
+        let flags = (data[31 * 4], data[31 * 4 + 1], data[31 * 4 + 2], data[31 * 4 + 3])
+        guard let sky = environment ?? cube() else { return nil }
+        rasterize(world, commands)
+        run(commands, "fillKernel", textures: ["white"], constants: [(11, [1, 1, 1, 1])])
+        let probeRays = (Int(numen.light.kProbeRays), Int(numen.light.kProbeCount))
+        let probeTexels = (Int(numen.light.kProbeTexels), Int(numen.light.kProbeCount))
+        _ = sized("probes", probeTexels.0, probeTexels.1, .rgba32Float)
+        _ = sized("probesNext", probeTexels.0, probeTexels.1, .rgba32Float)
+        _ = sized("probeRays", probeRays.0, probeRays.1, .rgba32Float)
+        if flags.2 > 0.5 {
+            if !probesValid {
+                run(commands, "fillKernel", textures: ["probes"], constants: [(11, [0, 0, 0, 0])], size: probeTexels)
+                probesValid = true
+            }
+            run(commands, "probeRayKernel", hardware: useHardware, scene: true, textures: ["probes"], extra: [(1, sky), (2, texture("probeRays"))],
+                size: probeRays)
+            run(commands, "probeUpdateKernel", hardware: useHardware, scene: true, textures: ["probeRays", "probes", "probesNext"], size: probeTexels)
+            swap("probes", "probesNext")
+        }
+        run(commands, "traceKernel", hardware: useHardware, scene: true, textures: ["g0", "g1", "g3", "probes"],
+            extra: [(4, sky), (5, texture("t.shade")), (6, texture("t.indirect")), (7, texture("t.reflection")), (8, texture("t.weights"))])
+        let denoise = data[30 * 4] > 0.5
+        var shade = "t.shade", indirect = "t.indirect", reflection = "t.reflection"
+        if denoise {
+            if flags.0 > 0.5 || flags.1 > 0.5 { shade = denoiseSignal(commands, "t.shade", passes: 3) }
+            if flags.2 > 0.5 { indirect = denoiseSignal(commands, "t.indirect", passes: 4) }
+            if flags.3 > 0.5 { reflection = denoiseSignal(commands, "t.reflection", passes: 2) }
+            swap("g0", "pg0")
+            swap("g1", "pg1")
+            traceHistory = true
+        } else {
+            traceHistory = false
+        }
+        let lowG0 = denoise ? "pg0" : "g0", lowG1 = denoise ? "pg1" : "g1"
+        rasterizeGuide(world, commands, width: fullWidth, height: fullHeight)
+        let outShade = sized("out.shade", fullWidth, fullHeight, .rgba16Float)
+        let outIndirect = sized("out.indirect", fullWidth, fullHeight, .rgba16Float)
+        let outReflection = sized("out.reflection", fullWidth, fullHeight, .rgba16Float)
+        run(commands, "resolveKernel", textures: ["full.guide", lowG0, lowG1, shade, indirect, reflection, "t.weights"],
+            constants: [(11, [Float(fullWidth), Float(fullHeight), 0, 0])], extra: [(7, outShade), (8, outIndirect), (9, outReflection)],
+            size: (fullWidth, fullHeight))
+        return Traced(shade: outShade, indirect: outIndirect, reflection: outReflection)
+    }
+
+    private func linearBlit(_ format: MTLPixelFormat) -> MTLRenderPipelineState? {
+        if let found = linearBlits[format.rawValue] { return found }
+        guard let lib = library(false) else { return nil }
+        let description = MTLRenderPipelineDescriptor()
+        description.vertexFunction = lib.makeFunction(name: "blitVertex")
+        description.fragmentFunction = lib.makeFunction(name: "linearFragment")
+        description.colorAttachments[0].pixelFormat = format
+        let made = try? device.makeRenderPipelineState(descriptor: description)
+        linearBlits[format.rawValue] = made
+        return made
+    }
+
+    public func encodePath(_ world: World, commands: MTLCommandBuffer, into target: MTLTexture) {
+        encode(world, commands: commands)
+        guard let linear, let state = linearBlit(target.pixelFormat) else { return }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+        encoder.setRenderPipelineState(state)
+        encoder.setFragmentTexture(linear, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
     }
 }

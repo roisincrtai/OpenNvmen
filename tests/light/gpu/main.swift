@@ -114,6 +114,8 @@ protocol Backend {
     func render(_ world: World) -> Double
     func linear() -> [Float]
     func trace(_ world: World, _ rays: [Float]) -> ([Float], Double)
+    func traceScene(_ world: World, width: Int, height: Int) -> Double
+    func read(_ name: String) -> [Float]
 }
 
 final class MetalBackend: Backend {
@@ -132,6 +134,16 @@ final class MetalBackend: Backend {
     }
     func linear() -> [Float] { light.readLinear() }
     func trace(_ world: World, _ rays: [Float]) -> ([Float], Double) { light.trace(world, rays: rays, hardware: hardware) }
+    func traceScene(_ world: World, width: Int, height: Int) -> Double {
+        light.hardware = hardware
+        guard let commands = light.queue.makeCommandBuffer() else { return 0 }
+        let started = Date()
+        _ = light.encodeTrace(world, commands: commands, fullWidth: width, fullHeight: height, environment: nil)
+        commands.commit()
+        commands.waitUntilCompleted()
+        return Date().timeIntervalSince(started) * 1000
+    }
+    func read(_ name: String) -> [Float] { light.readTexture(name) }
 }
 
 final class OpenGLBackend: Backend {
@@ -144,6 +156,13 @@ final class OpenGLBackend: Backend {
     }
     func linear() -> [Float] { light.read() }
     func trace(_ world: World, _ rays: [Float]) -> ([Float], Double) { light.trace(world, rays: rays) }
+    func traceScene(_ world: World, width: Int, height: Int) -> Double {
+        let started = Date()
+        _ = light.traceScene(world, fullWidth: width, fullHeight: height, environment: 0)
+        glFinish()
+        return Date().timeIntervalSince(started) * 1000
+    }
+    func read(_ name: String) -> [Float] { light.read(name) }
 }
 
 func traceTests(_ backends: [Backend]) {
@@ -321,6 +340,92 @@ func showTests(_ backends: [Backend], _ scene: String, _ seconds: Double) {
     }
 }
 
+func means(_ image: [Float], _ mask: [Bool]) -> [Double] {
+    var sum = [0.0, 0.0, 0.0, 0.0]
+    var n = 0.0
+    for (i, on) in mask.enumerated() where on && i * 4 + 3 < image.count {
+        for k in 0..<4 { sum[k] += Double(image[i * 4 + k]) }
+        n += 1
+    }
+    return sum.map { $0 / max(n, 1) }
+}
+
+func sceneTraceTests(_ backends: [Backend], _ scene: String, _ seconds: Double) {
+    let w = 160, h = 90
+    func make(_ denoise: Bool) -> World {
+        var world = showWorld(scene, w, h, seconds)
+        world.settings.shadows = true
+        world.settings.occlusion = true
+        world.settings.indirect = true
+        world.settings.reflections = true
+        world.settings.occlusionRadius = 1.5
+        world.settings.denoise = denoise
+        world.commit()
+        return world
+    }
+    let reference = make(false)
+    var shade = [Float](), indirect = [Float](), weights = [Float](), mask = [Bool]()
+    for y in 0..<h {
+        for x in 0..<w {
+            let t = numen.light.traceSample(reference, Int32(x), Int32(y), 0)
+            shade += [t.shade.x, t.shade.y, t.shade.z, t.shade.w]
+            indirect += [t.indirect.x, t.indirect.y, t.indirect.z, t.indirect.w]
+            weights += [t.weights.x, t.weights.y, t.weights.z, t.weights.w]
+            mask.append(t.surface)
+        }
+    }
+    let cpuShade = means(shade, mask), cpuIndirect = means(indirect, mask), cpuWeights = means(weights, mask)
+    say(String(format: "%@ traced passes on the processor: sun %.3f, lamps %.3f, occlusion %.3f, indirect %.3f, reflection weight %.3f", scene,
+               cpuShade[0], cpuShade[1], cpuShade[2], (cpuIndirect[0] + cpuIndirect[1] + cpuIndirect[2]) / 3, cpuWeights[0]))
+    for backend in backends {
+        let world = make(false)
+        _ = backend.traceScene(world, width: w, height: h)
+        let gpuShade = means(backend.read("t.shade"), mask), gpuIndirect = means(backend.read("t.indirect"), mask)
+        let gpuWeights = means(backend.read("t.weights"), mask)
+        say(String(format: "%@ traced passes on %@: sun %.3f, lamps %.3f, occlusion %.3f, indirect %.3f, reflection weight %.3f", scene, backend.name,
+                   gpuShade[0], gpuShade[1], gpuShade[2], (gpuIndirect[0] + gpuIndirect[1] + gpuIndirect[2]) / 3, gpuWeights[0]))
+        for (k, label) in ["sun shadows", "lamp shadows", "occlusion"].enumerated() {
+            check(abs(gpuShade[k] - cpuShade[k]) < 0.03, "\(backend.name) traces \(scene) \(label) as the processor does")
+        }
+        check(abs(gpuWeights[0] - cpuWeights[0]) < 0.02, "\(backend.name) weighs \(scene) reflections as the processor does")
+        let ratio = (gpuIndirect[0] + gpuIndirect[1] + gpuIndirect[2]) / max(cpuIndirect[0] + cpuIndirect[1] + cpuIndirect[2], 1e-6)
+        check(ratio > 0.6 && ratio < 1.7, "\(backend.name) gathers \(scene) indirect light close to the processor, with its own irradiance cache")
+        var denoised = make(true)
+        for frame in 0..<6 {
+            if frame > 0 {
+                denoised.advance()
+                denoised.commit()
+            }
+            _ = backend.traceScene(denoised, width: w * 2, height: h * 2)
+        }
+        let full = backend.read("out.shade")
+        check(full.count == w * h * 16, "\(backend.name) resolves the traced passes to the full picture size")
+        check(full.allSatisfy { $0.isFinite } && backend.read("out.indirect").allSatisfy { $0.isFinite } && backend.read("out.reflection").allSatisfy { $0.isFinite },
+              "\(backend.name) resolves finite traced passes")
+        var lit = 0.0
+        for i in stride(from: 0, to: full.count, by: 4) { lit += Double(full[i]) }
+        lit /= Double(max(full.count / 4, 1))
+        say(String(format: "%@ resolved sun visibility on %@ after six frames: %.3f", scene, backend.name, lit))
+        check(lit > 0.02, "\(backend.name) resolves a sunlit \(scene)")
+        var timed = showWorld(scene, 640, 360, seconds)
+        timed.settings.shadows = true
+        timed.settings.occlusion = true
+        timed.settings.indirect = true
+        timed.settings.reflections = true
+        timed.commit()
+        var best = Double.infinity
+        for frame in 0..<10 {
+            if frame > 0 {
+                timed.advance()
+                timed.commit()
+            }
+            let ms = backend.traceScene(timed, width: 1280, height: 720)
+            if frame >= 2 { best = min(best, ms) }
+        }
+        say(String(format: "%@ traced passes for 1280x720 (traced at 640x360) on %@: %.1f ms a frame at best", scene, backend.name, best))
+    }
+}
+
 func frameTimes(_ backends: [Backend], _ scene: String) {
     for (mode, denoise) in [(numen.light.Mode.Raster, true), (.Hybrid, true), (.Hybrid, false), (.Path, true)] {
         let name = mode == .Raster ? "raster" : mode == .Hybrid ? (denoise ? "hybrid" : "hybrid without the denoiser") : "path"
@@ -395,6 +500,8 @@ if let preview = ProcessInfo.processInfo.environment["LIGHT_PREVIEW"], let folde
     }
     exit(0)
 }
+sceneTraceTests(backends, "palace", 3)
+sceneTraceTests(backends, "pharaoh", 90)
 showTests(backends, "palace", 3)
 showTests(backends, "pharaoh", 3)
 showTests(backends, "pharaoh", 90)

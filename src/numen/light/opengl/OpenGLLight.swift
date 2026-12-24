@@ -11,6 +11,13 @@ public final class OpenGLLight {
     private var programs: [Int: GLuint] = [:]
     private var data: [Int: (texture: GLuint, rows: Int)] = [:]
     private var targets: [String: GLuint] = [:]
+    private var fixed: [String: (width: Int, height: Int, format: GLint)] = [:]
+    private var fullDepth: GLuint = 0
+    private var fullDepthSize = (0, 0)
+    private var traceHistory = false
+    private var probesValid = false
+    private static let localUnit: Int32 = 14
+    private static let cubeUnit: Int32 = 13
     private var framebuffer: GLuint = 0
     private var depth: GLuint = 0
     private var depthSize = (0, 0)
@@ -113,6 +120,23 @@ public final class OpenGLLight {
         data[slot] = entry
     }
 
+    private func sized(_ name: String, _ w: Int, _ h: Int, _ format: GLint) -> GLuint {
+        if let made = fixed[name], made.width == w, made.height == h, made.format == format, let found = targets[name] { return found }
+        if var old = targets[name] { glDeleteTextures(1, &old) }
+        var t: GLuint = 0
+        glGenTextures(1, &t)
+        glActiveTexture(GLenum(GL_TEXTURE0 + Self.scratchUnit))
+        glBindTexture(GLenum(GL_TEXTURE_2D), t)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MIN_FILTER), GL_NEAREST)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MAG_FILTER), GL_NEAREST)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_S), GL_CLAMP_TO_EDGE)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_T), GL_CLAMP_TO_EDGE)
+        glTexImage2D(GLenum(GL_TEXTURE_2D), 0, format, GLsizei(w), GLsizei(h), 0, GLenum(GL_RGBA), GLenum(GL_FLOAT), nil)
+        targets[name] = t
+        fixed[name] = (w, h, format)
+        return t
+    }
+
     private func target(_ name: String) -> GLuint {
         if let found = targets[name] { return found }
         var t: GLuint = 0
@@ -137,8 +161,11 @@ public final class OpenGLLight {
 
     private func resize(_ w: Int, _ h: Int) {
         guard w != width || h != height else { return }
-        for (_, t) in targets { var v = t; glDeleteTextures(1, &v) }
-        targets = [:]
+        for (name, t) in targets where fixed[name] == nil {
+            var v = t
+            glDeleteTextures(1, &v)
+            targets[name] = nil
+        }
         width = w
         height = h
         history = false
@@ -158,6 +185,12 @@ public final class OpenGLLight {
             glBindTexture(GLenum(GL_TEXTURE_2D), data[i]?.texture ?? 0)
             glUniform1i(location, GLint(i))
         }
+        let local = glGetUniformLocation(program, "localTexture")
+        if local >= 0 {
+            glActiveTexture(GLenum(GL_TEXTURE0 + Self.localUnit))
+            glBindTexture(GLenum(GL_TEXTURE_2D), data[12]?.texture ?? 0)
+            glUniform1i(local, GLint(Self.localUnit))
+        }
         let frame = numen.light.frameOf(world)
         if let pointer = frame.data {
             glUniform4fv(glGetUniformLocation(program, "frame"), GLsizei(frame.count), pointer)
@@ -165,10 +198,20 @@ public final class OpenGLLight {
     }
 
     private func pass(_ which: numen.light.Pass, _ world: World, inputs: [(String, String)], outputs: [String],
-                      floats: [(String, [Float])] = [], integers: [(String, Int32)] = [], banded: Bool = false) {
+                      floats: [(String, [Float])] = [], integers: [(String, Int32)] = [], banded: Bool = false, size: (Int, Int)? = nil,
+                      cube: GLuint? = nil) {
         guard let p = program(which) else { return }
         glUseProgram(p)
         bindScene(p, world)
+        if let cube {
+            let location = glGetUniformLocation(p, "environmentCube")
+            if location >= 0 {
+                glActiveTexture(GLenum(GL_TEXTURE0 + Self.cubeUnit))
+                glBindTexture(GLenum(GL_TEXTURE_CUBE_MAP), cube)
+                glUniform1i(location, GLint(Self.cubeUnit))
+            }
+        }
+        let (width, height) = size ?? (self.width, self.height)
         for (i, input) in inputs.enumerated() {
             let location = glGetUniformLocation(p, input.0)
             guard location >= 0 else { continue }
@@ -179,6 +222,7 @@ public final class OpenGLLight {
         }
         for (name, values) in floats { glUniform4fv(glGetUniformLocation(p, name), 1, values) }
         for (name, value) in integers { glUniform1i(glGetUniformLocation(p, name), value) }
+        if size != nil { glUniform2i(glGetUniformLocation(p, "fullSize"), GLint(width), GLint(height)) }
         attach(outputs)
         glViewport(0, 0, GLsizei(width), GLsizei(height))
         glDisable(GLenum(GL_DEPTH_TEST))
@@ -242,7 +286,7 @@ public final class OpenGLLight {
             for i in 0..<Int(world.packedInstanceCount()) {
                 let info = data + (i * Int(numen.light.kInstanceTexels) + 9) * 4
                 let first = Int(info[1]), count = Int(info[2])
-                if count == 0 { continue }
+                if count == 0 || info[6] > 0.5 { continue }
                 glUniform1i(location, GLint(i))
                 glDrawArrays(GLenum(GL_TRIANGLES), GLint(first * 3), GLsizei(count * 3))
             }
@@ -265,6 +309,7 @@ public final class OpenGLLight {
             geometry = world.geometryVersion()
         }
         upload(4, numen.light.materialsOf(world))
+        upload(12, numen.light.localsOf(world))
         let mode = LightMode(world.settings.mode)
         if mode != lastMode || values[28 * 4 + 2] < 0.5 { history = false }
         lastMode = mode
@@ -324,6 +369,7 @@ public final class OpenGLLight {
 
     public func read(_ name: String = "linear") -> [Float] {
         guard let t = targets[name], name != "display" else { return [] }
+        let (width, height) = fixed[name].map { ($0.width, $0.height) } ?? (self.width, self.height)
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), framebuffer)
         glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D), t, 0)
         glReadBuffer(GLenum(GL_COLOR_ATTACHMENT0))
@@ -406,5 +452,153 @@ public final class OpenGLLight {
         }
         resize(saved.0, saved.1)
         return (out, ms)
+    }
+
+    public struct Traced {
+        public let shade: GLuint
+        public let indirect: GLuint
+        public let reflection: GLuint
+    }
+
+    private func fill(_ name: String, _ value: [Float]) {
+        attach([name])
+        var v = value
+        glClearBufferfv(GLenum(GL_COLOR), 0, &v)
+    }
+
+    private func rasterizeGuide(_ world: World, width w: Int, height h: Int) {
+        guard let p = program(.TraceGuide) else { return }
+        glUseProgram(p)
+        bindScene(p, world)
+        let guide = sized("full.guide", w, h, GL_RGBA32F)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), framebuffer)
+        glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D), guide, 0)
+        for i in 1..<8 {
+            glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0 + Int32(i)), GLenum(GL_TEXTURE_2D), 0, 0)
+        }
+        if fullDepth == 0 { glGenRenderbuffers(1, &fullDepth) }
+        if fullDepthSize != (w, h) {
+            glBindRenderbuffer(GLenum(GL_RENDERBUFFER), fullDepth)
+            glRenderbufferStorage(GLenum(GL_RENDERBUFFER), GLenum(GL_DEPTH_COMPONENT32F), GLsizei(w), GLsizei(h))
+            fullDepthSize = (w, h)
+        }
+        glFramebufferRenderbuffer(GLenum(GL_FRAMEBUFFER), GLenum(GL_DEPTH_ATTACHMENT), GLenum(GL_RENDERBUFFER), fullDepth)
+        var buffers = [GLenum(GL_COLOR_ATTACHMENT0)]
+        glDrawBuffers(1, &buffers)
+        glViewport(0, 0, GLsizei(w), GLsizei(h))
+        var clear: [Float] = [0, 0, 0, -1]
+        glClearBufferfv(GLenum(GL_COLOR), 0, &clear)
+        var one: Float = 1
+        glClearBufferfv(GLenum(GL_DEPTH), 0, &one)
+        glEnable(GLenum(GL_DEPTH_TEST))
+        glDepthFunc(GLenum(GL_LESS))
+        glDepthMask(GLboolean(GL_TRUE))
+        glDisable(GLenum(GL_CULL_FACE))
+        glDisable(GLenum(GL_BLEND))
+        glBindVertexArray(vertexArray)
+        let location = glGetUniformLocation(p, "instanceIndex")
+        let block = numen.light.instancesOf(world)
+        if let data = block.data {
+            for i in 0..<Int(world.packedInstanceCount()) {
+                let info = data + (i * Int(numen.light.kInstanceTexels) + 9) * 4
+                let first = Int(info[1]), count = Int(info[2])
+                if count == 0 || info[6] > 0.5 { continue }
+                glUniform1i(location, GLint(i))
+                glDrawArrays(GLenum(GL_TRIANGLES), GLint(first * 3), GLsizei(count * 3))
+            }
+        }
+        glDisable(GLenum(GL_DEPTH_TEST))
+        glFramebufferRenderbuffer(GLenum(GL_FRAMEBUFFER), GLenum(GL_DEPTH_ATTACHMENT), GLenum(GL_RENDERBUFFER), 0)
+    }
+
+    private func denoiseSignal(_ world: World, _ signal: String, passes: Int) -> String {
+        pass(.Temporal, world, inputs: [("beauty", signal), ("g0", "g0"), ("g1", "g1"), ("g2", "g2"), ("g3", "white"), ("pg0", "pg0"), ("pg1", "pg1"),
+                                        ("history", signal + ".history"), ("historyMoments", signal + ".historyMoments")],
+             outputs: [signal + ".tColour", signal + ".tMoments"], floats: [("control", [traceHistory ? 1 : 0, 0.1, 0, 0])])
+        pass(.Variance, world, inputs: [("colour", signal + ".tColour"), ("moments", signal + ".tMoments"), ("g0", "g0"), ("g1", "g1")],
+             outputs: [signal + ".workA"])
+        for i in 0..<passes {
+            pass(.Atrous, world, inputs: [("colour", signal + ".workA"), ("g0", "g0"), ("g1", "g1"), ("temporal", signal + ".tColour")],
+                 outputs: i == 0 ? [signal + ".workB", signal + ".history"] : [signal + ".workB"], integers: [("spacing", Int32(1 << i))])
+            swap(signal + ".workA", signal + ".workB")
+        }
+        if passes == 0 { swap(signal + ".tColour", signal + ".history") }
+        swap(signal + ".tMoments", signal + ".historyMoments")
+        return passes == 0 ? signal + ".history" : signal + ".workA"
+    }
+
+    private func uploadScene(_ world: World) {
+        if world.topologyVersion() != topology || world.geometryVersion() != geometry {
+            upload(0, numen.light.nodesOf(world))
+            upload(1, numen.light.trianglesOf(world))
+            upload(2, numen.light.normalsOf(world))
+            upload(3, numen.light.instancesOf(world))
+            upload(5, numen.light.lightsOf(world))
+            topology = world.topologyVersion()
+            geometry = world.geometryVersion()
+        }
+        upload(4, numen.light.materialsOf(world))
+        upload(12, numen.light.localsOf(world))
+    }
+
+    public func traceScene(_ world: World, fullWidth: Int, fullHeight: Int, environment: GLuint) -> Traced? {
+        let frame = numen.light.frameOf(world)
+        guard let values = frame.data else { return nil }
+        let w = Int(values[2 * 4 + 3]), h = Int(values[3 * 4 + 3])
+        if w != width || h != height || values[28 * 4 + 2] < 0.5 { traceHistory = false }
+        if values[28 * 4 + 2] < 0.5 { probesValid = false }
+        resize(w, h)
+        uploadScene(world)
+        let flags = (values[31 * 4], values[31 * 4 + 1], values[31 * 4 + 2], values[31 * 4 + 3])
+        rasterize(world)
+        fill("white", [1, 1, 1, 1])
+        let rays = (Int(numen.light.kProbeRays), Int(numen.light.kProbeCount))
+        let texels = (Int(numen.light.kProbeTexels), Int(numen.light.kProbeCount))
+        _ = sized("probes", texels.0, texels.1, GL_RGBA32F)
+        _ = sized("probesNext", texels.0, texels.1, GL_RGBA32F)
+        _ = sized("probeRays", rays.0, rays.1, GL_RGBA32F)
+        if flags.2 > 0.5 {
+            if !probesValid {
+                fill("probes", [0, 0, 0, 0])
+                probesValid = true
+            }
+            pass(.ProbeRays, world, inputs: [("probes", "probes")], outputs: ["probeRays"], size: rays, cube: environment)
+            pass(.ProbeUpdate, world, inputs: [("rays", "probeRays"), ("previous", "probes")], outputs: ["probesNext"], size: texels)
+            swap("probes", "probesNext")
+        }
+        pass(.Trace, world, inputs: [("g0", "g0"), ("g1", "g1"), ("g3", "g3"), ("probes", "probes")],
+             outputs: ["t.shade", "t.indirect", "t.reflection", "t.weights"], banded: true, cube: environment)
+        let denoise = values[30 * 4] > 0.5
+        var shade = "t.shade", indirect = "t.indirect", reflection = "t.reflection"
+        if denoise {
+            if flags.0 > 0.5 || flags.1 > 0.5 { shade = denoiseSignal(world, "t.shade", passes: 2) }
+            if flags.2 > 0.5 { indirect = denoiseSignal(world, "t.indirect", passes: 3) }
+            if flags.3 > 0.5 { reflection = denoiseSignal(world, "t.reflection", passes: 1) }
+            swap("g0", "pg0")
+            swap("g1", "pg1")
+            traceHistory = true
+        } else {
+            traceHistory = false
+        }
+        let lowG0 = denoise ? "pg0" : "g0", lowG1 = denoise ? "pg1" : "g1"
+        rasterizeGuide(world, width: fullWidth, height: fullHeight)
+        let outShade = sized("out.shade", fullWidth, fullHeight, GL_RGBA16F)
+        let outIndirect = sized("out.indirect", fullWidth, fullHeight, GL_RGBA16F)
+        let outReflection = sized("out.reflection", fullWidth, fullHeight, GL_RGBA16F)
+        pass(.Resolve, world, inputs: [("guideFull", "full.guide"), ("g0", lowG0), ("g1", lowG1), ("shade", shade), ("indirect", indirect),
+                                       ("reflection", reflection), ("weights", "t.weights")],
+             outputs: ["out.shade", "out.indirect", "out.reflection"], size: (fullWidth, fullHeight))
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
+        return Traced(shade: outShade, indirect: outIndirect, reflection: outReflection)
+    }
+
+    public func path(_ world: World, into target: GLuint, width w: Int, height h: Int) {
+        render(world)
+        glBindFramebuffer(GLenum(GL_READ_FRAMEBUFFER), framebuffer)
+        glFramebufferTexture2D(GLenum(GL_READ_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D), self.target("linear"), 0)
+        glReadBuffer(GLenum(GL_COLOR_ATTACHMENT0))
+        glBindFramebuffer(GLenum(GL_DRAW_FRAMEBUFFER), target)
+        glBlitFramebuffer(0, 0, GLsizei(width), GLsizei(height), 0, 0, GLsizei(w), GLsizei(h), GLbitfield(GL_COLOR_BUFFER_BIT), GLenum(GL_NEAREST))
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
     }
 }

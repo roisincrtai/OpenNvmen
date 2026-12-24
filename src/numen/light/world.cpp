@@ -23,6 +23,10 @@ struct MeshEntry {
     bool rebuild = true;
     bool refit = false;
     std::uint64_t version = nextVersion();
+    std::uint64_t cachedVersion = 0;
+    std::uint64_t cachedMaterials = 0;
+    int mask = 0;
+    std::vector<std::uint32_t> emissive;
 };
 
 struct InstanceEntry {
@@ -31,6 +35,8 @@ struct InstanceEntry {
     Mat4 previous;
     bool visible = true;
     bool fresh = true;
+    int mask = 0;
+    bool primary = true;
 };
 
 Vec4 v4(Vec3 v, float w) { return {v.x, v.y, v.z, w}; }
@@ -49,6 +55,14 @@ std::uint32_t mix(std::uint32_t x) {
 }
 
 float luminance(Vec3 c) { return 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z; }
+
+float packTint(Vec3 c) {
+    auto channel = [](float v) { return static_cast<std::uint32_t>(std::lround(std::sqrt(std::clamp(v, 0.0f, 1.0f)) * 255.0f)); };
+    std::uint32_t packed = (channel(c.x) << 16) | (channel(c.y) << 8) | channel(c.z);
+    return static_cast<float>(packed == 0 ? 1u : packed);
+}
+
+constexpr float kWhiteTint = 16777215.0f;
 
 }
 
@@ -70,6 +84,7 @@ struct World::State {
     Mat4 previousViewProjection;
     bool havePrevious = false;
     double buildMilliseconds = 0;
+    std::uint64_t materialVersion = 1;
 };
 
 World::World() : state_(std::make_shared<State>()) {}
@@ -77,16 +92,46 @@ World::World() : state_(std::make_shared<State>()) {}
 int World::addMaterial(const Material &material) {
     state_->materials.push_back(material);
     state_->touched = true;
+    ++state_->materialVersion;
     return static_cast<int>(state_->materials.size()) - 1;
 }
 
 void World::setMaterial(int index, const Material &material) {
     state_->materials.at(index) = material;
     state_->touched = true;
+    ++state_->materialVersion;
+}
+
+void World::replaceMesh(int mesh, const Mesh &replacement) {
+    if (replacement.indices.size() % 3 != 0 || replacement.materials.size() != replacement.triangles() ||
+        replacement.normals.size() != replacement.positions.size() || (!replacement.colours.empty() && replacement.colours.size() != replacement.positions.size()))
+        throw std::invalid_argument("a mesh needs whole triangles, one material per triangle and one normal per position");
+    auto &entry = state_->meshes.at(mesh);
+    entry.mesh = replacement;
+    entry.rebuild = true;
+    entry.refit = false;
+    entry.version = nextVersion();
+    state_->topology = true;
+    state_->geometry = true;
+}
+
+void World::setMask(int instance, int mask) {
+    auto &entry = state_->instances.at(instance);
+    if (entry.mask == mask) return;
+    entry.mask = mask;
+    state_->geometry = true;
+}
+
+void World::setPrimary(int instance, bool seen) {
+    auto &entry = state_->instances.at(instance);
+    if (entry.primary == seen) return;
+    entry.primary = seen;
+    state_->geometry = true;
 }
 
 int World::addMesh(const Mesh &mesh) {
-    if (mesh.indices.size() % 3 != 0 || mesh.materials.size() != mesh.triangles() || mesh.normals.size() != mesh.positions.size())
+    if (mesh.indices.size() % 3 != 0 || mesh.materials.size() != mesh.triangles() || mesh.normals.size() != mesh.positions.size() ||
+        (!mesh.colours.empty() && mesh.colours.size() != mesh.positions.size()))
         throw std::invalid_argument("a mesh needs whole triangles, one material per triangle and one normal per position");
     MeshEntry entry;
     entry.mesh = mesh;
@@ -162,6 +207,7 @@ Block World::normalBlock() const { return blockOf(state_->packed.normals); }
 Block World::instanceBlock() const { return blockOf(state_->packed.instances); }
 Block World::materialBlock() const { return blockOf(state_->packed.materials); }
 Block World::lightBlock() const { return blockOf(state_->packed.lights); }
+Block World::localBlock() const { return blockOf(state_->packed.locals); }
 Block World::frameBlock() const { return blockOf(state_->packed.frame); }
 std::uint64_t World::geometryVersion() const { return state_->packed.geometryVersion; }
 std::uint64_t World::topologyVersion() const { return state_->packed.topologyVersion; }
@@ -177,7 +223,7 @@ std::uint64_t World::triangles() const {
 
 Mat4 World::viewProjection() const {
     float aspect = static_cast<float>(settings.width) / static_cast<float>(std::max(settings.height, 1));
-    return Mat4::perspective(camera.verticalFov, aspect, 0.05f, 1000.0f, ClipDepth::ZeroToOne) *
+    return Mat4::perspective(camera.verticalFov, aspect, camera.nearPlane, camera.farPlane, ClipDepth::ZeroToOne) *
            Mat4::lookAt(camera.position, camera.target, camera.up);
 }
 
@@ -226,13 +272,14 @@ void World::commit() {
         if (!entry.refit) continue;
         if (!s.topology) entry.bvh.refit(entry.bounds);
         const Mesh &m = entry.mesh;
+        bool tinted = !m.colours.empty();
         for (std::size_t k = 0; k < entry.bvh.order.size(); ++k) {
             std::uint32_t t = entry.bvh.order[k];
             std::size_t at = (range.firstTriangle + k) * TRIANGLE_TEXELS;
             for (int c = 0; c < 3; ++c) {
                 std::uint32_t vertex = m.indices[3 * t + c];
                 p.triangles[at + c] = v4(m.positions[vertex], c == 0 ? static_cast<float>(m.materials[t]) : 0.0f);
-                p.normals[at + c] = v4(m.normals[vertex], 0);
+                p.normals[at + c] = v4(m.normals[vertex], tinted ? packTint(m.colours[vertex]) : kWhiteTint);
             }
         }
         for (std::size_t n = 0; n < entry.bvh.nodes.size(); ++n) {
@@ -273,9 +320,23 @@ void World::commit() {
     p.lights.clear();
     std::vector<float> powers;
     bool dielectric = false;
+    for (auto &entry : s.meshes) {
+        if (entry.cachedVersion == entry.version && entry.cachedMaterials == s.materialVersion) continue;
+        const Mesh &m = entry.mesh;
+        entry.mask = 0;
+        entry.emissive.clear();
+        for (std::size_t t = 0; t < m.triangles(); ++t) {
+            const Material &material = s.materials.at(m.materials[t]);
+            entry.mask |= material.transmission > 0 ? MASK_CLEAR : MASK_SOLID;
+            if (luminance(material.emission) > 0) entry.emissive.push_back(static_cast<std::uint32_t>(t));
+        }
+        entry.cachedVersion = entry.version;
+        entry.cachedMaterials = s.materialVersion;
+    }
     for (std::uint32_t k : s.top.order) {
         const auto &entry = s.instances[visible[k]];
         const MeshRange &range = s.ranges[entry.mesh];
+        const MeshEntry &owner = s.meshes[entry.mesh];
         Mat4 inverse = entry.transform.inverse().value_or(Mat4{});
         rows(p.instances, entry.transform);
         rows(p.instances, inverse);
@@ -283,15 +344,13 @@ void World::commit() {
         p.instances.push_back({static_cast<float>(range.rootNode), static_cast<float>(range.firstTriangle), static_cast<float>(range.triangleCount),
                                static_cast<float>(visible[k])});
         std::size_t maskTexel = p.instances.size();
-        p.instances.push_back({static_cast<float>(entry.mesh), 0, 0, 0});
+        p.instances.push_back({static_cast<float>(entry.mesh), 0, entry.primary ? 0.0f : 1.0f, 0});
         p.instances.push_back({});
-        const Mesh &m = s.meshes[entry.mesh].mesh;
-        int mask = 0;
-        for (std::size_t t = 0; t < m.triangles(); ++t) {
+        const Mesh &m = owner.mesh;
+        int mask = entry.mask != 0 ? entry.mask : owner.mask;
+        if ((mask & MASK_CLEAR) != 0) dielectric = true;
+        for (std::uint32_t t : owner.emissive) {
             const Material &material = s.materials.at(m.materials[t]);
-            mask |= material.transmission > 0 ? MASK_CLEAR : MASK_SOLID;
-            if (material.transmission > 0) dielectric = true;
-            if (luminance(material.emission) <= 0) continue;
             Vec3 a = entry.transform.transformPoint(m.positions[m.indices[3 * t]]);
             Vec3 b = entry.transform.transformPoint(m.positions[m.indices[3 * t + 1]]);
             Vec3 c = entry.transform.transformPoint(m.positions[m.indices[3 * t + 2]]);
@@ -317,6 +376,21 @@ void World::commit() {
     p.lightCount = static_cast<std::uint32_t>(powers.size());
     p.instanceCount = static_cast<std::uint32_t>(s.top.order.size());
     p.triangleCount = static_cast<std::uint32_t>(p.triangles.size() / TRIANGLE_TEXELS);
+
+    p.locals.clear();
+    int localCount = std::min<int>(static_cast<int>(locals.size()), kMaxLocals);
+    for (int i = 0; i < localCount; ++i) {
+        const LocalLight &l = locals[static_cast<std::size_t>(i)];
+        Vec3 axis = length(l.direction) > 1e-6f ? normalize(l.direction) : Vec3{0, -1, 0};
+        Vec3 side = l.right - axis * dot(l.right, axis);
+        side = length(side) > 1e-6f ? normalize(side) : normalize(cross(axis, std::fabs(axis.x) < 0.9f ? Vec3{1, 0, 0} : Vec3{0, 1, 0}));
+        p.locals.push_back(v4(l.position, static_cast<float>(static_cast<int>(l.kind))));
+        p.locals.push_back(v4(axis, l.range));
+        p.locals.push_back(v4(l.radiance, std::max(l.radius, 0.0f)));
+        p.locals.push_back(v4(side, std::max(l.width, 1e-4f)));
+        p.locals.push_back({std::max(l.height, 1e-4f), l.cosInner, l.cosOuter, (l.twoSided ? 1.0f : 0.0f) + (l.shadows ? 2.0f : 0.0f)});
+    }
+    p.localCount = static_cast<std::uint32_t>(localCount);
 
     p.materials.clear();
     for (const Material &m : s.materials) {
@@ -356,6 +430,23 @@ void World::commit() {
     scene[F_SIZES] = {static_cast<float>(p.triangleCount), static_cast<float>(p.instanceCount), static_cast<float>(p.nodes.size() / NODE_TEXELS),
                       static_cast<float>(p.topNodes)};
     scene[F_DENOISE] = {settings.denoise ? 1.0f : 0.0f, static_cast<float>(settings.denoiseUntil), settings.indirectLimit, 0};
+    scene[F_TRACE] = {settings.shadows ? 1.0f : 0.0f, settings.occlusion ? 1.0f : 0.0f, settings.indirect ? 1.0f : 0.0f, settings.reflections ? 1.0f : 0.0f};
+    scene[F_TRACE_SHAPE] = {std::max(settings.occlusionRadius, 1e-3f), settings.roughnessCutoff, std::max(settings.softness, 0.0f), settings.environmentScale};
+    scene[F_LOCALS] = {static_cast<float>(localCount), settings.environment ? 1.0f : 0.0f, std::max(settings.environmentLevels, 1.0f), 0};
+    float spacing = settings.probeSpacing;
+    if (spacing <= 0) {
+        float extent = 32;
+        if (!s.top.empty()) {
+            Bounds3 all = s.top.nodes[0].bounds();
+            Vec3 size = all.upper - all.lower;
+            extent = std::max(size.x, size.z);
+        }
+        spacing = std::exp2(std::round(std::log2(std::clamp(extent / static_cast<float>(kProbeColumns), 0.5f, 64.0f))));
+    }
+    Vec3 cell{std::floor(camera.position.x / spacing) - static_cast<float>(kProbeColumns / 2), std::floor(camera.position.y / spacing) - static_cast<float>(kProbeRows / 2),
+              std::floor(camera.position.z / spacing) - static_cast<float>(kProbeLayers / 2)};
+    scene[F_PROBE_ORIGIN] = v4(cell, spacing);
+    scene[F_PROBE_GRID] = {static_cast<float>(kProbeColumns), static_cast<float>(kProbeRows), static_cast<float>(kProbeLayers), static_cast<float>(kProbeRays)};
 
     bool changed = s.topology || s.geometry || s.touched || scene != s.lastScene;
     if (changed) {
@@ -370,6 +461,7 @@ void World::commit() {
     scene[F_SAMPLING].x = static_cast<float>(s.accumulated);
     scene[F_SAMPLING].z = static_cast<float>(seed);
     scene[F_PROGRESS] = {static_cast<float>(s.accumulated), 0, static_cast<float>(s.frames & 0xffffffu), static_cast<float>(s.run & 0xffffffu)};
+    scene[F_PROBE_CONTROL] = {0.97f, settings.indirect ? 1.0f : 0.0f, static_cast<float>(s.frames & 0xffffffu), 0};
     p.frame = scene;
     s.topology = false;
     s.geometry = false;
