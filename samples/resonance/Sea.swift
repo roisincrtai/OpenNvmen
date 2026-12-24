@@ -102,9 +102,10 @@ final class Sea {
         case .SeaNight:
             scene.water.waves = numen.procedural.windWaves(swell)
             scene.water.foam = 0.35
+            e.atmosphere.tint = v3(0.5, 0.72, 1.15)
             e.atmosphere.turbidity = 1.6
-            e.atmosphere.brightness = 0.035
-            e.atmosphere.sunIntensity = 0.5
+            e.atmosphere.brightness = 0.13
+            e.atmosphere.sunIntensity = 1.7
             e.atmosphere.discRadius = 0.016
             e.atmosphere.discBrightness = 9
             e.atmosphere.glow = 0.4
@@ -168,9 +169,10 @@ final class Sea {
         switch here {
         case .SeaStorm:
             scene.environment.sun = Sun(azimuth: .pi + 0.9, elevation: 0.2)
-            scene.environment.atmosphere.brightness = 0.12 + 1.1 * flash
-            scene.environment.atmosphere.sunIntensity = 0.25 + 2.6 * flash
-            scene.environment.clouds.brightness = 0.35 + 2.2 * flash
+            scene.environment.atmosphere.tint = v3(0.78, 0.92, 1.12)
+            scene.environment.atmosphere.brightness = 0.42 + 1.2 * flash
+            scene.environment.atmosphere.sunIntensity = 1.5 + 2.6 * flash
+            scene.environment.clouds.brightness = 0.75 + 2.2 * flash
             if show.flashCount() != Int32(strikes) {
                 strikes = Int(show.flashCount())
                 bolt = strikes * 3 % 8
@@ -182,7 +184,7 @@ final class Sea {
             rain.top = place.y + 14
             rain.floor = min(0.5, place.y - 3)
             rain.splash = 2.6
-            rain.ambient = SIMD3(0.05, 0.06, 0.075) + SIMD3(0.8, 0.88, 1) * 0.9 * flash
+            rain.ambient = SIMD3(0.12, 0.14, 0.17) + SIMD3(0.8, 0.88, 1) * 0.9 * flash
             scene.water.rainStrength = 1
             scene.water.rain = pour
             scene.water.rainHeavy = min(pour, 1)

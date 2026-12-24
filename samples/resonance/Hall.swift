@@ -557,7 +557,8 @@ final class Hall {
         case .storm:
             e.sun = Sun(azimuth: ahead, elevation: 0.3)
             e.atmosphere.turbidity = 2.5
-            e.clouds.coverage = 0.62
+            e.clouds.coverage = 0.5
+            e.atmosphere.tint = v3(0.72, 0.88, 1.25)
             e.clouds.density = 1.6
             e.clouds.wind = v2(26, 9)
             e.fog.density = 0.00012
@@ -587,16 +588,16 @@ final class Hall {
         skyfall.direction = SIMD3(sin(a) * cos(height), sin(height), -cos(a) * cos(height))
         let lean = 0.95 - 0.5 * u
         skyfall.normal = SIMD3(-sin(a) * cos(lean) + 0.35 * cos(a), sin(lean), cos(a) * cos(lean) + 0.35 * sin(a))
-        skyfall.radius = 2300 + 900 * u * u
+        skyfall.radius = 2900 + 900 * u * u
         skyfall.spin = 0.03 * Float(clock)
-        skyfall.brightness = min(max((bar - start) / 2.5, 0.25), 1) * (1 + 0.9 * u * u)
+        skyfall.brightness = min(max((bar - start) / 2.5, 0.25), 1) * (1.7 + 1.2 * u * u)
         skyfall.fall = max(u - 0.42, 0) / 0.58 * 0.95
         skyfall.fallRate = u > 0.42 && u < 1 ? 0.95 / (0.58 * (hit - start) * Float(resonance.barAt(1))) : 0
         skyfall.burst = after > 0 ? after : -1
-        skyfall.cloud = 0.52 - 0.22 * u + (after > 0 ? -0.2 : 0)
+        skyfall.cloud = 0.4 - 0.2 * u + (after > 0 ? -0.2 : 0)
         skyfall.meteors = after > 0 ? max(0.9 - after * 0.12, 0) : 0.12 + 0.88 * u
         let strike = after > 0 ? exp(-after * 0.9) : 0
-        scene.environment.atmosphere.brightness = 0.09 + 0.07 * u + 0.8 * flash + 1.3 * strike
+        scene.environment.atmosphere.brightness = 0.16 + 0.1 * u + 0.8 * flash + 1.3 * strike
         scene.environment.atmosphere.sunIntensity = 0.35 + 0.4 * u + 1.4 * flash + 2 * strike
         scene.environment.clouds.brightness = 0.3 + 0.3 * u + 1.6 * flash + 2 * strike
         bolts.forced = flash > 0.01 ? (strikes * 3 % 8, min(flash, 1)) : (-1, 0)
