@@ -122,11 +122,11 @@ flame.turbulence = 3
 flame.turbulenceRate = 3
 flame.sizeStart = 0.16
 flame.sizeEnd = 0.04
-flame.brightness = 5
+flame.brightness = 0.5
 flame.fadeIn = 0.15
 var fire = ParticleSystem(flame)
 fire.capacity = 4096
-fire.rate = 2400
+fire.rate = 500
 fire.sprite = .Smoke
 fire.spin = 1.5
 fire.spinSpread = 1
@@ -227,7 +227,7 @@ grit.seed = 9
 grit.shape = numen.effects.Shape.Box
 grit.origin = v3(-10, 2.5, -18)
 grit.extent = v3(40, 2.5, 6)
-grit.direction = v3(1, 0.1, 0.25)
+grit.direction = v3(1, 0.1, 0.05)
 grit.spread = 0.5
 grit.speed = 6
 grit.gravity = v3(0, -0.4, 0)
@@ -246,9 +246,9 @@ dust.rate = 200_000 / 9
 dust.sprite = .Dust
 dust.soft = 1
 dust.addColour(0, v4(0.62, 0.5, 0.36, 0.0))
-dust.addColour(0.2, v4(0.62, 0.5, 0.36, 0.09))
+dust.addColour(0.2, v4(0.62, 0.5, 0.36, 0.04))
 dust.addColour(1, v4(0.66, 0.55, 0.42, 0))
-dust.addField(field(.Wind, v3(0, 0, -10), axis: v3(1, 0.05, 0.3), extent: v3(80, 12, 30), strength: 7, radius: 4, scale: 0.8))
+dust.addField(field(.Wind, v3(0, 0, -10), axis: v3(1, 0.04, 0.08), extent: v3(80, 12, 30), strength: 7, radius: 4, scale: 0.8))
 dust.addField(field(.Noise, v3(0, 0, 0), strength: 4, scale: 0.08, rate: 0.3))
 dust.addField(field(.Vortex, v3(4, 0, -16), strength: 5, radius: 9, scale: 0.3, rate: 1.5))
 dust.response.bounce = 0.1
@@ -258,8 +258,13 @@ let effects = ParticleSystems([sparks, fragments, fire, smoke, embers, water, du
 scene.features.append(effects)
 
 var poured = -1.0
+var pourAgain = false
+var seen = 0.0
 scene.update = { scene in
-    if scene.time - poured > 24 || poured < 0 {
+    let jumped = scene.time < seen || scene.time - seen > 12
+    seen = scene.time
+    if scene.time - poured > 24 || poured < 0 || pourAgain || jumped {
+        pourAgain = false
         poured = scene.time
         effects.burst(5, 9000)
     }
@@ -298,4 +303,69 @@ sound.follow(scene)
 let host = Host(title: "Particles - Open Numen", scene: scene)
 sound.attach(to: host)
 let viewer = Viewer(scene, host: host)
+
+let names = ["sparks", "fragments", "fire", "smoke", "embers", "water", "dust"]
+let tank = (lower: v3(5.4, 0.05, -0.6), upper: v3(6.6, 1.85, 0.6))
+let measuring = NSLock()
+var measured = [String](repeating: "{}", count: names.count)
+
+func measure(_ index: Int, _ floats: [Float], _ step: UInt32) -> String {
+    var alive = 0, hit = 0, away = 0, inside = 0, counted = 0
+    var sumY: Float = 0, top: Float = -1e9, bottom: Float = 1e9, speed: Float = 0, energy: Float = 0, density: Float = 0
+    let count = floats.count / 16
+    for k in 0..<count {
+        let f = k * 16
+        guard floats[f + 3] >= 0 else { continue }
+        alive += 1
+        let y = floats[f + 1], vx = floats[f + 4], vy = floats[f + 5], vz = floats[f + 6]
+        let v2 = vx * vx + vy * vy + vz * vz
+        sumY += y
+        top = max(top, y)
+        bottom = min(bottom, y)
+        speed += v2.squareRoot()
+        energy += 0.5 * v2
+        let struck = floats[f + 13]
+        if struck > 0 && Float(step) - struck < 30 {
+            hit += 1
+            if vz > 0.2 { away += 1 }
+        }
+        let x = floats[f], z = floats[f + 2]
+        if x >= tank.lower.x - 0.01 && x <= tank.upper.x + 0.01 && y >= tank.lower.y - 0.01 && y <= tank.upper.y + 0.01
+            && z >= tank.lower.z - 0.01 && z <= tank.upper.z + 0.01 {
+            inside += 1
+            if abs(x - 6) < 0.4 && abs(z) < 0.4 && y > 0.15 { density += floats[f + 14]; counted += 1 }
+        }
+    }
+    let n = Float(max(alive, 1))
+    let fields: [(String, String)] = [
+        ("name", json(names[index])), ("capacity", String(Int(effects.systems[index].capacity))), ("alive", String(alive)),
+        ("hit", String(hit)), ("away", String(away)), ("inside", String(inside)),
+        ("mean_y", String(format: "%.4f", sumY / n)), ("top", String(format: "%.4f", alive > 0 ? top : 0)),
+        ("bottom", String(format: "%.4f", alive > 0 ? bottom : 0)), ("speed", String(format: "%.4f", speed / n)),
+        ("energy", String(format: "%.5f", energy / n)), ("density", String(format: "%.2f", counted > 0 ? density / Float(counted) : 0)),
+        ("step", String(step)),
+    ]
+    return "{" + fields.map { "\(json($0.0)):\($0.1)" }.joined(separator: ",") + "}"
+}
+
+host.handle("particles") { arguments in
+    if arguments == ["pour"] {
+        pourAgain = true
+        return success([("poured", "true")])
+    }
+    guard arguments.isEmpty else { return failure("usage: particles [pour]") }
+    for index in names.indices {
+        effects.inspect(index) { floats, step in
+            let line = measure(index, floats, step)
+            measuring.lock()
+            measured[index] = line
+            measuring.unlock()
+        }
+    }
+    measuring.lock()
+    let list = measured.joined(separator: ",")
+    measuring.unlock()
+    return success([("time", String(format: "%.3f", scene.time)), ("since_pour", String(format: "%.3f", scene.time - poured)),
+                    ("rest_density", String(format: "%.1f", effects.systems[5].fluid.density)), ("systems", "[\(list)]")])
+}
 host.run()

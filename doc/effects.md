@@ -103,6 +103,10 @@ Colour follows up to four keys (`addColour(time, rgba)`), size up to four (`addS
 
 Lit particles (`source.lit`) take the sun through a Henyey-Greenstein phase, sky light from above and below, and up to four `PointLight`s. With `shadow` above zero, smoke shades itself: each particle counts the particles in the eight grid cells toward the sun and dims by that depth. `soft` fades particles that come within that distance of the scene behind them. Alpha systems (`source.blend = .Alpha`) set `sorted` to be drawn from the farthest to the nearest.
 
+### Time
+
+A `ParticleSystems` feature follows the scene clock. Each frame steps by the time since the last, at most 1/20 s. A jump forward of more than a quarter of a second is stepped through from the current state in 1/20 s steps. The first frame, a jump back, or a jump forward by more than the warm span (the longest lifetime among the feature's systems, at most `warmLimit`, 12 s by default) clears every system and simulates it again over the warm span before the new time, so the same time always shows the same particles. Sorting and self-shadowing run only on the last of those steps. `inspect(system) { floats, step in }` hands back a copy of a system's particles from the GPU, sixteen floats each, with the step it was taken at, for tests and tools.
+
 ### Sub-emitters
 
 A system whose `sub.trigger` is `Death` or `Collision` spawns only from its `sub.parent` (an earlier system of the same feature): each parent slot owns `perParent` child slots, which start where the parent died or hit, with `inherit` of its velocity, their cone around its direction when `align` is set.

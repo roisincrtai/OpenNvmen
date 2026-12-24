@@ -103,6 +103,16 @@ if(APPLE)
     add_test(NAME numen.sample.collision.match COMMAND numen_collision_tests --match $<TARGET_FILE:numen_collision> $<TARGET_FILE:numen>)
     set_tests_properties(numen.sample.collision.metal numen.sample.collision.opengl numen.sample.collision.match
                          PROPERTIES RESOURCE_LOCK numen_program)
+    add_executable(numen_particles_tests programs/particles_tests.cpp)
+    target_link_libraries(numen_particles_tests PRIVATE "-framework CoreFoundation" "-framework CoreGraphics" "-framework ImageIO")
+    target_compile_options(numen_particles_tests PRIVATE -Wall -Wextra -Wpedantic)
+    foreach(graphics metal opengl)
+        add_test(NAME numen.sample.particles.${graphics}
+                 COMMAND numen_particles_tests $<TARGET_FILE:numen_particles> $<TARGET_FILE:numen> ${graphics})
+    endforeach()
+    add_test(NAME numen.sample.particles.match COMMAND numen_particles_tests --match $<TARGET_FILE:numen_particles> $<TARGET_FILE:numen>)
+    set_tests_properties(numen.sample.particles.metal numen.sample.particles.opengl numen.sample.particles.match
+                         PROPERTIES ENVIRONMENT NUMEN_AUDIO_SILENT=1 RESOURCE_LOCK numen_program)
     add_subdirectory(nature)
 endif()
 

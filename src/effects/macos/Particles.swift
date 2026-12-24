@@ -47,10 +47,11 @@ public final class ParticleSystems: Feature {
     public var systems: [ParticleSystem]
     public let name: String
     private var schedules: [numen.effects.Schedule]
-    private let plan = Locked<(id: Int, rows: [[Float]])>((0, []))
+    private let plan = Locked<(id: Int, rows: [[Float]], warm: [[[Float]]], reset: Bool)>((0, [], [], false))
     private let pending = Locked<[Int: Int]>([:])
     private var lastTime: Double?
     private var ran = 0
+    private let wanted = Locked<[(system: Int, done: ([Float], UInt32) -> Void)]>([])
 
     public init(_ systems: [ParticleSystem], name: String = "particle-systems") {
         self.systems = systems
@@ -64,25 +65,25 @@ public final class ParticleSystems: Feature {
         pending.store(queued)
     }
 
+    public func inspect(_ system: Int, _ done: @escaping (_ floats: [Float], _ step: UInt32) -> Void) {
+        wanted.store(wanted.load() + [(system, done)])
+    }
+
     private func surface(_ s: ParticleSystem) -> Bool { s.interaction == .Fluid && s.fluid.surface }
 
     public var slots: Set<FeatureSlot> { systems.contains { surface($0) } ? [.compute, .offscreen, .blended, .post] : [.compute, .blended] }
     public var metalSource: String { EffectsShading.metalSystems() }
     public var glslSource: String { EffectsShading.glslSystems() }
 
-    public func prepare(_ time: Double) {
+    public var warmLimit: Double = 12
+
+    private var warmSpan: Double {
+        let longest = systems.map { Double($0.source.lifetime) * (1 + Double(max($0.source.lifetimeSpread, 0))) }.max() ?? 0
+        return min(longest, warmLimit)
+    }
+
+    private func frame(_ dt: Float, _ queued: inout [Int: Int]) -> [[Float]] {
         let rows = Int(numen.effects.kSystemRows) * 4
-        while schedules.count < systems.count { schedules.append(numen.effects.Schedule()) }
-        var dt: Float = 1.0 / 60.0
-        if let lastTime {
-            let d = time - lastTime
-            dt = d > 0 ? Float(min(d, 1.0 / 20.0)) : 0
-        }
-        lastTime = time
-        let current = plan.load()
-        if dt <= 0 && current.rows.count == systems.count { return }
-        var queued = pending.load()
-        pending.store([:])
         var made: [[Float]] = []
         for (i, system) in systems.enumerated() {
             if let extra = queued.removeValue(forKey: i) { schedules[i].burst += Int32(extra) }
@@ -100,7 +101,40 @@ public final class ParticleSystems: Feature {
             if parent >= 0 && parent < i { out[85 * 4 + 3] = Float(systems[parent].capacity) }
             made.append(out)
         }
-        plan.store((dt > 0 ? current.id + 1 : current.id, made))
+        return made
+    }
+
+    public func prepare(_ time: Double) {
+        let step = 1.0 / 20.0
+        while schedules.count < systems.count { schedules.append(numen.effects.Schedule()) }
+        let current = plan.load()
+        let previous = lastTime
+        lastTime = time
+        let d = previous.map { time - $0 } ?? 0
+        if previous != nil && d == 0 && current.rows.count == systems.count { return }
+        let restart = previous.map { time < $0 || time - $0 > warmSpan } ?? true
+        var queued = pending.load()
+        pending.store([:])
+        var at = previous ?? time
+        if restart {
+            at = max(0, time - warmSpan)
+            schedules = systems.map { _ in
+                var schedule = numen.effects.Schedule()
+                schedule.time = at
+                return schedule
+            }
+        } else if d <= 0.25 {
+            plan.store((current.id + 1, frame(Float(min(max(d, 1e-4), step)), &queued), [], false))
+            return
+        }
+        var none: [Int: Int] = [:]
+        var warm: [[[Float]]] = []
+        while time - at > step + 1e-6 {
+            at += step
+            warm.append(frame(Float(step), &none))
+        }
+        let last = Float(max(time - at, restart && warm.isEmpty ? 1.0 / 60.0 : 1e-4))
+        plan.store((current.id + 1, frame(last, &queued), warm, restart))
     }
 
     private func block(_ context: FeatureContext, _ rows: [Float], pass: (Float, Float)? = nil) -> FeatureBytes {
@@ -172,51 +206,71 @@ public final class ParticleSystems: Feature {
         guard current.rows.count == systems.count, !systems.isEmpty else { return }
         let dummy = context.state("\(name).none", floatsPerItem: 4, items: 1, initial: nil)
         if slot == .compute {
-            guard current.id != ran else { return }
-            ran = current.id
-            var states: [FeatureState] = []
-            for (i, s) in systems.enumerated() {
-                let rows = current.rows[i]
-                let bytes = block(context, rows)
-                let p = particles(context, i)
-                states.append(p)
-                let parent = s.sub.parent >= 0 && Int(s.sub.parent) < i ? states[Int(s.sub.parent)] : dummy
-                let solid = s.grid.resolution > 1
-                    ? context.state("\(name).\(i).grid", floatsPerItem: 4, items: Int(s.grid.items())) { s.grid.pack($0) }
-                    : dummy
-                context.step(p, function: "fx_sys_update", bytes: [bytes], reads: [parent, dummy, solid])
-                switch s.interaction {
-                case .Fluid:
-                    let g = grid(context, i, rows, bytes, p, dummy: dummy)
-                    var now = g.sorted, next = items(context, i, "s1", Int(numen.effects.keysFor(s)))
-                    for _ in 0..<max(Int(s.fluid.iterations), 1) {
-                        context.step(now, function: "fx_sys_lambda", bytes: [bytes], reads: [dummy, g.cells, dummy])
-                        context.step(next, function: "fx_sys_delta", bytes: [bytes], reads: [now, g.cells, solid])
-                        swap(&now, &next)
-                    }
-                    context.step(p, function: "fx_sys_final", bytes: [bytes], reads: [now, g.cells, g.keys])
-                case .Gravity:
-                    let copy = items(context, i, "s0", max(Int(s.capacity), 1))
-                    context.step(copy, function: "fx_sys_copy", bytes: [bytes], reads: [p, dummy, dummy])
-                    context.step(p, function: "fx_sys_gravity", bytes: [bytes], reads: [copy, dummy, solid])
-                case .Flock:
-                    let g = grid(context, i, rows, bytes, p, dummy: dummy)
-                    context.step(p, function: "fx_sys_flock", bytes: [bytes], reads: [g.sorted, g.cells, solid])
-                default:
-                    if s.shadow > 0 {
-                        let g = grid(context, i, rows, bytes, p, dummy: dummy)
-                        context.step(p, function: "fx_sys_shadow", bytes: [bytes], reads: [dummy, g.cells, dummy])
-                    }
-                }
-                if s.sorted {
-                    let count = Int(numen.effects.keysFor(s))
-                    let first = keys(context, i, "d0"), second = keys(context, i, "d1")
-                    context.step(first, function: "fx_sys_depthkeys", bytes: [bytes], reads: [p, dummy, dummy])
-                    _ = sort(context, rows, first, second, count: count, dummy: dummy)
+            let asked = wanted.load()
+            if !asked.isEmpty {
+                wanted.store([])
+                for request in asked where request.system >= 0 && request.system < systems.count {
+                    let step = schedules[request.system].step
+                    context.read(particles(context, request.system)) { floats in request.done(floats, step) }
                 }
             }
+            guard current.id != ran else { return }
+            ran = current.id
+            if current.reset {
+                for i in systems.indices { context.step(particles(context, i), function: "fx_sys_reset", bytes: [block(context, current.rows[i])]) }
+            }
+            for rows in current.warm { simulate(context, rows, dummy: dummy, final: false) }
+            simulate(context, current.rows, dummy: dummy, final: true)
             return
         }
+        drawSlots(slot, context, current, dummy: dummy)
+    }
+
+    private func simulate(_ context: FeatureContext, _ frame: [[Float]], dummy: FeatureState, final: Bool) {
+        var states: [FeatureState] = []
+        for (i, s) in systems.enumerated() {
+            let rows = frame[i]
+            let bytes = block(context, rows)
+            let p = particles(context, i)
+            states.append(p)
+            let parent = s.sub.parent >= 0 && Int(s.sub.parent) < i ? states[Int(s.sub.parent)] : dummy
+            let solid = s.grid.resolution > 1
+                ? context.state("\(name).\(i).grid", floatsPerItem: 4, items: Int(s.grid.items())) { s.grid.pack($0) }
+                : dummy
+            context.step(p, function: "fx_sys_update", bytes: [bytes], reads: [parent, dummy, solid])
+            switch s.interaction {
+            case .Fluid:
+                let g = grid(context, i, rows, bytes, p, dummy: dummy)
+                var now = g.sorted, next = items(context, i, "s1", Int(numen.effects.keysFor(s)))
+                for _ in 0..<max(Int(s.fluid.iterations), 1) {
+                    context.step(now, function: "fx_sys_lambda", bytes: [bytes], reads: [dummy, g.cells, dummy])
+                    context.step(next, function: "fx_sys_delta", bytes: [bytes], reads: [now, g.cells, solid])
+                    swap(&now, &next)
+                }
+                context.step(p, function: "fx_sys_final", bytes: [bytes], reads: [now, g.cells, g.keys])
+            case .Gravity:
+                let copy = items(context, i, "s0", max(Int(s.capacity), 1))
+                context.step(copy, function: "fx_sys_copy", bytes: [bytes], reads: [p, dummy, dummy])
+                context.step(p, function: "fx_sys_gravity", bytes: [bytes], reads: [copy, dummy, solid])
+            case .Flock:
+                let g = grid(context, i, rows, bytes, p, dummy: dummy)
+                context.step(p, function: "fx_sys_flock", bytes: [bytes], reads: [g.sorted, g.cells, solid])
+            default:
+                if s.shadow > 0 && final {
+                    let g = grid(context, i, rows, bytes, p, dummy: dummy)
+                    context.step(p, function: "fx_sys_shadow", bytes: [bytes], reads: [dummy, g.cells, dummy])
+                }
+            }
+            if s.sorted && final {
+                let count = Int(numen.effects.keysFor(s))
+                let first = keys(context, i, "d0"), second = keys(context, i, "d1")
+                context.step(first, function: "fx_sys_depthkeys", bytes: [bytes], reads: [p, dummy, dummy])
+                _ = sort(context, rows, first, second, count: count, dummy: dummy)
+            }
+        }
+    }
+
+    private func drawSlots(_ slot: FeatureSlot, _ context: FeatureContext, _ current: (id: Int, rows: [[Float]], warm: [[[Float]]], reset: Bool), dummy: FeatureState) {
         if slot == .offscreen {
             for (i, s) in systems.enumerated() where surface(s) && s.capacity > 0 {
                 let bytes = block(context, current.rows[i])

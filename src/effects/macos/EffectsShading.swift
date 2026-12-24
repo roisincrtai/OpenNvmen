@@ -2621,6 +2621,18 @@ extension EffectsShading {
         fxStoreState(state, id, fxSysGather(P, state, R1, R2, R3, int(id)));
     }
 
+    kernel void fx_sys_reset(FX_KERNEL_PARAMS) {
+        if (id >= items) {
+            return;
+        }
+        FxP q;
+        q.a = float4(0.0, 0.0, 0.0, -1.0);
+        q.b = float4(0.0, 0.0, 0.0, 0.0);
+        q.c = float4(0.0, 0.0, 0.0, 1.0);
+        q.d = float4(-1.0, 0.0, 0.0, 0.0);
+        fxStoreState(state, id, q);
+    }
+
     kernel void fx_sys_copy(FX_KERNEL_PARAMS) {
         if (id >= items) {
             return;
@@ -2742,6 +2754,13 @@ extension EffectsShading {
         ob = q.b;
         oc = q.c;
         od = q.d;
+    }
+
+    void fx_sys_reset(int id, vec4 a, vec4 b, vec4 c, vec4 d, out vec4 oa, out vec4 ob, out vec4 oc, out vec4 od) {
+        oa = vec4(0.0, 0.0, 0.0, -1.0);
+        ob = vec4(0.0, 0.0, 0.0, 0.0);
+        oc = vec4(0.0, 0.0, 0.0, 1.0);
+        od = vec4(-1.0, 0.0, 0.0, 0.0);
     }
 
     void fx_sys_copy(int id, vec4 a, vec4 b, vec4 c, vec4 d, out vec4 oa, out vec4 ob, out vec4 oc, out vec4 od) {
