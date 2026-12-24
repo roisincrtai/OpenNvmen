@@ -1008,6 +1008,7 @@ void Simulation::fluid(int index, float dt) {
     int n = static_cast<int>(current.size());
     std::uint32_t step = schedules[u].step;
     float wq = kernelDensity(0.2f * h, h);
+    float push = 0.01f * h / ((m / rho0) * std::fabs(kernelSlope(0.2f * h, h)));
     for (int iteration = 0; iteration < std::max(s.fluid.iterations, 1); ++iteration) {
         for (int i = 0; i < n; ++i) {
             Item &me = current[static_cast<std::size_t>(i)];
@@ -1045,7 +1046,7 @@ void Simulation::fluid(int index, float dt) {
                 float r = length(d);
                 if (r >= h || r < 1e-6f) return;
                 float ratio = kernelDensity(r, h) / wq;
-                float corr = -s.fluid.tension * ratio * ratio * ratio * ratio;
+                float corr = -s.fluid.tension * push * ratio * ratio * ratio * ratio;
                 delta += d * ((me.d.w + o.d.w + corr) * kernelSlope(r, h) / r);
             });
             Item &out = next[static_cast<std::size_t>(i)];
