@@ -79,6 +79,12 @@ final class SceneLighting {
     private var skyStage: Int?
     static let skyStages = 4
 
+    static func samples(_ scene: Scene) -> Int {
+        let asked = Int(scene.rendering.post.multisamples)
+        guard asked > 1, !scene.space.enabled, !scene.hasLooks, !scene.space.bloom.enabled else { return 1 }
+        return asked >= 4 ? 4 : 2
+    }
+
     func temporal(_ scene: Scene, multisamples: Int) -> Bool {
         scene.rendering.post.antiAliasing == .Taa && multisamples == 1 && !scene.space.enabled
     }

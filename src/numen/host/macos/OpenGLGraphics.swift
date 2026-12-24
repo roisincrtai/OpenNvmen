@@ -260,6 +260,7 @@ final class OpenGLScenery {
     private var lowSize = (width: 0, height: 0)
     private var size = (width: 0, height: 0)
     private var multisampled = Target()
+    private var multisamples = 1
     private var behind = Target()
     private var hdr = Target()
     private var mirrored = Target()
@@ -427,7 +428,16 @@ final class OpenGLScenery {
         return target
     }
 
-    private func prepare(width: Int, height: Int) {
+    private func prepare(width: Int, height: Int, samples: Int) {
+        if samples != multisamples {
+            var most: GLint = 1
+            glGetIntegerv(GLenum(GL_MAX_SAMPLES), &most)
+            let chosen = min(samples, Int(most))
+            if chosen != multisamples {
+                multisamples = chosen
+                size = (0, 0)
+            }
+        }
         guard size.width != width || size.height != height else { return }
         size = (width, height)
         release(&multisampled)
@@ -609,7 +619,7 @@ final class OpenGLScenery {
     }
 
     private func renderScene(_ scene: Scene, width: Int, height: Int, output: GLuint) {
-        prepare(width: width, height: height)
+        prepare(width: width, height: height, samples: SceneLighting.samples(scene))
         glDisable(GLenum(GL_CULL_FACE))
         glDisable(GLenum(GL_BLEND))
         glDepthFunc(GLenum(GL_LESS))

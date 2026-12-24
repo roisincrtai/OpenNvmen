@@ -48,7 +48,7 @@ Temporal anti-aliasing is on by default (`scene.rendering.post.antiAliasing = .T
 - **History clipping.** The previous result is sampled there and clipped to the neighbourhood's colour box in YCoCg (mean plus or minus 1.25 standard deviations). So a moving object or a newly uncovered surface leaves no ghost.
 - **Blend.** The clipped history is blended with the new frame (`taaBlend`, 0.1 by default), each weighted by `1 / (1 + 0.1 * brightness)`. That keeps tiny bright highlights from flickering without darkening edges.
 - **Screenshots.** A still edge settles to its true coverage without shimmer, which `numen.render.surfaces` checks with the processor version of the same resolve. Screenshots are drawn without jitter or history, so they are exact and the same on both back ends.
-- **MSAA.** With more than one sample per pixel, temporal anti-aliasing is off.
+- **MSAA.** `post.multisamples = 2` or `4` draws the sky, opaque surfaces and water with that many samples per pixel and resolves colour and the nearest depth before blended surfaces, features and tone. Temporal anti-aliasing is then off. Scenes with a space backdrop, looks or bloom draw one sample.
 - **FXAA.** `antiAliasing = .Fxaa` smooths edges in the tone pass instead: it finds each edge's direction and ends from the graded brightness, then samples the picture across the edge by the pixel's distance along it. With `.None`, the tone pass only softens single-pixel steps.
 
 ## Tone curve

@@ -289,6 +289,8 @@ final class MetalScenery {
     private var low: MTLTexture?
     private var lighting: MetalLighting?
     private let sceneLighting = SceneLighting()
+    private var multisamples = 1
+    private var library: MTLLibrary?
     private(set) var clock: MetalPassClock?
 
     init(device: MTLDevice) {
@@ -319,6 +321,7 @@ final class MetalScenery {
             return
         }
         lighting = MetalLighting(device: device, library: library)
+        self.library = library
         clock = MetalPassClock(device: device)
         lighting?.clock = clock
         func make(_ vertex: String, _ fragment: String, _ format: MTLPixelFormat, samples: Int, depth: Bool) -> MTLRenderPipelineState? {
@@ -348,6 +351,26 @@ final class MetalScenery {
         depthOnly.depthAttachmentPixelFormat = .depth32Float
         shadow = try? device.makeRenderPipelineState(descriptor: depthOnly)
         noShadow = texture(.depth32Float, 1, 1, samples: 1, read: true)
+    }
+
+    private func useSamples(_ samples: Int) {
+        guard samples != multisamples, let library, device.supportsTextureSampleCount(samples) else { return }
+        func make(_ vertex: String, _ fragment: String) -> MTLRenderPipelineState? {
+            let description = MTLRenderPipelineDescriptor()
+            description.vertexFunction = library.makeFunction(name: vertex)
+            description.fragmentFunction = library.makeFunction(name: fragment)
+            description.colorAttachments[0].pixelFormat = .rgba16Float
+            description.rasterSampleCount = samples
+            description.depthAttachmentPixelFormat = .depth32Float
+            return try? device.makeRenderPipelineState(descriptor: description)
+        }
+        guard let madeSky = make("far_vertex", "sky_fragment"), let madeMesh = make("mesh_vertex", "mesh_fragment"),
+              let madeWater = make("mesh_vertex", "water_fragment") else { return }
+        sky = madeSky
+        mesh = madeMesh
+        water = madeWater
+        multisamples = samples
+        size = (0, 0)
     }
 
     private func shadowTexture(_ size: Int) -> MTLTexture? {
@@ -444,6 +467,7 @@ final class MetalScenery {
 
     private func encodeScene(_ scene: Scene, into target: MTLTexture, on commands: MTLCommandBuffer) {
         let width = target.width, height = target.height
+        useSamples(SceneLighting.samples(scene))
         prepare(width: width, height: height)
         guard let sky, let skyReflected, let mesh, let meshReflected, let water, let tone, let colour, let depth, let behind,
               let hdr, let mirrored, let mirroredDepth else { return }
@@ -552,6 +576,12 @@ final class MetalScenery {
         opaque.depthAttachment.loadAction = .clear
         opaque.depthAttachment.clearDepth = 1
         opaque.depthAttachment.storeAction = hasWater || hasBlended || context != nil || antiAliased ? .store : .dontCare
+        if !single {
+            opaque.depthAttachment.resolveTexture = depthCopy
+            opaque.depthAttachment.depthResolveFilter = .min
+            opaque.depthAttachment.storeAction = hasWater ? .storeAndMultisampleResolve : .multisampleResolve
+        }
+        let flatDepth = single ? depth : (depthCopy ?? depth)
         clock?.attach(opaque, "opaque")
         if let encoder = commands.makeRenderCommandEncoder(descriptor: opaque) {
             bindFrame(&frame, encoder)
@@ -592,6 +622,11 @@ final class MetalScenery {
             pass.depthAttachment.texture = depth
             pass.depthAttachment.loadAction = .load
             pass.depthAttachment.storeAction = antiAliased ? .store : .dontCare
+            if !single {
+                pass.depthAttachment.resolveTexture = depthCopy
+                pass.depthAttachment.depthResolveFilter = .min
+                pass.depthAttachment.storeAction = .multisampleResolve
+            }
             clock?.attach(pass, "water")
             if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                 bindFrame(&frame, encoder)
@@ -609,9 +644,9 @@ final class MetalScenery {
             pass.colorAttachments[0].texture = hdr
             pass.colorAttachments[0].loadAction = .load
             pass.colorAttachments[0].storeAction = .store
-            pass.depthAttachment.texture = depth
+            pass.depthAttachment.texture = flatDepth
             pass.depthAttachment.loadAction = .load
-            pass.depthAttachment.storeAction = antiAliased ? .store : .dontCare
+            pass.depthAttachment.storeAction = antiAliased || !single ? .store : .dontCare
             clock?.attach(pass, "blended")
             if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                 bindFrame(&frame, encoder)
@@ -619,11 +654,11 @@ final class MetalScenery {
                 encoder.endEncoding()
             }
         }
-        if let context, let depthCopy, let colourCopy, multisamples == 1 {
+        if let context, let depthCopy, let colourCopy {
             let blended = features.using(.blended), post = features.using(.post)
             let offscreen = features.using(.offscreen)
             let stepped = !features.using(.compute).isEmpty || !offscreen.isEmpty
-            if !blended.isEmpty || !post.isEmpty || stepped, let copy = commands.makeBlitCommandEncoder() {
+            if single, !blended.isEmpty || !post.isEmpty || stepped, let copy = commands.makeBlitCommandEncoder() {
                 copy.copy(from: depth, to: depthCopy)
                 copy.endEncoding()
             }
@@ -638,9 +673,9 @@ final class MetalScenery {
                 pass.colorAttachments[0].texture = hdr
                 pass.colorAttachments[0].loadAction = .load
                 pass.colorAttachments[0].storeAction = .store
-                pass.depthAttachment.texture = depth
+                pass.depthAttachment.texture = flatDepth
                 pass.depthAttachment.loadAction = .load
-                pass.depthAttachment.storeAction = antiAliased ? .store : .dontCare
+                pass.depthAttachment.storeAction = antiAliased || !single ? .store : .dontCare
                 clock?.attach(pass, "features")
                 if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                     run(.blended, encoder, depth: true)
