@@ -406,7 +406,11 @@ func sceneTraceTests(_ backends: [Backend], _ scene: String, _ seconds: Double) 
         for i in stride(from: 0, to: full.count, by: 4) { lit += Double(full[i]) }
         lit /= Double(max(full.count / 4, 1))
         say(String(format: "%@ resolved sun visibility on %@ after six frames: %.3f", scene, backend.name, lit))
-        check(lit > 0.02, "\(backend.name) resolves a sunlit \(scene)")
+        if cpuShade[0] > 0.05 {
+            check(lit > 0.02, "\(backend.name) resolves a sunlit \(scene)")
+        } else {
+            check(lit < 0.1, "\(backend.name) resolves the \(scene) view the processor finds out of the sun without letting sunlight in")
+        }
         var timed = showWorld(scene, 640, 360, seconds)
         timed.settings.shadows = true
         timed.settings.occlusion = true
