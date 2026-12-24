@@ -46,7 +46,7 @@ public:
     bool floatTaken(int index) const;
 
     void advance(double time, const Controls &controls);
-    numen::render::MeshData hiker() const;
+    numen::render::MeshData hiker(int group) const;
     numen::render::Camera camera() const;
     numen::render::Sun sun() const;
     numen::render::MeshData hud() const;

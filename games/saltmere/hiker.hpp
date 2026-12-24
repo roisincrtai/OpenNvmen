@@ -39,7 +39,7 @@ public:
     void animate(float dt, float speed, bool grounded, float climb);
     void pose(const numen::Transform &place, const std::function<float(Vec2)> &ground, const std::function<Vec3(Vec2)> &normal,
               bool grounded, float dt);
-    const numen::render::MeshData &mesh() const { return mesh_; }
+    const numen::render::MeshData &mesh(int group) const { return meshes_[std::size_t(group)]; }
     std::vector<std::string> takeSteps();
     std::string state() const;
     const FootIk &ik() const { return ik_; }
@@ -70,7 +70,14 @@ private:
     std::vector<numen::Transform> world_;
     std::vector<Skin> skin_;
     std::vector<std::uint32_t> indices_;
-    numen::render::MeshData mesh_;
+    std::array<numen::render::MeshData, 3> meshes_;
+    struct Group {
+        std::uint32_t first;
+        int group;
+    };
+    std::vector<Group> groups_;
+    std::vector<int> group_;
+    std::vector<std::uint32_t> local_;
     std::vector<std::string> steps_;
     FootIk ik_;
     float pelvisOffset_ = 0;

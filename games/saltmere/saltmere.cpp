@@ -570,7 +570,7 @@ numen::Transform Game::floatTransform(int index) const {
 bool Game::floatTaken(int index) const { return state_->taken[std::size_t(index)]; }
 
 void Game::advance(double time, const Controls &controls) { state_->advance(time, controls); }
-numen::render::MeshData Game::hiker() const { return state_->hiker.mesh(); }
+numen::render::MeshData Game::hiker(int group) const { return state_->hiker.mesh(group); }
 numen::render::Camera Game::camera() const { return state_->view; }
 
 numen::render::Sun Game::sun() const {
