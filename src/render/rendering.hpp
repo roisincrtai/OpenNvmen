@@ -41,6 +41,8 @@ struct Exposure {
     float speedUp = 3;
     float speedDown = 1;
     float target = 0.18f;
+    float lowPercent = 0.5f;
+    float highPercent = 0.95f;
 };
 
 struct Filmic {

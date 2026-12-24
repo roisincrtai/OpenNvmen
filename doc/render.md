@@ -13,6 +13,16 @@ A mesh has one vertex stream of 14 floats per vertex: position, normal, colour, 
 
 Normal maps follow the glTF convention: green points up the image, toward decreasing `v`.
 
+## Exposure
+
+By default the picture uses the fixed exposure `environment.tone.exposure`. With `rendering.post.exposure.automatic = true` the exposure is metered from the HDR picture on the GPU, on Metal and OpenGL, just before tone mapping:
+
+- **Metering.** A 32 x 32 map of log luminance is taken from the picture, with 16 samples per cell. A 64-bin histogram of it, weighted towards the centre, is averaged between the `lowPercent` (default 0.5) and `highPercent` (default 0.95) of its weight, so dark corners and small bright lights do not decide the exposure.
+- **The value.** The exposure in EV is `log2(target / average) + compensation`, with `target` defaulting to 0.18 (middle grey), clamped to `minimum`..`maximum` EV (default -4..6). Each scene can set these limits.
+- **Adapting.** The exposure moves towards that value smoothly in EV: at `speedUp` per second when the picture gets brighter (default 3) and `speedDown` when it gets darker (default 1).
+- **Exact frames.** A screenshot or other exact frame uses the settled value for its own picture, so tests repeat. So does the first frame after automatic exposure is turned on.
+- **Cost.** The two passes show in `gpu_passes_ms` as `exposure luma` and `exposure`. When automatic, the exposure replaces `tone.exposure` and does not multiply it.
+
 ## Clear coat
 
 `SurfaceLook.clearCoat` (0 to 1, default 0) puts a thin clear layer over a surface, as on car paint, varnished wood or lacquer. The layer is a second, smooth dielectric lobe (f0 0.04) with roughness `clearCoatRoughness` (default 0.04). It reflects the sun through GGX, and the image light (or the sky, without image light) through the split-sum. It follows the surface's geometric normal, so a normal-mapped base keeps a smooth coat. Everything under it is dimmed by the light the coat reflects, 1 - F_coat x clearCoat. With `clearCoatMask` and an ORM map, the ORM map's alpha scales the coat. Terrain has no coat.

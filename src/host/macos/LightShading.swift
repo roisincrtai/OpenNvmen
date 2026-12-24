@@ -949,6 +949,120 @@ enum LightShading {
     }
     """
 
+    static let lumaBody = """
+        float sum = 0.0;
+        for (int j = 0; j < 4; j++) {
+            for (int i = 0; i < 4; i++) {
+                float2 uv = (float2(p) + (float2(float(i), float(j)) + 0.5) * 0.25) / 32.0;
+                float3 c = HDR_AT(uv);
+                float l = clamp(dot(c, float3(0.2126, 0.7152, 0.0722)), 0.00001, 100000.0);
+                sum += log2(l);
+            }
+        }
+        RESULT(sum / 16.0)
+    """
+
+    static let exposureBody = """
+        float bins[64];
+        for (int b = 0; b < 64; b++) {
+            bins[b] = 0.0;
+        }
+        float total = 0.0;
+        for (int y = 0; y < 32; y++) {
+            for (int x = 0; x < 32; x++) {
+                float l = LUMA_AT(int2(x, y));
+                float2 d = (float2(float(x), float(y)) + 0.5) / 32.0 - float2(0.5, 0.5);
+                float w = 1.0 - 1.2 * dot(d, d);
+                int b = int(clamp((l + 12.0) / 24.0 * 64.0, 0.0, 63.0));
+                bins[b] += w;
+                total += w;
+            }
+        }
+        float low = total * METER.y.x;
+        float high = total * METER.y.y;
+        float cum = 0.0;
+        float acc = 0.0;
+        float taken = 0.0;
+        for (int b = 0; b < 64; b++) {
+            float from = max(cum, low);
+            float to = min(cum + bins[b], high);
+            if (to > from) {
+                acc += (to - from) * ((float(b) + 0.5) / 64.0 * 24.0 - 12.0);
+                taken += to - from;
+            }
+            cum += bins[b];
+        }
+        float average = taken > 0.0 ? acc / taken : log2(0.18);
+        float ev = clamp(log2(max(METER.x.x, 0.000001)) - average + METER.x.w, METER.x.y, METER.x.z);
+        if (METER.z.w < 0.5) {
+            float previous = PREVIOUS;
+            float rate = ev < previous ? METER.z.y : METER.z.z;
+            ev = previous + (ev - previous) * (1.0 - exp(-METER.z.x * rate));
+        }
+        RESULT(ev)
+    """
+
+    static let metalExposure = """
+    struct Meter {
+        float4 x;
+        float4 y;
+        float4 z;
+    };
+
+    #define RESULT(a) return float4(a, 0.0, 0.0, 1.0);
+
+    fragment float4 luma_fragment(Screen in [[stage_in]], texture2d<float> hdr [[texture(0)]]) {
+        constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+        int2 p = int2(in.clip.xy);
+        #define HDR_AT(uv) hdr.sample(smooth, uv).xyz
+    \(lumaBody)
+        #undef HDR_AT
+    }
+
+    fragment float4 exposure_fragment(Screen in [[stage_in]], constant Meter &meter [[buffer(6)]], texture2d<float> lumaMap [[texture(0)]],
+                                      texture2d<float> earlier [[texture(1)]]) {
+        #define METER meter
+        #define LUMA_AT(q) lumaMap.read(uint2(q)).x
+        #define PREVIOUS earlier.read(uint2(0, 0)).x
+    \(exposureBody)
+        #undef METER
+        #undef LUMA_AT
+        #undef PREVIOUS
+    }
+
+    #undef RESULT
+    """
+
+    static let glslLumaFragment = """
+    uniform sampler2D hdr;
+    out vec4 result;
+    #define RESULT(a) { result = vec4(a, 0.0, 0.0, 1.0); return; }
+    #define HDR_AT(uv) texture(hdr, uv).xyz
+    void main() {
+        ivec2 p = ivec2(gl_FragCoord.xy);
+    \(lumaBody)
+    }
+    """
+
+    static let glslExposureFragment = """
+    struct Meter {
+        vec4 x;
+        vec4 y;
+        vec4 z;
+    };
+    uniform sampler2D lumaMap;
+    uniform sampler2D earlier;
+    uniform Meter meter;
+    out vec4 result;
+    #define RESULT(a) { result = vec4(a, 0.0, 0.0, 1.0); return; }
+    #define METER meter
+    #define LUMA_AT(q) texelFetch(lumaMap, q, 0).x
+    #define PREVIOUS texelFetch(earlier, ivec2(0), 0).x
+    void main() {
+    \(exposureBody)
+    }
+    """
+
     static let glslTemporalFragment = """
     uniform mat4 inverseView;
     uniform vec4 state;

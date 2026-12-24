@@ -288,6 +288,15 @@ final class OpenGLScenery {
     private var occlusionInverse: GLint = -1
     private var occlusionViewSize: GLint = -1
     private var occlusionBlurSize: GLint = -1
+    private var lumaProgram: GLuint = 0
+    private var exposureProgram: GLuint = 0
+    private var meterLocations: [GLint] = []
+    private var toneExposureLocation: GLint = -1
+    private var lumaTarget = Target()
+    private var exposureTargets = [Target(), Target()]
+    private var exposureIndex = 0
+    private var exposureValid = false
+    private var exposureClock = CFAbsoluteTimeGetCurrent()
 
     init() {
         guard let sky = OpenGLGraphics.link(Shading.glslFarVertex, Shading.glslSkyFragment),
@@ -354,7 +363,21 @@ final class OpenGLScenery {
         clock = OpenGLPassClock()
         glUseProgram(tone)
         glUniform1i(glGetUniformLocation(tone, "hdr"), 0)
+        glUniform1i(glGetUniformLocation(tone, "exposureMap"), 4)
+        toneExposureLocation = glGetUniformLocation(tone, "toneExposure")
         glUseProgram(0)
+        if let luma = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslLumaFragment),
+           let exposure = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslExposureFragment) {
+            lumaProgram = luma
+            exposureProgram = exposure
+            glUseProgram(luma)
+            glUniform1i(glGetUniformLocation(luma, "hdr"), 0)
+            glUseProgram(exposure)
+            glUniform1i(glGetUniformLocation(exposure, "lumaMap"), 0)
+            glUniform1i(glGetUniformLocation(exposure, "earlier"), 1)
+            meterLocations = ["meter.x", "meter.y", "meter.z"].map { name in name.withCString { glGetUniformLocation(exposure, $0) } }
+            glUseProgram(0)
+        }
         glGenVertexArrays(1, &emptyArray)
         glGenBuffers(2, &frameBuffers)
         glGenBuffers(1, &drawBuffer)
@@ -559,7 +582,7 @@ final class OpenGLScenery {
         return (array, vertices, indices)
     }
 
-    private func occlusionTarget(_ width: Int, _ height: Int, depth: Bool) -> Target {
+    private func occlusionTarget(_ width: Int, _ height: Int, depth: Bool, format: Int32 = GL_RG16F, channels: Int32 = GL_RG) -> Target {
         var target = Target()
         target.textured = true
         glGenFramebuffers(1, &target.framebuffer)
@@ -571,7 +594,7 @@ final class OpenGLScenery {
             glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_DEPTH_COMPONENT32F, GLsizei(width), GLsizei(height), 0, GLenum(GL_DEPTH_COMPONENT), GLenum(GL_FLOAT), nil)
             glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_COMPARE_MODE), GL_NONE)
         } else {
-            glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RG16F, GLsizei(width), GLsizei(height), 0, GLenum(GL_RG), GLenum(GL_HALF_FLOAT), nil)
+            glTexImage2D(GLenum(GL_TEXTURE_2D), 0, format, GLsizei(width), GLsizei(height), 0, GLenum(channels), GLenum(GL_FLOAT), nil)
         }
         glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MIN_FILTER), GL_NEAREST)
         glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MAG_FILTER), GL_NEAREST)
@@ -770,7 +793,7 @@ final class OpenGLScenery {
             lighting?.traced = nil
             trace.path(scene, width: width, height: height, into: hdr.framebuffer, environment: lighting?.environment ?? 0)
             restoreAfterTrace()
-            toneOut(hdr.colour, output: output, width: width, height: height)
+            toneOut(hdr.colour, output: output, width: width, height: height, scene: scene)
             return
         }
         lighting?.traced = scene.tracing.inFrame ? trace?.render(scene, width: width, height: height, environment: lighting?.environment ?? 0) : nil
@@ -949,7 +972,7 @@ final class OpenGLScenery {
             glActiveTexture(GLenum(GL_TEXTURE0))
             return
         }
-        toneOut(shown, output: output, width: width, height: height)
+        toneOut(shown, output: output, width: width, height: height, scene: scene)
     }
 
     private func restoreAfterTrace() {
@@ -967,13 +990,63 @@ final class OpenGLScenery {
         glActiveTexture(GLenum(GL_TEXTURE0))
     }
 
-    private func toneOut(_ shown: GLuint, output: GLuint, width: Int, height: Int) {
+    private func meterExposure(_ scene: Scene, from shown: GLuint) -> GLuint {
+        let settings = scene.rendering.post.exposure
+        guard settings.automatic, lumaProgram != 0, exposureProgram != 0 else {
+            exposureValid = false
+            return 0
+        }
+        if lumaTarget.framebuffer == 0 {
+            lumaTarget = occlusionTarget(32, 32, depth: false, format: GL_R16F, channels: GL_RED)
+            exposureTargets = [occlusionTarget(1, 1, depth: false, format: GL_R32F, channels: GL_RED), occlusionTarget(1, 1, depth: false, format: GL_R32F, channels: GL_RED)]
+        }
+        let earlier = exposureTargets[exposureIndex], next = exposureTargets[1 - exposureIndex]
+        let now = CFAbsoluteTimeGetCurrent()
+        let elapsed = Float(min(max(now - exposureClock, 0), 0.25))
+        exposureClock = now
+        let settle = exact || !exposureValid
+        glDisable(GLenum(GL_DEPTH_TEST))
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), lumaTarget.framebuffer)
+        glViewport(0, 0, 32, 32)
+        glActiveTexture(GLenum(GL_TEXTURE0))
+        glBindTexture(GLenum(GL_TEXTURE_2D), shown)
+        screen(lumaProgram)
+        clock?.mark("exposure luma")
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), next.framebuffer)
+        glViewport(0, 0, 1, 1)
+        glUseProgram(exposureProgram)
+        let meter: [[Float]] = [[settings.target, settings.minimum, settings.maximum, settings.compensation],
+                                [settings.lowPercent, settings.highPercent, 0, 0],
+                                [elapsed, settings.speedUp, settings.speedDown, settle ? 1 : 0]]
+        for (location, values) in zip(meterLocations, meter) { glUniform4f(location, values[0], values[1], values[2], values[3]) }
+        glBindTexture(GLenum(GL_TEXTURE_2D), lumaTarget.colour)
+        glActiveTexture(GLenum(GL_TEXTURE1))
+        glBindTexture(GLenum(GL_TEXTURE_2D), earlier.colour)
+        screen(exposureProgram)
+        glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+        glActiveTexture(GLenum(GL_TEXTURE0))
+        clock?.mark("exposure")
+        exposureIndex = 1 - exposureIndex
+        exposureValid = true
+        return next.colour
+    }
+
+    private func toneOut(_ shown: GLuint, output: GLuint, width: Int, height: Int, scene: Scene) {
+        let metered = meterExposure(scene, from: shown)
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), output)
         glViewport(0, 0, GLsizei(width), GLsizei(height))
         glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
         glActiveTexture(GLenum(GL_TEXTURE0))
         glBindTexture(GLenum(GL_TEXTURE_2D), shown)
+        glActiveTexture(GLenum(GL_TEXTURE4))
+        glBindTexture(GLenum(GL_TEXTURE_2D), metered != 0 ? metered : shown)
+        glActiveTexture(GLenum(GL_TEXTURE0))
+        glUseProgram(tone)
+        glUniform4f(toneExposureLocation, metered != 0 ? 1 : 0, 0, 0, 0)
         screen(tone)
+        glActiveTexture(GLenum(GL_TEXTURE4))
+        glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+        glActiveTexture(GLenum(GL_TEXTURE0))
         clock?.mark("tone")
         glBindTexture(GLenum(GL_TEXTURE_2D), 0)
         glActiveTexture(GLenum(GL_TEXTURE2))

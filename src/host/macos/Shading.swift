@@ -895,8 +895,8 @@ enum Shading {
     #define SHADOW_PARAM , depth2d<float> shadowMap
     #define SHADOW_PASS , shadowMap
     #define FETCH_SHADOW(c) shadowMap.read(uint2(c))
-    #define TONE_IMAGE texture2d<float> image, sampler smooth
-    #define TONE_AT(q) image.sample(smooth, (q) * F.viewport.zw).xyz
+    #define TONE_IMAGE texture2d<float> image, sampler smooth, float toneScale
+    #define TONE_AT(q) (image.sample(smooth, (q) * F.viewport.zw).xyz * toneScale)
     """
 
     static let metalFeaturePrelude = join(metalHeader, types, functions)
@@ -1083,24 +1083,26 @@ enum Shading {
         return picture.sample(smooth, in.clip.xy * inverse.xy);
     }
 
-    fragment float4 tone_fragment(Screen in [[stage_in]], constant Frame &frame [[buffer(1)]], texture2d<float> hdr [[texture(0)]]) {
+    fragment float4 tone_fragment(Screen in [[stage_in]], constant Frame &frame [[buffer(1)]], texture2d<float> hdr [[texture(0)]],
+                                  texture2d<float> exposureMap [[texture(1)]], constant float4 &toneExposure [[buffer(6)]]) {
         int2 p = int2(in.clip.xy);
         int2 top = int2(frame.viewport.xy) - 1;
-        float3 c = grade(frame, hdr.read(uint2(p)).xyz);
+        float k = toneExposure.x > 0.5 ? exp2(exposureMap.read(uint2(0, 0)).x) / max(frame.tone.x, 0.000001) : 1.0;
+        float3 c = grade(frame, hdr.read(uint2(p)).xyz * k);
         if (frame.post.w > 0.5) {
             return float4(c, 1.0);
         }
-        float3 n = grade(frame, hdr.read(uint2(clamp(p + int2(0, -1), int2(0, 0), top))).xyz);
-        float3 s = grade(frame, hdr.read(uint2(clamp(p + int2(0, 1), int2(0, 0), top))).xyz);
-        float3 e = grade(frame, hdr.read(uint2(clamp(p + int2(1, 0), int2(0, 0), top))).xyz);
+        float3 n = grade(frame, hdr.read(uint2(clamp(p + int2(0, -1), int2(0, 0), top))).xyz * k);
+        float3 s = grade(frame, hdr.read(uint2(clamp(p + int2(0, 1), int2(0, 0), top))).xyz * k);
+        float3 e = grade(frame, hdr.read(uint2(clamp(p + int2(1, 0), int2(0, 0), top))).xyz * k);
         if (frame.filmicExtra.w > 0.5) {
             constexpr sampler smooth(filter::linear, address::clamp_to_edge);
-            return float4(fxaa(hdr, smooth, frame, in.clip.xy, c), 1.0);
+            return float4(fxaa(hdr, smooth, k, frame, in.clip.xy, c), 1.0);
         }
-        float3 w = grade(frame, hdr.read(uint2(clamp(p + int2(-1, 0), int2(0, 0), top))).xyz);
+        float3 w = grade(frame, hdr.read(uint2(clamp(p + int2(-1, 0), int2(0, 0), top))).xyz * k);
         return float4(smoothEdges(c, n, s, e, w), 1.0);
     }
-    """, LightShading.metalBake, LightShading.metalTemporal, LightShading.metalOcclusion)
+    """, LightShading.metalBake, LightShading.metalTemporal, LightShading.metalOcclusion, LightShading.metalExposure)
 
     static let glslPrelude = """
     #version 410 core
@@ -1122,8 +1124,8 @@ enum Shading {
     #define SHADOW_PARAM
     #define SHADOW_PASS
     #define FETCH_SHADOW(c) texelFetch(shadowMap, ivec2(c), 0).x
-    #define TONE_IMAGE sampler2D image
-    #define TONE_AT(q) texture(image, (q) * F.viewport.zw).xyz
+    #define TONE_IMAGE sampler2D image, float toneScale
+    #define TONE_AT(q) (texture(image, (q) * F.viewport.zw).xyz * toneScale)
     uniform sampler2D shadowMap;
     """
 
@@ -1299,6 +1301,8 @@ enum Shading {
     static let glslTemporalFragment = glslLighting(LightShading.glslTemporalFragment)
     static let glslOcclusionFragment = glslLighting(LightShading.glslOcclusionFragment)
     static let glslOcclusionBlurFragment = glslLighting(LightShading.glslOcclusionBlurFragment)
+    static let glslLumaFragment = glslLighting(LightShading.glslLumaFragment)
+    static let glslExposureFragment = glslLighting(LightShading.glslExposureFragment)
 
     static let glslWaterFragment = join(glslPrelude, types, glslBlocks, functions, glslMeshInputs, """
     uniform sampler2D reflection;
@@ -1324,23 +1328,26 @@ enum Shading {
 
     static let glslToneFragment = join(glslPrelude, types, glslBlocks, functions, LightShading.grading, """
     uniform sampler2D hdr;
+    uniform sampler2D exposureMap;
+    uniform vec4 toneExposure;
     out vec4 result;
     void main() {
         ivec2 p = ivec2(gl_FragCoord.xy);
         ivec2 top = ivec2(frame.viewport.xy) - 1;
-        vec3 c = grade(texelFetch(hdr, p, 0).xyz);
+        float k = toneExposure.x > 0.5 ? exp2(texelFetch(exposureMap, ivec2(0), 0).x) / max(frame.tone.x, 0.000001) : 1.0;
+        vec3 c = grade(texelFetch(hdr, p, 0).xyz * k);
         if (frame.post.w > 0.5) {
             result = vec4(c, 1.0);
             return;
         }
-        vec3 n = grade(texelFetch(hdr, clamp(p + ivec2(0, -1), ivec2(0), top), 0).xyz);
-        vec3 s = grade(texelFetch(hdr, clamp(p + ivec2(0, 1), ivec2(0), top), 0).xyz);
-        vec3 e = grade(texelFetch(hdr, clamp(p + ivec2(1, 0), ivec2(0), top), 0).xyz);
+        vec3 n = grade(texelFetch(hdr, clamp(p + ivec2(0, -1), ivec2(0), top), 0).xyz * k);
+        vec3 s = grade(texelFetch(hdr, clamp(p + ivec2(0, 1), ivec2(0), top), 0).xyz * k);
+        vec3 e = grade(texelFetch(hdr, clamp(p + ivec2(1, 0), ivec2(0), top), 0).xyz * k);
         if (frame.filmicExtra.w > 0.5) {
-            result = vec4(fxaa(hdr, gl_FragCoord.xy, c), 1.0);
+            result = vec4(fxaa(hdr, k, gl_FragCoord.xy, c), 1.0);
             return;
         }
-        vec3 w = grade(texelFetch(hdr, clamp(p + ivec2(-1, 0), ivec2(0), top), 0).xyz);
+        vec3 w = grade(texelFetch(hdr, clamp(p + ivec2(-1, 0), ivec2(0), top), 0).xyz * k);
         result = vec4(smoothEdges(c, n, s, e, w), 1.0);
     }
     """)

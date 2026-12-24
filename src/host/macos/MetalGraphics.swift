@@ -299,6 +299,13 @@ final class MetalScenery {
     private var occlusionDepth: MTLTexture?
     private var occlusionRaw: MTLTexture?
     private var occlusionMap: MTLTexture?
+    private var lumaPass: MTLRenderPipelineState?
+    private var exposurePass: MTLRenderPipelineState?
+    private var lumaMap: MTLTexture?
+    private var exposures: [MTLTexture?] = [nil, nil]
+    private var exposureIndex = 0
+    private var exposureValid = false
+    private var exposureClock = CFAbsoluteTimeGetCurrent()
     private var traceTried = false
     private(set) var clock: MetalPassClock?
 
@@ -367,6 +374,8 @@ final class MetalScenery {
         occlusionDepthPass = try? device.makeRenderPipelineState(descriptor: occlusionDepthOnly)
         occlusionPass = make("screen_vertex", "occlusion_fragment", .rg16Float, samples: 1, depth: false)
         occlusionBlur = make("screen_vertex", "occlusion_blur_fragment", .rg16Float, samples: 1, depth: false)
+        lumaPass = make("screen_vertex", "luma_fragment", .r16Float, samples: 1, depth: false)
+        exposurePass = make("screen_vertex", "exposure_fragment", .r32Float, samples: 1, depth: false)
         noShadow = texture(.depth32Float, 1, 1, samples: 1, read: true)
     }
 
@@ -400,7 +409,44 @@ final class MetalScenery {
         return trace
     }
 
-    private func toneInto(_ target: MTLTexture, from shown: MTLTexture, _ frame: inout [Float], _ tone: MTLRenderPipelineState, on commands: MTLCommandBuffer) {
+    private func meterExposure(_ scene: Scene, from shown: MTLTexture, _ frame: inout [Float], on commands: MTLCommandBuffer) -> MTLTexture? {
+        let settings = scene.rendering.post.exposure
+        guard settings.automatic, let lumaPass, let exposurePass else {
+            exposureValid = false
+            return nil
+        }
+        if lumaMap == nil { lumaMap = texture(.r16Float, 32, 32, samples: 1, read: true) }
+        if exposures[0] == nil { exposures = [texture(.r32Float, 1, 1, samples: 1, read: true), texture(.r32Float, 1, 1, samples: 1, read: true)] }
+        guard let lumaMap, let earlier = exposures[exposureIndex], let next = exposures[1 - exposureIndex] else { return nil }
+        let now = CFAbsoluteTimeGetCurrent()
+        let elapsed = Float(min(max(now - exposureClock, 0), 0.25))
+        exposureClock = now
+        let settle = waitForFeatures || !exposureValid
+        var meter: [Float] = [settings.target, settings.minimum, settings.maximum, settings.compensation,
+                              settings.lowPercent, settings.highPercent, 0, 0,
+                              elapsed, settings.speedUp, settings.speedDown, settle ? 1 : 0]
+        for (pipeline, into, name) in [(lumaPass, lumaMap, "exposure luma"), (exposurePass, next, "exposure")] {
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = into
+            pass.colorAttachments[0].loadAction = .dontCare
+            pass.colorAttachments[0].storeAction = .store
+            clock?.attach(pass, name)
+            guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+            bindFrame(&frame, encoder)
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setFragmentBytes(&meter, length: meter.count * 4, index: 6)
+            encoder.setFragmentTexture(pipeline === lumaPass ? shown : lumaMap, index: 0)
+            encoder.setFragmentTexture(earlier, index: 1)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
+        exposureIndex = 1 - exposureIndex
+        exposureValid = true
+        return next
+    }
+
+    private func toneInto(_ target: MTLTexture, from shown: MTLTexture, _ frame: inout [Float], _ tone: MTLRenderPipelineState, scene: Scene, on commands: MTLCommandBuffer) {
+        let metered = meterExposure(scene, from: shown, &frame, on: commands)
         let final = MTLRenderPassDescriptor()
         final.colorAttachments[0].texture = target
         final.colorAttachments[0].loadAction = .dontCare
@@ -410,6 +456,9 @@ final class MetalScenery {
             bindFrame(&frame, encoder)
             encoder.setRenderPipelineState(tone)
             encoder.setFragmentTexture(shown, index: 0)
+            encoder.setFragmentTexture(metered ?? shown, index: 1)
+            var toneExposure: [Float] = [metered != nil ? 1 : 0, 0, 0, 0]
+            encoder.setFragmentBytes(&toneExposure, length: 16, index: 6)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }
@@ -581,7 +630,7 @@ final class MetalScenery {
         if scene.tracing.path, let trace = sceneTrace() {
             lighting?.traced = nil
             trace.path(scene, commands: commands, into: hdr, environment: lighting?.environment)
-            toneInto(target, from: hdr, &frame, tone, on: commands)
+            toneInto(target, from: hdr, &frame, tone, scene: scene, on: commands)
             return
         }
         lighting?.traced = scene.tracing.inFrame
@@ -840,6 +889,6 @@ final class MetalScenery {
             }
         }
         if spaceWork?.finish(scene, commands, hdr: hdr, into: target, &frame, &space) == true { return }
-        toneInto(target, from: shown, &frame, tone, on: commands)
+        toneInto(target, from: shown, &frame, tone, scene: scene, on: commands)
     }
 }
