@@ -45,11 +45,23 @@ A step (`step(state, function:, bytes:, reads:, items:)`) sees the frame constan
 
 `Lettering` (Swift, `NumenEffects`) builds words, symbols and pictures out of glowing dust. `add(id, text:, font:, colour:, centre:)` or `add(id, size:, centre:) { size in ... }`, whose closure draws with AppKit, samples the drawing into points, one every `spacing` pixels of a 1406-pixel-high window; sizes and places are in window heights, from the middle of the picture. `show(id, for:)` gathers the points out of a turning cloud of embers into the drawing, and `hide(id)`, or the end of the time given, blows them away on a gust. `Style` sets how long each takes, the wind, the turning and the brightness. The points sit in one GPU buffer and their motion is a closed form of the time since `show`, so nothing is simulated. Set `exposure` to the scene's own, so the words keep their brightness while the scene fades.
 
+### Roman capitals
+
+`numen.effects.inscribe(text, recipe)` cuts text into stone: capitals in the manner of Roman inscriptions, with strokes that flare at their ends, small serifs and the two faces of a V-cut. It returns polygons with a light value each, so any renderer can fill them, and `romanised` turns modern spelling into theirs (V for U, I for J). In `Lettering`, `add(id, inscription:height:colour:centre:)` gathers such words out of embers. `logos/nvmen.svg` holds the engine's name in these letters, for use beside the logo.
+
 ## Flames and rain
 
-`Flames` draws fires as camera-facing columns whose shape comes from rising noise: each `Flame` has a place, height, width, strength, seed and lean. `Rain` draws streaks of falling drops in a cylinder round `centre`, between `floor` and `top`; `strength` is the share of drops that fall, and `ambient` the light they carry, which a lightning flash can raise.
+`Flames` draws fires as camera-facing columns whose shape comes from rising noise: each `Flame` has a place, height, width, strength, seed and lean. `Rain` draws streaks of falling drops in a cylinder round `centre`, between `floor` and `top`; `strength` is the share of drops that fall, `hollow` an inner radius kept dry (rain seen from under a roof), and `ambient` the light they carry, which a lightning flash can raise.
 
 `Lightning` follows a repeatable schedule; set `forced` to a bolt's index and brightness to strike on a cue instead.
+
+## A falling galaxy
+
+`Skyfall` draws a spiral galaxy of stars and glowing gas in the sky, behind everything else. It hangs `distance` away in `direction` and turns by `spin` about `normal`; `fall` (0 to 1) loosens its stars so they stream to the ground, `burst` is the time since it struck, `cloud` how much of it the clouds hide, and `meteors` the share of falling stones. Everything is closed form, so any moment can be shown directly.
+
+Features in the `.sky` slot (night skies, auroras, `Skyfall`) are also drawn in the water's reflection.
+
+`Atmosphere.tint` colours the sun, the sky and the light they give; a pale blue makes moonlight.
 
 ## Particle systems
 

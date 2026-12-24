@@ -149,27 +149,58 @@ MeshData platform() {
     return finished(mesh, 0.55f);
 }
 
-constexpr float kBlock = 3.2142857f;
+bool broken(float angle, float reach) { return std::fabs(std::remainder(angle - kBreach, kFull)) < reach; }
 
-MeshData wall() {
+MeshData piers() {
     MeshData mesh;
-    lathe(mesh, {{kWallRing, -1.5f}, {kWallRing, 4}, {kWallRing, 10.3f}, {kWallRing, 15.6f}}, 144, true, {}, kBlock);
-    lathe(mesh, {{kWallRing, 15.6f}, {27.7f, 15.7f}, {27.7f, 15.95f}, {27.35f, 16.1f}, {27.0f, 16.45f}, {26.9f, 16.75f}, {27.0f, 16.9f}, {kWallRing, 17.0f}}, 144, true);
-    lathe(mesh, {{kWallRing, 11.5f}, {27.75f, 11.55f}, {27.75f, 12.1f}, {kWallRing, 12.2f}}, 144, true);
-    openness(mesh, [](Vec3 p) { return std::clamp(0.05f + p.y * 0.014f, 0.05f, 0.3f); });
+    lathe(mesh, {{33.0f, -1.5f}, {33.0f, 0.1f}, {32.92f, 0.16f}, {31.4f, 0.17f}, {31.4f, 0.42f}, {31.32f, 0.48f}, {29.8f, 0.49f}, {29.8f, 0.74f}, {29.72f, 0.8f}, {26.4f, 0.8f}, {26.34f, 0.74f}, {26.34f, -1.5f}}, 144);
+    lathe(mesh, {{28.5f, 10.2f}, {28.62f, 10.4f}, {28.9f, 10.7f}, {28.9f, 11.0f}, {28.5f, 11.4f}}, 144);
+    lathe(mesh, {{28.0f, 10.3f}, {28.5f, 10.3f}}, 144, true);
+    openness(mesh, [](Vec3) { return 0.7f; });
     for (int k = 0; k < kBays; ++k) {
         const float a = kFull * (static_cast<float>(k) + 0.5f) / kBays;
         const Quat q = Quat::axisAngle({0, 1, 0}, -a);
-        MeshData pier = box({1.0f, 11.5f, 0.5f}, kGrey, 0.8f);
+        const auto stand = [&](Vec3 size, float ring, float y, float open) {
+            Transform t;
+            t.position = polar(ring, y, a);
+            t.rotation = q;
+            append(mesh, finished(box(size, kGrey, 0.8f), open), t);
+        };
+        stand({1.3f, 9.0f, 1.1f}, 27.7f, 5.3f, 0.35f);
+        stand({1.7f, 0.5f, 1.5f}, 27.7f, 1.05f, 0.4f);
+        stand({1.7f, 0.5f, 1.5f}, 27.7f, 10.0f, 0.3f);
+        const float ruin = broken(a, 0.75f) ? 0.12f + 0.5f * hash(k, 3) : hash(k, 5) < 0.12f ? 0.45f : 1.0f;
+        stand({0.95f, 4.2f * ruin, 0.85f}, 27.8f, 11.4f + 2.1f * ruin, 0.5f);
+        if (ruin < 1) continue;
+        stand({1.35f, 0.34f, 1.2f}, 27.8f, 15.5f, 0.45f);
+        const float b = a + kFull / kBays;
+        const bool next = !broken(b, 0.75f) && !(hash((k + 1) % kBays, 5) < 0.12f);
+        if (!next) continue;
         Transform t;
-        t.position = polar(kWallRing - 0.15f, 4.4f, a);
-        t.rotation = q;
-        append(mesh, finished(pier, 0.08f), t);
-        MeshData upper = box({0.8f, 3.6f, 0.4f}, kGrey, 0.8f);
-        t.position = polar(kWallRing - 0.12f, 14.0f, a);
-        append(mesh, finished(upper, 0.25f), t);
+        const float m = (a + b) * 0.5f;
+        t.position = polar(27.55f, 16.3f, m);
+        t.rotation = Quat::axisAngle({0, 1, 0}, -m);
+        append(mesh, finished(box({7.5f, 1.3f, 1.5f}, kGrey, 0.8f), 0.45f), t);
+        t.position = polar(27.4f, 17.0f, m);
+        append(mesh, finished(box({7.7f, 0.3f, 2.1f}, kGrey, 0.8f), 0.5f), t);
     }
     return mesh;
+}
+
+MeshData stump(float height, unsigned seed) {
+    MeshData mesh;
+    lathe(mesh, {{0.0f, 0.42f}, {0.8f, 0.42f}, {0.8f, 0.62f}, {0.74f, 0.7f}, {0.66f, 0.72f}, {0.66f, 0.8f}, {0.7f, 0.88f}, {0.64f, 0.98f}, {0.56f, 1.0f}}, 36);
+    lathe(mesh, {{0.86f, -3.0f}, {0.86f, 0.35f}, {0.8f, 0.42f}}, 28);
+    std::vector<Vec2> shaft;
+    for (int i = 0; i <= 8; ++i) shaft.push_back({0.56f - 0.075f * static_cast<float>(i) / 8 * height / 4.85f, 1.0f + height * static_cast<float>(i) / 8});
+    lathe(mesh, shaft, 100, false, [](float a, float) { return 1.0f - 0.055f * std::fabs(std::sin(a * 10.0f)); });
+    const float top = 1.0f + height, r = shaft.back().x;
+    for (int s = 0; s < 20; ++s) {
+        const auto rim = [&](int k) { return polar(r * 0.97f, top + 0.16f * hash(k % 20, static_cast<int>(seed)), kFull * static_cast<float>(k) / 20); };
+        const Vec3 middle{0.1f, top + 0.05f, 0.05f};
+        face(mesh, middle, rim(s), rim(s + 1), rim(s + 1), {0, 1, 0});
+    }
+    return finished(mesh, 0.7f);
 }
 
 MeshData arcade() {
@@ -251,10 +282,27 @@ MeshData dome() {
     auto patch = [&](float t0, float t1, float a0, float a1, float out0, float out1, Vec3 toward) {
         face(mesh, domePoint(t0, a0, out0), domePoint(t0, a1, out0), domePoint(t1, a1, out1), domePoint(t1, a0, out1), toward);
     };
+    const auto stands = [&](int row, int k) {
+        if (row < 0 || row >= kRows) return true;
+        k = (k + kAcross) % kAcross;
+        const float a = turn * (static_cast<float>(k) + 0.5f), jag = 0.17f * hash(k, row * 7 + 1);
+        return !broken(a, 1.02f + 0.1f * static_cast<float>(row) + jag) && hash(k, row + 40) > 0.05f;
+    };
     for (int row = 0; row < kRows; ++row) {
         const float low = rowAngle(row), high = rowAngle(row + 1);
         sky = lit(low);
         for (int k = 0; k < kAcross; ++k) {
+            if (!stands(row, k)) continue;
+            {
+                const float a = turn * static_cast<float>(k), b = a + turn, t = (low + high) * 0.5f, m = (a + b) * 0.5f;
+                const Vec3 middle = domePoint(t, m, 0.6f);
+                shade = 0.8f;
+                if (!stands(row, k - 1)) face(mesh, domePoint(low, a, 0), domePoint(high, a, 0), domePoint(high, a, 1.3f), domePoint(low, a, 1.3f), domePoint(t, a, 0.6f) - middle);
+                if (!stands(row, k + 1)) face(mesh, domePoint(low, b, 0), domePoint(high, b, 0), domePoint(high, b, 1.3f), domePoint(low, b, 1.3f), domePoint(t, b, 0.6f) - middle);
+                if (!stands(row - 1, k)) face(mesh, domePoint(low, a, 0), domePoint(low, b, 0), domePoint(low, b, 1.3f), domePoint(low, a, 1.3f), domePoint(low, m, 0.6f) - middle);
+                if (!stands(row + 1, k)) face(mesh, domePoint(high, a, 0), domePoint(high, b, 0), domePoint(high, b, 1.3f), domePoint(high, a, 1.3f), domePoint(high, m, 0.6f) - middle);
+                shade = 1;
+            }
             const float a = turn * static_cast<float>(k), b = a + turn, m = (a + b) * 0.5f, t = (low + high) * 0.5f;
             const Vec3 in = -domePoint(t, m, 1) + domePoint(t, m, 0);
             float t0 = low, t1 = high, a0 = a, a1 = b, out = 0;
@@ -295,8 +343,12 @@ MeshData dome() {
         ring.push_back({kWallRing * std::cos(t), kSpring + kDomeRise * std::sin(t)});
         foot.push_back({kWallRing * std::cos(f), kSpring + kDomeRise * std::sin(f)});
     }
-    lathe(mesh, foot, 144, true);
     lathe(mesh, ring, 144, true);
+    for (int k = 0; k < kAcross * 2; ++k) {
+        const float a = turn * 0.5f * static_cast<float>(k), b = a + turn * 0.5f;
+        if (broken((a + b) * 0.5f, 1.0f)) continue;
+        patch(0.0f, rowAngle(0), a, b, 0, 0, domePoint(0.02f, a, -1) - domePoint(0.02f, a, 0));
+    }
     return mesh;
 }
 
@@ -310,7 +362,7 @@ Transform rosetteAt(int index) {
     const Vec3 n = normalize(domePoint(t, a, 0) - domePoint(t, a, 1));
     const Vec3 axis = cross({0, 1, 0}, n);
     out.rotation = Quat::axisAngle(normalize(axis), std::acos(std::clamp(n.y, -1.0f, 1.0f)));
-    const float size = std::cos(t) * 0.75f + 0.12f;
+    const float size = broken(a, 1.3f + 0.1f * static_cast<float>(row)) || hash(k, row + 40) <= 0.05f ? 0.0001f : std::cos(t) * 0.75f + 0.12f;
     out.scale = {size, size, size};
     return out;
 }

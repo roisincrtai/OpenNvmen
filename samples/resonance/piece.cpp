@@ -246,6 +246,7 @@ Piece::Piece() {
     bridges();
     eye();
     triumph();
+    skyfall();
     grace();
     for (Cue &c : cues) {
         const double b = c.heard / kBar;
@@ -352,7 +353,7 @@ void Piece::water() {
     for (int k = 0; k < 2; ++k) {
         const int gale = add("gale", [=] { return numen::audio::wind(kRate, 13.0f + 2.3f * static_cast<float>(k), 0.85f, static_cast<std::uint32_t>(761 + k)); }, true);
         for (const Trip &trip : kTrips) {
-            const bool sea = trip.place == Place::SeaDusk || trip.place == Place::SeaNight || trip.place == Place::SeaDawn, still = trip.place == Place::Glow;
+            const bool sea = trip.place == Place::SeaDusk || trip.place == Place::SeaNoon || trip.place == Place::SeaNight || trip.place == Place::SeaDawn, still = trip.place == Place::Glow;
             const float volume = still ? 0.07f : sea ? 0.22f : trip.place == Place::Ridge || trip.place == Place::SeaStorm || trip.place == Place::Dawn ? 0.5f : 0.36f;
             const double from = std::max(trip.from - 1.0, 0.0), to = std::min(trip.to + 1.0, static_cast<double>(kBarsInAll));
             Cue &c = cue(bar(from), gale, {}, volume, 3.0f, Bus::Ambience);
@@ -366,7 +367,7 @@ void Piece::water() {
         }
         const int sea = add("surf", [=] { return seamless(numen::audio::surf(kRate, 15.0f + 2.0f * static_cast<float>(k), static_cast<std::uint32_t>(771 + k)), 1.2f); }, true);
         for (const Trip &trip : kTrips) {
-            if (trip.place != Place::SeaDusk && trip.place != Place::SeaNight && trip.place != Place::SeaStorm && trip.place != Place::SeaDawn && trip.place != Place::Glow) continue;
+            if (trip.place != Place::SeaDusk && trip.place != Place::SeaNoon && trip.place != Place::SeaNight && trip.place != Place::SeaStorm && trip.place != Place::SeaDawn && trip.place != Place::Glow) continue;
             const bool still = trip.place == Place::Glow;
             Cue &c = cue(bar(trip.from - 0.7), sea, ringAt(7, -4, k == 0 ? 0.8f : 0.2f), trip.place == Place::SeaStorm ? 0.75f : still ? 0.3f : 0.5f, 7.0f, Bus::Ambience);
             c.length = bar(std::min(trip.to + 0.7, static_cast<double>(kBarsInAll)) - trip.from + 0.7);
@@ -1374,6 +1375,40 @@ void Piece::bridges() {
     t.spread = 0.5f;
     t.send = 0.25f;
     flashes.push_back({bar(kEye + 2.4) - 5.0, 0.2f});
+}
+
+void Piece::skyfall() {
+    const auto front = [](float ring, float height, float aside) { return ringAt(ring, height, (3.73f + aside) / (2.0f * 3.14159265f)); };
+    const int climb = add("rise", [] { return rise(static_cast<float>(4.0 * kBar), 2701); });
+    for (float aside : {-0.5f, 0.5f}) {
+        Cue &c = cue(bar(kEye - 4) + (aside > 0 ? 0.006 : 0.0), climb, front(14, 11, aside), 0.42f, 14.0f);
+        c.travels = false;
+        c.send = 0.3f;
+    }
+    std::array<int, 5> rushes{};
+    for (std::size_t k = 0; k < rushes.size(); ++k) rushes[k] = add("gust", [=] { return gust(1.1f + 0.35f * static_cast<float>(k), static_cast<std::uint32_t>(2711 + k)); });
+    Dice dice(2720);
+    for (double b = kStormHush + 1; b < kEye - 0.3;) {
+        const float near = static_cast<float>((b - kStormHush) / (kEye - kStormHush));
+        Cue &c = cue(bar(b), rushes[static_cast<std::size_t>(dice.unit() * 4.99f)], front(12, dice.range(5, 14), dice.range(-1.3f, 1.3f)), 0.2f + 0.34f * near, 12.0f);
+        c.pitch = dice.range(0.8f, 1.35f);
+        c.send = 0.35f;
+        c.travels = false;
+        b += static_cast<double>(dice.range(0.7f, 1.3f) * (1.15f - 0.8f * near));
+    }
+    const int below = add("depth", [] { return depth(32.7f, 6.0f); });
+    Cue &d = cue(bar(kEye), below, front(14, 2, 0), 0.62f, 14.0f);
+    d.travels = false;
+    d.spread = 0.6f;
+    const int gong = add("tamtam", [] { return tamtam(9.0f, 2731); });
+    Cue &g = cue(bar(kEye), gong, front(18, 9, 0), 0.7f, 18.0f);
+    g.travels = false;
+    g.send = 0.45f;
+    const int after = add("gust", [] { return gust(5.0f, 2741); });
+    Cue &w = cue(bar(kEye) + 0.35, after, front(10, 4, 0), 0.62f, 10.0f);
+    w.travels = false;
+    w.spread = 0.6f;
+    w.send = 0.4f;
 }
 
 void Piece::grace() {

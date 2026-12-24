@@ -120,6 +120,7 @@ private:
     void storm();
     void eye();
     void triumph();
+    void skyfall();
     void grace();
 };
 

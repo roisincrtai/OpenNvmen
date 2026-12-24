@@ -90,6 +90,28 @@ public final class Lettering: Feature {
         add(id, size: SIMD2(box.width + 8, box.height + 8) / Self.referenceHeight, centre: centre, spacing: spacing, style: style) { _ in string.draw(at: NSPoint(x: 4, y: 4)) }
     }
 
+    public func add(_ id: String, inscription text: String, height: Double, colour: NSColor, centre: SIMD2<Float>, tracking: Double = 0.2, depth: Double = 0.55, spacing: Double = 1.5, style: Style = Style()) {
+        var recipe = numen.effects.InscriptionRecipe()
+        recipe.height = Float(height)
+        recipe.tracking = Float(tracking)
+        recipe.depth = Float(depth)
+        let letters = std.string(text), below = height * 0.25, margin = height * 0.1 + 4
+        let wide = Double(numen.effects.inscribedWidth(letters, recipe))
+        let colour = colour.usingColorSpace(.sRGB) ?? colour
+        add(id, size: SIMD2(wide + 2 * margin, height + 2 * below) / Self.referenceHeight, centre: centre, spacing: spacing, style: style) { _ in
+            for facet in numen.effects.inscribe(letters, recipe) {
+                let path = NSBezierPath(), light = CGFloat(facet.light)
+                for (k, p) in facet.outline.enumerated() {
+                    let at = NSPoint(x: margin + Double(p.x), y: below + Double(p.y))
+                    if k == 0 { path.move(to: at) } else { path.line(to: at) }
+                }
+                path.close()
+                NSColor(srgbRed: colour.redComponent * light, green: colour.greenComponent * light, blue: colour.blueComponent * light, alpha: 1).setFill()
+                path.fill()
+            }
+        }
+    }
+
     public func show(_ id: String, for seconds: Double = .infinity) {
         lock.withLock {
             guard var word = words[id] else { return }

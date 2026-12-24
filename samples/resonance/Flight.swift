@@ -51,8 +51,13 @@ func flown(_ base: Camera, _ place: SIMD3<Float>, _ yaw: Float, _ slope: Float, 
 final class Flight {
     let scene = Scene()
     private let field: numen.procedural.Heightfield
-    private var valley = Leg(), summit = Leg(), night = Leg(), ridge = Leg(), day = Leg()
-    private let sky: NightSky
+    private var valley = Leg(), summit = Leg(), night = Leg(), ridge = Leg(), day = Leg(), meadow = Leg(), desert = Leg(), autumn = Leg()
+    private var near: [Mesh] = []
+    private var distant: [Mesh] = []
+    private var looks: [Look: (palette: numen.render.TerrainPalette, textures: SurfaceTextures)] = [:]
+    private enum Look: CaseIterable { case winter, green, gold, desert, night }
+    private var trees: [Mesh] = []
+    private var sky: NightSky
     private var lit: resonance.Place?
     private let flames = Flames()
     private var beacons: [(place: SIMD3<Float>, lit: Double)] = []
@@ -61,7 +66,7 @@ final class Flight {
 
     init() {
         var curtains = Aurora()
-        curtains.brightness = 1.1
+        curtains.brightness = 1.7
         curtains.heading = 0.5
         curtains.steps = 24
         sky = NightSky(aurora: curtains, starDensity: 1, starBrightness: 1)
@@ -101,7 +106,21 @@ final class Flight {
             return walls - 0.8 * floor - 0.5 * (along.max()! - along.min()!)
         }
         day = route(length: 4700, speed: 150, from: Self.start(.Day), above: 95) { along, _ in along.reduce(0, +) / Float(along.count) - 0.3 * (along.max()! - along.min()!) }
+        let low: ([Float], [Float]) -> Float = { along, sides in
+            let floor = along.reduce(0, +) / Float(along.count), walls = sides.reduce(0, +) / Float(sides.count)
+            return 0.7 * walls - 1.6 * floor - 0.6 * (along.max()! - along.min()!)
+        }
+        meadow = route(length: 3000, speed: 120, from: Self.start(.Meadow), above: 45, score: low)
+        desert = route(length: 2900, speed: 170, from: Self.start(.Desert), above: 34) { along, sides in
+            let floor = along.reduce(0, +) / Float(along.count), walls = sides.reduce(0, +) / Float(sides.count)
+            return walls - floor - 1.1 * (along.max()! - along.min()!)
+        }
+        autumn = meadow
+        autumn.from = Self.start(.Autumn)
+        autumn.speed = 90
+        autumn.points.reverse()
         light()
+        forest()
         scene.camera.verticalFov = 0.98
         scene.camera.nearPlane = 1.5
         scene.camera.farPlane = 90000
@@ -114,6 +133,11 @@ final class Flight {
 
     private func enter(_ here: resonance.Place) {
         lit = here
+        if here == .Night {
+            let ahead = night.at(1200), yaw = night.heading(1200)
+            sky.aurora?.centre = v2(ahead.x + sin(yaw) * 15000, ahead.z - cos(yaw) * 15000)
+            sky.aurora?.heading = yaw + 0.35
+        }
         var e = scene.environment
         e.atmosphere = .init()
         e.atmosphere.turbidity = 2.6
@@ -121,11 +145,28 @@ final class Flight {
         e.clouds.brightness = 1
         e.fog.density = 0.00016
         e.tone.ambient = 1.15
+        var look = Look.winter
         switch here {
+        case .Meadow, .Autumn:
+            look = here == .Meadow ? .green : .gold
+            e.atmosphere.turbidity = here == .Meadow ? 2 : 3.6
+            e.clouds.coverage = here == .Meadow ? 0.36 : 0.5
+            e.fog.density = here == .Meadow ? 0.00004 : 0.00009
+            e.tone.ambient = 1.5
+        case .Desert:
+            look = .desert
+            e.atmosphere.turbidity = 2.6
+            e.clouds.coverage = 0.2
+            e.fog.density = 0.00005
+        case .Valley:
+            e.fog.density = 0.00008
+            e.tone.ambient = 2
         case .Night:
             e.atmosphere.turbidity = 1.4
-            e.atmosphere.brightness = 0.03
-            e.atmosphere.sunIntensity = 0.62
+            look = .night
+            e.atmosphere.tint = v3(0.5, 0.72, 1.15)
+            e.atmosphere.brightness = 0.1
+            e.atmosphere.sunIntensity = 1.9
             e.atmosphere.discRadius = 0.015
             e.atmosphere.discBrightness = 8
             e.clouds.coverage = 0.12
@@ -133,7 +174,7 @@ final class Flight {
             e.fog.density = 0.00004
         case .Ridge:
             e.clouds.coverage = 0.6
-            e.fog.density = 0.00022
+            e.fog.density = 0.00006
         case .Day:
             e.atmosphere.turbidity = 1.7
             e.clouds.coverage = 0.3
@@ -141,12 +182,17 @@ final class Flight {
         default:
             break
         }
+        if let chosen = looks[look] {
+            for tile in near { (tile.material.palette, tile.textures) = (chosen.palette, chosen.textures) }
+            for tile in distant { tile.material.palette = chosen.palette }
+        }
+        for tree in trees { tree.visible = here == .Meadow || here == .Autumn }
         scene.environment = e
         scene.features.removeAll()
         scene.features.append(here == .Night ? sky : flames)
     }
 
-    var exposure: Float { lit == .Night ? 1.9 : lit == .Day ? 0.85 : lit == .Ridge ? 1.25 : 1.5 }
+    var exposure: Float { lit == .Night ? 1.7 : lit == .Meadow ? 1.35 : lit == .Desert ? 1.15 : lit == .Autumn ? 1.5 : lit == .Day ? 0.95 : lit == .Ridge ? 1.15 : lit == .Valley ? 2 : 1.5 }
 
     private func height(_ x: Float, _ z: Float) -> Float { max(field.sample(v2(x, z)), 0) }
 
@@ -180,11 +226,65 @@ final class Flight {
         look.palette.layerFade = 5000
         look.palette.macro = 0.5
         for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 10) {
-            scene.add(tile, material: look).dressTerrain(rock: .computed(.Rock, seed: 7), ground: .computed(.Earth, seed: 8), shore: .computed(.Earth, seed: 9),
-                                                         snow: .computed(.Snow, seed: 10), scale: 0.2)
+            near.append(scene.add(tile, material: look))
+        }
+        for kind in Look.allCases {
+            near[0].material.palette = Self.palette(kind, look.palette)
+            let grown = kind == .green || kind == .gold
+            near[0].dressTerrain(rock: .computed(.Rock, seed: 7), ground: .computed(grown ? .Grass : kind == .desert ? .Sand : .Earth, seed: 8), shore: .computed(.Earth, seed: 9),
+                                 snow: .computed(.Snow, seed: 10), scale: 0.2)
+            looks[kind] = (near[0].material.palette, near[0].textures)
         }
         look.detail = 0
-        for tile in numen.render.terrainTiles(distant, v3(0, 1, 0), 6) { scene.add(tile, material: look).castsShadow = false }
+        for tile in numen.render.terrainTiles(distant, v3(0, 1, 0), 6) {
+            let mesh = scene.add(tile, material: look)
+            mesh.castsShadow = false
+            self.distant.append(mesh)
+        }
+    }
+
+    private func forest() {
+        var recipe = numen.effects.PineRecipe()
+        recipe.snow = 0
+        recipe.height = 19
+        recipe.radius = 4
+        recipe.needles = v3(0.03, 0.065, 0.028)
+        let made = numen.effects.pine(recipe)
+        func unit(_ k: Int, _ salt: Int) -> Float { let x = sin(Float(k) * 127.1 + Float(salt) * 311.7) * 43758.547; return x - floor(x) }
+        var stands: [Transform] = []
+        for k in 0..<9000 {
+            let d = 3300 * unit(k, 1), here = meadow.at(d), yaw = meadow.heading(d), side = (unit(k, 2) - 0.5) * 1700
+            let x = here.x + cos(yaw) * side, z = here.z + sin(yaw) * side, y = height(x, z)
+            let steep = max(abs(height(x + 12, z) - y), abs(height(x, z + 12) - y)) / 12
+            guard steep < 0.62, y < 1500, abs(side) > 40 + 45 * unit(k, 4), unit(Int(x / 160) &* 31 &+ Int(z / 160), 5) > 0.35 else { continue }
+            stands.append(placed(v3(x, y - 0.6, z), turned(v3(0, 1, 0), unit(k, 6) * 6), scale: 0.65 + 0.8 * unit(k, 7)))
+        }
+        var bark = Material()
+        bark.surface.roughness = 1
+        trees.append(scene.instances(made, transforms: stands, material: bark, fadeDistance: 4200, cellSize: 260))
+    }
+
+    private static func palette(_ look: Look, _ base: numen.render.TerrainPalette) -> numen.render.TerrainPalette {
+        var p = base
+        switch look {
+        case .winter: break
+        case .green, .gold:
+            p.snowLine = 1900
+            p.rock = v3(0.27, 0.25, 0.22)
+            p.grass = look == .green ? v3(0.09, 0.17, 0.035) : v3(0.24, 0.15, 0.035)
+            p.meadow = look == .green ? v3(0.19, 0.27, 0.065) : v3(0.4, 0.25, 0.06)
+        case .desert:
+            p.snowLine = 9000
+            p.grass = v3(0.56, 0.33, 0.16)
+            p.meadow = v3(0.66, 0.43, 0.22)
+            p.rock = v3(0.5, 0.23, 0.11)
+        case .night:
+            p.snowLine = 260
+            p.grass = v3(0.07, 0.085, 0.11)
+            p.meadow = v3(0.11, 0.13, 0.16)
+            p.rock = v3(0.13, 0.145, 0.18)
+        }
+        return p
     }
 
     private func weather() {
@@ -213,24 +313,36 @@ final class Flight {
             let bend = 330 * sin(d / 1150) + 120 * sin(d / 520 + 1)
             return start + SIMD2(sin(yaw), -cos(yaw)) * d + SIMD2(cos(yaw), sin(yaw)) * bend
         }
-        var best = -Float.infinity, start = SIMD2<Float>(0, 0), yaw: Float = 0
-        for x in stride(from: Float(-8400), through: 8400, by: 1200) {
-            for z in stride(from: Float(-8400), through: 8400, by: 1200) {
-                for turn in 0..<16 {
-                    let a = Float(turn) / 16 * 2 * .pi, end = line(SIMD2(x, z), a, length)
-                    guard abs(end.x) < 8800, abs(end.y) < 8800 else { continue }
-                    var along: [Float] = [], sides: [Float] = []
-                    for d in stride(from: Float(0), through: length, by: 160) {
-                        let p = line(SIMD2(x, z), a, d)
-                        along.append(height(p.x, p.y))
-                        sides.append(height(p.x + 650 * cos(a), p.y + 650 * sin(a)))
-                        sides.append(height(p.x - 650 * cos(a), p.y - 650 * sin(a)))
+        typealias Found = (value: Float, start: SIMD2<Float>, yaw: Float)
+        let columns = 15
+        var found = [Found](repeating: (-Float.infinity, SIMD2(0, 0), 0), count: columns)
+        found.withUnsafeMutableBufferPointer { slots in
+            nonisolated(unsafe) let slots = slots
+            DispatchQueue.concurrentPerform(iterations: columns) { column in
+                let x = -8400 + 1200 * Float(column)
+                var best: Found = (-Float.infinity, SIMD2(0, 0), 0), along: [Float] = [], sides: [Float] = []
+                for z in stride(from: Float(-8400), through: 8400, by: 1200) {
+                    for turn in 0..<16 {
+                        let a = Float(turn) / 16 * 2 * .pi, end = line(SIMD2(x, z), a, length)
+                        guard abs(end.x) < 8800, abs(end.y) < 8800 else { continue }
+                        along.removeAll(keepingCapacity: true)
+                        sides.removeAll(keepingCapacity: true)
+                        for d in stride(from: Float(0), through: length, by: 160) {
+                            let p = line(SIMD2(x, z), a, d)
+                            along.append(height(p.x, p.y))
+                            sides.append(height(p.x + 650 * cos(a), p.y + 650 * sin(a)))
+                            sides.append(height(p.x - 650 * cos(a), p.y - 650 * sin(a)))
+                        }
+                        let value = score(along, sides)
+                        if value > best.value { best = (value, SIMD2(x, z), a) }
                     }
-                    let value = score(along, sides)
-                    if value > best { (best, start, yaw) = (value, SIMD2(x, z), a) }
                 }
+                slots[column] = best
             }
         }
+        var best = found[0]
+        for other in found where other.value > best.value { best = other }
+        let start = best.start, yaw = best.yaw
         var leg = Leg(spacing: 40, speed: speed, from: from)
         let count = Int(length / leg.spacing)
         let flat = (0...count).map { line(start, yaw, Float($0) * leg.spacing) }
@@ -285,7 +397,7 @@ final class Flight {
 
     func update(_ show: resonance.Show, _ clock: Double, _ here: resonance.Place) {
         if lit != here { enter(here) }
-        let dawn = here == .Dawn, leg = dawn ? summit : here == .Night ? night : here == .Ridge ? ridge : here == .Day ? day : valley, d = leg.travelled(clock)
+        let dawn = here == .Dawn, leg = dawn ? summit : here == .Night ? night : here == .Ridge ? ridge : here == .Day ? day : here == .Meadow ? meadow : here == .Desert ? desert : here == .Autumn ? autumn : valley, d = leg.travelled(clock)
         place = leg.at(d)
         yaw = leg.heading(d)
         let turning = (leg.heading(d + 160) - leg.heading(d - 160)).remainder(dividingBy: 2 * .pi)
@@ -296,14 +408,20 @@ final class Flight {
         if here == .Night {
             scene.environment.sun = Sun(azimuth: .pi - night.heading(1200) - 1.1, elevation: 0.55)
         } else if here == .Ridge {
-            scene.environment.sun = Sun(azimuth: .pi - ridge.heading(2500) - 0.5, elevation: 0.16)
+            scene.environment.sun = Sun(azimuth: .pi - ridge.heading(2500) - 1.25, elevation: 0.4)
+        } else if here == .Meadow {
+            scene.environment.sun = Sun(azimuth: .pi - meadow.heading(1500) - 2.1, elevation: 0.66)
+        } else if here == .Desert {
+            scene.environment.sun = Sun(azimuth: .pi - desert.heading(1500) + 1.7, elevation: 0.5)
+        } else if here == .Autumn {
+            scene.environment.sun = Sun(azimuth: .pi - autumn.heading(1500) - 1.2, elevation: 0.27)
         } else if here == .Day {
             scene.environment.sun = Sun(azimuth: .pi - day.heading(2000) + 0.9, elevation: 0.62)
         } else if dawn {
             let rise = -0.035 + 0.075 * clamped((bar - Float(resonance.kEye) - 4.5) / 11) + 0.11 * eased((bar - Float(resonance.kTriumph) + 0.5) / 9)
             scene.environment.sun = Sun(azimuth: .pi - summit.heading(3400) - 0.28, elevation: rise)
         } else {
-            scene.environment.sun = Sun(azimuth: .pi - valley.heading(3000) + 0.55, elevation: 0.105 - 0.075 * clamped((bar - Float(resonance.kSoar) + 2) / 36))
+            scene.environment.sun = Sun(azimuth: .pi - valley.heading(3000) + 0.55, elevation: 0.17 - 0.12 * clamped((bar - Float(resonance.kSoar) + 2) / 36))
         }
         var fires: [Flame] = [], lights: [SceneLight] = []
         var beat: Float = 0

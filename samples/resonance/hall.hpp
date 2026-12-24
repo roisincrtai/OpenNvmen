@@ -14,7 +14,10 @@ inline constexpr float kOculus = 7.0f;
 
 numen::render::MeshData basin();
 numen::render::MeshData platform();
-numen::render::MeshData wall();
+numen::render::MeshData piers();
+numen::render::MeshData stump(float height, unsigned seed);
+inline constexpr float kBreach = 3.73f;
+bool broken(float angle, float reach);
 numen::render::MeshData arcade();
 numen::render::MeshData cornice();
 numen::render::MeshData column();

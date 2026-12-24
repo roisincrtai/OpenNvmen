@@ -669,6 +669,10 @@ const char *placeName(int trip) {
     case Place::Night: return "night";
     case Place::SeaDusk: return "sea at dusk";
     case Place::Ridge: return "ridge";
+    case Place::Meadow: return "green morning";
+    case Place::Desert: return "desert";
+    case Place::SeaNoon: return "sea at noon";
+    case Place::Autumn: return "autumn evening";
     case Place::Valley: return "valley";
     case Place::SeaNight: return "sea at night";
     case Place::Day: return "day";

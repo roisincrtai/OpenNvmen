@@ -48,9 +48,9 @@ int main(int argc, char **argv) {
         const char *place;
         double darkest;
     };
-    for (const Stop &stop : {Stop{2.5, "night", 2}, Stop{12, "hall", 2}, Stop{19, "sea at dusk", 12}, Stop{33, "hall", 2}, Stop{44, "ridge", 12}, Stop{52, "hall", 2}, Stop{75, "valley", 10},
-                             Stop{102, "hall", 2}, Stop{113, "sea at night", 2}, Stop{128, "hall", 2}, Stop{139, "day", 20}, Stop{157, "storm at sea", 4}, Stop{174, "hall", 2}, Stop{198, "dawn", 12},
-                             Stop{210, "sea at dawn", 12}, Stop{216, "hall", 2}, Stop{236, "dawn glow", 12}}) {
+    for (const Stop &stop : {Stop{2.5, "night", 6}, Stop{12, "hall", 6}, Stop{19, "sea at dusk", 20}, Stop{30, "hall", 15}, Stop{35, "green morning", 40}, Stop{44, "ridge", 40}, Stop{50, "hall", 30}, Stop{54, "desert", 40},
+                             Stop{75, "valley", 20}, Stop{100, "hall", 15}, Stop{104, "sea at noon", 40}, Stop{113, "sea at night", 4}, Stop{120, "hall", 15}, Stop{127, "autumn evening", 20}, Stop{139, "day", 40},
+                             Stop{156, "storm at sea", 6}, Stop{174, "hall", 8}, Stop{198, "dawn", 25}, Stop{210, "sea at dawn", 25}, Stop{216, "hall", 20}, Stop{236, "dawn glow", 20}}) {
         char bar[16];
         std::snprintf(bar, sizeof bar, "%.1f", stop.bar);
         ask({"show", "bar", bar});

@@ -1,4 +1,4 @@
-add_library(numen_effects STATIC particles.cpp volume.cpp lightning.cpp flow.cpp aurora.cpp collision.cpp plants.cpp galaxy.cpp meadow.cpp stream.cpp merger.cpp)
+add_library(numen_effects STATIC particles.cpp volume.cpp lightning.cpp flow.cpp aurora.cpp collision.cpp plants.cpp inscription.cpp galaxy.cpp meadow.cpp stream.cpp merger.cpp)
 target_include_directories(numen_effects PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(numen_effects PUBLIC numen_core numen_procedural numen_render)
 target_compile_options(numen_effects PRIVATE -Wall -Wextra -Wpedantic)

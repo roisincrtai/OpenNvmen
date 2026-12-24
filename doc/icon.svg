@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 900 900">
-<rect width="900" height="900" fill="#0b0e13"/>
+<rect width="900" height="900" fill="#000000"/>
 <defs>
 <linearGradient id="a-gold" x1="0%" y1="30%" x2="95%" y2="65%">
  <stop stop-color="#88562a"/><stop offset=".2" stop-color="#fff5c3"/><stop offset=".4" stop-color="#b07c3f"/><stop offset=".7" stop-color="#f6ca7a"/><stop offset=".93" stop-color="#ffefd0"/><stop offset="1" stop-color="#a0672d"/>

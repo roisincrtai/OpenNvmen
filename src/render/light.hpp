@@ -19,6 +19,7 @@ struct Atmosphere {
     float horizonSharpness = 5;
     float glow = 0.18f;
     float glowFocus = 0.8f;
+    Vec3 tint{1, 1, 1};
 };
 
 struct Daylight {

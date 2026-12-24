@@ -56,6 +56,7 @@ Daylight daylightFor(const Sun &sun, const Atmosphere &atmosphere) {
     Vec3 haze = Vec3{1, 1, 1} - exp3(tau * -8.0f);
     out.horizon = haze * tint * light * 0.1f;
     out.ground = out.horizon * 0.42f;
+    for (Vec3 *light : {&out.sunRadiance, &out.zenith, &out.horizon, &out.ground}) *light = *light * atmosphere.tint;
     return out;
 }
 

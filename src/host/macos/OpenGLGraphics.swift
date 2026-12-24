@@ -859,6 +859,9 @@ final class OpenGLScenery {
             glUseProgram(mesh)
             drawMeshes(scene, .reflection, width: width, height: height)
             drawFar(sky)
+            run(.sky, depth: true)
+            glDepthMask(GLboolean(GL_TRUE))
+            glDepthFunc(GLenum(GL_LESS))
             clock?.mark("reflection")
         }
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)

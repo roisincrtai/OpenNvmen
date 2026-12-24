@@ -725,6 +725,7 @@ final class MetalScenery {
                 encoder.setRenderPipelineState(skyReflected)
                 encoder.setDepthStencilState(depthFar)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                run(.sky, encoder, depth: true)
                 encoder.endEncoding()
             }
         }

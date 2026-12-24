@@ -38,22 +38,26 @@ inline constexpr double kHeraldHit = 2.7;
 inline constexpr double kHeraldLeaves = 6.6;
 inline constexpr double kHeraldLength = 8.4;
 
-enum class Place { Hall, Night, SeaDusk, Ridge, Valley, SeaNight, Day, SeaStorm, Dawn, SeaDawn, Glow };
+enum class Place { Hall, Night, SeaDusk, Meadow, Ridge, Desert, Valley, SeaNoon, SeaNight, Autumn, Day, SeaStorm, Dawn, SeaDawn, Glow };
 
 struct Trip {
     double from, to;
     Place place;
 };
 
-inline constexpr int kTripCount = 10;
+inline constexpr int kTripCount = 14;
 inline constexpr Trip kTrips[kTripCount]{
-    {0.0, 5.2, Place::Night},
+    {0.0, 6.2, Place::Night},
     {kVow, kFireEnd - 1.4, Place::SeaDusk},
+    {kDrumsIn + 4.0, kCircle + 2.0, Place::Meadow},
     {kHush + 0.8, kAll, Place::Ridge},
+    {kAll + 4.0, kTag, Place::Desert},
     {kSoar - 2.0, kLand + 2.0, Place::Valley},
+    {kChant + 4.0, kParley, Place::SeaNoon},
     {kVowAgain, kShout - 0.5, Place::SeaNight},
+    {kCensing + 3.0, kCensing + 8.0, Place::Autumn},
     {kPraise, kAmen - 0.5, Place::Day},
-    {kGather + 0.6, kStormHush, Place::SeaStorm},
+    {kGather + 0.6, kStorm + 8.0, Place::SeaStorm},
     {kEye + 4.5, kReturn, Place::Dawn},
     {kReturn + 4.0, kCrownOfIt, Place::SeaDawn},
     {kEnd + 1.6, 100000.0, Place::Glow},

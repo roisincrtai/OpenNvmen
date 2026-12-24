@@ -13,6 +13,7 @@ final class Sea {
     private let sky = NightSky(starDensity: 1, starBrightness: 1)
     private var lit: resonance.Place?
     private var began = 0.0
+    private let tone: (scatter: numen.Vec3, subsurface: numen.Vec3)
     private(set) var place = SIMD3<Float>(0, 14, 0)
     private(set) var bank: Float = 0
     private(set) var slope: Float = 0
@@ -47,6 +48,7 @@ final class Sea {
             recipes.append(r)
         }
         bolts = Lightning(recipes, name: "sea-bolts")
+        tone = (scene.water.scatter, scene.water.subsurface)
         bolts.schedule.brightness = 90
         scene.water.displacedWaves = 12
         scene.water.ripple = 0.5
@@ -81,6 +83,8 @@ final class Sea {
         e.atmosphere = .init()
         e.clouds = .init()
         e.tone.ambient = 1
+        scene.water.scatter = tone.scatter
+        scene.water.subsurface = tone.subsurface
         scene.water.ripple = here == .Glow ? 0.28 : 0.5
         scene.water.roughness = here == .Glow ? 0.03 : 0.05
         scene.space.bloom.strength = here == .Glow ? 0.16 : 0.08
@@ -109,6 +113,16 @@ final class Sea {
             e.clouds.altitude = 1700
             e.clouds.brightness = 0.12
             e.clouds.wind = v2(14, 5)
+        case .SeaNoon:
+            scene.water.waves = numen.procedural.windWaves(calm)
+            scene.water.foam = 0.35
+            scene.water.scatter = v3(0.004, 0.05, 0.06)
+            scene.water.subsurface = v3(0.01, 0.09, 0.09)
+            e.atmosphere.turbidity = 1.7
+            e.fog.density = 0.00003
+            e.clouds.coverage = 0.4
+            e.clouds.altitude = 1700
+            e.clouds.wind = v2(16, 5)
         case .Glow:
             scene.water.waves = numen.procedural.windWaves(still)
             scene.water.foam = 0
@@ -139,7 +153,7 @@ final class Sea {
         }
     }
 
-    var exposure: Float { lit == .SeaNight ? 1.7 : lit == .SeaStorm ? 1.15 : lit == .Glow ? 1.2 : 1.05 }
+    var exposure: Float { lit == .SeaNight ? 1.7 : lit == .SeaStorm ? 1.15 : lit == .Glow ? 1.2 : lit == .SeaNoon ? 0.85 : lit == .SeaDusk ? 1.35 : 1.05 }
 
     func update(_ show: resonance.Show, _ clock: Double, _ here: resonance.Place, _ from: Double) {
         if lit != here || began != from { enter(here, from) }
@@ -172,6 +186,9 @@ final class Sea {
             scene.water.rain = pour
         case .Glow:
             scene.environment.sun = Sun(azimuth: .pi + 0.05, elevation: 0.004 + 0.1 * (1 - exp(-t / 55)))
+            scene.water.rain = 0
+        case .SeaNoon:
+            scene.environment.sun = Sun(azimuth: .pi + 0.7, elevation: 0.82)
             scene.water.rain = 0
         case .SeaNight:
             scene.environment.sun = Sun(azimuth: .pi - 0.22, elevation: 0.27)

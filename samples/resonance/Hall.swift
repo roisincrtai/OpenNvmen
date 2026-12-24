@@ -2,6 +2,7 @@ import Foundation
 import NumenEffects
 import NumenEffectsCore
 import NumenHost
+import NumenProcedural
 import NumenRender
 import ResonanceCore
 
@@ -30,7 +31,7 @@ func flicker(_ time: Double, _ seed: Float) -> Float {
 }
 
 final class Finishes {
-    let stone, wet, wall, vault, marble, bronze, gilt, iron, lacquer, oak, hide, robe, coal: (SurfaceTextures, Material)
+    let stone, wet, vault, marble, bronze, gilt, iron, lacquer, oak, hide, robe, coal: (SurfaceTextures, Material)
 
     static func make(_ kind: SurfaceKind, _ seed: UInt32, size: Int32 = 1024, wear: Float? = nil, tint: (Float, Float, Float), roughness: Float = 1,
                      metalness: Float = 1, coat: Float = 0, bumps: Float = 1, colours: (numen.Vec3, numen.Vec3)? = nil) -> (SurfaceTextures, Material) {
@@ -51,19 +52,27 @@ final class Finishes {
     }
 
     init() {
-        stone = Self.make(.Concrete, 11, wear: 0.7, tint: (0.62, 0.58, 0.52), roughness: 0.55)
-        wet = Self.make(.Concrete, 23, wear: 0.7, tint: (0.34, 0.32, 0.3), roughness: 0.26, bumps: 0.7)
-        wall = Self.make(.Bricks, 12, wear: 0.9, tint: (1, 1, 1), roughness: 0.95, bumps: 1.3, colours: (v3(0.4, 0.35, 0.29), v3(0.2, 0.175, 0.15)))
-        vault = Self.make(.Concrete, 13, wear: 0.8, tint: (0.78, 0.72, 0.64), roughness: 0.9)
-        marble = Self.make(.Marble, 14, tint: (0.72, 0.66, 0.58), roughness: 2.2)
-        bronze = Self.make(.Metal, 15, wear: 0.7, tint: (1.15, 0.72, 0.36), roughness: 1.1)
-        gilt = Self.make(.Plaster, 22, size: 512, tint: (1.1, 0.7, 0.3), roughness: 0.6)
-        iron = Self.make(.Rust, 16, wear: 0.6, tint: (0.45, 0.42, 0.4), roughness: 1.3)
-        lacquer = Self.make(.Planks, 17, tint: (0.62, 0.12, 0.07), roughness: 0.8, coat: 0.7, bumps: 0.6)
-        oak = Self.make(.Planks, 18, wear: 0.6, tint: (0.36, 0.28, 0.22), roughness: 1)
-        hide = Self.make(.Plaster, 19, tint: (0.86, 0.72, 0.53), roughness: 0.6, bumps: 0.5)
-        robe = Self.make(.Fleece, 20, size: 512, tint: (1, 1, 1), roughness: 1, colours: (v3(0.62, 0.52, 0.42), v3(0.74, 0.64, 0.52)))
-        coal = Self.make(.Rock, 21, size: 512, tint: (0.09, 0.08, 0.075), roughness: 1)
+        let recipes: [() -> (SurfaceTextures, Material)] = [
+            { Self.make(.Concrete, 11, wear: 0.7, tint: (0.62, 0.58, 0.52), roughness: 0.55) },
+            { Self.make(.Concrete, 23, wear: 0.7, tint: (0.34, 0.32, 0.3), roughness: 0.26, bumps: 0.7) },
+            { Self.make(.Concrete, 13, wear: 0.8, tint: (0.98, 0.92, 0.82), roughness: 0.9) },
+            { Self.make(.Marble, 14, tint: (0.86, 0.81, 0.73), roughness: 2.2) },
+            { Self.make(.Metal, 15, wear: 0.7, tint: (1.15, 0.72, 0.36), roughness: 1.1) },
+            { Self.make(.Plaster, 22, size: 512, tint: (1.1, 0.7, 0.3), roughness: 0.6) },
+            { Self.make(.Rust, 16, wear: 0.6, tint: (0.45, 0.42, 0.4), roughness: 1.3) },
+            { Self.make(.Planks, 17, tint: (0.62, 0.12, 0.07), roughness: 0.8, coat: 0.7, bumps: 0.6) },
+            { Self.make(.Planks, 18, wear: 0.6, tint: (0.36, 0.28, 0.22), roughness: 1) },
+            { Self.make(.Plaster, 19, tint: (0.86, 0.72, 0.53), roughness: 0.6, bumps: 0.5) },
+            { Self.make(.Fleece, 20, size: 512, tint: (1, 1, 1), roughness: 1, colours: (v3(0.62, 0.52, 0.42), v3(0.74, 0.64, 0.52))) },
+            { Self.make(.Rock, 21, size: 512, tint: (0.09, 0.08, 0.075), roughness: 1) },
+        ]
+        var made = [(SurfaceTextures, Material)?](repeating: nil, count: recipes.count)
+        made.withUnsafeMutableBufferPointer { slots in
+            nonisolated(unsafe) let slots = slots
+            DispatchQueue.concurrentPerform(iterations: recipes.count) { slots[$0] = recipes[$0]() }
+        }
+        let all = made.compactMap { $0 }
+        (stone, wet, vault, marble, bronze, gilt, iron, lacquer, oak, hide, robe, coal) = (all[0], all[1], all[2], all[3], all[4], all[5], all[6], all[7], all[8], all[9], all[10], all[11])
     }
 }
 
@@ -84,6 +93,20 @@ final class Hall {
     private var falling: [Mesh] = []
     private let air: Particles
     private let rain = Rain()
+    private let veil = Rain()
+    private let stars = NightSky(starDensity: 1.1, starBrightness: 1.3)
+    private let skyfall = Skyfall()
+    private let bolts: Lightning
+    private var hour: Hour?
+    private(set) var exposure: Float = 1
+
+    enum Hour { case night, daybreak, morning, noon, afternoon, evening, dusk, storm, sunrise }
+
+    private static func hour(_ bar: Double) -> Hour {
+        for (until, hour) in [(16.0, Hour.night), (32, .daybreak), (40.8, .morning), (52, .noon), (60, .afternoon), (102, .evening), (110, .afternoon), (125, .evening), (134, .morning), (148.6, .dusk),
+                              (184.5, .storm), (208, .sunrise)] where bar < until { return hour }
+        return .morning
+    }
     private let sparks: ParticleSystems
     private let spray: ParticleSystems
     private var lastGlow = [Float](repeating: 0, count: 8)
@@ -106,6 +129,19 @@ final class Hall {
 
     init() {
         air = Particles(Self.weather())
+        var recipes: [BoltRecipe] = []
+        for k in 0..<8 {
+            var b = BoltRecipe()
+            b.seed = UInt32(700 + k)
+            let a = resonance.kBreach + (Float(k) - 3.5) * 0.24, d: Float = 2600 + 500 * Float((k * 5) % 4)
+            b.start = v3(d * sin(a) + 260, 1500, -d * cos(a) + 200)
+            b.end = v3(d * sin(a), 0, -d * cos(a))
+            b.branching = 0.45
+            b.jag = 0.18
+            recipes.append(b)
+        }
+        bolts = Lightning(recipes, name: "hall-bolts")
+        bolts.schedule.brightness = 90
         sparks = ParticleSystems((0..<2).map { Self.trail(UInt32($0)) }, name: "resonance-trails")
         spray = ParticleSystems((0..<Self.drumCount).map { Self.splashing($0) }, name: "resonance-spray")
         atmosphere()
@@ -125,20 +161,24 @@ final class Hall {
         rain.rim = 0.1
         rain.steps = [(3.05, 0.8), (3.8, 0.49), (4.6, 0.19)]
         scene.features.append(rain)
+        veil.count = 30000
+        veil.hollow = 31
+        veil.radius = 70
+        veil.top = 34
+        veil.wind = SIMD2(2.5, 1.2)
+        veil.seed = 9
+        scene.features.append(veil)
         scene.camera.verticalFov = 1.12
         scene.camera.nearPlane = 0.2
-        scene.camera.farPlane = 400
+        scene.camera.farPlane = 40000
     }
 
     private func atmosphere() {
-        scene.environment.sun = Sun(azimuth: 0.6, elevation: -0.35)
-        scene.environment.atmosphere.brightness = 1
-        scene.environment.clouds.coverage = 0.8
-        scene.environment.fog.density = 0.004
-        scene.environment.fog.falloff = 0.03
-        scene.environment.shadows.enabled = false
-        scene.environment.tone.exposure = 1
-        scene.environment.tone.ambient = 6
+        scene.environment.fog.density = 0.00008
+        scene.environment.fog.falloff = 0.0012
+        scene.environment.shadows.radius = 70
+        scene.environment.shadows.depth = 600
+        scene.environment.shadows.bias = 0.0008
         scene.space.bloom.enabled = true
         scene.space.bloom.threshold = 1.6
         scene.space.bloom.strength = 0.09
@@ -165,9 +205,10 @@ final class Hall {
     private func building(_ f: Finishes) {
         add(resonance.basin(), f.stone, shadow: false)
         add(resonance.platform(), f.wet)
-        add(resonance.wall(), f.wall, scale: 0.28, shadow: false)
-        add(resonance.arcade(), f.vault, scale: 0.7, shadow: false)
-        add(resonance.cornice(), f.vault, shadow: false)
+        add(resonance.piers(), f.vault, scale: 0.6)
+        add(resonance.arcade(), f.vault, scale: 0.7)
+        add(resonance.cornice(), f.vault)
+        outdoors(f)
         add(resonance.dome(), f.vault, scale: 0.5)
         add(resonance.oculus(), f.iron)
         add(resonance.trough(), f.stone, shadow: false)
@@ -175,7 +216,7 @@ final class Hall {
         many(resonance.column(), f.marble, (0..<bays).map { k in
             let a = (Float(k) + 0.5) / Float(bays) * 2 * .pi
             return placed(polar(resonance.kColumnRing, 0, a), turned(v3(0, 1, 0), -a))
-        }, shadow: false)
+        })
         many(resonance.rosette(), f.gilt, (0..<resonance.rosettes()).map { resonance.rosetteAt($0) }, shadow: false)
         for variant in 0..<4 {
             var stands: [Transform] = []
@@ -188,6 +229,57 @@ final class Hall {
             }
             many(resonance.singer(Int32(variant)), f.robe, stands, shadow: false)
         }
+    }
+
+    private func outdoors(_ f: Finishes) {
+        func unit(_ k: Int, _ salt: Int) -> Float { let x = sin(Float(k) * 127.1 + Float(salt) * 311.7) * 43758.547; return x - floor(x) }
+        for variant in 0..<4 {
+            let tall: Float = [4.85, 3.2, 1.6, 2.5][variant]
+            many(resonance.stump(tall, UInt32(variant)), f.marble, (0..<44).filter { $0 % 4 == variant }.map { k in
+                let ring: Float = k < 24 ? 40 : 56 + 34 * unit(k, 1), a = k < 24 ? (Float(k) + 0.5) / 24 * 2 * .pi : 2 * .pi * unit(k, 2)
+                return placed(polar(ring, -0.6, a), turned(v3(0, 1, 0), unit(k, 3) * 6) * turned(v3(1, 0, 0), k % 5 == 4 ? 0.09 : 0), scale: 1.9)
+            })
+        }
+        many(numen.render.box(v3(1, 1, 1), v3(0.5, 0.5, 0.5), 0.8), f.vault, (0..<150).map { k in
+            let ring = 34 + 34 * unit(k, 4) * unit(k, 5)
+            var t = placed(polar(ring, -0.35 + 0.5 * unit(k, 6), 2 * .pi * unit(k, 7)), turned(v3(0, 1, 0), unit(k, 8) * 6) * turned(v3(0.6, 0, 0.8), (unit(k, 9) - 0.5) * 1.3))
+            t.scale = v3(0.8 + 2.6 * unit(k, 10), 0.6 + 1.1 * unit(k, 11), 0.7 + 1.5 * unit(k, 12))
+            return t
+        }, scale: 0.6)
+        many(numen.render.box(v3(1, 1, 1), v3(0.5, 0.5, 0.5), 0.8), f.vault, (0..<26).map { k in
+            let a = resonance.kBreach + (unit(k, 14) - 0.5) * 1.5, ring = 18.5 + 7 * unit(k, 13)
+            var t = placed(polar(ring, -0.1 + 0.4 * unit(k, 15), a), turned(v3(0, 1, 0), unit(k, 16) * 6) * turned(v3(1, 0, 0), (unit(k, 17) - 0.5) * 1.1))
+            t.scale = v3(0.7 + 1.3 * unit(k, 18), 0.5 + 0.7 * unit(k, 19), 0.6 + unit(k, 20))
+            return t
+        }, scale: 0.6)
+        var recipe = numen.procedural.TerrainRecipe()
+        recipe.seed = 71
+        recipe.resolution = 257
+        recipe.size = 15000
+        recipe.baseHeight = -70
+        recipe.hillHeight = 130
+        recipe.hillScale = 1500
+        recipe.mountainHeight = 2700
+        recipe.mountainScale = 3400
+        recipe.ridgeShare = 0.6
+        recipe.mountainCover = 0.75
+        recipe.octaves = 8
+        recipe.peakSharpness = 1.3
+        var field = numen.procedural.generate(recipe)
+        for row in 0..<field.rows {
+            for column in 0..<field.columns {
+                let p = field.position(column, row), far = max((hypot(p.x, p.z) - 1500) / 1500, 0), keep = min(far, 1) * min(far, 1) * (3 - 2 * min(far, 1))
+                field.set(column, row, p.y * keep - (1 - keep) * 160)
+            }
+        }
+        var look = Material()
+        look.shading = .Terrain
+        look.palette.snowLine = 900
+        look.palette.snowBlend = 200
+        look.palette.sandHeight = 1.5
+        look.palette.sand = v3(0.17, 0.15, 0.12)
+        look.palette.waterLevel = 0
+        for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 4) { scene.add(tile, material: look).castsShadow = false }
     }
 
     private func drums(_ f: Finishes) {
@@ -257,7 +349,9 @@ final class Hall {
         scene.water.rainRadius = 7
         var material = Material()
         material.shading = .Water
-        scene.add(numen.render.water(nil, 0, v2(0, 0), v2(58, 58), 58, 58, v3(0, 1, 0)), material: material)
+        material.followsCamera = true
+        material.snap = 4
+        scene.add(numen.render.ocean(0.8, 30000, 160, 1.09), material: material)
         for _ in 0..<3 {
             var drop = Material()
             drop.surface.emissive = v3(0.8, 0.86, 1)
@@ -400,8 +494,113 @@ final class Hall {
         mesh.material.surface.emissiveIntensity = 5 * strength
     }
 
+    private func enter(_ now: Hour) {
+        hour = now
+        var e = scene.environment
+        e.atmosphere = .init()
+        e.clouds = .init()
+        e.clouds.wind = v2(16, 6)
+        e.clouds.altitude = 1900
+        e.tone.ambient = 2.6
+        e.fog.density = 0.00006
+        e.shadows.enabled = true
+        exposure = 1
+        let ahead = Float.pi - resonance.kBreach
+        switch now {
+        case .night:
+            e.sun = Sun(azimuth: .pi - 0.35, elevation: 0.42)
+            e.atmosphere.turbidity = 1.5
+            e.atmosphere.tint = v3(0.5, 0.72, 1.15)
+            e.atmosphere.brightness = 0.17
+            e.atmosphere.sunIntensity = 1.8
+            e.atmosphere.discRadius = 0.018
+            e.atmosphere.discBrightness = 9
+            e.clouds.coverage = 0.3
+            e.clouds.brightness = 0.14
+            e.tone.ambient = 6
+            exposure = 1.6
+        case .daybreak:
+            e.sun = Sun(azimuth: .pi - 2.9, elevation: 0.035)
+            e.atmosphere.turbidity = 3.4
+            e.clouds.coverage = 0.5
+            exposure = 1.9
+        case .morning:
+            e.sun = Sun(azimuth: .pi - 5.2, elevation: 0.36)
+            e.clouds.coverage = 0.4
+            exposure = 1.5
+        case .noon:
+            e.sun = Sun(azimuth: ahead + 0.7, elevation: 0.98)
+            e.atmosphere.turbidity = 1.8
+            e.clouds.coverage = 0.34
+            exposure = 1.3
+        case .afternoon:
+            e.sun = Sun(azimuth: .pi - 2.7, elevation: 0.42)
+            e.atmosphere.turbidity = 2.6
+            e.clouds.coverage = 0.46
+            exposure = 1.45
+        case .evening:
+            e.sun = Sun(azimuth: .pi - 2.4, elevation: 0.07)
+            e.atmosphere.turbidity = 4
+            e.clouds.coverage = 0.52
+            exposure = 1.7
+        case .dusk:
+            e.sun = Sun(azimuth: .pi - 1.6, elevation: 0.03)
+            e.atmosphere.turbidity = 3
+            e.clouds.coverage = 0.78
+            e.clouds.density = 1.8
+            exposure = 1.7
+        case .storm:
+            e.sun = Sun(azimuth: ahead, elevation: 0.3)
+            e.atmosphere.turbidity = 2.5
+            e.clouds.coverage = 0.62
+            e.clouds.density = 1.6
+            e.clouds.wind = v2(26, 9)
+            e.fog.density = 0.00012
+            e.shadows.enabled = false
+            e.tone.ambient = 5
+            exposure = 1.25
+        case .sunrise:
+            e.sun = Sun(azimuth: .pi - 4.1, elevation: 0.09)
+            e.atmosphere.turbidity = 3
+            e.clouds.coverage = 0.44
+            exposure = 1.6
+        }
+        scene.environment = e
+        scene.features.removeAll()
+        if now == .night { scene.features.append(stars) }
+        if now == .storm {
+            scene.features.append(skyfall)
+            scene.features.append(bolts)
+        }
+        for feature in [air, sparks, spray, flames, rain, veil] as [Feature] { scene.features.append(feature) }
+    }
+
+    private func storm(_ show: resonance.Show, _ clock: Double, _ flash: Float) {
+        let bar = Float(clock / resonance.barAt(1)), start = Float(resonance.kStorm) + 8, hit = Float(resonance.kEye)
+        let u = min(max((bar - start) / (hit - start), 0), 1), after = Float(clock - resonance.barAt(Double(resonance.kEye)))
+        let height: Float = 0.92 - 0.8 * pow(u, 2.3), a = resonance.kBreach
+        skyfall.direction = SIMD3(sin(a) * cos(height), sin(height), -cos(a) * cos(height))
+        let lean = 0.95 - 0.5 * u
+        skyfall.normal = SIMD3(-sin(a) * cos(lean) + 0.35 * cos(a), sin(lean), cos(a) * cos(lean) + 0.35 * sin(a))
+        skyfall.radius = 2300 + 900 * u * u
+        skyfall.spin = 0.03 * Float(clock)
+        skyfall.brightness = min(max((bar - start) / 2.5, 0.25), 1) * (1 + 0.9 * u * u)
+        skyfall.fall = max(u - 0.42, 0) / 0.58 * 0.95
+        skyfall.fallRate = u > 0.42 && u < 1 ? 0.95 / (0.58 * (hit - start) * Float(resonance.barAt(1))) : 0
+        skyfall.burst = after > 0 ? after : -1
+        skyfall.cloud = 0.52 - 0.22 * u + (after > 0 ? -0.2 : 0)
+        skyfall.meteors = after > 0 ? max(0.9 - after * 0.12, 0) : 0.12 + 0.88 * u
+        let strike = after > 0 ? exp(-after * 0.9) : 0
+        scene.environment.atmosphere.brightness = 0.09 + 0.07 * u + 0.8 * flash + 1.3 * strike
+        scene.environment.atmosphere.sunIntensity = 0.35 + 0.4 * u + 1.4 * flash + 2 * strike
+        scene.environment.clouds.brightness = 0.3 + 0.3 * u + 1.6 * flash + 2 * strike
+        bolts.forced = flash > 0.01 ? (strikes * 3 % 8, min(flash, 1)) : (-1, 0)
+    }
+
     func update(_ show: resonance.Show) {
         let clock = show.time(), t = scene.time
+        let now = Self.hour(clock / resonance.barAt(1))
+        if now != hour { enter(now) }
         let fire = v3(1, 0.54, 0.24), flash = show.flash()
         var fires: [Flame] = []
         var lights: [SceneLight] = []
@@ -507,9 +706,12 @@ final class Hall {
             let a = Float(strikes) * 2.4
             struck = SIMD2(sin(a), cos(a)) * 12
         }
-        let morning = min(max(Float((clock - resonance.barAt(Double(resonance.kDawn))) / 20), 0), 1)
-        let sky = v3(0.62 + 0.38 * morning, 0.74 - 0.03 * morning, 1 - 0.58 * morning)
-        lights.append(.spot(v3(7, 60, 9), toward: v3(-1.5, 0, -2), colour: sky, intensity: 14000 + 30000 * morning, angle: 0.36, range: 90))
+        if now == .storm { storm(show, clock, flash) }
+        let glow = now == .storm ? skyfall.brightness * (skyfall.burst > 0 ? 3 * exp(-skyfall.burst * 0.7) : 1) : 0
+        if glow > 0 {
+            let d = skyfall.direction
+            lights.append(.spot(v3(d.x * 90, max(d.y * 90, 14), d.z * 90), toward: v3(0, 2, 0), colour: v3(0.62, 0.74, 1), intensity: 21000 * glow, angle: 0.42, range: 190))
+        }
         if flash > 0.004 {
             lights.append(.spot(v3(struck.x, 60, struck.y), toward: v3(-struck.x * 0.12, 0, -struck.y * 0.12), colour: v3(0.7, 0.8, 1), intensity: 42000 * flash, angle: 0.4, range: 120))
             lights.append(.point(v3(0, 27, 0), colour: v3(0.7, 0.8, 1), intensity: 900 * flash, range: 45, shadows: false))
@@ -524,7 +726,14 @@ final class Hall {
         air.emitters[1].brightness = 5 * min(average(crown, 0, 64) * 1.4, 1.4)
         air.emitters[2].brightness = 0.0025 + 0.004 * pour + 0.12 * flash
         rain.strength = pour
-        rain.ambient = SIMD3(0.012, 0.016, 0.024) + SIMD3(1, 0.6, 0.32) * 0.02 * min(lit, 2) + SIMD3(0.75, 0.85, 1) * 1.6 * flash
+        let wide = now == .storm
+        rain.count = wide ? 42000 : 28000
+        rain.radius = wide ? 15 : 6.6
+        rain.centre = wide ? SIMD2(9 * sin(resonance.kBreach), -9 * cos(resonance.kBreach)) : SIMD2(0, 0)
+        rain.steps = wide ? [] : [(3.05, 0.8), (3.8, 0.49), (4.6, 0.19)]
+        veil.strength = wide ? pour : 0
+        veil.ambient = SIMD3(0.05, 0.065, 0.09) + SIMD3(0.75, 0.85, 1) * 0.9 * flash + SIMD3(0.1, 0.13, 0.2) * glow
+        rain.ambient = SIMD3(0.012, 0.016, 0.024) + SIMD3(1, 0.6, 0.32) * 0.02 * min(lit, 2) + SIMD3(0.75, 0.85, 1) * 1.6 * flash + SIMD3(0.05, 0.065, 0.1) * glow
         rain.lights = lights.filter { $0.light.kind == .Point && $0.light.intensity > 1 }.prefix(Rain.maximumLights).map {
             RainLight(position: simd($0.position), colour: simd($0.light.colour) * $0.light.intensity)
         }

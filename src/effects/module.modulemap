@@ -5,6 +5,7 @@ module NumenEffectsCore {
     header "flow.hpp"
     header "aurora.hpp"
     header "plants.hpp"
+    header "inscription.hpp"
     header "galaxy.hpp"
     header "meadow.hpp"
     header "collision.hpp"

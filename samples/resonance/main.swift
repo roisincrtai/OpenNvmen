@@ -5,14 +5,18 @@ import NumenHost
 import NumenRender
 import ResonanceCore
 
+let latin = ["Fire": "IGNIS", "Drums": "TYMPANA", "Beacons": "PHARI", "Oath": "SACRAMENTVM", "Bells": "CAMPANAE", "Storm": "TEMPESTAS", "Dawn": "AVRORA", "Grace": "GRATIA",
+             "Paused": "MORA", "Headphones": "AVRICVLARIA", "Speakers": "MEGAPHONA"]
 let names = ["Fire", "Drums", "Beacons", "Oath", "Bells", "Storm", "Dawn", "Grace"]
-var ready: Flight?
+var readyFlight: Flight?
+var readySea: Sea?
 let making = DispatchGroup()
-DispatchQueue.global(qos: .userInitiated).async(group: making) { ready = Flight() }
+DispatchQueue.global(qos: .userInitiated).async(group: making) { readyFlight = Flight() }
+DispatchQueue.global(qos: .userInitiated).async(group: making) { readySea = Sea() }
 let hall = Hall()
 making.wait()
-let flight = ready!
-let sea = Sea()
+let flight = readyFlight!
+let sea = readySea!
 var show = resonance.Show()
 if !show.start() {
     FileHandle.standardError.write("Resonance: \(String(show.error()))\n".data(using: .utf8)!)
@@ -33,8 +37,8 @@ let hallGuide: [Look] = [
     (0, -0.35, 0.42), (4, 0, 0.06), (8, 0.1, 0.08), (12, 0.9, 0.14), (16, 1.6, 0.34), (20, 2.2, 0.5), (24, 3.0, 0.55), (28, 4.2, 0.12), (32, 4.9, 0.1), (36, 5.6, 0.12), (40, 6.3, 0.1),
     (48, 7.4, 0.16), (52, 8.2, 0.1), (56, 8.8, 0.12), (58, 9.0, 0.35), (60, 9.2, 0.7),
     (96, 8.0, 0.5), (98, 8.1, 0.12), (106, 9.3, 0.14), (110, 9.9, 0.2), (118, 11.0, 0.4), (122, 4 * .pi, 0.26), (134, 13.2, 0.3), (144, 13.9, 0.5), (148, 14.2, 0.3),
-    (155, 14.8, 0.12), (160, 15.7, 0.3), (168, 16.6, 0.75), (172, 17.2, 0.2), (180, 18.2, 0.3), (184.5, 18.5, 0.95),
-    (204, 15.7, 0.12), (208, 16.9, 0.45), (212, 17.5, 0.12), (217, 18.5, 0.2), (220, 6 * .pi, 0.5), (224, 6 * .pi, 0.1), (234, 6 * .pi - 0.35, 0.42),
+    (160, 15.4, 0.16), (163, 16.1, 0.5), (168, 16.35, 0.62), (172, 16.2, 0.5), (176, 16.4, 0.36), (179, 16.3, 0.16), (181, 16.3, 0.12), (184.5, 16.3, 0.3),
+    (204, 15.7, 0.12), (208, 16.9, 0.45), (212, 17.5, 0.12), (217, 18.5, 0.2), (221.6, 6 * .pi, 0.5),
 ]
 func guided(_ time: Double) -> SIMD2<Float> {
     let trip = resonance.tripAt(time)
@@ -101,16 +105,18 @@ let lettering = Lettering()
 
 func write() {
     let warm = gold(1, 0.86, 0.6)
-    func font(_ size: Double, _ name: String = "Copperplate") -> NSFont { NSFont(name: name, size: size) ?? NSFont.systemFont(ofSize: size, weight: .light) }
     var slow = Lettering.Style(), quick = Lettering.Style()
     slow.forming = resonance.kHeraldHit
     slow.leaving = 1.8
     slow.swirl = 1.4
-    lettering.add("logo", size: SIMD2(0.95, 0.3), centre: SIMD2(0.11, 0.06), spacing: 1.6, style: slow) { size in
-        Bundle.main.url(forResource: "logo", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }?.draw(in: NSRect(origin: .zero, size: size))
+    lettering.add("logo", size: SIMD2(0.54, 0.54), centre: SIMD2(0, 0.17), spacing: 1.7, style: slow) { size in
+        Bundle.main.url(forResource: "01", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }?.draw(in: NSRect(origin: .zero, size: size))
     }
+    slow.forming = 2.2
+    lettering.add("name", inscription: "NVMEN", height: 128, colour: warm, centre: SIMD2(0, -0.175), tracking: 0.26, style: slow)
+    lettering.add("name2", inscription: "APERTVM", height: 58, colour: warm, centre: SIMD2(0, -0.272), tracking: 0.36, spacing: 1.3, style: slow)
     slow.forming = 1.6
-    lettering.add("credit", text: "Powered by Numen Engine ©", font: font(50, "Copperplate-Light"), colour: gold(0.86, 0.88, 1), centre: SIMD2(0, -0.17), tracking: 3, spacing: 1.35, style: slow)
+    lettering.add("credit", inscription: "MACHINA NVMINIS MOTVM ©", height: 34, colour: gold(0.86, 0.88, 1), centre: SIMD2(0, -0.375), tracking: 0.3, depth: 0.3, spacing: 1.1, style: slow)
     lettering.add("headphones", size: SIMD2(0.24, 0.24), centre: SIMD2(0, 0.17), spacing: 1.6) { size in
         let look = NSImage.SymbolConfiguration(pointSize: 260, weight: .ultraLight).applying(NSImage.SymbolConfiguration(paletteColors: [warm]))
         guard let symbol = NSImage(systemSymbolName: "headphones", accessibilityDescription: nil)?.withSymbolConfiguration(look) else { return }
@@ -118,18 +124,18 @@ func write() {
         let wide = symbol.size.width * fit, high = symbol.size.height * fit
         symbol.draw(in: NSRect(x: (size.width - wide) / 2, y: (size.height - high) / 2, width: wide, height: high))
     }
-    lettering.add("notice", text: "Put on your headphones", font: font(58, "Copperplate-Light"), colour: warm, centre: SIMD2(0, -0.29), tracking: 4, spacing: 1.4)
+    lettering.add("notice", inscription: "AVRICVLARIA SVME", height: 48, colour: warm, centre: SIMD2(0, -0.29), tracking: 0.3, depth: 0.4, spacing: 1.2)
     quick.forming = 0.42
     quick.leaving = 0.55
     quick.swirl = 0.7
     quick.wind = SIMD2(0.3, 0.3)
-    for n in 1...3 { lettering.add("\(n)", text: "\(n)", font: font(230, "Copperplate-Light"), colour: .white, centre: SIMD2(0, -0.1), spacing: 1.7, style: quick) }
+    for n in 1...3 { lettering.add("\(n)", inscription: String(repeating: "I", count: n), height: 190, colour: .white, centre: SIMD2(0, -0.1), tracking: 0.12, spacing: 1.7, style: quick) }
     var title = Lettering.Style()
     title.brightness = 1.5
-    for name in names { lettering.add(name, text: name.uppercased(), font: font(132), colour: warm, centre: SIMD2(0, -0.3), tracking: 22, spacing: 1.6, style: title) }
+    for name in names { lettering.add(name, inscription: latin[name]!, height: 104, colour: warm, centre: SIMD2(0, -0.3), tracking: 0.32, spacing: 1.5, style: title) }
     quick.forming = 0.7
     quick.brightness = 1.5
-    for name in ["Paused", "Headphones", "Speakers"] { lettering.add(name, text: name.uppercased(), font: font(84), colour: warm, centre: SIMD2(0, -0.3), tracking: 12, spacing: 1.5, style: quick) }
+    for name in ["Paused", "Headphones", "Speakers"] { lettering.add(name, inscription: latin[name]!, height: 66, colour: warm, centre: SIMD2(0, -0.3), tracking: 0.28, spacing: 1.4, style: quick) }
 }
 
 func say(_ title: String, _ small: String) {
@@ -183,6 +189,8 @@ func countdown(_ now: Date) {
             beginRecording()
             show.herald()
             lettering.show("logo", for: resonance.kHeraldLeaves)
+            lettering.show("name", for: resonance.kHeraldLeaves)
+            lettering.show("name2", for: resonance.kHeraldLeaves)
         }
     case .splash(let since):
         let gone = now.timeIntervalSince(since)
@@ -194,6 +202,8 @@ func countdown(_ now: Date) {
             phase = .loading(since: now)
             lettering.show("headphones")
             lettering.show("notice")
+            hint.stringValue = "Put on your headphones"
+            captioned = Date()
         }
     case .loading(let since):
         if show.ready(), now.timeIntervalSince(since) > 2.6 { phase = .counting(since: now, said: 4) }
@@ -252,7 +262,7 @@ func press(_ key: String) {
 func stage(_ place: resonance.Place) -> Scene {
     switch place {
     case .Hall: return hall.scene
-    case .SeaDusk, .SeaNight, .SeaStorm, .SeaDawn, .Glow: return sea.scene
+    case .SeaDusk, .SeaNoon, .SeaNight, .SeaStorm, .SeaDawn, .Glow: return sea.scene
     default: return flight.scene
     }
 }
@@ -311,6 +321,7 @@ func step(_ scene: Scene) {
     var exposure = fade
     if here == .Hall {
         hall.update(show)
+        exposure *= hall.exposure
     } else if current === sea.scene {
         sea.update(show, clock, here, resonance.tripFrom(trip))
         exposure *= sea.exposure
@@ -328,7 +339,7 @@ func step(_ scene: Scene) {
     let movement = Int(show.movement())
     if movement != shown, show.playing(), phase == .playing, names.indices.contains(movement) {
         shown = movement
-        say(names[movement], movement == 0 ? "\(mode()) · drag to turn your head · click a drum or bell · 1–8 movements · space pause · B headphones or speakers" + (note.isEmpty ? "" : " · " + note) : "")
+        say(names[movement], movement == 0 ? "Fire · \(mode()) · drag to turn your head · click a drum or bell · 1–8 movements · space pause · B headphones or speakers" + (note.isEmpty ? "" : " · " + note) : names[movement])
     }
     if let window = NSApplication.shared.windows.first(where: { $0.contentView != nil && $0.title == "Resonance" }), let content = window.contentView {
         layOut(window, content)

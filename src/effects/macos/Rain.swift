@@ -20,6 +20,7 @@ public final class Rain: Feature {
     public var strength: Float = 1
     public var centre = SIMD2<Float>(0, 0)
     public var radius: Float = 10
+    public var hollow: Float = 0
     public var top: Float = 30
     public var floor: Float = 0
     public var steps: [(radius: Float, height: Float)] = []
@@ -51,7 +52,7 @@ public final class Rain: Feature {
         }
         let stepped = steps.prefix(Self.maximumSteps), lit = lights.prefix(Self.maximumLights)
         put(0, centre.x, top, centre.y, radius)
-        put(1, floor, exposure, 0, Float(seed % 4096))
+        put(1, floor, exposure, hollow, Float(seed % 4096))
         put(2, wind.x, wind.y, rim, near)
         put(3, ambient.x, ambient.y, ambient.z, brightness)
         put(4, Float(stepped.count), Float(lit.count), 0, 0)
@@ -137,7 +138,7 @@ public final class Rain: Feature {
         uint seed = base + uint(int(cycle)) * 40503u;
         float turn = 2.0 * FX_PI * fxDropRandom(seed + 3u);
         float spread = fxDropRandom(seed + 4u);
-        float r = drip ? ENC(0).w + 0.3 * (spread - 0.5) : ENC(0).w * sqrt(spread);
+        float r = drip ? ENC(0).w + 0.3 * (spread - 0.5) : sqrt(mix(ENC(1).z * ENC(1).z, ENC(0).w * ENC(0).w, spread));
         float ground = fxDropFloor(ENC_PASS r);
         float y = ENC(0).y - fallen;
         float3 place = float3(ENC(0).x + r * cos(turn), 0.0, ENC(0).z + r * sin(turn));
