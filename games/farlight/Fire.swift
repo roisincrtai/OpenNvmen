@@ -32,7 +32,7 @@ final class Fireballs: Feature {
         lock.lock()
         if balls.count >= Fireballs.limit { balls.removeFirst() }
         balls.append(Ball(origin: origin, velocity: velocity, start: time, radius: radius, expansion: radius * 0.9,
-                          cooling: 0.35 + radius * 0.025, seed: Float(seed % 997) * 0.731))
+                          cooling: 0.6 + radius * 0.04, seed: Float(seed % 997) * 0.731))
         spawned += 1
         lock.unlock()
     }
@@ -58,7 +58,7 @@ final class Fireballs: Feature {
             row[0] = centre.x; row[1] = centre.y; row[2] = centre.z; row[3] = radius
             row[4] = age; row[5] = b.cooling; row[6] = b.seed; row[7] = min(dilution, 1) * fade
             row[8] = sunColour.x; row[9] = sunColour.y; row[10] = sunColour.z; row[11] = brightness
-            row[12] = ambient.x; row[13] = ambient.y; row[14] = ambient.z; row[15] = 40
+            row[12] = ambient.x; row[13] = ambient.y; row[14] = ambient.z; row[15] = 26
             made.append(row)
         }
         blocks = made
@@ -75,7 +75,7 @@ final class Fireballs: Feature {
             let bytes = context.bytes(r.count * 4) { pointer in
                 r.withUnsafeBufferPointer { source in pointer.copyMemory(from: source.baseAddress!, byteCount: r.count * 4) }
             }
-            context.draw(pipeline, vertexCount: 3, instanceCount: 1, bytes: [bytes], states: [])
+            context.draw(pipeline, vertexCount: 6, instanceCount: 1, bytes: [bytes], states: [])
         }
     }
 
@@ -185,7 +185,7 @@ final class Fireballs: Feature {
         float stride = (leave - enter) / float(steps);
         float3 toward = normalize(F.sun.xyz);
         float heat = exp(-age / cooling);
-        float core = 300.0 + 2500.0 * heat;
+        float core = 400.0 + 2400.0 * heat;
         float3 inner = fbBlackbody(core) * (brightness * 0.04 * heat);
         float sigma = 7.0 * dense / radius;
         float3 light = float3(0.0, 0.0, 0.0);
@@ -194,17 +194,17 @@ final class Fireballs: Feature {
             float t = enter + (float(i) + jitter) * stride;
             float3 p = origin + direction * t;
             float3 q = (p - centre) / radius;
-            float2 field = fbField(q, age, seed, 4);
+            float2 field = fbField(q, age, seed, 3);
             float d = field.x;
             if (d < 0.002) {
                 continue;
             }
             float r = length(q);
-            float temperature = 300.0 + 2500.0 * heat * clamp(1.15 - r * r * 0.8, 0.1, 1.0) * (0.65 + 0.7 * (1.0 - field.y));
-            float soot = 1.0 - smoothstep(800.0, 1500.0, temperature);
+            float temperature = 400.0 + 2400.0 * heat * clamp(1.25 - r * r * 0.5, 0.2, 1.0) * (0.75 + 0.5 * (1.0 - field.y));
+            float soot = 1.0 - smoothstep(900.0, 1500.0, temperature);
             float absorb = sigma * d * (0.2 + 0.8 * soot);
             float3 glow = fbBlackbody(temperature) * (brightness * d * dense * (1.0 - 0.7 * soot) * 2.0 / radius);
-            float2 lit = fbField(q + toward * 0.3, age, seed, 2);
+            float2 lit = fbField(q + toward * 0.3, age, seed, 1);
             float keep = exp(-lit.x * sigma * radius * 0.3 * 1.5);
             float3 smoke = float3(0.06, 0.055, 0.05) * (sun * keep * 0.25 + ambient + inner * exp(-r * 2.0));
             float hold = exp(-absorb * stride);
@@ -215,6 +215,23 @@ final class Fireballs: Feature {
             }
         }
         return float4(light, transmit);
+    }
+
+    float4 fbPlace(FRAME_ARGS FB_ARGS int id) {
+        float2 quad = float2(id == 1 || id == 2 || id == 4 ? 1.0 : -1.0, id == 2 || id == 4 || id == 5 ? 1.0 : -1.0);
+        float2 screen = id == 0 ? float2(-1.0, -1.0) : (id == 1 ? float2(3.0, -1.0) : float2(-1.0, 3.0));
+        float3 centre = B.v[0].xyz;
+        float bound = max(B.v[0].w, 0.01) * 1.3;
+        float3 toEye = F.eye.xyz - centre;
+        float d = length(toEye);
+        if (d < bound * 1.25) {
+            return float4(screen, 1.0, 1.0);
+        }
+        float3 back = toEye / d;
+        float3 side = normalize(cross(F.up.xyz, back));
+        float3 lift = cross(back, side);
+        float3 world = centre + back * bound + (side * quad.x + lift * quad.y) * (bound * 1.1);
+        return F.viewProjection * float4(world, 1.0);
     }
 
     float fbPixelNoise(float2 pixel, float time) {
@@ -232,17 +249,16 @@ final class Fireballs: Feature {
 
     struct FbScreen {
         float4 clip [[position]];
-        float2 ndc;
+        float2 ndc [[center_no_perspective]];
     };
-
-    vertex FbScreen fb_vertex(uint id [[vertex_id]]) {
-        float2 corners[3] = { float2(-1.0, -1.0), float2(3.0, -1.0), float2(-1.0, 3.0) };
+    \(body)
+    vertex FbScreen fb_vertex(uint id [[vertex_id]], constant Frame &F [[buffer(1)]], constant FbBlock &B [[buffer(3)]]) {
+        float4 c = fbPlace(F, B, int(id));
         FbScreen o;
-        o.clip = float4(corners[id], 1.0, 1.0);
-        o.ndc = corners[id];
+        o.clip = c;
+        o.ndc = c.xy / c.w;
         return o;
     }
-    \(body)
     fragment float4 fb_fragment(FbScreen in [[stage_in]], constant Frame &F [[buffer(1)]], constant FbBlock &B [[buffer(3)]],
                                 depth2d<float> sceneDepth [[texture(5)]]) {
         float3 direction = viewRay(F, in.ndc);
@@ -257,19 +273,19 @@ final class Fireballs: Feature {
     #define FB_PASS
     #define FB_DEPTH_NDC(d) ((d) * 2.0 - 1.0)
     layout(std140) uniform FeatureBlock0 { vec4 v[\(rows)]; } B;
+    \(body)
     #ifdef VERTEX_STAGE
-    out vec2 fbNdc;
+    noperspective out vec2 fbNdc;
     void fb_vertex() {
-        vec2 corners[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
-        fbNdc = corners[gl_VertexID];
-        gl_Position = vec4(fbNdc, 1.0, 1.0);
+        vec4 c = fbPlace(gl_VertexID);
+        fbNdc = c.xy / c.w;
+        gl_Position = c;
     }
     #endif
     #ifdef FRAGMENT_STAGE
-    in vec2 fbNdc;
+    noperspective in vec2 fbNdc;
     out vec4 result;
     uniform sampler2D featureDepth;
-    \(body)
     void fb_fragment() {
         float3 direction = viewRay(fbNdc);
         float limit = F.up.w > 0.5 ? 1.0e9 : fbSceneDistance(direction, texelFetch(featureDepth, ivec2(gl_FragCoord.xy), 0).x);

@@ -68,7 +68,8 @@ const Finish kCold{{0.75f, 0.88f, 1.0f}, 0.2f, 0, true};
 const Finish kRed{{3.2f, 0.12f, 0.06f}, 0.2f, 0, true};
 const Finish kGreen{{0.1f, 3.0f, 0.4f}, 0.2f, 0, true};
 const Finish kFlood{{4.0f, 3.9f, 3.6f}, 0.2f, 0, true};
-const Finish kEngine{{0.9f, 1.4f, 2.6f}, 0.2f, 0, true};
+const Finish kEngine{{0.55f, 0.78f, 1.6f}, 0.2f, 0, true};
+const Finish kNozzleDark{{0.03f, 0.03f, 0.035f}, 0.6f, 0};
 
 MeshData finished(MeshData m, const Finish &f) {
     for (std::size_t i = 0; i < m.vertexCount(); ++i) {
@@ -84,6 +85,89 @@ MeshData finished(MeshData m, const Finish &f) {
 
 MeshData box(Vec3 size) { return numen::render::box(size, {1, 1, 1}, 0.5f); }
 MeshData cylinderZ(float r, float length, int segments) { return numen::render::cylinder(r, length, segments, {1, 1, 1}, 0.5f); }
+
+
+struct Section {
+    float z, w, h, x, y, p;
+};
+
+MeshData loft(const std::vector<Section> &sections, int around) {
+    MeshData out;
+    const std::size_t rings = sections.size();
+    const std::size_t cols = std::size_t(around) + 1;
+    std::vector<Vec3> grid(rings * cols);
+    for (std::size_t i = 0; i < rings; ++i) {
+        const Section &c = sections[i];
+        for (std::size_t j = 0; j < cols; ++j) {
+            float t = float(j) / float(around) * 2 * numen::kPi;
+            float ct = std::cos(t), st = std::sin(t);
+            float ex = 2 / c.p;
+            float x = c.w * (ct < 0 ? -1.0f : 1.0f) * std::pow(std::fabs(ct), ex);
+            float y = c.h * (st < 0 ? -1.0f : 1.0f) * std::pow(std::fabs(st), ex);
+            grid[i * cols + j] = Vec3{c.x + x, c.y + y, c.z};
+        }
+    }
+    std::vector<float> arc(rings * cols, 0.0f);
+    for (std::size_t i = 0; i < rings; ++i)
+        for (std::size_t j = 1; j < cols; ++j) arc[i * cols + j] = arc[i * cols + j - 1] + numen::length(grid[i * cols + j] - grid[i * cols + j - 1]);
+    for (std::size_t i = 0; i < rings; ++i)
+        for (std::size_t j = 0; j < cols; ++j) {
+            std::size_t jp = j + 1 < cols ? j + 1 : 1, jm = j > 0 ? j - 1 : cols - 2;
+            std::size_t ip = std::min(i + 1, rings - 1), im = i > 0 ? i - 1 : 0;
+            Vec3 a = grid[i * cols + jp] - grid[i * cols + jm];
+            Vec3 b = grid[ip * cols + j] - grid[im * cols + j];
+            Vec3 n = cross(a, b);
+            float l = numen::length(n);
+            numen::render::Vertex v;
+            v.position = grid[i * cols + j];
+            v.normal = l > 1e-8f ? n / l : Vec3{0, 0, sections[i].z < sections[rings / 2].z ? -1.0f : 1.0f};
+            v.uv = numen::Vec2{arc[i * cols + j], sections[i].z};
+            Vec3 tangent = numen::length(a) > 1e-8f ? normalize(a) : Vec3{1, 0, 0};
+            v.tangent = numen::Vec4{tangent.x, tangent.y, tangent.z, 1};
+            out.add(v);
+        }
+    for (std::size_t i = 0; i + 1 < rings; ++i)
+        for (std::size_t j = 0; j + 1 < cols; ++j) {
+            std::uint32_t a = std::uint32_t(i * cols + j), b = a + 1, c = a + std::uint32_t(cols), d = c + 1;
+            out.triangle(a, c, b);
+            out.triangle(b, c, d);
+        }
+    for (int end = 0; end < 2; ++end) {
+        std::size_t i = end == 0 ? 0 : rings - 1;
+        if (sections[i].w < 0.06f) continue;
+        Vec3 centre{sections[i].x, sections[i].y, sections[i].z};
+        Vec3 n{0, 0, end == 0 ? -1.0f : 1.0f};
+        std::uint32_t first = std::uint32_t(out.vertexCount());
+        numen::render::Vertex v;
+        v.normal = n;
+        v.tangent = numen::Vec4{1, 0, 0, 1};
+        v.position = centre;
+        v.uv = numen::Vec2{0, 0};
+        out.add(v);
+        for (std::size_t j = 0; j < cols; ++j) {
+            v.position = grid[i * cols + j];
+            v.uv = numen::Vec2{v.position.x - centre.x, v.position.y - centre.y};
+            out.add(v);
+        }
+        for (std::uint32_t j = 0; j + 1 < std::uint32_t(cols); ++j) {
+            if (end == 0) out.triangle(first, first + 2 + j, first + 1 + j);
+            else out.triangle(first, first + 1 + j, first + 2 + j);
+        }
+    }
+    return out;
+}
+
+MeshData wing(float span, float root, float tip, float thick, float sweep, int around) {
+    std::vector<Section> sections;
+    const int steps = 6;
+    for (int k = 0; k <= steps; ++k) {
+        float u = float(k) / steps;
+        float chord = root + (tip - root) * u;
+        float t = thick * (1 - 0.6f * u);
+        sections.push_back({span * u, chord * 0.5f, t * 0.5f, sweep * u, 0, 1.7f});
+    }
+    return loft(sections, around);
+}
 
 struct Kit {
     MeshData paint, metal, glass, lights;
@@ -125,36 +209,40 @@ MeshData interceptor(int part) {
     Kit m;
     Quat back = turned({1, 0, 0}, numen::kPi * 0.5f);
     Quat ahead = turned({1, 0, 0}, -numen::kPi * 0.5f);
-    put(m, box({2.3f, 1.5f, 8.6f}), kPaint, {0, 0, 0.6f});
-    put(m, box({2.32f, 0.3f, 8.0f}), kPanel, {0, -0.62f, 0.8f});
-    put(m, numen::render::cone(1.15f, 4.4f, 18, {1, 1, 1}, 0.5f), kPaint, {0, 0, -3.65f}, ahead);
-    put(m, numen::render::sphere(1, 20, 12, {1, 1, 1}, 0.5f), kGlass, {0, 0.78f, -2.2f}, {}, {0.75f, 0.55f, 1.9f});
-    for (float z : {-3.4f, -2.2f, -1.0f}) put(m, box({1.5f, 0.06f, 0.07f}), kPanel, {0, 1.08f + (z == -2.2f ? 0.02f : -0.1f), z});
-    put(m, box({0.07f, 0.06f, 3.2f}), kPanel, {0, 1.12f, -2.2f});
-    put(m, box({0.25f, 0.06f, 7.0f}), kOrange, {0.9f, 0.76f, 0.4f});
-    put(m, box({0.25f, 0.06f, 7.0f}), kOrange, {-0.9f, 0.76f, 0.4f});
-    greebles(m, {0, 0.76f, 2.4f}, {1, 0, 0}, {0, 0, 1}, 1.4f, 3.2f, 0.22f, 18, 501);
-    greebles(m, {0, -0.78f, 0.5f}, {-1, 0, 0}, {0, 0, 1}, 1.8f, 6.0f, 0.25f, 16, 502);
+    std::vector<Section> body = {
+        {-6.2f, 0.03f, 0.03f, 0, -0.05f, 2}, {-5.6f, 0.3f, 0.24f, 0, -0.03f, 2.1f}, {-4.6f, 0.62f, 0.46f, 0, 0.02f, 2.3f},
+        {-3.4f, 0.9f, 0.66f, 0, 0.08f, 2.6f},  {-2.0f, 1.08f, 0.76f, 0, 0.1f, 2.9f},  {-0.4f, 1.16f, 0.78f, 0, 0.08f, 3.2f},
+        {1.4f, 1.2f, 0.76f, 0, 0.04f, 3.4f},   {3.4f, 1.18f, 0.7f, 0, 0, 3.4f},      {4.8f, 1.08f, 0.62f, 0, 0, 3.2f},
+        {5.3f, 0.98f, 0.55f, 0, 0, 3.0f}};
+    put(m, loft(body, 32), kPaint, {0, 0, 0});
+    std::vector<Section> canopy = {{-3.8f, 0.05f, 0.04f, 0, 0.62f, 2}, {-3.3f, 0.42f, 0.3f, 0, 0.66f, 2.2f}, {-2.4f, 0.6f, 0.44f, 0, 0.7f, 2.4f},
+                                   {-1.5f, 0.58f, 0.42f, 0, 0.7f, 2.4f}, {-0.7f, 0.4f, 0.28f, 0, 0.66f, 2.2f}, {-0.2f, 0.05f, 0.04f, 0, 0.62f, 2}};
+    put(m, loft(canopy, 24), kGlass, {0, 0, 0});
+    put(m, box({0.07f, 0.05f, 3.4f}), kPanel, {0, 1.13f, -2.0f});
+    for (float z : {-3.1f, -2.0f, -0.9f}) put(m, box({1.0f, 0.05f, 0.06f}), kPanel, {0, 1.08f - std::fabs(z + 2.0f) * 0.12f, z});
+    for (float side : {-1.0f, 1.0f}) put(m, box({0.22f, 0.04f, 6.4f}), kOrange, {side * 0.72f, 0.79f, 1.4f}, turned({0, 0, 1}, side * -0.35f));
+    greebles(m, {0, 0.8f, 2.6f}, {1, 0, 0}, {0, 0, 1}, 1.2f, 3.0f, 0.2f, 16, 501);
+    greebles(m, {0, -0.74f, 0.6f}, {-1, 0, 0}, {0, 0, 1}, 1.4f, 7.0f, 0.22f, 18, 502);
     put(m, cylinderZ(0.03f, 1.1f, 6), kSteel, {0.35f, 1.3f, 3.4f}, turned({1, 0, 0}, 0.3f));
     put(m, numen::render::sphere(0.22f, 12, 8, {1, 1, 1}, 0.5f), kWhite, {-0.4f, 0.8f, 3.6f});
     for (float side : {-1.0f, 1.0f}) {
-        Quat sweep = turned({0, 1, 0}, side * 0.42f);
-        put(m, box({4.6f, 0.22f, 2.6f}), kPaint, {side * 3.2f, -0.1f, 2.0f}, sweep);
-        put(m, box({1.2f, 0.24f, 0.9f}), kOrange, {side * 5.1f, -0.08f, 3.0f}, sweep);
-        put(m, box({4.0f, 0.24f, 0.05f}), kPanel, {side * 3.2f, -0.1f, 2.0f}, sweep);
-        put(m, cylinderZ(0.62f, 4.8f, 16), kPanel, {side * 1.55f, -0.2f, 1.6f}, back);
-        put(m, cylinderZ(0.7f, 0.9f, 16), kNozzle, {side * 1.55f, -0.2f, 6.4f}, back);
-        put(m, numen::render::cylinder(0.55f, 0.02f, 16, {1, 1, 1}, 0.5f), kEngine, {side * 1.55f, -0.2f, 7.31f}, back);
-        put(m, box({0.18f, 1.9f, 1.6f}), kPaint, {side * 1.4f, 1.15f, 4.6f}, turned({0, 0, 1}, side * -0.25f));
-        put(m, cylinderZ(0.09f, 2.0f, 8), kSteel, {side * 0.7f, -0.5f, -4.0f}, ahead);
-        put(m, box({0.6f, 0.35f, 0.9f}), kGunmetal, {side * 1.2f, -0.35f, -1.4f});
-        put(m, box({0.5f, 0.06f, 0.7f}), kPanel, {side * 1.2f, -0.17f, -1.4f});
-        for (float z : {-4.6f, 5.2f})
-            for (float k : {-1.0f, 1.0f}) put(m, box({0.12f, 0.12f, 0.12f}), kNozzle, {side * 1.17f, k * 0.45f, z});
-        Vec3 tip = turned({0, 1, 0}, side * 0.42f).rotate(Vec3{side * 2.3f, 0, 0}) + Vec3{side * 3.2f, -0.1f, 2.0f};
-        put(m, numen::render::sphere(0.09f, 8, 6, {1, 1, 1}, 0.5f), side < 0 ? kRed : kGreen, tip);
+        Quat outward = turned({0, 1, 0}, side * numen::kPi * 0.5f);
+        put(m, wing(4.4f, 3.2f, 1.1f, 0.3f, -side * 1.5f, 20), kPaint, {side * 0.9f, -0.15f, 2.0f}, outward);
+        put(m, box({0.9f, 0.26f, 0.7f}), kOrange, {side * 4.9f, -0.15f, 3.55f});
+        std::vector<Section> pod = {{-2.6f, 0.45f, 0.45f, 0, 0, 2}, {-2.3f, 0.6f, 0.6f, 0, 0, 2}, {0.8f, 0.64f, 0.64f, 0, 0, 2},
+                                    {3.4f, 0.62f, 0.62f, 0, 0, 2}, {4.2f, 0.7f, 0.7f, 0, 0, 2}};
+        put(m, loft(pod, 20), kPanel, {side * 1.55f, -0.2f, 2.6f});
+        put(m, numen::render::torus(0.5f, 0.07f, 20, 6, {1, 1, 1}, 0.5f), kSteel, {side * 1.55f, -0.2f, -0.02f});
+        put(m, cylinderZ(0.72f, 0.7f, 20), kNozzle, {side * 1.55f, -0.2f, 6.75f}, back);
+        put(m, numen::render::cylinder(0.6f, 0.02f, 20, {1, 1, 1}, 0.5f), kNozzleDark, {side * 1.55f, -0.2f, 7.46f}, back);
+        put(m, numen::render::cylinder(0.32f, 0.02f, 16, {1, 1, 1}, 0.5f), kEngine, {side * 1.55f, -0.2f, 7.48f}, back);
+        put(m, box({0.14f, 1.7f, 1.7f}), kPaint, {side * 1.25f, 1.05f, 4.4f}, turned({0, 0, 1}, side * -0.3f) * turned({1, 0, 0}, -0.35f));
+        put(m, cylinderZ(0.08f, 2.0f, 8), kSteel, {side * 0.62f, -0.45f, -3.9f}, ahead);
+        for (float z : {-4.2f, 4.9f})
+            for (float k : {-1.0f, 1.0f}) put(m, box({0.1f, 0.1f, 0.1f}), kNozzle, {side * 1.08f, k * 0.4f, z});
+        put(m, numen::render::sphere(0.08f, 8, 6, {1, 1, 1}, 0.5f), side < 0 ? kRed : kGreen, {side * 5.33f, -0.15f, 3.7f});
     }
-    put(m, numen::render::sphere(0.08f, 8, 6, {1, 1, 1}, 0.5f), kFlood, {0, 2.05f, 5.3f});
+    put(m, numen::render::sphere(0.08f, 8, 6, {1, 1, 1}, 0.5f), kFlood, {0, 1.95f, 5.0f});
     return m.part(part);
 }
 
@@ -262,7 +350,7 @@ numen::render::SurfaceMaps hullMaps() {
             int sideX = std::min(lx, w - 1 - lx), sideY = std::min(ly, h - 1 - ly);
             float edge = float(std::min(sideX, sideY));
             float seam = 1 - std::clamp((edge - 0.5f) / 1.5f, 0.0f, 1.0f);
-            float hgt = -0.0012f * seam;
+            float hgt = -0.0025f * seam;
             if (unit(id + 3) < 0.6f && edge > 3 && edge < 7) {
                 int along = sideX < sideY ? ly : lx;
                 float r = std::fabs(float(along % 12) - 6);
@@ -276,7 +364,7 @@ numen::render::SurfaceMaps hullMaps() {
             float fleck = 0.5f + 0.5f * noise.value(numen::Vec2{u * 160, v * 160}, 3);
             hgt += 0.00006f * (fleck - 0.5f);
             height.values[std::size_t(y * size + x)] = hgt;
-            float tone = 0.88f + 0.12f * unit(id) - 0.08f * grime * fade(12.0f, 0.0f, edge) - 0.05f * seam;
+            float tone = 0.8f + 0.2f * unit(id) - 0.15f * grime * fade(12.0f, 0.0f, edge) - 0.3f * seam;
             if (hatch) tone *= 0.92f;
             float c = tone * (0.97f + 0.03f * fleck);
             float rough = 0.3f + 0.2f * unit(id + 1) + 0.12f * grime + 0.3f * seam;
@@ -291,7 +379,7 @@ numen::render::SurfaceMaps hullMaps() {
             orm[k + 3] = 255;
         }
     numen::render::SurfaceMaps maps;
-    maps.normal = numen::render::normalsFromHeight(height, 1.0f);
+    maps.normal = numen::render::normalsFromHeight(height, 2.0f);
     maps.albedo = numen::render::makeTexture(size, size, numen::render::Encoding::Srgb, albedo);
     maps.orm = numen::render::makeTexture(size, size, numen::render::Encoding::Linear, orm);
     maps.metresPerTile = metres;
