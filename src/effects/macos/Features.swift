@@ -12,6 +12,7 @@ private func block(_ context: FeatureContext, _ rows: [Float]) -> FeatureBytes {
 
 public final class NightSky: Feature {
     public var aurora: Aurora?
+    public var auroraScale: Float = 1
     public var starDensity: Float
     public var starBrightness: Float
     public var allAround = false
@@ -26,7 +27,8 @@ public final class NightSky: Feature {
         self.starBrightness = starBrightness
     }
 
-    public var slots: Set<FeatureSlot> { [.sky] }
+    private var apart: Bool { aurora != nil && auroraScale < 1 }
+    public var slots: Set<FeatureSlot> { apart ? [.sky, .offscreen, .blended] : [.sky] }
     public var metalSource: String {
         EffectsShading.metal(EffectsShading.aurora, EffectsShading.screenMetal, EffectsShading.skyBody, EffectsShading.skyMetal)
     }
@@ -41,7 +43,7 @@ public final class NightSky: Feature {
         }
         out[60] = starDensity
         out[61] = starBrightness
-        out[62] = aurora == nil ? 0 : 1
+        out[62] = aurora == nil || apart ? 0 : 1
         out[63] = allAround ? 1 : 0
         out[56] = nebula
         out[57] = nebulaScale
@@ -52,6 +54,18 @@ public final class NightSky: Feature {
     }
 
     public func encode(_ slot: FeatureSlot, _ context: FeatureContext) {
+        if slot == .offscreen {
+            let small = context.target("aurora", format: .rgba16Float, scale: auroraScale)
+            let pipeline = context.pipeline(vertex: "fx_screen_vertex", fragment: "fx_aurora_fragment", blend: .opaque, depthTest: false, depthWrite: false)
+            context.draw(pipeline, into: small, clear: SIMD4<Float>(0, 0, 0, 0), vertexCount: 3, instanceCount: 1, bytes: [block(context, rows.load())], states: [], textures: [])
+            return
+        }
+        if slot == .blended {
+            let small = context.target("aurora", format: .rgba16Float, scale: auroraScale)
+            let pipeline = context.pipeline(vertex: "fx_screen_vertex", fragment: "fx_aurora_over", blend: .additive, depthTest: true, depthWrite: false)
+            context.draw(pipeline, vertexCount: 3, instanceCount: 1, bytes: [block(context, rows.load())], states: [], textures: [small])
+            return
+        }
         let pipeline = context.pipeline(vertex: "fx_screen_vertex", fragment: "fx_sky_fragment", blend: .additive, depthTest: true, depthWrite: false)
         context.draw(pipeline, vertexCount: 3, instanceCount: 1, bytes: [block(context, rows.load())], states: [])
     }

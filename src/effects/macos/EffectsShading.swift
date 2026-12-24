@@ -859,10 +859,37 @@ enum EffectsShading {
     fragment float4 fx_sky_fragment(FxScreen in [[stage_in]], constant Frame &F [[buffer(1)]], constant FxBlock &A [[buffer(3)]]) {
         return float4(fxNightSky(F, A, viewRay(F, in.ndc)), 0.0);
     }
+
+    fragment float4 fx_aurora_fragment(FxScreen in [[stage_in]], constant Frame &F [[buffer(1)]], constant FxBlock &A [[buffer(3)]]) {
+        return float4(fxAurora(A, F.eye.xyz, viewRay(F, in.ndc), F.eye.w), 1.0);
+    }
+
+    fragment float4 fx_aurora_over(FxScreen in [[stage_in]], texture2d<float> small [[texture(7)]]) {
+        constexpr sampler even(filter::linear, address::clamp_to_edge);
+        float2 at = float2(in.ndc.x * 0.5 + 0.5, 0.5 - in.ndc.y * 0.5);
+        float2 texel = 0.5 / float2(float(small.get_width()), float(small.get_height()));
+        float3 c = small.sample(even, at + texel).rgb + small.sample(even, at - texel).rgb;
+        c += small.sample(even, at + float2(texel.x, -texel.y)).rgb + small.sample(even, at + float2(-texel.x, texel.y)).rgb;
+        return float4(c * 0.25, 0.0);
+    }
     """
 
     static let skyGLSL = """
     #ifdef FRAGMENT_STAGE
+    uniform sampler2D featureTexture0;
+
+    void fx_aurora_fragment() {
+        result = vec4(fxAurora(F.eye.xyz, viewRay(fxNdc), F.eye.w), 1.0);
+    }
+
+    void fx_aurora_over() {
+        vec2 at = fxNdc * 0.5 + 0.5;
+        vec2 texel = 0.5 / vec2(textureSize(featureTexture0, 0));
+        vec3 c = texture(featureTexture0, at + texel).rgb + texture(featureTexture0, at - texel).rgb;
+        c += texture(featureTexture0, at + vec2(texel.x, -texel.y)).rgb + texture(featureTexture0, at + vec2(-texel.x, texel.y)).rgb;
+        result = vec4(c * 0.25, 0.0);
+    }
+
     void fx_sky_fragment() {
         result = vec4(fxNightSky(viewRay(fxNdc)), 0.0);
     }

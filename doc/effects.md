@@ -65,6 +65,8 @@ In `Lettering`, `Style.flame` sets words on fire: tongues of that height (in scr
 
 Features in the `.sky` slot (night skies, auroras, `Skyfall`) are also drawn in the water's reflection.
 
+An aurora is costly to draw. `NightSky.auroraScale` below 1 draws it into a smaller picture (0.25 is a sixteenth of the work) and blends that over the sky; it is then left out of the water's reflection.
+
 `Atmosphere.tint` colours the sun, the sky and the light they give; a pale blue makes moonlight.
 
 ## Particle systems

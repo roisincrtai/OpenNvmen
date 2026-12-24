@@ -33,7 +33,7 @@ struct Aurora {
     Vec3 low{0.2f, 1.0f, 0.3f};
     Vec3 high{0.85f, 0.08f, 0.2f};
     Vec3 fringe{0.62f, 0.16f, 0.85f};
-    int steps = 110;
+    int steps = 84;
     std::uint32_t seed = 1;
 };
 

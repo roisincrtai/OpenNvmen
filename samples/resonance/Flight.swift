@@ -69,6 +69,7 @@ final class Flight {
         curtains.brightness = 0.2
         curtains.heading = 0.5
         sky = NightSky(aurora: curtains, starDensity: 1, starBrightness: 1)
+        sky.auroraScale = 0.25
         var recipe = numen.procedural.TerrainRecipe()
         recipe.seed = 7
         recipe.resolution = 641
