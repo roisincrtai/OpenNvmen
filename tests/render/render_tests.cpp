@@ -134,6 +134,15 @@ void meshes() {
     }
     check(tilesValid && tileTriangles == t.triangleCount(), "terrain tiles cover the same triangles as one terrain mesh");
     check(near(tiles[5].vertex(0).position, tiles[4].vertex(8).position), "neighbouring tiles share their edge");
+    std::vector<MeshData> coarse = terrainTiles(field, normalize(Vec3{1, 1, 0}), 4, 4, 5);
+    bool coarseValid = coarse.size() == 16;
+    for (std::size_t i = 0; i < coarse.size() && coarseValid; ++i) {
+        coarseValid = indicesValid(coarse[i]) && coarse[i].triangleCount() == 4u * 4u * 2u && near(coarse[i].bounds.lower.x, tiles[i].bounds.lower.x) &&
+                      near(coarse[i].bounds.upper.x, tiles[i].bounds.upper.x) && near(coarse[i].bounds.upper.z, tiles[i].bounds.upper.z);
+    }
+    check(coarseValid, "coarser terrain tiles cover the same ground with fewer triangles");
+    check(near(coarse[0].vertex(0).position + Vec3{0, 5, 0}, tiles[0].vertex(0).position) && near(coarse[0].vertex(6).position, tiles[0].vertex(0).position),
+          "a skirt hangs from the edge of a terrain tile");
     MeshData w = water(&field, 10, {0, 0}, {800, 800}, 16, 16, normalize(Vec3{1, 1, 0}));
     Vertex centre = w.vertex(8 * 17 + 8);
     check(near(centre.depth, 10 - field.sample({0, 0}), 1e-3f) && near(centre.position.y, 10), "a water vertex knows the depth beneath it");

@@ -1,4 +1,5 @@
 import Foundation
+import simd
 import NumenEffects
 import NumenHost
 import NumenProcedural
@@ -53,6 +54,7 @@ final class Flight {
     private let field: numen.procedural.Heightfield
     private var valley = Leg(), summit = Leg(), night = Leg(), ridge = Leg(), day = Leg(), meadow = Leg(), desert = Leg(), autumn = Leg()
     private var near: [Mesh] = []
+    private var tiles: [(levels: [Mesh], low: SIMD2<Float>, high: SIMD2<Float>)] = []
     private var distant: [Mesh] = []
     private var looks: [Look: (palette: numen.render.TerrainPalette, textures: SurfaceTextures)] = [:]
     private enum Look: CaseIterable { case winter, green, gold, desert, night }
@@ -225,8 +227,13 @@ final class Flight {
         look.palette.detailScale = 0.05
         look.palette.layerFade = 5000
         look.palette.macro = 0.5
-        for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 10) {
-            near.append(scene.add(tile, material: look))
+        for (level, step) in [Int32(1), 2, 4].enumerated() {
+            for (k, tile) in numen.render.terrainTiles(field, v3(0, 1, 0), 16, step, level == 0 ? 30 : 60).enumerated() {
+                let mesh = scene.add(tile, material: look)
+                near.append(mesh)
+                if level == 0 { tiles.append(([], SIMD2(tile.bounds.lower.x, tile.bounds.lower.z), SIMD2(tile.bounds.upper.x, tile.bounds.upper.z))) }
+                tiles[k].levels.append(mesh)
+            }
         }
         for kind in Look.allCases {
             near[0].material.palette = Self.palette(kind, look.palette)
@@ -463,6 +470,11 @@ final class Flight {
         if lit != here { enter(here) }
         let dawn = here == .Dawn, leg = dawn ? summit : here == .Night ? night : here == .Ridge ? ridge : here == .Day ? day : here == .Meadow ? meadow : here == .Desert ? desert : here == .Autumn ? autumn : valley, d = leg.travelled(clock)
         place = leg.at(d)
+        for tile in tiles {
+            let away = simd_length(simd_max(simd_max(tile.low - SIMD2(place.x, place.z), SIMD2(place.x, place.z) - tile.high), SIMD2(repeating: 0)))
+            let level = away < 1900 ? 0 : away < 4600 ? 1 : 2
+            for (k, mesh) in tile.levels.enumerated() where mesh.visible != (k == level) { mesh.visible = k == level }
+        }
         yaw = leg.heading(d)
         let turning = (leg.heading(d + 160) - leg.heading(d - 160)).remainder(dividingBy: 2 * .pi)
         bank = min(max(turning * 1.1, -0.42), 0.42)

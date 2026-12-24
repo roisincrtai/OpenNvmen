@@ -342,7 +342,10 @@ MeshData terrain(const procedural::Heightfield &field, Vec3 towardSun) {
     return mesh;
 }
 
-std::vector<MeshData> terrainTiles(const procedural::Heightfield &field, Vec3 towardSun, int tiles) {
+std::vector<MeshData> terrainTiles(const procedural::Heightfield &field, Vec3 towardSun, int tiles) { return terrainTiles(field, towardSun, tiles, 1, 0); }
+
+std::vector<MeshData> terrainTiles(const procedural::Heightfield &field, Vec3 towardSun, int tiles, int step, float skirt) {
+    step = std::max(step, 1);
     tiles = std::clamp(tiles, 1, std::max(std::min(field.columns, field.rows) - 1, 1));
     auto light = procedural::sunVisibility(field, towardSun);
     auto open = procedural::occlusion(field, field.spacing * 24);
@@ -353,12 +356,15 @@ std::vector<MeshData> terrainTiles(const procedural::Heightfield &field, Vec3 to
             int c0 = edge(field.columns, tiles, tc), c1 = edge(field.columns, tiles, tc + 1);
             int r0 = edge(field.rows, tiles, tr), r1 = edge(field.rows, tiles, tr + 1);
             MeshData mesh;
-            mesh.vertices.reserve(static_cast<std::size_t>((c1 - c0 + 1) * (r1 - r0 + 1)) * kVertexFloats);
-            for (int r = r0; r <= r1; ++r)
-                for (int c = c0; c <= c1; ++c) {
+            const int across = (c1 - c0 + step - 1) / step, down = (r1 - r0 + step - 1) / step, rim = skirt > 0 ? 1 : 0;
+            mesh.vertices.reserve(static_cast<std::size_t>((across + 1 + rim * 2) * (down + 1 + rim * 2)) * kVertexFloats);
+            for (int b = -rim; b <= down + rim; ++b)
+                for (int a = -rim; a <= across + rim; ++a) {
+                    const int c = std::clamp(c0 + a * step, c0, c1), r = std::clamp(r0 + b * step, r0, r1);
                     std::size_t i = static_cast<std::size_t>(r) * static_cast<std::size_t>(field.columns) + static_cast<std::size_t>(c);
                     Vertex v;
                     v.position = field.position(c, r);
+                    if (a < 0 || b < 0 || a > across || b > down) v.position.y -= skirt;
                     v.normal = field.normal(c, r);
                     v.albedo = {1, 1, 1};
                     v.roughness = 0.85f;
@@ -366,7 +372,7 @@ std::vector<MeshData> terrainTiles(const procedural::Heightfield &field, Vec3 to
                     v.occlusion = open[i];
                     mesh.add(v);
                 }
-            stitch(mesh, c1 - c0, r1 - r0);
+            stitch(mesh, across + rim * 2, down + rim * 2);
             out.push_back(std::move(mesh));
         }
     return out;
