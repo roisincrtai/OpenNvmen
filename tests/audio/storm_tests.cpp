@@ -1,5 +1,6 @@
 #include "../check.hpp"
 #include "../programs/driver.hpp"
+#include "../programs/image.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -8,6 +9,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <optional>
 #include <spawn.h>
 #include <string>
@@ -175,6 +177,31 @@ int main(int argc, char **argv) {
         check(number(shown.out, "frames").value_or(0) >= 30, "the storm draws frames: " + shown.out);
         check(shown.out.find("\"paused\":false") != std::string::npos, "the storm plays from the start");
         numen::testing::programs::keepPicture(numen, session, "storm", "metal");
+        const std::string shotPath = (std::filesystem::temp_directory_path() / (session + "-ground.png")).string();
+        const Ran shot = ask({"screenshot", shotPath});
+        const auto picture = numen::testing::programs::loadPNG(shotPath);
+        std::filesystem::remove(shotPath);
+        check(shot.status == 0 && !picture.empty(), "the storm can be photographed: " + shot.out);
+        if (!picture.empty()) {
+            auto luma = [&](long x, long y) {
+                const std::uint8_t *p = picture.at(x, y);
+                return 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+            };
+            const long top = picture.height * 82 / 100, bottom = picture.height * 97 / 100;
+            double sum = 0, detail = 0;
+            long count = 0;
+            for (long y = top; y < bottom - 1; ++y)
+                for (long x = 0; x + 1 < picture.width; ++x) {
+                    const double l = luma(x, y);
+                    sum += l;
+                    detail += std::fabs(luma(x + 1, y) - l) + std::fabs(luma(x, y + 1) - l);
+                    ++count;
+                }
+            const double mean = count ? sum / count : 0, texture = count ? detail / count : 0;
+            std::printf("near ground: mean %.1f, detail %.2f\n", mean, texture);
+            check(mean > 10 && mean < 170, "the near ground is neither black nor washed out under the storm: " + std::to_string(mean));
+            check(texture > 2.0, "the near ground shows grass and texture, not a smear: " + std::to_string(texture));
+        }
         const Ran audio = ask({"audio", "status"});
         check(audio.out.find("\"running\":true") != std::string::npos && audio.out.find("\"output\":0") != std::string::npos,
               "the audio runs silent: " + audio.out);
