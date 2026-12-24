@@ -122,13 +122,15 @@ struct Sheet {
     var atlas: Atlas
     let unit: Float
     var missing = 0
+    var relief: [Int32: Float] = [:]
 
     init(_ width: Int32, _ height: Int32, unit: Float) {
         atlas = Atlas(width, height, 2)
         self.unit = unit
     }
 
-    mutating func frame(_ w: Float, _ h: Float, extrude: Bool = false, density: Float = 0, _ draw: (inout Drawing) -> Void) -> Int32 {
+    mutating func frame(_ w: Float, _ h: Float, extrude: Bool = false, density: Float = 0, relief: Float = 1, finish: ((V2, Rgba) -> Rgba)? = nil,
+                        _ draw: (inout Drawing) -> Void) -> Int32 {
         let scale = density > 0 ? density : unit
         let index = atlas.add(Int32((w * scale).rounded(.up)), Int32((h * scale).rounded(.up)))
         if index < 0 {
@@ -139,6 +141,8 @@ struct Sheet {
         d.origin = v(0, h)
         draw(&d)
         atlas.paint(index, scale, d)
+        if let finish { texture(index, scale, finish) }
+        if relief != 1 { self.relief[index] = relief }
         if extrude { atlas.extrude(index) }
         return index
     }

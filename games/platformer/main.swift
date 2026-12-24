@@ -35,22 +35,30 @@ let canvas = Canvas(step: Double(step))
 let done = painted.get
 var spriteSheet = done.sprites ?? SpriteArt(sheet: Sheet(16, 16, unit: 1))
 let spriteTexture = canvas.texture(spriteSheet.sheet.atlas)
+spriteSheet.sheet.makeNormals(detail: 2.5)
+let spriteNormals = canvas.texture(spriteSheet.sheet.atlas)
 spriteSheet.sheet.atlas.dropImage()
 let art = spriteSheet
 var themeTextures: [Int] = []
+var themeNormals: [Int] = []
 var themeSheets: [ThemeArt] = []
 for k in 0..<4 {
     var a = done.themes[k] ?? ThemeArt(sheet: Sheet(16, 16, unit: 1))
     themeTextures.append(canvas.texture(a.sheet.atlas))
+    a.sheet.makeNormals(detail: 3)
+    themeNormals.append(canvas.texture(a.sheet.atlas))
     a.sheet.atlas.dropImage()
     themeSheets.append(a)
 }
 let scenes = themeSheets
 var sceneryTextures: [Int] = []
+var sceneryNormals: [Int] = []
 var scenerySheets: [SceneryArt] = []
 for k in 0..<4 {
     var a = done.sceneries[k] ?? SceneryArt(sheet: Sheet(16, 16, unit: 1))
     sceneryTextures.append(canvas.texture(a.sheet.atlas))
+    a.sheet.makeNormals(detail: 2)
+    sceneryNormals.append(canvas.texture(a.sheet.atlas))
     a.sheet.atlas.dropImage()
     scenerySheets.append(a)
 }
@@ -62,7 +70,7 @@ let mapArt = mapSheet
 painted.set { $0 = Painted() }
 
 let game = Game()
-let renderer = Renderer(canvas, sprites: spriteTexture, themes: themeTextures, sceneries: sceneryTextures, map: mapTexture)
+let renderer = Renderer(canvas, sprites: spriteTexture, themes: themeTextures, sceneries: sceneryTextures, map: mapTexture, normals: (spriteNormals, themeNormals, sceneryNormals))
 let audio = Audio()
 
 canvas.clear = (0.02, 0.02, 0.04)

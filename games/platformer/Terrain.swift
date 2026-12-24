@@ -575,17 +575,17 @@ func paintThemeArt(_ theme: Theme) -> ThemeArt {
     var art = ThemeArt(sheet: Sheet(2048, 2048, unit: 128))
     for variant in 0..<2 {
         for mask in 0..<16 {
-            art.tiles[variant].append(art.sheet.frame(1, 1, extrude: true) { d in paintTile(&d, theme, mask, variant) })
+            art.tiles[variant].append(art.sheet.frame(1, 1, extrude: true, relief: 0, finish: { p, c in surface(theme, .tile, p, c, 71) }) { d in paintTile(&d, theme, mask, variant) })
         }
     }
-    art.plank = art.sheet.frame(1, 0.5, extrude: true) { d in paintPlank(&d, theme) }
+    art.plank = art.sheet.frame(1, 0.5, extrude: true, relief: 0.3, finish: { p, c in woodGrain(Field(size: v(1, 0.5), wrapX: true), p, c, 73) }) { d in paintPlank(&d, theme) }
     if theme == .stream {
-        art.hazard = [art.sheet.frame(1, 1, extrude: true) { d in paintHazard(&d, theme, 0) }]
-        art.hazardTop = (0..<4).map { i in art.sheet.frame(1, 1, extrude: true) { d in paintWaterTop(&d, i) } }
+        art.hazard = [art.sheet.frame(1, 1, extrude: true, relief: 0, finish: { p, c in ripples(.tile, p, c, 75) }) { d in paintHazard(&d, theme, 0) }]
+        art.hazardTop = (0..<4).map { i in art.sheet.frame(1, 1, extrude: true, relief: 0, finish: { p, c in ripples(Field(size: v(1, 1), wrapX: true), v(p.x, p.y + Float(i) * 0.05), c, 75) }) { d in paintWaterTop(&d, i) } }
     } else {
         art.hazard = [art.sheet.frame(1, 1) { d in paintHazard(&d, theme, 0) }]
     }
-    art.mover = art.sheet.frame(3, 0.6) { d in paintMover(&d, theme) }
+    art.mover = art.sheet.frame(3, 0.6, relief: 0.6, finish: { p, c in woodGrain(.free, p, c, 77) }) { d in paintMover(&d, theme) }
     for kind in 0..<4 {
         let size = theme == .cave && kind == 0 ? v(1, 1) : v(1, 1)
         art.decor.append(art.sheet.frame(size.x, size.y) { d in paintDecor(&d, theme, kind) })
@@ -599,10 +599,10 @@ func paintThemeArt(_ theme: Theme) -> ThemeArt {
     case .ruin: backSizes = [v(1.4, 6), v(3.0, 5)]
     }
     for (kind, size) in backSizes.enumerated() {
-        art.backs.append(art.sheet.frame(size.x, size.y, density: 80) { d in paintBack(&d, theme, kind, size) })
+        art.backs.append(art.sheet.frame(size.x, size.y, density: 80, finish: { p, c in backTexture(theme, kind, p, c) }) { d in paintBack(&d, theme, kind, size) })
         art.backSize.append(size)
     }
-    art.goal = art.sheet.frame(3, 4.2, density: 100) { d in paintGoal(&d, theme) }
+    art.goal = art.sheet.frame(3, 4.2, density: 100, relief: 0.6, finish: { p, c in theme == .forest ? c : surface(theme, .free, p, c, 79) }) { d in paintGoal(&d, theme) }
     art.goalSize = v(3, 4.2)
     art.gate = art.sheet.frame(1, 1, extrude: true) { d in
         for i in 0..<4 {
@@ -612,14 +612,14 @@ func paintThemeArt(_ theme: Theme) -> ThemeArt {
         d.rect(v(0, 0.45), v(1, 0.55), 0.01, Paint(hex(0x3a3a40)))
         d.speckle(v(0, 0), v(1, 1), 300, 0.008, alpha(hex(0x8a4a2a), 0.6), 4950)
     }
-    art.block = art.sheet.frame(1, 1) { d in
+    art.block = art.sheet.frame(1, 1, relief: 0.5, finish: { p, c in weathered(.free, p, c, 81) }) { d in
         d.rect(v(0.02, 0.0), v(0.98, 0.98), 0.04, d.gradient(hex(0x9a9690), hex(0x4e4a46), v(0, 1), v(0, 0)))
         d.speckle(v(0.02, 0), v(0.98, 0.98), 400, 0.01, alpha(hex(0x3a3632), 0.6), 4951)
         d.rect(v(0.06, 0.88), v(0.94, 0.95), 0.02, Paint(alpha(white, 0.15)))
         d.path([v(0.3, 0.98), v(0.36, 0.6), v(0.28, 0.3)], 0.008, Paint(alpha(black, 0.5)))
         d.soft(v(0.7, 0.9), v(0.2, 0.08), 0, alpha(hex(0x3e5a2a), 0.7), layers: 3)
     }
-    art.stalactite = art.sheet.frame(0.6, 1.2) { d in
+    art.stalactite = art.sheet.frame(0.6, 1.2, finish: { p, c in limestone(.free, p, c, 83) }) { d in
         d.shape([v(0.04, 1.2), v(0.56, 1.2), v(0.36, 0.5), v(0.31, 0.0), v(0.26, 0.5)], d.gradient(hex(0xd8ccb0), hex(0x6a6052), v(0.1, 0), v(0.5, 0)))
         d.path([v(0.22, 1.15), v(0.29, 0.3)], 0.01, Paint(alpha(white, 0.4)))
         d.circle(v(0.31, 0.02), 0.025, Paint(alpha(hex(0xdaf0ff), 0.9)))

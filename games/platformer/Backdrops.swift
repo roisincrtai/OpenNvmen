@@ -413,7 +413,8 @@ struct SceneryArt {
 func paintScenery(_ theme: Theme) -> SceneryArt {
     var art = SceneryArt(sheet: Sheet(2048, 2560, unit: 32))
     for (i, spec) in stripSpecs[theme.rawValue].enumerated() {
-        art.strips.append(art.sheet.frame(spec.size.x, spec.size.y, extrude: true, density: spec.density) { d in paintStrip(&d, theme, i, spec.size) })
+        art.strips.append(art.sheet.frame(spec.size.x, spec.size.y, extrude: true, density: spec.density, relief: 0,
+                                          finish: { p, c in brushed(.strip(spec.size), p, c, UInt32(90 + i), strength: 0.22) }) { d in paintStrip(&d, theme, i, spec.size) })
     }
     if art.sheet.missing > 0 { note("platformer: \(art.sheet.missing) strips did not fit the \(theme) scenery") }
     return art

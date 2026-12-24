@@ -42,6 +42,10 @@ final class Renderer {
     let spriteTexture: Int
     let themeTextures: [Int]
     let sceneryTextures: [Int]
+    let spriteNormals: Int
+    let themeNormals: [Int]
+    let sceneryNormals: [Int]
+    let mask: ShadowMask
     let sky: CanvasLayer
     let farGlow: CanvasLayer
     let strips: [CanvasLayer]
@@ -62,11 +66,15 @@ final class Renderer {
     var endCamera = Camera2D()
     var width: Float = 16
 
-    init(_ canvas: Canvas, sprites: Int, themes: [Int], sceneries: [Int], map mapTexture: Int) {
+    init(_ canvas: Canvas, sprites: Int, themes: [Int], sceneries: [Int], map mapTexture: Int, normals: (Int, [Int], [Int])) {
         self.canvas = canvas
         spriteTexture = sprites
         themeTextures = themes
         sceneryTextures = sceneries
+        spriteNormals = normals.0
+        themeNormals = normals.1
+        sceneryNormals = normals.2
+        mask = ShadowMask(canvas)
         sky = canvas.layer(sprites)
         farGlow = canvas.layer(sprites, blend: .additive)
         strips = (0..<4).map { _ in canvas.layer(sceneries[0]) }
@@ -119,19 +127,58 @@ final class Renderer {
         return 0.82 + 0.08 * sin(t * 13 + k * 1.7) + 0.05 * sin(t * 31 + k * 4.1) + 0.1 * noise1(t * 9 + k * 7, 91)
     }
 
-    func lit(_ p: V2, _ base: Rgba) -> Rgba {
-        var r = base.r, g = base.g, b = base.b
-        for lamp in lamps {
-            let dx = p.x - lamp.position.x, dy = p.y - lamp.position.y
-            let d2 = dx * dx + dy * dy
-            guard d2 < lamp.radius * lamp.radius else { continue }
-            let f = 1 - d2.squareRoot() / lamp.radius
-            let k = lamp.strength * f * f
-            r += lamp.colour.r * k
-            g += lamp.colour.g * k
-            b += lamp.colour.b * k
+    func lit(_ p: V2, _ base: Rgba) -> Rgba { base }
+
+    func flyPosition(_ f: Firefly, _ t: Float) -> V2 {
+        v(f.base.x + sin(t * f.speed + f.phase) * 1.6 + sin(t * f.speed * 2.3) * 0.4, f.base.y + sin(t * f.speed * 1.4 + f.phase * 2) * 0.8)
+    }
+
+    func shaftMotes(_ x: Float, _ top: Float, _ length: Float, _ rotation: Float, _ width: Float, _ seed: UInt32, _ colour: Rgba, _ strength: Float) {
+        let t = game.clock
+        let along = v(sin(rotation), -cos(rotation)), across = v(cos(rotation), sin(rotation))
+        for i in 0..<18 {
+            let h = mixHash(seed, UInt32(i))
+            let u = Float(h % 1000) / 1000, w = Float((h >> 10) % 1000) / 1000 - 0.5
+            let speed = 0.05 + Float((h >> 20) % 100) / 1000
+            let s = (u + t * speed / length).truncatingRemainder(dividingBy: 1)
+            let sway = sin(t * (0.4 + u) + Float(i)) * 0.12
+            let p = add(v(x, top), add(mul(along, s * length), mul(across, w * width * 0.8 + sway)))
+            let edge = 1 - abs(w) * 2
+            let twinkle = 0.5 + 0.5 * sin(t * (1.3 + u * 2) + Float(i) * 2.1)
+            let fade = smooth(s * 6) * smooth((1 - s) * 3)
+            let k = strength * edge * fade * twinkle
+            guard k > 0.02 else { continue }
+            put(shafts, sprite(art.mote, p, v(0.09, 0.09), pivot: v(0.5, 0.5), colour: alpha(colour, k)))
         }
-        return Rgba(r: min(r, 1), g: min(g, 1), b: min(b, 1), a: base.a)
+    }
+
+    func light(_ theme: Theme, _ camera: Camera2D, _ aspect: Float, level: Bool) {
+        let c = camera.centre
+        let (ambient, sun) = skyLight(theme, c, far: false)
+        let near = lamps.sorted { len(sub($0.position, c)) < len(sub($1.position, c)) }.prefix(CanvasLayer.maximumLights - 1)
+        let lights = [sun] + near.map { lamp in
+            pointLight(lamp.position, lamp.colour, height: lamp.radius * 0.16, radius: lamp.radius, flat: lamp.strength * 0.8, distance: lamp.radius * 0.2, size: 0.3)
+        }
+        if level { mask.update(game) }
+        let shadows = level ? mask.shadows : nil
+        for layer in [back, ground, actors, dust, water] {
+            layer.ambient = ambient
+            layer.lights = lights
+            layer.shadows = shadows
+        }
+        back.ambient = (ambient.0 * 0.88, ambient.1 * 0.88, ambient.2 * 0.9)
+        back.normals = themeNormals[theme.rawValue]
+        ground.normals = themeNormals[theme.rawValue]
+        water.normals = themeNormals[theme.rawValue]
+        actors.normals = spriteNormals
+        dust.normals = spriteNormals
+        let (farAmbient, farSun) = skyLight(theme, c, far: true)
+        for layer in strips + [front] {
+            layer.normals = sceneryNormals[theme.rawValue]
+            layer.ambient = farAmbient
+            layer.lights = [farSun]
+            layer.shadows = nil
+        }
     }
 
     func floorBelow(_ x: Float, _ y: Float) -> Float {
@@ -194,9 +241,18 @@ final class Renderer {
                 lamps.append(Lamp(position: v(p.x, p.y + 0.4), colour: hex(0x6ab0e0), radius: 3.6, strength: 0.45))
             }
         }
+        for (k, f) in game.flies.enumerated() {
+            let p = flyPosition(f, t)
+            guard p.x > low.x - 2 && p.x < high.x + 2 && p.y > low.y - 1 && p.y < high.y + 1 else { continue }
+            let blinkOn = max(0, sin(t * (0.8 + f.speed) + Float(k) * 1.7))
+            guard blinkOn > 0.2 else { continue }
+            let colour: Rgba = theme == .forest ? hex(0xd8ff80) : (theme == .cave ? hex(0x7ad0ff) : hex(0xffd890))
+            lamps.append(Lamp(position: p, colour: colour, radius: 1.8, strength: 0.5 * blinkOn))
+        }
         if abs(game.goal.x - camera.centre.x) < 22 {
             lamps.append(Lamp(position: v(game.goal.x, game.goal.y + 1.8), colour: look.glow, radius: 4.5, strength: 0.4))
         }
+        light(theme, camera, aspect, level: true)
         drawSky(aspect, theme, camera)
         drawStrips(aspect, theme, camera)
         drawShafts(aspect, theme, camera)
@@ -289,12 +345,16 @@ final class Renderer {
             switch theme {
             case .forest:
                 put(shafts, sprite(art.beam, v(x, high.y + 1), v(2.6, 15), pivot: v(0.5, 1), rotation: 0.42, colour: alpha(hex(0xffb070), 0.13 * breathe)))
+                shaftMotes(x, high.y + 1, 15, 0.42, 2.6, h, hex(0xffd8a0), 0.8 * breathe)
             case .cave where h % 3 == 0:
                 put(shafts, sprite(art.beam, v(x, high.y + 0.5), v(1.6, 13), pivot: v(0.5, 1), rotation: 0.06, colour: alpha(hex(0xa8d4f0), 0.1 * breathe)))
+                shaftMotes(x, high.y + 0.5, 13, 0.06, 1.6, h, hex(0xd8ecff), 0.6 * breathe)
             case .stream where h % 2 == 0:
                 put(shafts, sprite(art.beam, v(x, high.y + 1), v(3.2, 15), pivot: v(0.5, 1), rotation: -0.3, colour: alpha(hex(0xfff6e0), 0.08 * breathe)))
+                shaftMotes(x, high.y + 1, 15, -0.3, 3.2, h, hex(0xfff6e0), 0.6 * breathe)
             case .ruin where h % 3 == 1:
                 put(shafts, sprite(art.beam, v(x, high.y + 1), v(2.4, 15), pivot: v(0.5, 1), rotation: 0.25, colour: alpha(hex(0x9ab0e0), 0.06 * breathe)))
+                shaftMotes(x, high.y + 1, 15, 0.25, 2.4, h, hex(0xc8d4f0), 0.45 * breathe)
             default:
                 break
             }
@@ -512,7 +572,7 @@ final class Renderer {
             warmth += max(0, 1 - d / lamp.radius) * lamp.strength
         }
         if warmth > 0.05 && !blink {
-            put(glow, sprite(frame, at, size, pivot: v(0.5, 0), rotation: rotation, flip: !h.facingRight, colour: alpha(look.rim, min(0.4, warmth * 0.3))))
+            put(glow, sprite(frame, at, size, pivot: v(0.5, 0), rotation: rotation, flip: !h.facingRight, colour: alpha(look.rim, min(0.2, warmth * 0.15))))
         }
         if game.wading {
             put(water, sprite(scenes[theme.rawValue].hazardTop.first ?? art.dot, v(p.x - 0.8, floor(p.y) + 0.0), v(1.6, 0.6), pivot: v(0, 0), colour: alpha(white, 0.5)))
@@ -525,7 +585,7 @@ final class Renderer {
             let f = flicker(i, t)
             let flame = art.flames[(Int(t * 15) + i * 3) % art.flames.count]
             let base = v(p.x, p.y + 0.42)
-            put(glow, sprite(art.glow, v(base.x, base.y + 0.3), v(9 * f, 9 * f), pivot: v(0.5, 0.5), colour: alpha(look.rim, 0.22 * f)))
+            put(glow, sprite(art.glow, v(base.x, base.y + 0.3), v(9 * f, 9 * f), pivot: v(0.5, 0.5), colour: alpha(look.rim, 0.12 * f)))
             put(glow, sprite(art.glow, v(base.x, base.y + 0.3), v(2.2 * f, 2.6 * f), pivot: v(0.5, 0.5), colour: alpha(hex(0xffc070), 0.55 * f)))
             put(glow, sprite(flame, base, v(0.5 * f, 0.95 * f), pivot: v(0.5, 0.05), rotation: sin(t * 3 + Float(i)) * 0.08, colour: alpha(white, 0.95)))
             put(glow, sprite(flame, base, v(0.3, 0.55 * f), pivot: v(0.5, 0.05), colour: alpha(hex(0xfff0d0), 0.8)))
@@ -553,7 +613,7 @@ final class Renderer {
             }
         }
         for (k, f) in game.flies.enumerated() {
-            let p = v(f.base.x + sin(t * f.speed + f.phase) * 1.6 + sin(t * f.speed * 2.3) * 0.4, f.base.y + sin(t * f.speed * 1.4 + f.phase * 2) * 0.8)
+            let p = flyPosition(f, t)
             guard p.x > low.x - 1 && p.x < high.x + 1 && p.y > low.y && p.y < high.y else { continue }
             let blinkOn = max(0, sin(t * (0.8 + f.speed) + Float(k) * 1.7))
             let colour: Rgba = theme == .forest ? hex(0xd8ff80) : (theme == .cave ? hex(0x7ad0ff) : hex(0xffd890))
@@ -593,6 +653,7 @@ final class Renderer {
         let look = looks[0]
         let camera = endCamera
         lamps = []
+        light(theme, camera, aspect, level: false)
         use(theme)
         for layer in strips { layer.texture = sceneryTextures[0] }
         front.texture = sceneryTextures[0]

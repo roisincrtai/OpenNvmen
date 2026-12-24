@@ -1,0 +1,5 @@
+module PlatformerPixels {
+    header "pixels.hpp"
+    requires cplusplus
+    export *
+}

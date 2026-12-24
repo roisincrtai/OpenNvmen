@@ -1357,7 +1357,8 @@ final class Game {
                 if d.y <= d.floor + 0.02 {
                     if abs(d.x - camera.centre.x) < 14 {
                         play("drip", at: v(d.x, d.floor), volume: 0.6, pitch: 0.85 + Float(mixHash(UInt32(d.x * 10), UInt32(clock * 10)) % 40) / 100)
-                        burst(v(d.x, d.floor + 0.05), alpha(hex(0xc8e4f0), 0.8), count: 5, speed: 1.2, frame: art.drop, life: 0.35, size: 0.1, gravity: 12, up: 1.6)
+                        burst(v(d.x, d.floor + 0.05), alpha(hex(0xc8e4f0), 0.8), count: 7, speed: 1.3, frame: art.drop, life: 0.4, size: 0.09, gravity: 12, up: 1.8)
+                        burst(v(d.x, d.floor + 0.04), alpha(hex(0xd8ecf4), 0.25), count: 2, speed: 0.3, frame: art.smoke, life: 0.8, size: 0.35, gravity: 0, up: 0.2, drag: 3)
                     }
                     d.y = d.top
                     d.speed = 0
@@ -1399,6 +1400,7 @@ final class Game {
                 p.endColour = alpha(hex(0xffd8a0), 0.6)
                 lights.emit(p)
             }
+            pollen(low, high, hex(0xf0e0a0))
         case .cave:
             if rng.next() < 0.06 {
                 var p = numen.render.Particle()
@@ -1423,10 +1425,35 @@ final class Game {
                 p.drag = 1.5
                 p.gravity = 1
                 p.frame = art.smoke
-                p.colour = alpha(white, 0.35)
-                p.endColour = alpha(white, 0)
-                lights.emit(p)
+                p.colour = alpha(hex(0xe8f2f6), 0.3)
+                p.endColour = alpha(hex(0xe8f2f6), 0)
+                dust.emit(p)
+                var spray = numen.render.Particle()
+                spray.position = v(top.x + rng.range(-0.45, 0.45), top.y - length + 0.15)
+                spray.velocity = v(rng.range(-2.6, 2.6), rng.range(1.5, 4.2))
+                spray.life = rng.range(0.4, 0.8)
+                spray.size = rng.range(0.06, 0.12)
+                spray.endSize = 0.03
+                spray.gravity = 11
+                spray.frame = art.drop
+                spray.colour = alpha(hex(0xf0f8ff), 0.85)
+                spray.endColour = alpha(hex(0xf0f8ff), 0)
+                dust.emit(spray)
+                if rng.next() < 0.25 {
+                    var veil = numen.render.Particle()
+                    veil.position = v(top.x + rng.range(-1.2, 1.2), top.y - length + rng.range(0.4, 1.8))
+                    veil.velocity = v(rng.range(-0.3, 0.3), rng.range(0.1, 0.4))
+                    veil.life = 3.5
+                    veil.size = rng.range(1.0, 1.6)
+                    veil.endSize = veil.size * 1.8
+                    veil.drag = 0.8
+                    veil.frame = art.smoke
+                    veil.colour = alpha(hex(0xdce8ee), 0.12)
+                    veil.endColour = alpha(hex(0xdce8ee), 0)
+                    dust.emit(veil)
+                }
             }
+            pollen(low, high, hex(0xf8f0c8))
             if rng.next() < 0.3 {
                 let x = rng.range(low.x, high.x)
                 if cell(Int(x), 2) == .rapids && cell(Int(x), 3) != .rapids {
@@ -1444,6 +1471,22 @@ final class Game {
                 }
             }
         case .ruin:
+            break
+        }
+        if rng.next() < 0.04 && theme == .ruin {
+            var p = numen.render.Particle()
+            p.position = v(rng.range(low.x, high.x), high.y + 0.3)
+            p.velocity = v(rng.range(-0.2, 0.2), rng.range(-0.5, -0.25))
+            p.life = 8
+            p.size = rng.range(0.03, 0.06)
+            p.endSize = p.size
+            p.drag = 0.3
+            p.frame = art.dot
+            p.colour = alpha(hex(0xb0a898), 0.7)
+            p.endColour = alpha(hex(0xb0a898), 0)
+            dust.emit(p)
+        }
+        do {
             for t in torches where abs(t.x - camera.centre.x) < 16 && rng.next() < 0.25 {
                 var p = numen.render.Particle()
                 p.position = v(t.x + rng.range(-0.08, 0.08), t.y + 0.75)
@@ -1472,6 +1515,22 @@ final class Game {
                 }
             }
         }
+    }
+
+    func pollen(_ low: V2, _ high: V2, _ colour: Rgba) {
+        guard rng.next() < 0.1 else { return }
+        var p = numen.render.Particle()
+        p.position = v(rng.range(low.x - 2, high.x), rng.range(low.y + 1, high.y))
+        p.velocity = v(rng.range(0.2, 0.5), rng.range(-0.08, 0.1))
+        p.life = 7
+        p.size = rng.range(0.035, 0.06)
+        p.endSize = p.size
+        p.drag = 0.05
+        p.spin = rng.range(-1, 1)
+        p.frame = art.dot
+        p.colour = alpha(colour, 0)
+        p.endColour = alpha(colour, 0.8)
+        dust.emit(p)
     }
 }
 

@@ -91,7 +91,7 @@ struct MapArt {
 
 func paintMapArt() -> MapArt {
     var art = MapArt(sheet: Sheet(2048, 1152, unit: 120))
-    art.picture = art.sheet.frame(16, 9) { d in paintMap(&d) }
+    art.picture = art.sheet.frame(16, 9, relief: 0, finish: { p, c in brushed(.free, p, c, 97, strength: 0.3) }) { d in paintMap(&d) }
     if art.sheet.missing > 0 { note("platformer: the map did not fit its sheet") }
     return art
 }
