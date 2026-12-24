@@ -50,6 +50,7 @@ final class OpenGLLighting {
         filter = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslFilterFragment) ?? 0
         irradiance = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslIrradianceFragment) ?? 0
         caster = OpenGLGraphics.link(Shading.glslCasterVertex, Shading.glslShadowFragment) ?? 0
+        OpenGLInstances.setUnit(caster)
         for program in [bake, filter, irradiance, caster] where program != 0 {
             let frame = glGetUniformBlockIndex(program, "FrameBlock")
             if frame != GLuint(GL_INVALID_INDEX) { glUniformBlockBinding(program, frame, 0) }

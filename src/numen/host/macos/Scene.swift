@@ -24,6 +24,8 @@ public final class Mesh {
     private(set) var revision = 0
     private(set) var bounds: numen.Bounds3
     private(set) var surfaced: Bool
+    public internal(set) var instances: Instances?
+    var cullBounds: numen.Bounds3 { instances?.bounds ?? bounds }
 
     public init(_ data: MeshData, material: Material = Material()) {
         self.data = data
@@ -107,10 +109,10 @@ public final class Scene {
             case .looks: if !item.looked || item.blended { return false }
             case .blended: if !item.blended { return false }
             case .reflection:
-                if item.looked || numen.render.highest(item.bounds, item.transform) < water.level { return false }
+                if item.looked || numen.render.highest(item.cullBounds, item.transform) < water.level { return false }
             default: if item.looked { return false }
             }
-            return item.material.followsCamera || numen.render.overlaps(item.bounds, item.transform, matrix)
+            return item.material.followsCamera || numen.render.overlaps(item.cullBounds, item.transform, matrix)
         }
         guard pass == .blended else { return found }
         return found.filter { numen.render.blendOf($0.material.look.kind) == .Alpha } + found.filter { numen.render.blendOf($0.material.look.kind) != .Alpha }
@@ -177,6 +179,10 @@ public final class Scene {
         let camera = view
         out.withUnsafeMutableBufferPointer {
             numen.render.packDraw(mesh.material, mesh.transform, camera, mesh.textures.mask, mesh.surfaced, $0.baseAddress)
+        }
+        if let instances = mesh.instances {
+            out[66] = 1
+            out[67] = instances.swayCoefficient
         }
         return out
     }

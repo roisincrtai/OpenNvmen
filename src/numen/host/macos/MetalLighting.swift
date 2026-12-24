@@ -12,6 +12,7 @@ final class MetalLighting {
     private let depthAlways: MTLDepthStencilState?
     var clock: MetalPassClock?
     var traced: TracedFrame<MTLTexture>?
+    var instanceWork: MetalInstances?
     private(set) var sky: MTLTexture?
     private(set) var environment: MTLTexture?
     private(set) var irradianceMap: MTLTexture?
@@ -249,10 +250,13 @@ final class MetalLighting {
         withUnsafeBytes(of: &m) { encoder.setVertexBytes($0.baseAddress!, length: 64, index: 3) }
         for item in items {
             guard let found = buffers(item) else { continue }
+            let copies = instanceWork?.bind(item, eye: scene.view.position, encoder) ?? 1
+            guard copies > 0 else { continue }
             var draw = scene.drawConstants(item)
             encoder.setVertexBuffer(found.vertices, offset: 0, index: 0)
             encoder.setVertexBytes(&draw, length: draw.count * 4, index: 2)
-            encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32, indexBuffer: found.indices, indexBufferOffset: 0)
+            encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32, indexBuffer: found.indices, indexBufferOffset: 0,
+                                          instanceCount: copies)
         }
     }
 

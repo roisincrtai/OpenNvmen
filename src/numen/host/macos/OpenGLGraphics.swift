@@ -262,6 +262,7 @@ final class OpenGLScenery {
     private var multisampled = Target()
     private var multisamples = 1
     private var trace: OpenGLSceneTrace?
+    private let instanceWork = OpenGLInstances()
     private var traceTried = false
     private var behind = Target()
     private var hdr = Target()
@@ -304,6 +305,7 @@ final class OpenGLScenery {
         glUseProgram(mesh)
         glUniform1i(glGetUniformLocation(mesh, "shadowMap"), 2)
         OpenGLLighting.setUnits(mesh)
+        for program in [mesh, water, shadow] { OpenGLInstances.setUnit(program) }
         if let made = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslTemporalFragment) {
             temporal = made
             let block = glGetUniformBlockIndex(made, "FrameBlock")
@@ -532,11 +534,13 @@ final class OpenGLScenery {
     }
 
     private func drawItem(_ scene: Scene, _ item: Mesh) {
+        let copies = instanceWork.bind(item, eye: scene.view.position)
+        guard copies > 0 else { return }
         let found = arrays(for: item)
         upload(scene.drawConstants(item), to: drawBuffer)
         glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 1, drawBuffer)
         glBindVertexArray(found.array)
-        glDrawElements(GLenum(GL_TRIANGLES), GLsizei(item.indexCount), GLenum(GL_UNSIGNED_INT), nil)
+        glDrawElementsInstanced(GLenum(GL_TRIANGLES), GLsizei(item.indexCount), GLenum(GL_UNSIGNED_INT), nil, GLsizei(copies))
         glBindVertexArray(0)
     }
 
@@ -564,9 +568,11 @@ final class OpenGLScenery {
         for (i, item) in items.enumerated() {
             let found = arrays(for: item)
             if textured { lighting?.bindMaterial(item) }
+            let copies = instanceWork.bind(item, eye: scene.view.position)
+            guard copies > 0 else { continue }
             glBindBufferRange(GLenum(GL_UNIFORM_BUFFER), 1, drawArena, i * stride, size)
             glBindVertexArray(found.array)
-            glDrawElements(GLenum(GL_TRIANGLES), GLsizei(item.indexCount), GLenum(GL_UNSIGNED_INT), nil)
+            glDrawElementsInstanced(GLenum(GL_TRIANGLES), GLsizei(item.indexCount), GLenum(GL_UNSIGNED_INT), nil, GLsizei(copies))
         }
         glBindVertexArray(0)
     }

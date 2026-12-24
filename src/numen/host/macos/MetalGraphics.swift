@@ -292,6 +292,7 @@ final class MetalScenery {
     private var multisamples = 1
     private var library: MTLLibrary?
     private var trace: MetalSceneTrace?
+    private var instanceWork: MetalInstances?
     private var traceTried = false
     private(set) var clock: MetalPassClock?
 
@@ -324,6 +325,8 @@ final class MetalScenery {
         }
         lighting = MetalLighting(device: device, library: library)
         self.library = library
+        instanceWork = MetalInstances(device: device)
+        lighting?.instanceWork = instanceWork
         clock = MetalPassClock(device: device)
         lighting?.clock = clock
         func make(_ vertex: String, _ fragment: String, _ format: MTLPixelFormat, samples: Int, depth: Bool) -> MTLRenderPipelineState? {
@@ -445,13 +448,15 @@ final class MetalScenery {
     private func drawMeshes(_ scene: Scene, _ encoder: MTLRenderCommandEncoder, _ pass: Scene.Pass, width: Int, height: Int) {
         for item in scene.drawn(pass, width: width, height: height) {
             guard let found = buffers(for: item) else { continue }
+            let copies = instanceWork?.bind(item, eye: scene.view.position, encoder) ?? 1
+            guard copies > 0 else { continue }
             var draw = scene.drawConstants(item)
             encoder.setVertexBuffer(found.vertices, offset: 0, index: 0)
             encoder.setVertexBytes(&draw, length: draw.count * 4, index: 2)
             encoder.setFragmentBytes(&draw, length: draw.count * 4, index: 2)
             lighting?.bindMaterial(item, encoder)
             encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32,
-                                          indexBuffer: found.indices, indexBufferOffset: 0)
+                                          indexBuffer: found.indices, indexBufferOffset: 0, instanceCount: copies)
         }
     }
 

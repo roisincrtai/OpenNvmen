@@ -13,6 +13,15 @@ A mesh has one vertex stream of 14 floats per vertex: position, normal, colour, 
 
 Normal maps follow the glTF convention: green points up the image, toward decreasing `v`.
 
+## Instances
+
+`scene.instances(data, transforms:, material:, sway:, fadeDistance:, cellSize:)` adds one mesh drawn once per transform with a single instanced draw call, on Metal and OpenGL, in every pass (picture, reflection, cascades, local shadows). Use it for grass blades, pebbles, rocks or trees.
+
+- **Culling.** Instances are grouped in square cells of `cellSize` metres. Only cells within `fadeDistance` of the camera are drawn. The instance list is uploaded again only when that set of cells changes. The whole set is culled against each pass's view by its combined bounds.
+- **Wind.** With `sway` (metres of bend at the mesh's top), each copy bends along the scene's wind (`water.wind`). The bend grows with the square of the height above the mesh's base, slow gusts travel across the field, and each copy flutters at its own phase. The top drops slightly as it bends.
+- **Variation.** Each copy gets its own brightness between 0.82 and 1.18.
+- **Changes.** `mesh.instances?.update(transforms)` replaces the transforms.
+
 ## Textures
 
 `Texture` (Swift) and `TextureData` (C++) hold RGBA8 images with their whole mip chain.

@@ -516,6 +516,42 @@ enum Shading {
         float lift;
     };
 
+    struct Instanced {
+        float3 position;
+        float3 normal;
+        float shade;
+    };
+
+    Instanced plainVertex(float3 position, float3 normal) {
+        Instanced made;
+        made.position = position;
+        made.normal = normal;
+        made.shade = 1.0;
+        return made;
+    }
+
+    Instanced instanceVertex(FRAME_ARGS DRAW_ARGS float3 position, float3 normal, float4 a, float4 b, float4 c, float4 d) {
+        Instanced made;
+        made.position = a.xyz * position.x + b.xyz * position.y + c.xyz * position.z + d.xyz;
+        made.normal = normalize(a.xyz * normal.x + b.xyz * normal.y + c.xyz * normal.z);
+        made.shade = c.w;
+        float sway = D.surfaceExtra.w * b.w;
+        if (sway > 0.0) {
+            float2 wind = F.wind.xy;
+            float speed = length(wind);
+            float2 toward = speed > 0.01 ? wind / speed : float2(0.8, 0.6);
+            float h = max(position.y, 0.0);
+            float t = F.eye.w;
+            float gust = 0.65 + 0.35 * sin(t * 0.8 + dot(d.xz, float2(0.045, 0.061)));
+            float flutter = 0.3 * sin(t * 2.7 + a.w) + 0.12 * sin(t * 5.3 + a.w * 1.7);
+            float bend = sway * h * h * (gust + flutter);
+            float2 side = float2(-toward.y, toward.x) * (0.25 * sway * h * h * sin(t * 1.9 + a.w * 0.6));
+            made.position.xz += toward * bend + side;
+            made.position.y -= 0.5 * bend * bend / max(h, 0.05) * step(0.0, h);
+        }
+        return made;
+    }
+
     Placed placeVertex(FRAME_ARGS DRAW_ARGS float3 position, float3 normal) {
         Placed o;
         float3 world = (D.model * float4(position, 1.0)).xyz + float3(D.place.x, 0.0, D.place.y);
@@ -890,15 +926,21 @@ enum Shading {
         return float4(skyWithClouds(frame, viewRay(frame, in.ndc), 1.0), 1.0);
     }
 
-    vertex Shaded mesh_vertex(uint id [[vertex_id]], const device VertexIn *vertices [[buffer(0)]],
-                              constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]], const device SurfaceIn *surface [[buffer(8)]]) {
+    vertex Shaded mesh_vertex(uint id [[vertex_id]], uint instance [[instance_id]], const device VertexIn *vertices [[buffer(0)]],
+                              constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]], const device SurfaceIn *surface [[buffer(8)]],
+                              const device float4 *instances [[buffer(9)]]) {
         VertexIn v = vertices[id];
-        Placed p = placeVertex(frame, draw, float3(v.position), float3(v.normal));
+        Instanced placed = plainVertex(float3(v.position), float3(v.normal));
+        if (draw.surfaceExtra.z > 0.5) {
+            uint k = instance * 4u;
+            placed = instanceVertex(frame, draw, float3(v.position), float3(v.normal), instances[k], instances[k + 1u], instances[k + 2u], instances[k + 3u]);
+        }
+        Placed p = placeVertex(frame, draw, placed.position, placed.normal);
         Shaded out;
         out.clip = frame.viewProjection * float4(p.world, 1.0);
         out.world = p.world;
         out.normal = p.normal;
-        out.albedo = float3(v.albedo);
+        out.albedo = float3(v.albedo) * placed.shade;
         out.material = float4(v.roughness, v.metalness, v.sunlight * cloudShadow(frame, p.world), v.occlusion);
         out.depth = v.depth;
         out.base = p.base;
@@ -916,17 +958,28 @@ enum Shading {
         return out;
     }
 
-    vertex float4 caster_vertex(uint id [[vertex_id]], const device VertexIn *vertices [[buffer(0)]],
-                                constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]], constant float4x4 &caster [[buffer(3)]]) {
+    vertex float4 caster_vertex(uint id [[vertex_id]], uint instance [[instance_id]], const device VertexIn *vertices [[buffer(0)]],
+                                constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]], constant float4x4 &caster [[buffer(3)]],
+                                const device float4 *instances [[buffer(9)]]) {
         VertexIn v = vertices[id];
-        Placed p = placeVertex(frame, draw, float3(v.position), float3(v.normal));
+        Instanced placed = plainVertex(float3(v.position), float3(v.normal));
+        if (draw.surfaceExtra.z > 0.5) {
+            uint k = instance * 4u;
+            placed = instanceVertex(frame, draw, float3(v.position), float3(v.normal), instances[k], instances[k + 1u], instances[k + 2u], instances[k + 3u]);
+        }
+        Placed p = placeVertex(frame, draw, placed.position, placed.normal);
         return caster * float4(p.world, 1.0);
     }
 
-    vertex float4 shadow_vertex(uint id [[vertex_id]], const device VertexIn *vertices [[buffer(0)]],
-                                constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]]) {
+    vertex float4 shadow_vertex(uint id [[vertex_id]], uint instance [[instance_id]], const device VertexIn *vertices [[buffer(0)]],
+                                constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]], const device float4 *instances [[buffer(9)]]) {
         VertexIn v = vertices[id];
-        Placed p = placeVertex(frame, draw, float3(v.position), float3(v.normal));
+        Instanced placed = plainVertex(float3(v.position), float3(v.normal));
+        if (draw.surfaceExtra.z > 0.5) {
+            uint k = instance * 4u;
+            placed = instanceVertex(frame, draw, float3(v.position), float3(v.normal), instances[k], instances[k + 1u], instances[k + 2u], instances[k + 3u]);
+        }
+        Placed p = placeVertex(frame, draw, placed.position, placed.normal);
         return frame.lightViewProjection * float4(p.world, 1.0);
     }
 
@@ -1065,6 +1118,16 @@ enum Shading {
     layout(location = 4) in float depth;
     layout(location = 5) in vec2 uv;
     layout(location = 6) in vec4 tangent;
+    uniform samplerBuffer instanceData;
+
+    Instanced placedVertex() {
+        if (draw.surfaceExtra.z > 0.5) {
+            int k = gl_InstanceID * 4;
+            return instanceVertex(position, normal, texelFetch(instanceData, k), texelFetch(instanceData, k + 1), texelFetch(instanceData, k + 2),
+                                  texelFetch(instanceData, k + 3));
+        }
+        return plainVertex(position, normal);
+    }
     """
 
     static let glslMeshVertex = join(glslPrelude, types, glslBlocks, functions, glslMeshAttributes, """
@@ -1080,11 +1143,12 @@ enum Shading {
     out vec3 vLocal;
     out vec3 vLocalNormal;
     void main() {
-        Placed p = placeVertex(position, normal);
+        Instanced placed = placedVertex();
+        Placed p = placeVertex(placed.position, placed.normal);
         gl_Position = frame.viewProjection * vec4(p.world, 1.0);
         vWorld = p.world;
         vNormal = p.normal;
-        vAlbedo = albedo;
+        vAlbedo = albedo * placed.shade;
         vMaterial = vec4(material.xy, material.z * cloudShadow(p.world), material.w);
         vDepth = depth;
         vBase = p.base;
@@ -1103,14 +1167,16 @@ enum Shading {
     static let glslCasterVertex = join(glslPrelude, types, glslBlocks, functions, glslMeshAttributes, """
     uniform mat4 caster;
     void main() {
-        Placed p = placeVertex(position, normal);
+        Instanced placed = placedVertex();
+        Placed p = placeVertex(placed.position, placed.normal);
         gl_Position = caster * vec4(p.world, 1.0);
     }
     """)
 
     static let glslShadowVertex = join(glslPrelude, types, glslBlocks, functions, glslMeshAttributes, """
     void main() {
-        Placed p = placeVertex(position, normal);
+        Instanced placed = placedVertex();
+        Placed p = placeVertex(placed.position, placed.normal);
         gl_Position = frame.lightViewProjection * vec4(p.world, 1.0);
     }
     """)

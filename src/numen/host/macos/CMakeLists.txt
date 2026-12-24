@@ -1,4 +1,4 @@
-add_library(NumenHost STATIC Host.swift Picture.swift Scene.swift Graphics.swift Shading.swift SpaceShading.swift SpacePasses.swift MetalGraphics.swift OpenGLGraphics.swift PNGFile.swift Canvas.swift CanvasGraphics.swift Input.swift Mouse.swift Drawing.swift FeatureHost.swift FeatureMetal.swift FeatureOpenGL.swift LightShading.swift Lighting.swift Textures.swift MetalLighting.swift OpenGLLighting.swift PassClock.swift Tracing.swift)
+add_library(NumenHost STATIC Host.swift Picture.swift Scene.swift Graphics.swift Shading.swift SpaceShading.swift SpacePasses.swift MetalGraphics.swift OpenGLGraphics.swift PNGFile.swift Canvas.swift CanvasGraphics.swift Input.swift Mouse.swift Drawing.swift FeatureHost.swift FeatureMetal.swift FeatureOpenGL.swift LightShading.swift Lighting.swift Textures.swift MetalLighting.swift OpenGLLighting.swift PassClock.swift Tracing.swift Instances.swift)
 set_target_properties(NumenHost PROPERTIES XCODE_ATTRIBUTE_SWIFT_VERSION "5.0" XCODE_ATTRIBUTE_LM_SKIP_METADATA_EXTRACTION YES)
 set_target_properties(NumenHost PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
