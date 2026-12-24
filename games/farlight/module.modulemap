@@ -1,0 +1,5 @@
+module FarlightCore {
+    header "farlight.hpp"
+    requires cplusplus
+    export *
+}

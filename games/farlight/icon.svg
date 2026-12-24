@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="space" cx="0.75" cy="0.2" r="0.9">
+      <stop offset="0" stop-color="#1B2A4A"/>
+      <stop offset="0.5" stop-color="#070B18"/>
+      <stop offset="1" stop-color="#020308"/>
+    </radialGradient>
+    <radialGradient id="planet" cx="0.45" cy="0.05" r="0.75">
+      <stop offset="0" stop-color="#5D8FD8"/>
+      <stop offset="0.35" stop-color="#1D4C8C"/>
+      <stop offset="0.8" stop-color="#0A1D3C"/>
+      <stop offset="1" stop-color="#040A18"/>
+    </radialGradient>
+    <linearGradient id="limb" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9FD0FF" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#9FD0FF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.25" stop-color="#FFF2D6"/>
+      <stop offset="1" stop-color="#FFC97A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hull" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.55" stop-color="#C9CFD8"/>
+      <stop offset="1" stop-color="#5E6673"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8E97A6"/>
+      <stop offset="1" stop-color="#2C323C"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#space)"/>
+  <circle cx="512" cy="1720" r="1000" fill="url(#planet)"/>
+  <path d="M-200 760 C150 700 874 700 1224 760 L1224 800 C874 740 150 740 -200 800 Z" fill="url(#limb)"/>
+  <circle cx="820" cy="190" r="150" fill="url(#sun)"/>
+  <g transform="rotate(-18 512 480)">
+    <path d="M512 196 C784 196 904 320 904 480 C904 640 784 764 512 764 C240 764 120 640 120 480 C120 320 240 196 512 196 Z M512 300 C320 300 236 384 236 480 C236 576 320 660 512 660 C704 660 788 576 788 480 C788 384 704 300 512 300 Z" fill="url(#hull)" fill-rule="evenodd"/>
+    <path d="M120 480 C120 640 240 764 512 764 C784 764 904 640 904 480 C880 600 760 700 512 700 C264 700 144 600 120 480 Z" fill="url(#shade)"/>
+    <rect x="496" y="300" width="32" height="360" fill="#AEB6C2"/>
+    <rect x="236" y="464" width="552" height="32" fill="#AEB6C2"/>
+    <circle cx="512" cy="480" r="78" fill="url(#hull)"/>
+    <circle cx="512" cy="480" r="30" fill="#2C323C"/>
+    <rect x="300" y="222" width="44" height="26" fill="#FFD48A"/>
+    <rect x="680" y="222" width="44" height="26" fill="#FFD48A"/>
+    <rect x="160" y="420" width="26" height="44" fill="#FFD48A"/>
+    <rect x="838" y="496" width="26" height="44" fill="#FFD48A"/>
+  </g>
+</svg>
