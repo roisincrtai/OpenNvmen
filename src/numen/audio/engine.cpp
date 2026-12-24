@@ -98,7 +98,14 @@ struct Engine::State {
     std::unique_ptr<Space> space;
     std::shared_ptr<Poses> poses = std::make_shared<Poses>();
     std::uint32_t nextTarget = 1;
-    std::vector<std::pair<std::string, VoiceId>> thunders;
+    struct Thunder {
+        std::string name;
+        VoiceId voice = 0;
+        std::shared_ptr<ThunderRoll> roll;
+        std::chrono::steady_clock::time_point start;
+        float spread = -1;
+    };
+    std::vector<Thunder> thunders;
     std::uint32_t thunderCount = 0;
     std::chrono::steady_clock::time_point last;
     bool ticked = false;
@@ -308,6 +315,7 @@ void Engine::move(std::uint32_t voice, float x, float y, float z, float vx, floa
 
 void Engine::occlude(std::uint32_t voice, float occlusion) {
     if (state_->mixer) state_->mixer->setOcclusion(voice, occlusion);
+    if (state_->space) state_->space->occlude(voice, occlusion);
 }
 
 void Engine::setListener(float x, float y, float z, float forwardX, float forwardY, float forwardZ) {
@@ -315,7 +323,10 @@ void Engine::setListener(float x, float y, float z, float forwardX, float forwar
     Listener listener;
     listener.position = {x, y, z};
     listener.forward = {forwardX, forwardY, forwardZ};
-    state_->mixer->setListener(listener);
+    if (state_->space)
+        state_->space->listenAt(listener);
+    else
+        state_->mixer->setListener(listener);
 }
 
 void Engine::addZone(float x, float y, float z, float inner, float outer, float size, float decay, float wet) {
@@ -367,11 +378,22 @@ void Engine::update() {
     s.ticked = true;
     if (s.space) s.space->update(std::min(seconds, 0.25));
     for (std::size_t i = 0; i < s.thunders.size();) {
-        if (s.mixer->playing(s.thunders[i].second)) {
+        State::Thunder &t = s.thunders[i];
+        if (s.mixer->playing(t.voice)) {
+            if (t.roll && s.space) {
+                const float heard = static_cast<float>(std::chrono::duration<double>(now - t.start).count()) - t.roll->nearest / s.mixer->settings().speedOfSound;
+                const float spread = std::max(rollSpread(*t.roll, heard), 0.15f);
+                if (std::fabs(spread - t.spread) > 0.02f) {
+                    t.spread = spread;
+                    Emitter e = thunderEmitter();
+                    e.spread = spread;
+                    s.space->setEmitter(t.voice, e);
+                }
+            }
             ++i;
             continue;
         }
-        auto found = s.sounds.find(s.thunders[i].first);
+        auto found = s.sounds.find(t.name);
         if (found != s.sounds.end()) {
             s.mixer->forget(found->second);
             s.sounds.erase(found);
@@ -492,11 +514,22 @@ std::uint32_t Engine::thunder(const std::vector<float> &points, std::uint32_t se
     if (carried) {
         s.space->attach(voice, following(s.poses, target), thunderEmitter(), attachment);
         s.space->setPath(voice, std::move(relative));
+        s.thunders.push_back({name, voice, nullptr, std::chrono::steady_clock::now(), -1});
     } else {
-        s.space->attach(voice, fixed(Pose{}), thunderEmitter(), attachment);
-        s.space->setPath(voice, std::move(world));
+        auto roll = std::make_shared<ThunderRoll>(rollOf(world, listener, 0.05f, s.mixer->settings().speedOfSound));
+        const auto start = std::chrono::steady_clock::now();
+        const float c = s.mixer->settings().speedOfSound;
+        Space *space = s.space.get();
+        Emitter e = thunderEmitter();
+        e.spread = std::max(rollSpread(*roll, 0), 0.15f);
+        s.space->attach(voice, [roll, start, c, space]() -> std::optional<Pose> {
+            const float since = static_cast<float>(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+            Pose pose;
+            pose.position = space->listener().position + rollDirection(*roll, since - roll->nearest / c) * roll->nearest;
+            return pose;
+        }, e, attachment);
+        s.thunders.push_back({name, voice, roll, start, e.spread});
     }
-    s.thunders.push_back({name, voice});
     return voice;
 }
 

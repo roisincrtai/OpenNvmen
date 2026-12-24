@@ -130,6 +130,77 @@ ThunderShape shapeOf(std::span<const Vec3> path, Vec3 listener, float speedOfSou
     return shape;
 }
 
+ThunderRoll rollOf(std::span<const Vec3> path, Vec3 listener, float step, float speedOfSound) {
+    ThunderRoll roll;
+    roll.step = step > 0 ? step : 0.05f;
+    const float c = speedOfSound > 0 ? speedOfSound : kSpeedOfSound;
+    if (path.empty()) return roll;
+    const ThunderShape shape = shapeOf(path, listener, c);
+    roll.nearest = std::max(shape.nearest, 1.0f);
+    const auto bins = static_cast<std::size_t>(shape.roll / roll.step) + 2;
+    std::vector<Vec3> sum(bins);
+    std::vector<float> weight(bins, 0.0f);
+    for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+        const Vec3 a = path[i], b = path[i + 1];
+        const float span = length(b - a);
+        const int pieces = std::max(1, static_cast<int>(std::ceil(span / 10.0f)));
+        for (int k = 0; k < pieces; ++k) {
+            const Vec3 m = a + (b - a) * ((static_cast<float>(k) + 0.5f) / static_cast<float>(pieces));
+            const float r = std::max(length(m - listener), 1.0f);
+            const Vec3 u = (m - listener) / r;
+            const Vec3 s = span > 1e-4f ? (b - a) / span : Vec3{0, 1, 0};
+            const float along = dot(s, u);
+            const float w = span / static_cast<float>(pieces) * (0.12f + 0.88f * (1.0f - along * along)) / r;
+            const auto bin = std::min(static_cast<std::size_t>(std::max(r - roll.nearest, 0.0f) / c / roll.step), bins - 1);
+            sum[bin] = sum[bin] + u * w;
+            weight[bin] += w;
+        }
+    }
+    Vec3 last = path.size() == 1 ? normalize(path[0] - listener) : normalize(nearestOnSegment(path[0], path[1], listener) - listener);
+    for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+        const Vec3 p = nearestOnSegment(path[i], path[i + 1], listener);
+        if (std::fabs(length(p - listener) - roll.nearest) < 0.5f) last = normalize(p - listener);
+    }
+    roll.directions.resize(bins);
+    roll.spreads.resize(bins);
+    for (std::size_t bin = 0; bin < bins; ++bin) {
+        const float l = length(sum[bin]);
+        if (weight[bin] > 0 && l > 1e-6f) {
+            last = sum[bin] / l;
+            roll.spreads[bin] = std::clamp(1.0f - l / weight[bin], 0.0f, 1.0f);
+        } else {
+            roll.spreads[bin] = bin > 0 ? roll.spreads[bin - 1] : 0.0f;
+        }
+        roll.directions[bin] = last;
+    }
+    std::vector<Vec3> smooth(bins);
+    for (std::size_t bin = 0; bin < bins; ++bin) {
+        Vec3 t = roll.directions[bin] * 2.0f;
+        if (bin > 0) t = t + roll.directions[bin - 1];
+        if (bin + 1 < bins) t = t + roll.directions[bin + 1];
+        smooth[bin] = length(t) > 1e-6f ? normalize(t) : roll.directions[bin];
+    }
+    if (!smooth.empty()) smooth[0] = roll.directions[0];
+    roll.directions = std::move(smooth);
+    return roll;
+}
+
+Vec3 rollDirection(const ThunderRoll &roll, float seconds) {
+    if (roll.directions.empty()) return {0, 0, -1};
+    const float k = std::max(seconds, 0.0f) / roll.step;
+    const auto i = static_cast<std::size_t>(k);
+    if (i + 1 >= roll.directions.size()) return roll.directions.back();
+    const float f = k - static_cast<float>(i);
+    const Vec3 d = roll.directions[i] * (1.0f - f) + roll.directions[i + 1] * f;
+    return length(d) > 1e-6f ? normalize(d) : roll.directions[i];
+}
+
+float rollSpread(const ThunderRoll &roll, float seconds) {
+    if (roll.spreads.empty()) return 0;
+    const auto i = std::min(static_cast<std::size_t>(std::max(seconds, 0.0f) / roll.step), roll.spreads.size() - 1);
+    return roll.spreads[i];
+}
+
 std::vector<float> thunder(std::span<const Vec3> path, Vec3 listener, std::uint32_t seed, int sampleRate, float crackle, float rumble, bool air,
                            float speedOfSound) {
     const int rate = std::max(sampleRate, 8000);
@@ -172,9 +243,11 @@ std::vector<float> thunder(std::span<const Vec3> path, Vec3 listener, std::uint3
         const int width = std::max(2, static_cast<int>(tau * fs));
         for (int k = 0; k < width && start + static_cast<std::size_t>(k) < count; ++k)
             out[start + static_cast<std::size_t>(k)] += amplitude * (1.0f - 2.0f * static_cast<float>(k) / static_cast<float>(width));
-        if (extra < 300.0f && sharp > 0.0f) {
-            const float near = (1.0f - extra / 300.0f) * sharp;
-            for (int click = 0; click < 3; ++click) {
+        const float closeness = std::clamp((1000.0f - r) / 850.0f, 0.0f, 1.0f);
+        if (extra < 300.0f && sharp > 0.0f && closeness > 0.0f) {
+            const float near = (1.0f - extra / 300.0f) * sharp * closeness;
+            const int clicks = 3 + static_cast<int>(std::lround(6.0f * closeness));
+            for (int click = 0; click < clicks; ++click) {
                 const auto at = start + static_cast<std::size_t>(random.range(0.0f, 0.004f) * fs);
                 const int w = std::max(2, static_cast<int>(0.0003f * fs));
                 const float g = amplitude * near * random.range(0.2f, 0.7f);

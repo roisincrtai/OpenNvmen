@@ -46,6 +46,7 @@ public:
     void setShape(VoiceId voice, Shape shape, Vec3 u, Vec3 v = {});
     void setPath(VoiceId voice, std::vector<Vec3> points);
     void setEmitter(VoiceId voice, const Emitter &emitter);
+    void occlude(VoiceId voice, float occlusion);
 
     void listen(Follow follow, float smoothing = 0.05f);
     void listenAt(const Listener &listener);

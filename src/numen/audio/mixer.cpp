@@ -423,7 +423,15 @@ void Mixer::apply(const Command &c) {
     switch (c.kind) {
     case Kind::Play: startVoice(c); return;
     case Kind::Stop:
-        if (Voice *v = find(c.voice)) release(*v, c.values[0]);
+        if (Voice *v = find(c.voice)) {
+            if (c.values[0] > 0.0f && v->placed && v->emitter.delay && v->state == VoiceState::Playing && v->fade > 0.0f && !v->sourceDone) {
+                v->state = VoiceState::Stopping;
+                v->stopStep = -1.0f / (c.values[0] * static_cast<float>(settings_.sampleRate));
+                v->stopAfter = std::max<std::int64_t>(1, static_cast<std::int64_t>(std::llround(v->base + v->lineDelay)));
+            } else {
+                release(*v, c.values[0]);
+            }
+        }
         return;
     case Kind::StopAll:
         for (auto &v : voices_)
@@ -844,6 +852,7 @@ void Mixer::renderSpatial(Voice &v, int count) {
             }
             if (filtered) x = v.lowpass[0].process(x);
         }
+        if (v.stopAfter > 0 && --v.stopAfter == 0) v.fadeStep = v.stopStep;
         const float envelope = v.fade;
         if (v.fadeStep != 0.0f) {
             v.fade += v.fadeStep;

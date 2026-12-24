@@ -122,6 +122,15 @@ void delays() {
     again.stop(held);
     render(again, 960);
     check(again.status().delayLinesUsed == 0, "a stopped voice gives its delay line back");
+    Mixer stopping(settings());
+    const VoiceId far = stopping.play(sine(200, 2), o);
+    render(stopping, kRate / 2);
+    stopping.stop(far, 0.01f);
+    const std::vector<float> after = render(stopping, kRate / 2);
+    check(energy(after, 0, 0, kRate / 5) > 100 * energy(after, 0, kRate / 4 + kRate / 50, kRate / 2),
+          "a voice stopped far away is still heard until its last sound arrives");
+    check(energy(after, 0, 0, kRate / 5) > 1.0, "the sound already in the air keeps coming after the stop");
+    check(!stopping.playing(far), "then it ends");
     Emitter off = plain({0, 0, -50});
     off.delay = false;
     Mixer instant(settings());
@@ -433,6 +442,14 @@ void thunders() {
         return all > 0 ? sum / all : 0.0;
     };
     check(highs(crack, kRate / 5) > 4 * highs(one, kRate / 5), "a near strike cracks and a far one rumbles");
+    const std::vector<Vec3> run{{0, 1500, -2000}, {6000, 1500, -2000}};
+    const ThunderRoll rolling = rollOf(run, {}, 0.05f);
+    const float rolled = rolling.step * static_cast<float>(rolling.directions.size());
+    check(std::fabs(rolling.nearest - 2500.0f) < 1.0f, "a roll starts at the nearest point of the bolt");
+    check(std::fabs(rollDirection(rolling, 0).x) < 0.15f, "the first thunder comes from the nearest part of the bolt");
+    check(rollDirection(rolling, rolled * 0.5f).x > rollDirection(rolling, rolled * 0.1f).x + 0.2f && rollDirection(rolling, rolled * 0.9f).x > 0.7f,
+          "the thunder moves along the bolt as its far parts are heard: " + std::to_string(rollDirection(rolling, rolled * 0.9f).x));
+    check(std::fabs(rolled - shapeOf(run, {}).roll) < 0.2f, "the roll lasts as long as the bolt's sound takes to arrive");
     double start = 0, later = 0;
     for (std::size_t i = 0; i < kRate / 10 && i < crack.size(); ++i) start = std::max(start, static_cast<double>(std::fabs(crack[i])));
     for (std::size_t i = crack.size() - kRate; i < crack.size(); ++i) later = std::max(later, static_cast<double>(std::fabs(crack[i])));

@@ -231,6 +231,8 @@ private:
         float levelLeft = 0, levelRight = 0;
         Time startedAt = -1, arrivedAt = -1;
         Placement placement;
+        std::int64_t stopAfter = 0;
+        float stopStep = 0;
     };
     struct Published {
         std::atomic<float> delay{0}, distance{0}, spread{0}, gainLeft{0}, gainRight{0}, levelLeft{0}, levelRight{0}, cutoff{0}, x{0}, y{0}, z{0};

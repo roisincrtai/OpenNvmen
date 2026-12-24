@@ -150,6 +150,10 @@ void Space::setEmitter(VoiceId voice, const Emitter &emitter) {
     }
 }
 
+void Space::occlude(VoiceId voice, float occlusion) {
+    if (Item *item = find(voice)) item->emitter.occlusion = std::clamp(occlusion, 0.0f, 1.0f);
+}
+
 void Space::listen(Follow follow, float smoothing) {
     listenFollow_ = std::move(follow);
     listenSmoothing_ = smoothing;
