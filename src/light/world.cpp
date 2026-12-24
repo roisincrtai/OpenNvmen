@@ -432,6 +432,8 @@ void World::commit() {
     scene[F_DENOISE] = {settings.denoise ? 1.0f : 0.0f, static_cast<float>(settings.denoiseUntil), settings.indirectLimit, 0};
     scene[F_TRACE] = {settings.shadows ? 1.0f : 0.0f, settings.occlusion ? 1.0f : 0.0f, settings.indirect ? 1.0f : 0.0f, settings.reflections ? 1.0f : 0.0f};
     scene[F_TRACE_SHAPE] = {std::max(settings.occlusionRadius, 1e-3f), settings.roughnessCutoff, std::max(settings.softness, 0.0f), settings.environmentScale};
+    auto every = [](int n) { return n >= 4 ? 4.0f : (n >= 2 ? 2.0f : 1.0f); };
+    scene[F_TRACE_EVERY] = {every(settings.indirectEvery), every(settings.reflectionEvery), every(settings.occlusionEvery), 0};
     scene[F_LOCALS] = {static_cast<float>(localCount), settings.environment ? 1.0f : 0.0f, std::max(settings.environmentLevels, 1.0f), 0};
     float spacing = settings.probeSpacing;
     if (spacing <= 0) {

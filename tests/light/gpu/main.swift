@@ -391,6 +391,22 @@ func sceneTraceTests(_ backends: [Backend], _ scene: String, _ seconds: Double, 
         check(abs(gpuWeights[0] - cpuWeights[0]) < 0.02, "\(backend.name) weighs \(scene) reflections as the processor does")
         let ratio = (gpuIndirect[0] + gpuIndirect[1] + gpuIndirect[2]) / max(cpuIndirect[0] + cpuIndirect[1] + cpuIndirect[2], 1e-6)
         check(ratio > 0.6 && ratio < 1.7, "\(backend.name) gathers \(scene) indirect light close to the processor, with its own irradiance cache")
+        var split = make(false)
+        let opengl = backend.name.contains("OpenGL")
+        split.settings.indirectEvery = opengl ? 4 : 2
+        split.settings.reflectionEvery = 2
+        split.settings.occlusionEvery = opengl ? 4 : 2
+        split.commit()
+        _ = backend.traceScene(split, width: w, height: h)
+        let splitShade = means(backend.read("t.shade"), mask), splitIndirect = means(backend.read("t.indirect"), mask)
+        let splitReflection = backend.read("t.reflection")
+        say(String(format: "%@ traced passes on %@ with rays taking turns between neighbours: occlusion %.3f, indirect %.3f", scene, backend.name,
+                   splitShade[2], (splitIndirect[0] + splitIndirect[1] + splitIndirect[2]) / 3))
+        check(abs(splitShade[2] - cpuShade[2]) < 0.05, "\(backend.name) fills \(scene) occlusion between pixels that take turns as the processor traces it")
+        let splitRatio = (splitIndirect[0] + splitIndirect[1] + splitIndirect[2]) / max(cpuIndirect[0] + cpuIndirect[1] + cpuIndirect[2], 1e-6)
+        check(splitRatio > 0.6 && splitRatio < 1.7, "\(backend.name) fills \(scene) indirect light between pixels that take turns close to the processor")
+        check(splitReflection.allSatisfy { $0.isFinite } && stride(from: 3, to: splitReflection.count, by: 4).allSatisfy { splitReflection[$0] == 1 },
+              "\(backend.name) leaves no \(scene) pixel without a reflection after the fill")
         var denoised = make(true)
         for frame in 0..<6 {
             if frame > 0 {

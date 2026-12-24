@@ -380,6 +380,13 @@ FN float4 updateProbe(Scene s, IMAGE rays, IMAGE previous, int slot, int texel) 
     return FETCH(previous, int2(texel, slot)) * keep + sh * (1.0f - keep);
 }
 
+FN bool tracedNow(int2 pixel, uint frameIndex, float every) {
+    int n = every >= 3.5f ? 4 : (every >= 1.5f ? 2 : 1);
+    if (n == 1) return true;
+    int phase = n == 4 ? (pixel.x & 1) + 2 * (pixel.y & 1) : ((pixel.x + pixel.y) & 1);
+    return (phase + int(frameIndex & 3u)) % n == 0;
+}
+
 FN Traced tracePixel(Scene s, Guide g, int2 pixel, uint frameIndex, IMAGE probes) {
     Traced out_;
     out_.shade = float4(1.0f);
@@ -404,13 +411,19 @@ FN Traced tracePixel(Scene s, Guide g, int2 pixel, uint frameIndex, IMAGE probes
         out_.shade.y = localVisibility(s, p, n, travelled, ul, hashU(uint(pick.x * 16777216.0f) + 0x2545f491u));
     }
     float2 ua = next2(rng);
-    if (flags.y > 0.5f) out_.shade.z = ambientOcclusion(s, p, n, travelled, ua);
+    float4 every = frameAt(s, F_TRACE_EVERY);
+    if (flags.y > 0.5f) {
+        if (tracedNow(pixel, frameIndex, every.z)) out_.shade.z = ambientOcclusion(s, p, n, travelled, ua);
+        else out_.shade.w = 0.0f;
+    }
     float3 t;
     float3 b;
     basis(n, t, b);
     float3 origin = surfaceStart(p, n, travelled);
     float2 ug = next2(rng);
-    if (flags.z > 0.5f) {
+    if (flags.z > 0.5f && !tracedNow(pixel, frameIndex, every.x)) {
+        out_.indirect = float4(0.0f);
+    } else if (flags.z > 0.5f) {
         float3 d = normalize(toWorld(sampleCosine(ug), t, b, n));
         Hit h = traceMasked(s, origin, d, BIG, MASK_SOLID);
         if (h.triangle < 0) {
@@ -428,7 +441,9 @@ FN Traced tracePixel(Scene s, Guide g, int2 pixel, uint frameIndex, IMAGE probes
         float cutoff = frameAt(s, F_TRACE_SHAPE).y;
         float weight = 1.0f - ramp(cutoff * 0.7f, cutoff, m.roughness);
         out_.weights = float4(weight, m.roughness, 0.0f, 0.0f);
-        if (weight > 0.0f) {
+        if (weight > 0.0f && !tracedNow(pixel, frameIndex, every.y)) {
+            out_.reflection = float4(0.0f);
+        } else if (weight > 0.0f) {
             float3 eye = xyz(frameAt(s, F_CAMERA_POSITION));
             float3 view = normalizeOr(p - eye, -n);
             float3 v = toLocal(-view, t, b, n);
@@ -490,6 +505,74 @@ FN float4 upsampleTap(IMAGE signal, IMAGE g0, IMAGE g1, float2 at, int2 low, flo
     weightSum = total;
     if (total <= 1.0e-5f) return nearest;
     return sum / total;
+}
+
+struct Filled {
+    float4 shade;
+    float4 indirect;
+    float4 reflection;
+};
+
+FN Filled fillSkipped(IMAGE shade, IMAGE indirect, IMAGE reflection, IMAGE g0, IMAGE g1, int2 p, int2 size) {
+    Filled out_;
+    out_.shade = LOAD(shade, p);
+    out_.indirect = LOAD(indirect, p);
+    out_.reflection = LOAD(reflection, p);
+    bool needOcclusion = out_.shade.w < 0.5f;
+    bool needIndirect = out_.indirect.w < 0.5f;
+    bool needReflection = out_.reflection.w < 0.5f;
+    out_.shade.w = 1.0f;
+    out_.indirect.w = 1.0f;
+    out_.reflection.w = 1.0f;
+    float4 position = LOAD(g0, p);
+    if (position.w < 0.0f || !(needOcclusion || needIndirect || needReflection)) return out_;
+    float3 normal = xyz(LOAD(g1, p));
+    float occlusion = 0.0f;
+    float occlusionWeight = 0.0f;
+    float3 light = float3(0.0f);
+    float lightWeight = 0.0f;
+    float3 mirrored = float3(0.0f);
+    float mirroredWeight = 0.0f;
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            int2 q = int2(p.x + dx, p.y + dy);
+            if ((dx == 0 && dy == 0) || q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) continue;
+            float4 qp = LOAD(g0, q);
+            if (qp.w < 0.0f) continue;
+            float w = exp(-abs(qp.w - position.w) / (0.02f * position.w + 1.0e-3f)) * pow(max(0.0f, dot(xyz(LOAD(g1, q)), normal)), 8.0f) + 1.0e-6f;
+            if (needOcclusion) {
+                float4 v = LOAD(shade, q);
+                if (v.w > 0.5f) {
+                    occlusion += v.z * w;
+                    occlusionWeight += w;
+                }
+            }
+            if (needIndirect) {
+                float4 v = LOAD(indirect, q);
+                if (v.w > 0.5f) {
+                    light += xyz(v) * w;
+                    lightWeight += w;
+                }
+            }
+            if (needReflection) {
+                float4 v = LOAD(reflection, q);
+                if (v.w > 0.5f) {
+                    mirrored += xyz(v) * w;
+                    mirroredWeight += w;
+                }
+            }
+        }
+    }
+    if (occlusionWeight > 0.0f) out_.shade.z = occlusion / occlusionWeight;
+    if (lightWeight > 0.0f) {
+        float3 v = light / lightWeight;
+        out_.indirect = float4(v.x, v.y, v.z, 1.0f);
+    }
+    if (mirroredWeight > 0.0f) {
+        float3 v = mirrored / mirroredWeight;
+        out_.reflection = float4(v.x, v.y, v.z, 1.0f);
+    }
+    return out_;
 }
 
 struct Resolved {

@@ -655,6 +655,12 @@ public final class MetalLight {
         stage = "trace.rays"
         run(commands, "traceKernel", hardware: useHardware, scene: true, textures: ["g0", "g1", "g3", "probes"],
             extra: [(4, sky), (5, texture("t.shade")), (6, texture("t.indirect")), (7, texture("t.reflection")), (8, texture("t.weights"))])
+        if data[37 * 4] > 1.5 || data[37 * 4 + 1] > 1.5 || data[37 * 4 + 2] > 1.5 {
+            run(commands, "fillSkippedKernel", textures: ["t.shade", "t.indirect", "t.reflection", "g0", "g1", "f.shade", "f.indirect", "f.reflection"])
+            swap("t.shade", "f.shade")
+            swap("t.indirect", "f.indirect")
+            swap("t.reflection", "f.reflection")
+        }
         let denoise = data[30 * 4] > 0.5
         var shade = "t.shade", indirect = "t.indirect", reflection = "t.reflection"
         if denoise {

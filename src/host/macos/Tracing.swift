@@ -90,7 +90,7 @@ final class SceneMirror {
         return l
     }
 
-    func sync(_ scene: Scene, width: Int, height: Int, environment: Bool, levels: Int, path: Bool, probeInterval: Int = 1) {
+    func sync(_ scene: Scene, width: Int, height: Int, environment: Bool, levels: Int, path: Bool, probeInterval: Int = 1, every: (Int, Int, Int) = (1, 1, 1)) {
         let started = Date()
         let tracing = scene.tracing
         mirror.start(scene.view, scene.environment, Int32(max(width, 1)), Int32(max(height, 1)))
@@ -126,6 +126,9 @@ final class SceneMirror {
         mirror.settings.environment = environment && !path
         mirror.settings.environmentLevels = Float(max(levels, 1))
         mirror.settings.probeInterval = Int32(max(probeInterval, 1))
+        mirror.settings.indirectEvery = Int32(every.0)
+        mirror.settings.reflectionEvery = Int32(every.1)
+        mirror.settings.occlusionEvery = Int32(every.2)
         mirror.finish()
         milliseconds = Date().timeIntervalSince(started) * 1000
     }
@@ -154,7 +157,7 @@ public final class MetalSceneTrace {
         guard tracing.inFrame, width > 0, height > 0 else { return nil }
         light.hardware = tracing.hardware
         mirror.sync(scene, width: (width + 1) / 2, height: (height + 1) / 2, environment: environment != nil, levels: environment?.mipmapLevelCount ?? 1,
-                    path: false, probeInterval: 4)
+                    path: false, probeInterval: 4, every: (2, 2, 2))
         guard let traced = light.encodeTrace(mirror.mirror.world(), commands: commands, fullWidth: width, fullHeight: height, environment: environment) else {
             return nil
         }
@@ -194,7 +197,7 @@ public final class OpenGLSceneTrace {
             glBindTexture(GLenum(GL_TEXTURE_CUBE_MAP), 0)
             levels = 1 + Int(log2(Double(max(size, 1))))
         }
-        mirror.sync(scene, width: (width + 3) / 4, height: (height + 3) / 4, environment: environment != 0, levels: levels, path: false, probeInterval: 8)
+        mirror.sync(scene, width: (width + 3) / 4, height: (height + 3) / 4, environment: environment != 0, levels: levels, path: false, probeInterval: 8, every: (4, 2, 4))
         guard let traced = light.traceScene(mirror.mirror.world(), fullWidth: width, fullHeight: height, environment: environment) else { return nil }
         return TracedFrame(shade: traced.shade, indirect: traced.indirect, reflection: traced.reflection, flags: tracing.flags)
     }

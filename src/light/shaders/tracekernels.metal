@@ -33,9 +33,22 @@ kernel void traceKernel(SCENE_ARGUMENTS, texture2d<float, access::read> g0 [[tex
     indirect = min(indirect, float3(64.0f));
     reflection = min(reflection, float3(256.0f));
     shadeOut.write(t.shade, gid);
-    indirectOut.write(float4(indirect, 1.0f), gid);
-    reflectionOut.write(float4(reflection, 1.0f), gid);
+    indirectOut.write(float4(indirect, t.indirect.w), gid);
+    reflectionOut.write(float4(reflection, t.reflection.w), gid);
     weightsOut.write(t.weights, gid);
+}
+
+kernel void fillSkippedKernel(constant float4 *frame [[buffer(6)]], texture2d<float, access::read> shade [[texture(0)]],
+                              texture2d<float, access::read> indirect [[texture(1)]], texture2d<float, access::read> reflection [[texture(2)]],
+                              texture2d<float, access::read> g0 [[texture(3)]], texture2d<float, access::read> g1 [[texture(4)]],
+                              texture2d<float, access::write> shadeOut [[texture(5)]], texture2d<float, access::write> indirectOut [[texture(6)]],
+                              texture2d<float, access::write> reflectionOut [[texture(7)]], uint2 gid [[thread_position_in_grid]]) {
+    int2 size = sizeOf(frame);
+    if (int(gid.x) >= size.x || int(gid.y) >= size.y) return;
+    Filled f = fillSkipped(shade, indirect, reflection, g0, g1, int2(gid), size);
+    shadeOut.write(f.shade, gid);
+    indirectOut.write(f.indirect, gid);
+    reflectionOut.write(f.reflection, gid);
 }
 
 kernel void probeRayKernel(SCENE_ARGUMENTS, texture2d<float, access::read> probes [[texture(0)]], texturecube<float> environment [[texture(1)]],

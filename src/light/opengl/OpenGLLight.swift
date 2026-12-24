@@ -571,6 +571,13 @@ public final class OpenGLLight {
         }
         pass(.Trace, world, inputs: [("g0", "g0"), ("g1", "g1"), ("g3", "g3"), ("probes", "probes")],
              outputs: ["t.shade", "t.indirect", "t.reflection", "t.weights"], banded: true, cube: environment)
+        if values[37 * 4] > 1.5 || values[37 * 4 + 1] > 1.5 || values[37 * 4 + 2] > 1.5 {
+            pass(.FillSkipped, world, inputs: [("shade", "t.shade"), ("indirect", "t.indirect"), ("reflection", "t.reflection"), ("g0", "g0"), ("g1", "g1")],
+                 outputs: ["f.shade", "f.indirect", "f.reflection"])
+            swap("t.shade", "f.shade")
+            swap("t.indirect", "f.indirect")
+            swap("t.reflection", "f.reflection")
+        }
         mark?("trace.rays")
         let denoise = values[30 * 4] > 0.5
         var shade = "t.shade", indirect = "t.indirect", reflection = "t.reflection"

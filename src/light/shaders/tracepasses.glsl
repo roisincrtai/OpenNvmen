@@ -52,8 +52,8 @@ void main() {
         reflection += environmentAt(s, t.reflectionMiss.xyz, lod, 1.0) * t.reflectionMiss.w;
     }
     shadeOut = t.shade;
-    indirectOut = vec4(min(indirect, vec3(64.0)), 1.0);
-    reflectionOut = vec4(min(reflection, vec3(256.0)), 1.0);
+    indirectOut = vec4(min(indirect, vec3(64.0)), t.indirect.w);
+    reflectionOut = vec4(min(reflection, vec3(256.0)), t.reflection.w);
     weightsOut = t.weights;
 }
 #endif
@@ -81,6 +81,25 @@ void main() {
     s.unused = 0;
     ivec2 p = ivec2(gl_FragCoord.xy);
     probeOut = updateProbe(s, rays, previous, p.y, p.x);
+}
+#endif
+
+#if PASS == 16
+uniform sampler2D shade;
+uniform sampler2D indirect;
+uniform sampler2D reflection;
+uniform sampler2D g0;
+uniform sampler2D g1;
+layout(location = 0) out vec4 shadeOut;
+layout(location = 1) out vec4 indirectOut;
+layout(location = 2) out vec4 reflectionOut;
+void main() {
+    int2 pixel = pixelHere();
+    int2 size = int2(int(frame[F_CAMERA_RIGHT].w), int(frame[F_CAMERA_UP].w));
+    Filled f = fillSkipped(shade, indirect, reflection, g0, g1, pixel, size);
+    shadeOut = f.shade;
+    indirectOut = f.indirect;
+    reflectionOut = f.reflection;
 }
 #endif
 

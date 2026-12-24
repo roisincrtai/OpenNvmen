@@ -107,6 +107,9 @@ struct Settings {
     bool environment = false;
     float probeSpacing = 0;
     int probeInterval = 1;
+    int indirectEvery = 1;
+    int reflectionEvery = 1;
+    int occlusionEvery = 1;
     float environmentLevels = 1;
 };
 
