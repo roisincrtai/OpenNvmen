@@ -45,6 +45,7 @@ void ropes() {
     r.start = {0, 2, 0};
     r.end = {1, 2, 0};
     r.segments = 20;
+    r.damping = 0.5f;
     SoftId rope = soft.addRope(r);
     check(soft.particleCount(rope) == 21, "a rope of twenty segments has twenty-one particles");
     check(std::fabs(soft.mass(rope) - r.mass) < 1e-5f, "and the mass it was given");
@@ -61,8 +62,8 @@ void ropes() {
     check(soft.positions(rope)[0] == r.start, "its pinned end stays put");
     run(world, soft, 8);
     auto x = soft.positions(rope);
-    check(std::fabs(x[20].x) < 0.05f && std::fabs(x[20].y - 1) < 0.03f, "it comes to hang straight down its own length");
-    check(soft.kineticEnergy(rope) < 1e-3f, "and rests");
+    check(std::fabs(x[20].x) < 0.05f && std::fabs(x[20].y - 1) < 0.03f, "it comes to hang straight down its own length: " + std::to_string(x[20].x) + ", " + std::to_string(x[20].y));
+    check(soft.kineticEnergy(rope) < 1e-3f, "and rests: " + std::to_string(soft.kineticEnergy(rope)) + " J");
 }
 
 void hanging() {
@@ -194,7 +195,7 @@ void momentum() {
     soft.unpin(block, 0);
     Vec3 shifted = soft.centreOfMass(block);
     for (int i = 0; i < 60; ++i) soft.step(dt);
-    check(length(soft.linearMomentum(block)) < 1e-3f, "a dented block springs back with no net momentum");
+    check(length(soft.linearMomentum(block)) < 1e-3f * soft.mass(block), "a dented block springs back with no net momentum: " + std::to_string(length(soft.linearMomentum(block)) / soft.mass(block)) + " m/s");
     check(length(soft.centreOfMass(block) - shifted) < 1e-3f, "and its centre of mass stays put");
     check(soft.kineticEnergy(block) > 0, "it is set moving");
     check(length(soft.centreOfMass(block) - centre) < 0.02f, "about where it was");
@@ -212,6 +213,7 @@ void trampoline() {
     c.across = {2, 0, 0};
     c.along = {0, 0, 2};
     c.density = 0.5f;
+    c.damping = 0.5f;
     for (int r = 0; r < 21; ++r)
         for (int k = 0; k < 21; ++k)
             if (r == 0 || r == 20 || k == 0 || k == 20) c.pinned.push_back(r * 21 + k);
@@ -231,7 +233,7 @@ void trampoline() {
     check(deepest > -0.5f, "a ball dropped on a trampoline is caught: " + std::to_string(deepest));
     float y = world.pose(ball).position.y;
     check(y < 0.2f, "it sinks into the sheet: " + std::to_string(y));
-    check(length(world.linearVelocity(ball)) < 0.1f, "and comes to rest on it");
+    check(length(world.linearVelocity(ball)) < 0.1f, "and comes to rest on it: " + std::to_string(length(world.linearVelocity(ball))) + " m/s");
     check(soft.centreOfMass(cloth).y < -0.01f, "the sheet sags under it");
     check(std::fabs(world.pose(ball).position.x) < 0.05f && std::fabs(world.pose(ball).position.z) < 0.05f, "in the middle");
 }

@@ -89,7 +89,7 @@ void supportFeature(const Convex &c, Vec3 d, Polygon &out) {
         Vec3 axis = e1 - e0;
         float l = length(axis);
         out.normal = d;
-        if (l > 1e-6f && std::fabs(dot(axis / l, d)) < 0.2f) {
+        if (l > 1e-6f && std::fabs(dot(axis / l, d)) < 0.98f) {
             out.p[0] = e0 + d * c.radius;
             out.p[1] = e1 + d * c.radius;
             out.n = 2;

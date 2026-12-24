@@ -72,6 +72,7 @@ struct JointData {
     Vec3 basis1, basis2;
     Mat3 pointMass = Mat3::zero();
     Mat3 angularMass = Mat3::zero();
+    Mat3 couplingLinear = Mat3::zero(), couplingAngular = Mat3::zero();
     float axialMass = 0;
     float softGamma = 0, softBias = 0, softMass = 0, rate = 0;
     Vec3 pointBias, angularBias;

@@ -1,6 +1,6 @@
 # Physics
 
-The physics module, `numen_physics` in `src/numen/physics`, simulates rigid bodies with collision, contact, friction, joints and sleeping, answers ray, shape-cast and overlap queries, reports triggers, and moves a capsule character. It depends only on `numen_core` and the standard library (the ragdoll builder also reads the animation module's skeleton type, from its header), and is single-threaded. `physics/physics.hpp` includes everything. Units are metres, kilograms and seconds; gravity is -9.81 m/s² along Y by default.
+The physics module, `numen_physics` in `src/numen/physics`, simulates rigid bodies with collision, contact, friction, joints and sleeping, answers ray, shape-cast and overlap queries, reports triggers, and moves a capsule character. It depends only on `numen_core` and the standard library (the ragdoll builder also reads the animation module's skeleton type, from its header), and runs on the calling thread unless it is given a job system (see Parallel solving). `physics/physics.hpp` includes everything. Units are metres, kilograms and seconds; gravity is -9.81 m/s² along Y by default.
 
 ## Shapes
 
@@ -36,13 +36,13 @@ The world caches pairs: after the tree is updated, only moved leaves are queried
 
 **GJK** works on the shapes' cores (a point for a sphere, a segment for a capsule, the box, the hull, a triangle) with the radius as a margin, so rounded shapes converge in a few iterations and distances are exact. The simplex solver uses Voronoi regions; a step that does not reduce the distance is undone, and a flat tetrahedron is treated as a triangle, which keeps it robust for nearly coplanar support points. **EPA** expands the GJK simplex into a polytope on the full shapes to find penetration depth, normal and witness points.
 
-Dedicated routines handle the common pairs: sphere-sphere, sphere-capsule, capsule-capsule (with clipping for parallel segments), sphere-box, box-box (separating axes over 15 axes with a bias toward face axes, then reference/incident face clipping) and sphere-triangle. Every other convex pair runs GJK, or EPA when overlapping, and builds a manifold by clipping the supporting features in the contact normal.
+Dedicated routines handle the common pairs: sphere-sphere, sphere-capsule, capsule-capsule (with clipping for parallel segments), sphere-box, box-box (separating axes over 15 axes with a bias toward face axes, then reference/incident face clipping) and sphere-triangle. Every other convex pair runs GJK, or EPA when overlapping, and builds a manifold by clipping the supporting features in the contact normal. A capsule offers both ends of its segment to the clipping unless it points within about 11° of the normal, so a tilted or falling capsule has a point at each end that is within the margin, not only at the lower one.
 
 **Meshes and heightfields** gather the triangles under the convex shape's bounds, collide each triangle as a convex, drop duplicate points, and snap a triangle normal to the face normal when the contact normal is within about 37 degrees of it, which removes most bumps on internal edges.
 
 **Manifolds** have at most four points. Reduction keeps the deepest point, the one farthest from it, the one that makes the largest triangle with those two, and the one that makes the largest area on the other side. Points carry local positions on both bodies; the next step's points take the impulses of old points within `matchTolerance` (2 cm) on both bodies, which is what makes warm starting work.
 
-Contacts are created within a margin before touching: `speculativeDistance` (2 cm) plus the distance the two bodies can close in one step, from their relative speed and their spin times their size (up to `fatMargin`). The solver lets a speculative point close only by its gap, so a fast limb or a falling crate is stopped at the surface instead of sinking into it for a step.
+Contacts are created within a margin before touching: `speculativeDistance` (2 cm) plus the distance the two bodies can close in one step, from their relative speed and their spin times their size (up to `fatMargin`). The solver lets a speculative point close only by its gap, so a fast limb or a falling crate is stopped at the surface instead of sinking into it for a step. The spin part uses how far a body's surface moves when it turns: nothing for a sphere, the half length of a capsule's segment, and half the diagonal of the bounds for other shapes.
 
 ## Dynamics
 
@@ -90,7 +90,7 @@ After integration, a dynamic body that moved more than half its inner radius in 
 | ball | anchor points coincide | |
 | hinge | anchor points coincide, axes aligned | angle limits, motor (speed, max torque) |
 | slider | the anchor stays on the axis, no relative rotation | position limits, motor (speed, max force) |
-| fixed | anchor points coincide, no relative rotation | |
+| fixed | anchor points coincide, no relative rotation | solved as one 6 by 6 block (point and rotation together), so a weld carries its load exactly from the first step |
 | distance | distance between two anchors | rigid, spring (frequency, damping ratio), or a min/max range (rope) |
 | cone-twist | anchor points coincide, the twist axis stays in an elliptical cone, twist within a range | swing spans about the frame's Y and Z, twist limits about X, joint friction torque, a drive to a target orientation |
 | six-axis | each of the three linear and three angular axes of a frame is locked, limited or free | per axis: limits, a spring drive to a target (frequency, damping ratio) or a velocity drive, each with a maximum force or torque |
@@ -145,7 +145,7 @@ Joints are solved with the contacts in each substep, with warm starting, and cor
 - **Joints**: revolute (limits, motor, spring to an angle), prismatic (limits, motor, spring), weld (rigid, or soft with linear and angular frequencies), distance (rigid, spring, minimum and maximum), and mouse (a soft spring to a moving target with a force limit, for dragging bodies with the pointer). Any joint can break at a force or torque; `brokenJoints()` lists those that broke in the step.
 - **Islands and sleep**: union-find over touching contacts and joints; an island sleeps when all its bodies have been slower than `sleepSpeed` for `sleepTime`, and is woken by contact, joints, forces or a moving kinematic body.
 - **Queries**: ray casts (nearest or all), shape casts, point, box and shape overlaps; sensors report begin and end.
-- **Character**: `physics2d::Character` is a kinematic capsule moved by collide-and-slide shape casts. It stands on slopes up to `maxSlope` (50°) without sliding, cannot walk up steeper ones, steps up ledges up to `stepHeight`, stays on the ground going down slopes and stairs (`snapDistance`), stops at ceilings, rides moving bodies under it, and pushes dynamic bodies with an impulse proportional to how fast it walks into them.
+- **Character**: `physics2d::Character` is a kinematic capsule moved by collide-and-slide shape casts. It stands on slopes up to `maxSlope` (50°) without sliding, cannot walk up steeper ones, steps up ledges up to `stepHeight` (standing on a ledge's corner counts as standing when the surface just past the corner is walkable), stays on the ground going down slopes and stairs (`snapDistance`), stops at ceilings, rides moving bodies under it, and pushes dynamic bodies with an impulse proportional to how fast it walks into them.
 
 `debugLines` gives outlines of the bodies (coloured by type and sleep), contact normals and joint anchors as line segments.
 

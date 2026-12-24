@@ -286,7 +286,7 @@ void joints() {
         check(near(std::fabs(world.jointTorque(weld)), m * g * 1, 0.03f * m * g), "and its moment: " + std::to_string(world.jointTorque(weld) / (m * g)));
         world.setBreakLimits(weld, 0, 0.5f * m * g);
         world.step();
-        check(!world.valid(weld) && world.brokenJoints().size() == 1, "a weld weaker than the moment breaks");
+        check(!world.valid(weld) && world.brokenJoints().size() == 1, "a weld weaker than the moment breaks: " + std::to_string(world.brokenJoints().size()) + " broken");
     }
     {
         World world;
@@ -332,7 +332,8 @@ void joints() {
         JointId mouse = world.createJoint(m);
         world.setMouseTarget(mouse, {3, 2});
         run(world, 2);
-        check(length(world.position(box) + Vec2{0, 0.5f} - Vec2{3, 2}) < 0.05f, "a mouse joint drags a box by the point it was picked up to where the pointer is");
+        Vec2 held = world.transform(box).apply({0, 0.5f});
+        check(length(held - Vec2{3, 2}) < 0.05f, "a mouse joint drags a box by the point it was picked up to where the pointer is: " + std::to_string(held.x) + ", " + std::to_string(held.y));
     }
 }
 

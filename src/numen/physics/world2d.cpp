@@ -11,7 +11,6 @@ constexpr float kTolerance = 0.0005f;
 
 Vec2 operator-(Vec2 v) { return {-v.x, -v.y}; }
 Vec2 operator/(Vec2 v, float s) { return {v.x / s, v.y / s}; }
-Vec2 operator*(float s, Vec2 v) { return {v.x * s, v.y * s}; }
 Vec2 &operator+=(Vec2 &a, Vec2 b) { return a = a + b; }
 Vec2 &operator-=(Vec2 &a, Vec2 b) { return a = a - b; }
 float cross(Vec2 a, Vec2 b) { return a.x * b.y - a.y * b.x; }
@@ -1044,6 +1043,8 @@ void World::setBreakLimits(JointId id, float maxForce, float maxTorque) {
     Joint &j = data(id);
     j.breakForce = maxForce > 0 ? maxForce : INFINITY;
     j.breakTorque = maxTorque > 0 ? maxTorque : INFINITY;
+    wake(j.a);
+    wake(j.b);
 }
 
 bool World::shouldCollide(std::uint32_t ia, std::uint32_t ib) const {
@@ -1178,14 +1179,14 @@ void World::updateContacts() {
             begins_.push_back({idOf(p.a), idOf(p.b), at, m.normal, approach});
         }
         if (p.count > 0) {
-            if (a.awake && b.type != BodyType::Static) wake(p.b);
-            if (b.awake && a.type != BodyType::Static) wake(p.a);
+            if (a.awake && !b.awake && b.type != BodyType::Static) wake(p.b);
+            if (b.awake && !a.awake && a.type != BodyType::Static) wake(p.a);
         }
     }
     for (const Joint &j : joints_) {
         if (!j.alive) continue;
-        if (bodies_[j.a].awake) wake(j.b);
-        if (bodies_[j.b].awake) wake(j.a);
+        if (bodies_[j.a].awake && !bodies_[j.b].awake) wake(j.b);
+        if (bodies_[j.b].awake && !bodies_[j.a].awake) wake(j.a);
     }
 }
 
@@ -1973,6 +1974,19 @@ void World::debugLines(std::vector<DebugLine> &out) const {
     }
 }
 
+namespace {
+
+std::optional<Vec2> footing(const World &world, const QueryFilter &filter, Vec2 point, Vec2 normal, float cosSlope) {
+    if (normal.y >= cosSlope) return normal;
+    if (normal.y <= 0) return std::nullopt;
+    float side = normal.x > 0 ? -1.0f : 1.0f;
+    auto ray = world.rayCast(point + Vec2{side * 0.02f, 0.05f}, {0, -0.1f}, filter);
+    if (ray && ray->normal.y >= cosSlope) return ray->normal;
+    return std::nullopt;
+}
+
+}
+
 Character::Character(World &world, Vec2 position, CharacterSettings settings) : world_(world), settings_(settings), position_(position) { probe(); }
 
 void Character::setPosition(Vec2 position) {
@@ -2028,9 +2042,10 @@ void Character::probe() {
     groundVelocity_ = {};
     groundNormal_ = {0, 1};
     auto hit = world_.shapeCast(settings_.shape, position_, 0, {0, -(settings_.skin * 2 + 0.002f)}, filter);
-    if (hit && hit->normal.y >= std::cos(settings_.maxSlope)) {
+    std::optional<Vec2> foot = hit ? footing(world_, filter, hit->point, hit->normal, std::cos(settings_.maxSlope)) : std::nullopt;
+    if (foot) {
         grounded_ = true;
-        groundNormal_ = hit->normal;
+        groundNormal_ = *foot;
         ground_ = hit->body;
         groundVelocity_ = world_.velocityAt(hit->body, hit->point);
     }
@@ -2074,7 +2089,7 @@ void Character::move(Vec2 velocity, float dt) {
         slide(up, {horizontal.x, 0}, upVelocity, false);
         float climbed = up.y - before.y;
         auto down = world_.shapeCast(settings_.shape, up, 0, {0, -(climbed + settings_.skin * 2)}, filter);
-        if (down && down->normal.y >= std::cos(settings_.maxSlope) && std::fabs(up.x - before.x) > std::fabs(trial.x - before.x) + 1e-4f) {
+        if (down && footing(world_, filter, down->point, down->normal, std::cos(settings_.maxSlope)) && std::fabs(up.x - before.x) > std::fabs(trial.x - before.x) + 1e-4f) {
             float travel = climbed + settings_.skin * 2;
             up.y -= std::max(0.0f, down->fraction * travel - settings_.skin);
             trial = up;

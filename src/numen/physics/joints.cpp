@@ -224,12 +224,16 @@ void prepareJoint(JointData &j, BodyData &a, BodyData &b, float dt, const WorldS
         j.pointMass = pointMassOf(a, b, j.rA, j.rB);
         j.pointBias = j.d * j.rate;
         break;
-    case JointType::Fixed:
+    case JointType::Fixed: {
+        Mat3 sa = Mat3::skew(j.rA), sb = Mat3::skew(j.rB);
         j.pointMass = pointMassOf(a, b, j.rA, j.rB);
         j.pointBias = j.d * j.rate;
-        j.angularMass = angularSum.inverse();
+        j.couplingLinear = (sa * a.inverseInertia + sb * b.inverseInertia) * -1.0f;
+        j.couplingAngular = a.inverseInertia * sa + b.inverseInertia * sb;
+        j.angularMass = (angularSum - j.couplingAngular * j.pointMass * j.couplingLinear).inverse();
         j.angularBias = lockError() * j.rate;
         break;
+    }
     case JointType::Hinge: {
         j.pointMass = pointMassOf(a, b, j.rA, j.rB);
         j.pointBias = j.d * j.rate;
@@ -424,10 +428,17 @@ void prepareJoint(JointData &j, BodyData &a, BodyData &b, float dt, const WorldS
 void solveJoint(JointData &j, BodyData &a, BodyData &b, float dt) {
     switch (j.type) {
     case JointType::Ball: solvePoint(j, a, b); break;
-    case JointType::Fixed:
-        solveLock(j, a, b);
-        solvePoint(j, a, b);
+    case JointType::Fixed: {
+        Vec3 linear = -(b.linearVelocity + cross(b.angularVelocity, j.rB) - a.linearVelocity - cross(a.angularVelocity, j.rA) + j.pointBias);
+        Vec3 angular = -(b.angularVelocity - a.angularVelocity + j.angularBias);
+        Vec3 l = j.angularMass * (angular - j.couplingAngular * (j.pointMass * linear));
+        Vec3 p = j.pointMass * (linear - j.couplingLinear * l);
+        j.pointImpulse += p;
+        j.angularImpulse += l;
+        applyPoint(a, b, j.rA, j.rB, p);
+        applyAngular(a, b, l);
         break;
+    }
     case JointType::Hinge: {
         if (j.motor) {
             float cdot = dot(b.angularVelocity - a.angularVelocity, j.axis) - j.motorSpeed;

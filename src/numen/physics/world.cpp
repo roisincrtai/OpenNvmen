@@ -487,6 +487,8 @@ void World::setBreakLimits(JointId id, float maxForce, float maxTorque) {
     JointData &j = joints_[id.index];
     j.breakForce = maxForce > 0 ? maxForce : INFINITY;
     j.breakTorque = maxTorque > 0 ? maxTorque : INFINITY;
+    wakeIndex(j.a);
+    wakeIndex(j.b);
 }
 
 void World::setConeTwistDrive(JointId id, bool enabled, Quat target, float frequency, float dampingRatio, float maxTorque) {
@@ -649,7 +651,11 @@ void World::updateBroadPhase() {
 float World::pairMargin(const BodyData &a, const BodyData &b) const {
     auto reach = [](const BodyData &body) {
         Bounds3 local = body.shape.localBounds();
-        return 0.5f * length(local.upper - local.lower) + length((local.upper + local.lower) * 0.5f - body.localCentre);
+        Vec3 middle = (local.upper + local.lower) * 0.5f;
+        float offset = length(middle - body.localCentre);
+        if (body.shape.type() == ShapeType::Sphere) return offset;
+        if (body.shape.type() == ShapeType::Capsule) return body.shape.halfHeight() + offset;
+        return 0.5f * length(local.upper - local.lower) + offset;
     };
     float closing = length(a.linearVelocity - b.linearVelocity) + length(a.angularVelocity) * reach(a) + length(b.angularVelocity) * reach(b);
     return settings_.speculativeDistance + std::min(closing * settings_.timeStep, settings_.fatMargin);
