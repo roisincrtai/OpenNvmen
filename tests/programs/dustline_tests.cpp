@@ -154,6 +154,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(number(driving.out, "gear").value_or(0) >= 2, "the gearbox changes up: " + driving.out);
     check(decimal(driving.out, "progress").value_or(0) > before + 15, "the car drives along the stage: " + driving.out);
     check(decimal(driving.out, "dust").value_or(0) > 1, "the tyres raise dust: " + driving.out);
+    check(decimal(driving.out, "dirt").value_or(0) > 0, "dust starts to settle on the car: " + driving.out);
 
     Ran audio = p.ask({"audio", "status"});
     check(number(audio.out, "started").value_or(0) >= 8, "the engine, gearbox, gravel and wind sounds are started: " + audio.out);
@@ -199,6 +200,9 @@ int play(const std::string &program, const std::string &numen, const std::string
     std::this_thread::sleep_for(400ms);
     Image moving2 = p.shot("demo2");
     check(compare(moving1, moving2).mean > 0.05, "the picture follows the car along the stage");
+    Ran dusty = p.ask({"game", "dirt", "0.55"});
+    check(std::fabs(decimal(dusty.out, "dirt").value_or(0) - 0.55) < 0.01, "game dirt sets how dusty the car is: " + dusty.out);
+    std::this_thread::sleep_for(400ms);
     keepPicture(numen, p.session, "dustline", graphics);
 
     auto code = p.stop();

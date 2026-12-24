@@ -4,6 +4,7 @@
 #include "light.hpp"
 #include "math.hpp"
 #include "mesh.hpp"
+#include "texture.hpp"
 
 #include <memory>
 #include <string>
@@ -40,7 +41,9 @@ public:
     numen::render::MeshData trees(int part, int parts) const;
     numen::render::MeshData rocks() const;
     numen::render::MeshData body() const;
-    numen::render::MeshData wheel() const;
+    int bodyRevision() const;
+    numen::render::MeshData wheel(int part) const;
+    numen::render::SurfaceMaps tyreMaps() const;
     numen::render::MeshData prop(int kind) const;
 
     int propCount() const;

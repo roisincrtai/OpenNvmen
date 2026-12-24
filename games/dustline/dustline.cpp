@@ -22,6 +22,7 @@ constexpr double kStep = 1.0 / 60.0;
 constexpr int kLaps = 2;
 constexpr float kLimit = 420;
 constexpr float kCountdown = 3;
+constexpr int kGrimeSteps = 32;
 
 float smooth(float a, float b, float x) {
     float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
@@ -131,6 +132,8 @@ struct Game::State {
     float steer = 0;
     float slip = 0;
     float rolling = 0;
+    float dirt = 0;
+    int grime = 0;
     numen::render::Camera view3;
     Vec3 eye, look;
     float yawFollow = 0;
@@ -295,6 +298,8 @@ struct Game::State {
         placeCar(course.length - 14);
         phase = Phase::Countdown;
         countdown = kCountdown;
+        dirt = 0;
+        grime = 0;
         beeps = 0;
         raceTime = 0;
         total = -14;
@@ -473,6 +478,11 @@ struct Game::State {
             slipNow = std::max(slipNow, std::max(std::fabs(w.slipRatio) * 2.2f, std::fabs(w.slipAngle) * 2.6f));
         }
         slip += (std::min(slipNow, 1.5f) - slip) * (1 - std::exp(-dt * 12));
+        if (phase != Phase::Title) {
+            float pace = smooth(2, 25, std::fabs(car->speed()));
+            dirt = std::min(1.0f, dirt + dt * float(contacts) / 4 * (0.0022f * pace + 0.005f * std::min(slip, 1.0f)));
+            grime = int(std::lround(dirt * float(kGrimeSteps)));
+        }
         rolling = float(contacts) / float(std::max<std::size_t>(car->wheelCount(), 1));
         if (contacts == 0) {
             airborne += dt;
@@ -481,6 +491,7 @@ struct Game::State {
             if (airborne > 0.3f && fallSpeed > 1.5f) {
                 sound.impact(Impact::Landing, carPosition(), std::clamp(fallSpeed / 6, 0.2f, 1.0f));
                 pending.push_back({Burst::Dust, carPosition() + Vec3{0, carGround(), 0}, 60});
+                dirt = std::min(1.0f, dirt + 0.01f * std::clamp(fallSpeed / 4, 0.3f, 1.5f));
             }
             airborne = 0;
             fallSpeed = 0;
@@ -704,8 +715,10 @@ numen::render::MeshData Game::gate(int index) const { return gateMesh(state_->co
 int Game::gateCount() const { return int(state_->course.gates.size()); }
 numen::render::MeshData Game::trees(int part, int parts) const { return treeMesh(state_->course, part, parts); }
 numen::render::MeshData Game::rocks() const { return rockMesh(state_->course); }
-numen::render::MeshData Game::body() const { return carBody(); }
-numen::render::MeshData Game::wheel() const { return carWheel(); }
+numen::render::MeshData Game::body() const { return carBody(float(state_->grime) / float(kGrimeSteps)); }
+int Game::bodyRevision() const { return state_->grime; }
+numen::render::MeshData Game::wheel(int part) const { return carWheel(part); }
+numen::render::SurfaceMaps Game::tyreMaps() const { return dustline::tyreMaps(); }
 numen::render::MeshData Game::prop(int kind) const { return propMesh(PropKind(kind)); }
 int Game::propCount() const { return int(state_->props.size()); }
 int Game::propKind(int index) const { return int(state_->props[std::size_t(index)].kind); }
@@ -808,6 +821,7 @@ std::string Game::status() const {
     out += ",\"score\":" + std::to_string(s.score);
     out += ",\"effects\":" + std::to_string(s.sound.effects());
     out += ",\"dust\":" + number(dustRate(), 1);
+    out += ",\"dirt\":" + number(s.dirt);
     out += ",\"bodies\":" + std::to_string(s.world.bodyCount());
     out += ",\"camera\":" + vector(s.view3.position);
     out += ",\"view\":" + quoted(s.view == View::Chase ? "chase" : s.view == View::Far ? "far" : "bonnet");
@@ -845,6 +859,11 @@ std::string Game::command(const Words &words) {
         else return "{\"ok\":false,\"error\":\"usage: game camera chase|far|bonnet\"}";
         return status();
     }
+    if (verb == "dirt" && words.size() == 2) {
+        s.dirt = std::clamp(float(std::atof(words[1].c_str())), 0.0f, 1.0f);
+        s.grime = int(std::lround(s.dirt * float(kGrimeSteps)));
+        return status();
+    }
     if (verb == "aim" && words.size() == 2) {
         int index = std::atoi(words[1].c_str());
         if (index < 0 || index >= int(s.props.size())) return "{\"ok\":false,\"error\":\"no such prop\"}";
@@ -865,7 +884,7 @@ std::string Game::command(const Words &words) {
         }
         return status();
     }
-    return "{\"ok\":false,\"error\":\"usage: game [start | title | demo on|off | recover | camera chase|far|bonnet | aim PROP]\"}";
+    return "{\"ok\":false,\"error\":\"usage: game [start | title | demo on|off | recover | camera chase|far|bonnet | aim PROP | dirt 0..1]\"}";
 }
 
 std::string Game::audio(const Words &words) { return state_->sound.answer(words); }

@@ -87,10 +87,19 @@ for k in 0..<Int(game.propCount()) {
 }
 
 let body = scene.add(game.body())
-let wheelShape = game.wheel()
+var bodyRevision = game.bodyRevision()
+let tyreMaps = game.tyreMaps()
+var tyreTextures = SurfaceTextures(albedo: Texture(tyreMaps.albedo), normal: Texture(tyreMaps.normal), orm: Texture(tyreMaps.orm))
+tyreTextures.tilesPerMetre = 1
+let tyreShape = game.wheel(0)
+let rimShape = game.wheel(1)
 var wheels: [Mesh] = []
 for _ in 0..<4 {
-    wheels.append(scene.add(wheelShape))
+    let tyre = scene.add(tyreShape)
+    tyre.textures = tyreTextures
+    tyre.material.surface.uvScale = v2(1, 1)
+    wheels.append(tyre)
+    wheels.append(scene.add(rimShape))
 }
 
 var hudLook = Material()
@@ -294,9 +303,15 @@ scene.update = { scene in
     controls.aspect = aspect
     game.advance(scene.time, controls)
 
+    if game.bodyRevision() != bodyRevision {
+        bodyRevision = game.bodyRevision()
+        body.replace(game.body())
+    }
     body.transform = game.bodyTransform()
     for k in 0..<4 {
-        wheels[k].transform = game.wheelTransform(Int32(k))
+        let placed = game.wheelTransform(Int32(k))
+        wheels[2 * k].transform = placed
+        wheels[2 * k + 1].transform = placed
     }
     for k in 0..<props.count {
         props[k].transform = game.propTransform(Int32(k))
