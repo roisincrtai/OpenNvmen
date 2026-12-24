@@ -136,7 +136,7 @@ int main(int argc, char **argv) {
         return run(words);
     };
 
-    std::vector<std::string> words{program, "--session", session, "--size", "480x270"};
+    std::vector<std::string> words{program, "--session", session, "--graphics", "metal", "--size", "1280x720"};
     std::vector<char *> list;
     for (auto &w : words) list.push_back(w.data());
     list.push_back(nullptr);
@@ -165,12 +165,15 @@ int main(int argc, char **argv) {
     check(up, "the storm answers through its socket");
     if (up) {
         Ran shown;
-        for (int i = 0; i < 500; ++i) {
+        const auto drawing = std::chrono::steady_clock::now() + 90s;
+        while (std::chrono::steady_clock::now() < drawing) {
             shown = ask({"status"});
-            if (number(shown.out, "frames").value_or(0) >= 10) break;
-            std::this_thread::sleep_for(20ms);
+            if (number(shown.out, "frames").value_or(0) >= 30) break;
+            std::this_thread::sleep_for(50ms);
         }
-        check(number(shown.out, "frames").value_or(0) >= 10, "the storm draws frames");
+        std::printf("status: %s\n", shown.out.c_str());
+        check(number(shown.out, "frames").value_or(0) >= 30, "the storm draws frames: " + shown.out);
+        check(shown.out.find("\"paused\":false") != std::string::npos, "the storm plays from the start");
         numen::testing::programs::keepPicture(numen, session, "storm", "metal");
         const Ran audio = ask({"audio", "status"});
         check(audio.out.find("\"running\":true") != std::string::npos && audio.out.find("\"output\":0") != std::string::npos,
@@ -178,10 +181,15 @@ int main(int argc, char **argv) {
 
         int checked = 0, balanced = 0, timed = 0, moved = 0;
         std::vector<long> seen;
-        const auto until = std::chrono::steady_clock::now() + 75s;
+        const auto until = std::chrono::steady_clock::now() + 120s;
+        auto report = std::chrono::steady_clock::now();
         while (checked < 3 && std::chrono::steady_clock::now() < until) {
             std::this_thread::sleep_for(100ms);
             const Ran storm = ask({"storm"});
+            if (std::chrono::steady_clock::now() >= report) {
+                std::printf("storm: %s\n", storm.out.c_str());
+                report = std::chrono::steady_clock::now() + 10s;
+            }
             const long id = static_cast<long>(number(storm.out, "voice").value_or(0));
             if (id == 0 || std::find(seen.begin(), seen.end(), id) != seen.end()) continue;
             const double since = number(storm.out, "since").value_or(99);

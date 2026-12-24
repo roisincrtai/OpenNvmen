@@ -31,7 +31,7 @@ if(APPLE)
     add_executable(numen_storm_tests storm_tests.cpp)
     target_compile_options(numen_storm_tests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME numen.sample.storm COMMAND numen_storm_tests $<TARGET_FILE:numen_storm> $<TARGET_FILE:numen>)
-    set_tests_properties(numen.sample.storm PROPERTIES RESOURCE_LOCK numen_program TIMEOUT 240)
+    set_tests_properties(numen.sample.storm PROPERTIES RESOURCE_LOCK numen_program TIMEOUT 400)
 endif()
 
 get_property(numen_audio_tests DIRECTORY PROPERTY TESTS)
