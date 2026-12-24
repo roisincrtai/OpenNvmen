@@ -1,16 +1,18 @@
 import AppKit
 import Foundation
+import NumenEffects
 import NumenHost
 import NumenRender
 import ResonanceCore
 
 let names = ["Fire", "Drums", "Beacons", "Oath", "Bells", "Storm", "Dawn", "Silence"]
-var flown: Flight?
+var ready: Flight?
 let making = DispatchGroup()
-DispatchQueue.global(qos: .userInitiated).async(group: making) { flown = Flight() }
+DispatchQueue.global(qos: .userInitiated).async(group: making) { ready = Flight() }
 let hall = Hall()
 making.wait()
-let flight = flown!
+let flight = ready!
+let sea = Sea()
 var show = resonance.Show()
 if !show.start() {
     FileHandle.standardError.write("Resonance: \(String(show.error()))\n".data(using: .utf8)!)
@@ -34,10 +36,10 @@ let hallGuide: [Look] = [
     (155, 14.8, 0.12), (160, 15.7, 0.3), (168, 16.6, 0.75), (172, 17.2, 0.2), (180, 18.2, 0.3), (184.5, 18.5, 0.95),
     (204, 15.7, 0.12), (208, 16.9, 0.45), (212, 17.5, 0.12), (217, 18.5, 0.2), (220, 6 * .pi, 0.5), (224, 6 * .pi, 0.1), (234, 6 * .pi - 0.35, 0.42),
 ]
-let flightGuide: [Look] = [(60, 0, 0.03), (66, -0.16, 0), (74, 0.18, 0), (82, -0.1, 0.02), (88, 0.12, 0), (96, 0, 0.02), (184.5, 0, 0.02), (190, 0.14, 0), (196, -0.05, 0), (200, 0.12, 0), (204, 0, 0.04)]
-
 func guided(_ time: Double) -> SIMD2<Float> {
-    let bar = time / resonance.barAt(1), guide = resonance.outside(time) ? flightGuide : hallGuide
+    let trip = resonance.tripAt(time)
+    if trip >= 0 { return SIMD2(0.16 * Float(sin((time - resonance.tripFrom(trip)) * 0.19)), 0) }
+    let bar = time / resonance.barAt(1), guide = hallGuide
     for k in 1..<guide.count where bar < guide[k].bar {
         let a = guide[k - 1], b = guide[k]
         let u = Float((bar - a.bar) / (b.bar - a.bar)), s = u * u * (3 - 2 * u)
@@ -54,21 +56,16 @@ var checked = Date()
 var pressed: Set<String> = []
 var shown = -1
 var outside = false
+var here = resonance.Place.Night
+var staged = false
 var recordingDone = false
 var note = ""
 var captioned = Date.distantPast
-let caption = NSTextField(labelWithString: "")
+var credited = false
 let hint = NSTextField(labelWithString: "")
-let badge = NSImageView()
-let emblem = NSImageView()
-let credit = NSTextField(labelWithString: "Powered by Numen Engine ©")
-let splashTime = 4.2
-let countText = NSTextField(labelWithString: "")
-var phase = Phase.splash(since: Date())
-var lookedAt = false
-var unveiled = Date.distantFuture
+var phase = Phase.waiting
 
-enum Phase: Equatable { case splash(since: Date), loading, counting(since: Date, said: Int), playing }
+enum Phase: Equatable { case waiting, splash(since: Date), loading(since: Date), counting(since: Date, said: Int), playing }
 
 func applyOutput() {
     show.setHeadphones(chosen ?? output.headphones)
@@ -98,134 +95,132 @@ func words(_ list: [String]) -> resonance.Words {
     return out
 }
 
+func gold(_ red: Double, _ green: Double, _ blue: Double) -> NSColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: 1) }
+
+let lettering = Lettering()
+
+func write() {
+    let warm = gold(1, 0.86, 0.6)
+    func font(_ size: Double, _ name: String = "Copperplate") -> NSFont { NSFont(name: name, size: size) ?? NSFont.systemFont(ofSize: size, weight: .light) }
+    var slow = Lettering.Style(), quick = Lettering.Style()
+    slow.forming = resonance.kHeraldHit
+    slow.leaving = 1.8
+    slow.swirl = 1.4
+    lettering.add("logo", size: SIMD2(0.95, 0.3), centre: SIMD2(0.11, 0.06), spacing: 1.6, style: slow) { size in
+        Bundle.main.url(forResource: "logo", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }?.draw(in: NSRect(origin: .zero, size: size))
+    }
+    slow.forming = 1.6
+    lettering.add("credit", text: "Powered by Numen Engine ©", font: font(50, "Copperplate-Light"), colour: gold(0.86, 0.88, 1), centre: SIMD2(0, -0.17), tracking: 3, spacing: 1.35, style: slow)
+    lettering.add("headphones", size: SIMD2(0.24, 0.24), centre: SIMD2(0, 0.17), spacing: 1.6) { size in
+        let look = NSImage.SymbolConfiguration(pointSize: 260, weight: .ultraLight).applying(NSImage.SymbolConfiguration(paletteColors: [warm]))
+        guard let symbol = NSImage(systemSymbolName: "headphones", accessibilityDescription: nil)?.withSymbolConfiguration(look) else { return }
+        let fit = min(size.width / symbol.size.width, size.height / symbol.size.height)
+        let wide = symbol.size.width * fit, high = symbol.size.height * fit
+        symbol.draw(in: NSRect(x: (size.width - wide) / 2, y: (size.height - high) / 2, width: wide, height: high))
+    }
+    lettering.add("notice", text: "Put on your headphones", font: font(58, "Copperplate-Light"), colour: warm, centre: SIMD2(0, -0.29), tracking: 4, spacing: 1.4)
+    quick.forming = 0.42
+    quick.leaving = 0.55
+    quick.swirl = 0.7
+    quick.wind = SIMD2(0.3, 0.3)
+    for n in 1...3 { lettering.add("\(n)", text: "\(n)", font: font(230, "Copperplate-Light"), colour: .white, centre: SIMD2(0, -0.1), spacing: 1.7, style: quick) }
+    var title = Lettering.Style()
+    title.brightness = 1.5
+    for name in names { lettering.add(name, text: name.uppercased(), font: font(132), colour: warm, centre: SIMD2(0, -0.3), tracking: 22, spacing: 1.6, style: title) }
+    quick.forming = 0.7
+    quick.brightness = 1.5
+    for name in ["Paused", "Headphones", "Speakers"] { lettering.add(name, text: name.uppercased(), font: font(84), colour: warm, centre: SIMD2(0, -0.3), tracking: 12, spacing: 1.5, style: quick) }
+}
+
 func say(_ title: String, _ small: String) {
-    if phase == .loading || counting(), caption.stringValue == title, hint.stringValue == small { return }
-    caption.stringValue = title
+    lettering.hideAll()
+    lettering.show(title, for: 4.4)
     hint.stringValue = small
     captioned = Date()
 }
 
 func layOut(_ window: NSWindow, _ content: NSView) {
-    for (label, size, alpha) in [(caption, 30.0, 0.95), (hint, 13.0, 0.75)] as [(NSTextField, Double, Double)] where label.superview == nil {
-        label.font = NSFont.systemFont(ofSize: size, weight: size > 20 ? .thin : .regular)
-        label.textColor = NSColor(white: 1, alpha: alpha)
-        label.alignment = .center
-        label.wantsLayer = true
+    if hint.superview == nil {
+        hint.font = NSFont.systemFont(ofSize: 13)
+        hint.textColor = NSColor(white: 1, alpha: 0.75)
+        hint.alignment = .center
+        hint.wantsLayer = true
         let shadow = NSShadow()
         shadow.shadowColor = NSColor(white: 0, alpha: 0.8)
         shadow.shadowBlurRadius = 6
-        label.shadow = shadow
-        label.autoresizingMask = [.width, .maxYMargin]
-        content.addSubview(label)
-        if size > 20, host.options.width == 960, host.options.height == 540, let screen = window.screen {
+        hint.shadow = shadow
+        hint.autoresizingMask = [.width, .maxYMargin]
+        content.addSubview(hint)
+        if host.options.width == 960, host.options.height == 540, let screen = window.screen {
             let width = min(1440, screen.visibleFrame.width * 0.85), height = min(width * 9 / 16, screen.visibleFrame.height * 0.85)
             window.setContentSize(NSSize(width: width, height: height))
             window.center()
         }
     }
-    caption.frame = NSRect(x: 0, y: 62, width: content.bounds.width, height: 42)
     hint.frame = NSRect(x: 0, y: 36, width: content.bounds.width, height: 20)
-}
-
-func counting() -> Bool {
-    if case .counting = phase { return true }
-    return false
-}
-
-func laySplash(_ content: NSView, _ now: Date) {
-    guard case .splash(let since) = phase else {
-        emblem.isHidden = true
-        credit.isHidden = true
-        return
-    }
-    if emblem.superview == nil {
-        emblem.image = Bundle.main.url(forResource: "logo", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
-        emblem.imageScaling = .scaleProportionallyUpOrDown
-        credit.font = NSFont.systemFont(ofSize: 22, weight: .light)
-        credit.textColor = NSColor(white: 1, alpha: 0.88)
-        credit.alignment = .center
-        for view in [emblem, credit] as [NSView] {
-            view.wantsLayer = true
-            content.addSubview(view)
-        }
-    }
-    let w = content.bounds.width, h = content.bounds.height, wide = min(w * 0.52, 680)
-    emblem.frame = NSRect(x: (w - wide) / 2, y: h * 0.5 - 30, width: wide, height: wide * 240 / 760)
-    credit.frame = NSRect(x: 0, y: h * 0.5 - 92, width: w, height: 32)
-    let gone = now.timeIntervalSince(since)
-    let light = max(0, min(min(gone / 0.9, 1), (splashTime - gone) / 0.7))
-    emblem.alphaValue = light
-    credit.alphaValue = max(0, min(min((gone - 0.5) / 0.9, 1), (splashTime - gone) / 0.7))
-}
-
-func layCountdown(_ content: NSView) {
-    if badge.superview == nil {
-        badge.image = NSImage(systemSymbolName: "headphones", accessibilityDescription: "Headphones")?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 120, weight: .ultraLight))
-        badge.contentTintColor = NSColor(calibratedRed: 1, green: 0.86, blue: 0.62, alpha: 1)
-        countText.font = NSFont.monospacedDigitSystemFont(ofSize: 76, weight: .ultraLight)
-        countText.textColor = .white
-        countText.alignment = .center
-        for view in [badge, countText] as [NSView] {
-            view.wantsLayer = true
-            content.addSubview(view)
-        }
-    }
-    let w = content.bounds.width, h = content.bounds.height
-    badge.frame = NSRect(x: w / 2 - 110, y: h * 0.5 - 10, width: 220, height: 170)
-    countText.frame = NSRect(x: 0, y: h * 0.5 - 200, width: w, height: 100)
 }
 
 func begin() {
     phase = .playing
-    emblem.isHidden = true
-    credit.isHidden = true
-    badge.isHidden = true
-    countText.isHidden = true
+    lettering.hideAll()
     captioned = .distantPast
 }
 
 func countdown(_ now: Date) {
-    switch phase {
-    case .splash(let since):
-        if !lookedAt {
-            lookedAt = true
-            phase = .splash(since: now)
-        } else if now.timeIntervalSince(since) >= splashTime {
-            phase = .loading
-            unveiled = now
+    defer {
+        switch phase {
+        case .waiting: show.setOpening(0)
+        case .splash: show.setOpening(1)
+        case .loading: show.setOpening(2)
+        case .counting: show.setOpening(3)
+        case .playing: show.setOpening(4)
         }
-    case .loading:
-        countText.stringValue = ""
-        say("Put on your headphones", "Preparing the sound")
-        if show.ready() { phase = .counting(since: now.addingTimeInterval(0.15), said: 4) }
+    }
+    switch phase {
+    case .waiting:
+        if show.heralded(), hint.superview != nil {
+            phase = .splash(since: now)
+            beginRecording()
+            show.herald()
+            lettering.show("logo", for: resonance.kHeraldLeaves)
+        }
+    case .splash(let since):
+        let gone = now.timeIntervalSince(since)
+        if gone > resonance.kHeraldHit + 0.6, !credited {
+            credited = true
+            lettering.show("credit", for: resonance.kHeraldLeaves - gone)
+        }
+        if gone >= resonance.kHeraldLength {
+            phase = .loading(since: now)
+            lettering.show("headphones")
+            lettering.show("notice")
+        }
+    case .loading(let since):
+        if show.ready(), now.timeIntervalSince(since) > 2.6 { phase = .counting(since: now, said: 4) }
     case .counting(let since, let said):
-        let gone = now.timeIntervalSince(since), number = 3 - Int(max(gone, 0))
-        say("Put on your headphones", "")
+        let gone = now.timeIntervalSince(since), number = 3 - Int(gone)
         if gone >= 3 {
             begin()
             show.play(0)
-        } else if gone >= 0, number < said {
-            countText.stringValue = "\(number)"
+        } else if number < said {
+            lettering.show("\(number)", for: 0.72)
             show.tick(Int32(number))
             phase = .counting(since: since, said: number)
         }
-        countText.alphaValue = 1 - 0.75 * max(gone - gone.rounded(.down), 0)
     case .playing:
         break
     }
 }
 
 func cutLight(_ clock: Double) -> Float {
-    let bar = resonance.barAt(1)
-    func since(_ b: Double) -> Double { clock - b * bar }
     var light: Float = 1
-    for (b, down, up) in [(resonance.kToMountains, 1.5, 2.6), (resonance.kToHall, 1.5, 2.2), (resonance.kToDawn, 1.8, 3.6)] {
-        if since(b) >= -down, since(b) < 0 { light *= Float(-since(b) / down) }
-        if since(b) >= 0, since(b) < up { light *= Float(since(b) / up) }
+    for k in 0..<Int32(resonance.kTripCount) {
+        for (at, down, up) in [(resonance.tripFrom(k), 0.9, 1.3), (resonance.tripTo(k), 0.8, 0.9)] where at > 0 {
+            let gone = clock - at
+            if gone >= -down, gone < 0 { light *= Float(-gone / down) }
+            if gone >= 0, gone < up { light *= Float(gone / up) }
+        }
     }
-    let glory = since(resonance.kToFinale)
-    if abs(glory) < 3 { light *= 1 + 5 * Float(exp(-abs(glory) / (glory < 0 ? 0.25 : 0.5))) }
     light *= Float(min(clock / 2.5, 1))
     return light
 }
@@ -252,6 +247,14 @@ func press(_ key: String) {
     }
 }
 
+func stage(_ place: resonance.Place) -> Scene {
+    switch place {
+    case .Hall: return hall.scene
+    case .SeaDusk, .SeaNight, .SeaStorm, .SeaDawn: return sea.scene
+    default: return flight.scene
+    }
+}
+
 func step(_ scene: Scene) {
     let now = Date(), dt = Float(min(now.timeIntervalSince(last), 0.1))
     last = now
@@ -266,13 +269,15 @@ func step(_ scene: Scene) {
     }
     if show.playing(), phase != .playing { begin() }
     countdown(now)
-    let clock = show.time(), away = phase != .playing || show.outside()
-    if away != outside {
-        outside = away
-        host.stage = .scene(away ? flight.scene : hall.scene)
+    let clock = show.time(), trip = phase == .playing ? resonance.tripAt(clock) : 0, now_ = resonance.tripPlace(trip)
+    if now_ != here || !staged {
+        staged = true
+        here = now_
+        outside = here != .Hall
+        host.stage = .scene(stage(here))
         if gaze.held < now.timeIntervalSinceReferenceDate {
             let want = guided(clock)
-            gaze.yaw = away && phase != .playing ? 0 : want.x
+            gaze.yaw = want.x
             gaze.pitch = want.y
             gaze.held = -100
         }
@@ -300,15 +305,22 @@ func step(_ scene: Scene) {
     }
     gaze.pitch = min(max(gaze.pitch, -1.2), 1.5)
     show.setHead(gaze.yaw, gaze.pitch)
-    if away {
-        flight.update(show, phase == .playing ? clock : resonance.barAt(Double(resonance.kSoar) + 2) + sin(now.timeIntervalSinceReferenceDate * 0.02))
-        flight.scene.environment.tone.exposure = 1.15 * (phase == .playing ? cutLight(clock) : 0.3 * Float(min(max(now.timeIntervalSince(unveiled) / 1.2, 0), 1)))
-    } else {
+    let current = stage(here), fade = phase == .playing ? cutLight(clock) : 0
+    var exposure = fade
+    if here == .Hall {
         hall.update(show)
-        hall.scene.environment.tone.exposure = cutLight(clock)
+    } else if current === sea.scene {
+        sea.update(show, clock, here, resonance.tripFrom(trip))
+        exposure *= sea.exposure
+    } else {
+        flight.update(show, clock, here)
+        exposure *= flight.exposure
     }
+    exposure = max(exposure, 0.002)
+    current.environment.tone.exposure = exposure
+    lettering.exposure = exposure
+    if !current.features.items.contains(where: { $0 === lettering }) { current.features.append(lettering) }
 
-    if show.playing(), !recordingDone { beginRecording() }
     if host.recording, clock > resonance.showLength() + 2.6 { host.stopRecording() }
 
     let movement = Int(show.movement())
@@ -318,10 +330,7 @@ func step(_ scene: Scene) {
     }
     if let window = NSApplication.shared.windows.first(where: { $0.contentView != nil && $0.title == "Resonance" }), let content = window.contentView {
         layOut(window, content)
-        laySplash(content, now)
-        if phase == .loading || counting() { layCountdown(content) }
         let age = now.timeIntervalSince(captioned)
-        caption.alphaValue = max(0, min(min(age / 0.8, 1), (5 - age) / 1.5))
         hint.alphaValue = max(0, min(min(age / 0.8, 1), (9 - age) / 1.5))
     }
 }
@@ -334,9 +343,12 @@ hall.scene.cameraRig = { scene in
     camera.up = v3(-sin(gaze.yaw) * sin(gaze.pitch), c, cos(gaze.yaw) * sin(gaze.pitch))
     return camera
 }
+write()
 hall.scene.update = step
 flight.scene.cameraRig = { _ in flight.camera(SIMD2(gaze.yaw, gaze.pitch)) }
 flight.scene.update = step
+sea.scene.cameraRig = { _ in sea.camera(SIMD2(gaze.yaw, gaze.pitch)) }
+sea.scene.update = step
 
 func aimed() -> (kind: String, index: Int32)? {
     let ray = host.mouse.ray(hall.scene)

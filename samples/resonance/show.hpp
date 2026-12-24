@@ -49,6 +49,9 @@ public:
     bool outside() const;
     bool ready() const;
     void tick(int count) const;
+    bool heralded() const;
+    void setOpening(int stage) const;
+    void herald() const;
     int dropCount() const;
     numen::Vec3 dropPlace(int index) const;
     double dropTime(int index) const;
@@ -78,8 +81,14 @@ float pivotHeight();
 float headHeight();
 
 std::vector<float> perform(double from, double to, bool headphones, float yaw);
+std::vector<float> performHerald();
 double barAt(double index);
 bool outside(double time);
+int tripAt(double time);
+Place tripPlace(int trip);
+double tripFrom(int trip);
+double tripTo(int trip);
 double showLength();
+const char *placeName(int trip);
 
 }

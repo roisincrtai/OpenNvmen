@@ -245,6 +245,7 @@ float number(const std::string &text, float otherwise) {
 }
 
 struct Show::State {
+    std::atomic<int> opening{0};
     Piece piece;
     Bank bank{piece};
     numen::audio::Engine engine;
@@ -540,11 +541,53 @@ bool Show::outside() const { return resonance::outside(time()); }
 
 bool Show::ready() const { return state_->enough(0); }
 
+namespace {
+
+void proclaim(const Piece &piece, const Bank &bank, Mixer &mixer, Time from) {
+    for (const Cue &c : piece.herald) {
+        const auto sound = bank.get(c.sound);
+        if (!sound) continue;
+        PlayOptions o;
+        o.at = from + static_cast<Time>(c.emitted * mixer.sampleRate());
+        o.bus = c.bus;
+        o.volume = c.volume;
+        o.reverbSend = c.send;
+        o.priority = 5;
+        o.emitter.enabled = true;
+        o.emitter.position = c.place;
+        o.emitter.minDistance = c.near;
+        o.emitter.maxDistance = 2000;
+        o.emitter.spread = c.spread;
+        o.emitter.delay = false;
+        mixer.play(sound, o);
+    }
+}
+
+}
+
 void Show::tick(int count) const {
     State &s = *state_;
     std::lock_guard guard(s.lock);
     const float side = count == 3 ? 0.75f : count == 2 ? 0.25f : 0.0f;
     s.tap(s.piece.tickSound, ringAt(1.6f, kHead, side), 1.6f, 0.8f, 0.25f);
+    const int drum = count == 3 ? 6 : count == 2 ? 2 : 0;
+    s.tap(s.piece.drumSounds[drum][4], drumPlace(drum), 13, 0.5f + 0.15f * static_cast<float>(3 - count), 0.3f);
+}
+
+void Show::setOpening(int stage) const { state_->opening.store(stage); }
+
+bool Show::heralded() const {
+    const State &s = *state_;
+    return std::all_of(s.piece.herald.begin(), s.piece.herald.end(), [&](const Cue &c) { return s.bank.ready[static_cast<std::size_t>(c.sound)].load(std::memory_order_acquire); });
+}
+
+void Show::herald() const {
+    State &s = *state_;
+    std::lock_guard guard(s.lock);
+    Mixer *mixer = s.engine.mixer();
+    if (mixer == nullptr) return;
+    const Time from = mixer->now() + static_cast<Time>(0.1 * mixer->sampleRate());
+    proclaim(s.piece, s.bank, *mixer, from);
 }
 
 float Show::rain() const {
@@ -588,9 +631,10 @@ std::string Show::command(const Words &words) {
     if (const Mixer *mixer = state_->engine.mixer()) m = mixer->status();
     char text[512];
     std::snprintf(text, sizeof text,
-                  "{\"ok\":true,\"playing\":%s,\"paused\":%s,\"prepared\":%.3f,\"time\":%.3f,\"length\":%.3f,\"movement\":%d,\"rendering\":\"%s\",\"voices\":%d,\"lines\":%d,"
+                  "{\"ok\":true,\"opening\":\"%s\",\"place\":\"%s\",\"playing\":%s,\"paused\":%s,\"prepared\":%.3f,\"time\":%.3f,\"length\":%.3f,\"movement\":%d,\"rendering\":\"%s\",\"voices\":%d,\"lines\":%d,"
                   "\"stolen\":%lld,\"rejected\":%lld,\"load\":%.3f,\"level\":%.3f}",
-                  playing() ? "true" : "false", paused() ? "true" : "false", static_cast<double>(prepared()), time(), pieceLength(), movement() + 1,
+                  std::array<const char *, 5>{"waiting", "splash", "notice", "count", "done"}[static_cast<std::size_t>(std::clamp(state_->opening.load(), 0, 4))],
+                  placeName(tripAt(time())), playing() ? "true" : "false", paused() ? "true" : "false", static_cast<double>(prepared()), time(), pieceLength(), movement() + 1,
                   headphones() ? "binaural" : "stereo", m.voices, m.delayLinesUsed, static_cast<long long>(m.stolen), static_cast<long long>(m.rejected), m.load,
                   static_cast<double>(loudness()));
     return text;
@@ -608,16 +652,73 @@ numen::Vec3 censerAt(int censer, double time) { return censerPlace(censer, time)
 float pivotHeight() { return kPivot; }
 float headHeight() { return kHead; }
 double barAt(double index) { return index * kBar; }
+int tripAt(double time) {
+    const double b = time / kBar;
+    for (int k = 0; k < kTripCount; ++k)
+        if (b >= kTrips[k].from && b < kTrips[k].to) return k;
+    return -1;
+}
+
+Place tripPlace(int trip) { return trip < 0 || trip >= kTripCount ? Place::Hall : kTrips[trip].place; }
+double tripFrom(int trip) { return trip < 0 || trip >= kTripCount ? 0 : barAt(kTrips[trip].from); }
+double tripTo(int trip) { return trip < 0 || trip >= kTripCount ? 0 : barAt(kTrips[trip].to); }
+
+const char *placeName(int trip) {
+    switch (tripPlace(trip)) {
+    case Place::Hall: return "hall";
+    case Place::Night: return "night";
+    case Place::SeaDusk: return "sea at dusk";
+    case Place::Ridge: return "ridge";
+    case Place::Valley: return "valley";
+    case Place::SeaNight: return "sea at night";
+    case Place::Day: return "day";
+    case Place::SeaStorm: return "storm at sea";
+    case Place::Dawn: return "dawn";
+    case Place::SeaDawn: return "sea at dawn";
+    }
+    return "";
+}
+
 double showLength() { return pieceLength(); }
 
-std::vector<float> perform(double from, double to, bool headphones, float yaw) {
-    const Piece piece;
+namespace {
+
+std::pair<const Piece &, Bank &> offline() {
+    static const Piece piece;
     static Bank bank(piece);
     static std::once_flag made;
-    std::call_once(made, [&] {
+    std::call_once(made, [] {
         std::atomic<bool> quit{false};
         bank.make(piece, quit);
     });
+    return {piece, bank};
+}
+
+}
+
+std::vector<float> performHerald() {
+    const auto [piece, bank] = offline();
+    numen::audio::MixerSettings settings;
+    settings.maxVoices = kVoices;
+    settings.delayLines = kLines;
+    settings.maxDelay = kLongest;
+    settings.sampleRate = kRate;
+    settings.rendering = Rendering::Binaural;
+    Mixer mixer(settings);
+    furnish(mixer);
+    numen::audio::Listener ear;
+    ear.position = {0, kHead, 0};
+    ear.forward = {0, 0, -1};
+    mixer.setListener(ear);
+    proclaim(piece, bank, mixer, 0);
+    std::vector<float> out(static_cast<std::size_t>(kHeraldLength * kRate) * 2);
+    for (std::size_t i = 0; i < out.size() / 2; i += 480) mixer.render(out.data() + i * 2, static_cast<int>(std::min<std::size_t>(480, out.size() / 2 - i)), 2);
+    return out;
+}
+
+std::vector<float> perform(double from, double to, bool headphones, float yaw) {
+    const Piece &piece = offline().first;
+    const Bank &bank = offline().second;
     numen::audio::MixerSettings settings;
     settings.maxVoices = kVoices;
     settings.delayLines = kLines;

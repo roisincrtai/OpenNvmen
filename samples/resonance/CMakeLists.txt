@@ -4,7 +4,7 @@ target_link_libraries(resonance_core PUBLIC numen_audio numen_render)
 target_compile_features(resonance_core PUBLIC cxx_std_20)
 target_compile_options(resonance_core PRIVATE -Wall -Wextra -Wpedantic -O3)
 
-add_executable(numen_resonance MACOSX_BUNDLE main.swift Hall.swift Flight.swift Output.swift "${PROJECT_SOURCE_DIR}/doc/logo.svg")
+add_executable(numen_resonance MACOSX_BUNDLE main.swift Hall.swift Flight.swift Sea.swift Output.swift "${PROJECT_SOURCE_DIR}/doc/logo.svg")
 set_source_files_properties("${PROJECT_SOURCE_DIR}/doc/logo.svg" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 set_target_properties(numen_resonance PROPERTIES OUTPUT_NAME Resonance
     MACOSX_BUNDLE_BUNDLE_NAME "Resonance"

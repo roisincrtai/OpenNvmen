@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace resonance {
@@ -87,6 +88,7 @@ float blaze(double time);
 float downpour(double time);
 
 bool outside(double time);
+std::vector<std::pair<double, double>> indoors(double from, double to);
 
 
 struct Piece {
@@ -100,6 +102,7 @@ struct Piece {
     int bellSounds[kBells]{};
     int dropSounds = 0;
     int tickSound = 0;
+    std::vector<Cue> herald;
 
     Piece();
 
@@ -108,6 +111,7 @@ private:
     Cue &cue(double heard, int sound, Vec3 place, float volume, float near, Bus bus = Bus::Effects);
     void strike(double at, int drum, float force);
     void toll(double at, int bell, float force);
+    void announce();
     void water();
     void fire();
     void drumming();

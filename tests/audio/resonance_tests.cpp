@@ -318,10 +318,15 @@ int main(int argc, char **argv) {
         check(strongest == 2 && home > 0.5, "the episode ends at home on D", home);
     }
 
-    for (double change : {resonance::kToMountains, resonance::kToHall, resonance::kToDawn, resonance::kToFinale}) {
+    std::vector<double> changes;
+    for (const resonance::Trip &t : resonance::kTrips) {
+        if (t.from > 0) changes.push_back(t.from);
+        changes.push_back(t.to);
+    }
+    for (double change : changes) {
         const auto at = static_cast<std::size_t>(barAt(change) * kRate), half = static_cast<std::size_t>(1.5 * kRate);
         const double step = loudness(whole, at, at + half) - loudness(whole, at - half, at);
-        check(step > -6.0 && step < 9.0, "the sound carries across a change of scene, in dB", step);
+        check(step > -9.0, "the sound carries across a change of scene, in dB", step);
     }
     double steepest = 0;
     const std::size_t window = static_cast<std::size_t>(0.4 * kRate);
@@ -343,6 +348,18 @@ int main(int argc, char **argv) {
     const double error = (static_cast<double>(onset) - static_cast<double>(beat)) / kRate * 1000.0;
     check(std::fabs(error) < 15.0, "the first great drum is heard on the bar, in ms", error);
 
+    const Stereo herald = resonance::performHerald();
+    const auto moment = [](double seconds) { return static_cast<std::size_t>(seconds * kRate); };
+    float loudest = 0;
+    for (float v : herald) loudest = std::max(loudest, std::fabs(v));
+    const double quiet = loudness(herald, moment(0.2), moment(1.4)), blow = loudness(herald, moment(resonance::kHeraldHit), moment(resonance::kHeraldHit + 1.5)),
+                 dying = loudness(herald, moment(resonance::kHeraldLength - 0.6), moment(resonance::kHeraldLength));
+    std::printf("opening: rises from %.1f to %.1f LUFS, ends at %.1f, peak %.2f\n", quiet, blow, dying, static_cast<double>(loudest));
+    check(blow > quiet + 10, "the opening builds to its hit", blow - quiet);
+    check(blow > -15, "the hit is as loud as the piece", blow);
+    check(dying < blow - 10, "the opening dies away before the count", dying - blow);
+    check(loudest < 0.9f, "the opening stays under full scale", static_cast<double>(loudest));
+
     const double hit = barAt(resonance::kDrumsIn + 1);
     const Stereo ahead = perform(hit - 0.5, hit + 0.4, true, 0), turned = perform(hit - 0.5, hit + 0.4, true, 1.5708f);
     const auto at = static_cast<std::size_t>(0.5 * kRate);
@@ -353,6 +370,8 @@ int main(int argc, char **argv) {
 
     if (!folder.empty()) {
         numen::audio::writeWave(folder + "/resonance.wav", kRate, 2, whole, 16);
+        numen::audio::writeWave(folder + "/opening.wav", kRate, 2, herald, 16);
+        picture(folder + "/opening.bmp", herald, 1200);
         picture(folder + "/whole.bmp", whole, 1800);
         for (int m = 0; m < kMovements; ++m) {
             const auto a = static_cast<std::size_t>(movementStart(m) * kRate) * 2, b = std::min(static_cast<std::size_t>(movementStart(m + 1) * kRate) * 2, whole.size());

@@ -41,6 +41,16 @@ A step (`step(state, function:, bytes:, reads:, items:)`) sees the frame constan
 
 `target(name, format:, scale:)` keeps an offscreen picture by name (`r32Float` or `rgba16Float`, the picture's size times `scale`). `draw(pipeline, into:, clear:, ...)` draws into it in the `offscreen` slot, with no depth. Any draw can read up to four targets through `textures:`, at texture 7 onwards (Metal, vertex and fragment) or `featureTexture0` to `featureTexture3` (OpenGL). The `minimum` blend keeps the smaller value, for nearest depth splats.
 
+## Lettering
+
+`Lettering` (Swift, `NumenEffects`) builds words, symbols and pictures out of glowing dust. `add(id, text:, font:, colour:, centre:)` or `add(id, size:, centre:) { size in ... }`, whose closure draws with AppKit, samples the drawing into points, one every `spacing` pixels of a 1406-pixel-high window; sizes and places are in window heights, from the middle of the picture. `show(id, for:)` gathers the points out of a turning cloud of embers into the drawing, and `hide(id)`, or the end of the time given, blows them away on a gust. `Style` sets how long each takes, the wind, the turning and the brightness. The points sit in one GPU buffer and their motion is a closed form of the time since `show`, so nothing is simulated. Set `exposure` to the scene's own, so the words keep their brightness while the scene fades.
+
+## Flames and rain
+
+`Flames` draws fires as camera-facing columns whose shape comes from rising noise: each `Flame` has a place, height, width, strength, seed and lean. `Rain` draws streaks of falling drops in a cylinder round `centre`, between `floor` and `top`; `strength` is the share of drops that fall, and `ambient` the light they carry, which a lightning flash can raise.
+
+`Lightning` follows a repeatable schedule; set `forced` to a bolt's index and brightness to strike on a cue instead.
+
 ## Particle systems
 
 `Emitter` particles are closed-form and cost nothing to keep, but they cannot react to anything. A `System` keeps every particle in GPU state and steps it each frame, so particles can be born and die at any time, feel force fields, hit the scene and each other, and spawn other particles. The Swift feature is `ParticleSystems([system, ...])`; a program changes a system's emitter (`systems[i].source.origin`) as it likes and calls `burst(i, count)` for one-off bursts.

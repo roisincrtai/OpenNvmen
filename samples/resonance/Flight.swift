@@ -34,16 +34,37 @@ struct Leg {
     }
 }
 
+func flown(_ base: Camera, _ place: SIMD3<Float>, _ yaw: Float, _ slope: Float, _ bank: Float, _ gaze: SIMD2<Float>) -> Camera {
+    var camera = base
+    let look = yaw + gaze.x, tilt = min(max(slope + gaze.y, -1.3), 1.4), c = cos(tilt)
+    let forward = SIMD3(sin(look) * c, sin(tilt), -cos(look) * c)
+    let right = SIMD3(cos(look), 0, sin(look))
+    let up = SIMD3(right.y * forward.z - right.z * forward.y, right.z * forward.x - right.x * forward.z, right.x * forward.y - right.y * forward.x)
+    let roll = bank * cos(gaze.x)
+    let tipped = up * cos(roll) + right * sin(roll)
+    camera.position = v3(place.x, place.y, place.z)
+    camera.target = v3(place.x + forward.x * 100, place.y + forward.y * 100, place.z + forward.z * 100)
+    camera.up = v3(tipped.x, tipped.y, tipped.z)
+    return camera
+}
+
 final class Flight {
     let scene = Scene()
     private let field: numen.procedural.Heightfield
-    private var valley = Leg(), summit = Leg()
+    private var valley = Leg(), summit = Leg(), night = Leg(), ridge = Leg(), day = Leg()
+    private let sky: NightSky
+    private var lit: resonance.Place?
     private let flames = Flames()
     private var beacons: [(place: SIMD3<Float>, lit: Double)] = []
     private var bowls: [Mesh] = []
     private static let beaconScale: Float = 5
 
     init() {
+        var curtains = Aurora()
+        curtains.brightness = 1.1
+        curtains.heading = 0.5
+        curtains.steps = 24
+        sky = NightSky(aurora: curtains, starDensity: 1, starBrightness: 1)
         var recipe = numen.procedural.TerrainRecipe()
         recipe.seed = 7
         recipe.resolution = 641
@@ -62,22 +83,70 @@ final class Flight {
         field = numen.procedural.generate(recipe)
         ground(recipe)
         weather()
-        valley = route(length: 10600, speed: 105, from: resonance.barAt(resonance.kToMountains - 0.4), above: 85) { along, sides in
+        valley = route(length: 10600, speed: 105, from: Self.start(.Valley), above: 85) { along, sides in
             let floor = along.reduce(0, +) / Float(along.count), walls = sides.reduce(0, +) / Float(sides.count)
             return walls - floor - 0.25 * (along.max()! - along.min()!)
         }
-        summit = route(length: 9400, speed: 155, from: resonance.barAt(resonance.kToDawn - 0.3), above: 60, glide: 0.085) { along, _ in
+        summit = route(length: 9400, speed: 155, from: Self.start(.Dawn), above: 60, glide: 0.085) { along, _ in
             let crest = along.firstIndex(of: along.max()!)!, where_ = Float(crest) / Float(along.count)
             guard where_ > 0.16, where_ < 0.3 else { return -10000 }
             let after = along[(crest + 4)...]
             return along[crest] - after.reduce(0, +) / Float(after.count) - 0.4 * (after.max()! - along[crest] + 400)
         }
+        night = route(length: 2700, speed: 80, from: Self.start(.Night), above: 190) { along, sides in
+            sides.max()! + sides.reduce(0, +) / Float(sides.count) - along.max()!
+        }
+        ridge = route(length: 5200, speed: 215, from: Self.start(.Ridge), above: 26) { along, sides in
+            let floor = along.reduce(0, +) / Float(along.count), walls = sides.reduce(0, +) / Float(sides.count)
+            return walls - 0.8 * floor - 0.5 * (along.max()! - along.min()!)
+        }
+        day = route(length: 4700, speed: 150, from: Self.start(.Day), above: 95) { along, _ in along.reduce(0, +) / Float(along.count) - 0.3 * (along.max()! - along.min()!) }
         light()
-        scene.features.append(flames)
         scene.camera.verticalFov = 0.98
         scene.camera.nearPlane = 1.5
         scene.camera.farPlane = 90000
     }
+
+    private static func start(_ here: resonance.Place) -> Double {
+        for k in 0..<Int32(resonance.kTripCount) where resonance.tripPlace(k) == here { return resonance.tripFrom(k) }
+        return 0
+    }
+
+    private func enter(_ here: resonance.Place) {
+        lit = here
+        var e = scene.environment
+        e.atmosphere = .init()
+        e.atmosphere.turbidity = 2.6
+        e.clouds.coverage = 0.46
+        e.clouds.brightness = 1
+        e.fog.density = 0.00016
+        e.tone.ambient = 1.15
+        switch here {
+        case .Night:
+            e.atmosphere.turbidity = 1.4
+            e.atmosphere.brightness = 0.03
+            e.atmosphere.sunIntensity = 0.62
+            e.atmosphere.discRadius = 0.015
+            e.atmosphere.discBrightness = 8
+            e.clouds.coverage = 0.12
+            e.clouds.brightness = 0.1
+            e.fog.density = 0.00004
+        case .Ridge:
+            e.clouds.coverage = 0.6
+            e.fog.density = 0.00022
+        case .Day:
+            e.atmosphere.turbidity = 1.7
+            e.clouds.coverage = 0.3
+            e.fog.density = 0.00006
+        default:
+            break
+        }
+        scene.environment = e
+        scene.features.removeAll()
+        scene.features.append(here == .Night ? sky : flames)
+    }
+
+    var exposure: Float { lit == .Night ? 1.9 : lit == .Day ? 0.85 : lit == .Ridge ? 1.25 : 1.5 }
 
     private func height(_ x: Float, _ z: Float) -> Float { max(field.sample(v2(x, z)), 0) }
 
@@ -214,26 +283,33 @@ final class Flight {
     private(set) var bank: Float = 0
     private(set) var slope: Float = 0
 
-    func update(_ show: resonance.Show, _ clock: Double) {
-        let dawn = clock >= summit.from - 1, leg = dawn ? summit : valley, d = leg.travelled(clock)
+    func update(_ show: resonance.Show, _ clock: Double, _ here: resonance.Place) {
+        if lit != here { enter(here) }
+        let dawn = here == .Dawn, leg = dawn ? summit : here == .Night ? night : here == .Ridge ? ridge : here == .Day ? day : valley, d = leg.travelled(clock)
         place = leg.at(d)
         yaw = leg.heading(d)
         let turning = (leg.heading(d + 160) - leg.heading(d - 160)).remainder(dividingBy: 2 * .pi)
         bank = min(max(turning * 1.1, -0.42), 0.42)
         let climb = leg.at(d + 260) - leg.at(d - 40)
-        slope = min(max(climb.y / 300, -0.3), 0.25) * 0.45 - (dawn ? 0.05 : 0.09)
+        slope = min(max(climb.y / 300, -0.3), 0.25) * 0.45 - (dawn ? 0.05 : here == .Night ? -0.02 : here == .Ridge ? 0.03 : 0.09)
         let bar = Float(clock / resonance.barAt(1))
-        if dawn {
-            let rise = -0.035 + 0.075 * clamped((bar - Float(resonance.kToDawn)) / 11) + 0.11 * eased((bar - Float(resonance.kTriumph) + 0.5) / 9)
+        if here == .Night {
+            scene.environment.sun = Sun(azimuth: .pi - night.heading(1200) - 1.1, elevation: 0.55)
+        } else if here == .Ridge {
+            scene.environment.sun = Sun(azimuth: .pi - ridge.heading(2500) - 0.5, elevation: 0.16)
+        } else if here == .Day {
+            scene.environment.sun = Sun(azimuth: .pi - day.heading(2000) + 0.9, elevation: 0.62)
+        } else if dawn {
+            let rise = -0.035 + 0.075 * clamped((bar - Float(resonance.kEye) - 4.5) / 11) + 0.11 * eased((bar - Float(resonance.kTriumph) + 0.5) / 9)
             scene.environment.sun = Sun(azimuth: .pi - summit.heading(3400) - 0.28, elevation: rise)
         } else {
-            scene.environment.sun = Sun(azimuth: .pi - valley.heading(3000) + 0.55, elevation: 0.045 - 0.06 * clamped((bar - Float(resonance.kToMountains)) / 36))
+            scene.environment.sun = Sun(azimuth: .pi - valley.heading(3000) + 0.55, elevation: 0.105 - 0.075 * clamped((bar - Float(resonance.kSoar) + 2) / 36))
         }
         var fires: [Flame] = [], lights: [SceneLight] = []
         var beat: Float = 0
         for k in 0..<resonance.drums() { beat = max(beat, show.drumGlow(k)) }
         for (k, beacon) in beacons.enumerated() {
-            let since = Float(clock - beacon.lit), level = dawn ? 0 : clamped(since / 0.5) * (1 + 1.3 * exp(-max(since, 0) / 0.7) + 0.45 * beat)
+            let since = Float(clock - beacon.lit), level = here != .Valley ? 0 : clamped(since / 0.5) * (1 + 1.3 * exp(-max(since, 0) / 0.7) + 0.45 * beat)
             guard level > 0.01 else { continue }
             let s = Self.beaconScale, base = SIMD3(beacon.place.x, beacon.place.y + 5.3 * s, beacon.place.z)
             for j in 0..<4 {
@@ -247,17 +323,5 @@ final class Flight {
         scene.lights = lights
     }
 
-    func camera(_ gaze: SIMD2<Float>) -> Camera {
-        var camera = scene.camera
-        let look = yaw + gaze.x, tilt = min(max(slope + gaze.y, -1.3), 1.4), c = cos(tilt)
-        let forward = SIMD3(sin(look) * c, sin(tilt), -cos(look) * c)
-        let right = SIMD3(cos(look), 0, sin(look))
-        let up = SIMD3(right.y * forward.z - right.z * forward.y, right.z * forward.x - right.x * forward.z, right.x * forward.y - right.y * forward.x)
-        let roll = bank * cos(gaze.x)
-        let tipped = up * cos(roll) + right * sin(roll)
-        camera.position = v3(place.x, place.y, place.z)
-        camera.target = v3(place.x + forward.x * 100, place.y + forward.y * 100, place.z + forward.z * 100)
-        camera.up = v3(tipped.x, tipped.y, tipped.z)
-        return camera
-    }
+    func camera(_ gaze: SIMD2<Float>) -> Camera { flown(scene.camera, place, yaw, slope, bank, gaze) }
 }

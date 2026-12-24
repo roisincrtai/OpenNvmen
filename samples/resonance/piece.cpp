@@ -154,7 +154,21 @@ double pieceLength() { return bar(kBars[kMovements]); }
 
 bool outside(double time) {
     const double b = time / kBar;
-    return (b >= kToMountains && b < kToHall) || (b >= kToDawn && b < kToFinale);
+    return std::any_of(std::begin(kTrips), std::end(kTrips), [&](const Trip &t) { return b >= t.from && b < t.to; });
+}
+
+std::vector<std::pair<double, double>> indoors(double from, double to) {
+    std::vector<std::pair<double, double>> out;
+    double since = from;
+    for (const Trip &t : kTrips) {
+        const double leaves = bar(t.from) + 1.4, returns = bar(t.to) - 1.6;
+        if (returns <= since) continue;
+        if (leaves > since + 1.0 && leaves < to) out.push_back({since, leaves});
+        since = std::max(since, returns);
+        if (since >= to) return out;
+    }
+    if (to > since + 1.0) out.push_back({since, to});
+    return out;
 }
 
 float blaze(double time) {
@@ -169,7 +183,7 @@ float blaze(double time) {
 
 float downpour(double time) {
     const float b = static_cast<float>(time / kBar);
-    const float opening = 0.34f * (1.0f - ease((b - 6.2f) / 3.0f));
+    const float opening = 0.34f * ease((b - 4.4f) / 1.2f) * (1.0f - ease((b - 6.2f) / 3.0f));
     const float storm = ease((b - (kGather + 0.5f)) / 4.0f) * (1.0f - ease((b - (kEye + 0.6f)) / 3.4f));
     const float climax = 0.85f * ease((b - (kCrownOfIt - 1.0f)) / 1.5f) * (1.0f - ease((b - (kEnd + 0.2f)) / 3.2f));
     return std::max(opening, std::max(storm, climax));
@@ -225,6 +239,7 @@ Piece::Piece() {
     tickSound = add("tick", [] { return rim(1118); });
     recipes.back().wanted = 0;
 
+    announce();
     water();
     fire();
     drumming();
@@ -257,13 +272,73 @@ Piece::Piece() {
     std::stable_sort(drops.begin(), drops.end(), [](const Drop &a, const Drop &b) { return a.at < b.at; });
 }
 
+void Piece::announce() {
+    const auto play = [&](double at, int sound, Vec3 place, float volume, float near, Bus bus, float send, float spread = 0) {
+        Cue c;
+        c.heard = c.emitted = at;
+        c.sound = sound;
+        c.place = place;
+        c.volume = volume;
+        c.near = near;
+        c.bus = bus;
+        c.send = send;
+        c.spread = spread;
+        c.travels = false;
+        herald.push_back(c);
+    };
+    const std::size_t first = recipes.size();
+    const double hit = kHeraldHit;
+    const int climb = add("rise", [] { return rise(static_cast<float>(kHeraldHit), 3001); });
+    play(0, climb, ringAt(7, 6, 0.75f), 0.5f, 7, Bus::Effects, 0.3f);
+    play(0.004, climb, ringAt(7, 6, 0.25f), 0.5f, 7, Bus::Effects, 0.3f);
+    const int rush = add("gust", [] { return gust(2.8f, 3002); });
+    play(0.5, rush, ringAt(5, 3, 0.5f), 0.7f, 5, Bus::Effects, 0.3f, 0.4f);
+    constexpr std::array<std::array<int, 3>, 4> chords{{{62, 69, 78}, {57, 65, 74}, {50, 62, 69}, {38, 46, 50}}};
+    for (std::size_t p = 0; p < 4; ++p) {
+        const Voice voice = std::array<Voice, 4>{Voice::Soprano, Voice::Alto, Voice::Tenor, Voice::Bass}[p];
+        const int sung = add("choir", [=] {
+            const std::vector<Sung> line{{0.15, 1.2, chords[p][0], Vowel::Oo, 0.35f}, {1.35, hit - 1.38, chords[p][1], Vowel::Ah, 0.7f}, {hit, 3.7, chords[p][2], Vowel::Ah, 1.0f}};
+            return choir(line, voice, 14, 7.6, static_cast<std::uint32_t>(3010 + p));
+        });
+        play(0, sung, kChoir[p], 0.74f, 24, Bus::Music, 0.45f, 0.12f);
+    }
+    for (int side = 0; side < 2; ++side) {
+        const int blown = add("horns", [=] {
+            const int by = side == 0 ? 0 : -12;
+            const std::vector<Sung> line{{hit, 0.44, 62 + by, Vowel::Ah, 0.95f}, {hit + 0.5, 0.44, 69 + by, Vowel::Ah, 0.95f}, {hit + 1.0, 2.9, 74 + by, Vowel::Ah, 1.0f}};
+            return horns(line, 6, 1.0f, 7.4, static_cast<std::uint32_t>(3021 + side));
+        });
+        play(0, blown, side == 0 ? kHornLeft : kHornRight, 0.68f, 20, Bus::Music, 0.35f, 0.08f);
+    }
+    const int brass = add("braam", [] { return braam(26, 4.6f, 3031); });
+    play(hit, brass, kBrass, 0.8f, 22, Bus::Music, 0.4f, 0.3f);
+    const int below = add("depth", [] { return depth(36.7f, 4.0f); });
+    play(hit, below, {0, 1, -12}, 0.6f, 12, Bus::Music, 0.1f, 0.6f);
+    const int gong = add("tamtam", [] { return tamtam(8.0f, 3041); });
+    play(hit, gong, ringAt(17, 9, 0), 0.8f, 18, Bus::Effects, 0.35f, 0.25f);
+    const std::array<int, 2> giants{add("colossus", [] { return colossus(3051); }), add("colossus", [] { return colossus(3052); })};
+    for (const auto &[at, force] : {std::pair{0.0, 1.0f}, std::pair{0.5, 0.5f}, std::pair{1.0, 0.85f}, std::pair{2.5, 0.35f}, std::pair{3.0, 0.45f}})
+        for (int k = 0; k < 2; ++k) play(hit + at, giants[static_cast<std::size_t>(k)], ringAt(15, 2.5f, 0.5f * static_cast<float>(k)), 0.95f * force, 15, Bus::Effects, 0.25f);
+    const std::array<int, 3> skins{add("drum", [] { return taiko(54, 1.0f, 3061); }), add("drum", [] { return taiko(66, 1.0f, 3062); }), add("drum", [] { return taiko(82, 1.0f, 3063); })};
+    for (double at : {0.0, 1.0})
+        for (int d = 0; d < kDrums; ++d) play(hit + at + 0.003 * d, skins[static_cast<std::size_t>(d % 3)], drumPlace(d), at > 0 ? 0.7f : 0.95f, 13, Bus::Effects, 0.15f);
+    for (int n = 0; n < 12; ++n) {
+        const float u = static_cast<float>(n) / 12.0f;
+        play(hit - 1.2 + 0.1 * n, skins[static_cast<std::size_t>(n % 3)], drumPlace(n), 0.15f + 0.6f * u * u, 13, Bus::Effects, 0.15f);
+    }
+    const int away = add("gust", [] { return gust(2.6f, 3071); });
+    play(kHeraldLeaves - 0.7, away, ringAt(4, 3, 0.2f), 0.7f, 4, Bus::Effects, 0.45f, 0.2f);
+    std::stable_sort(herald.begin(), herald.end(), [](const Cue &a, const Cue &b) { return a.emitted < b.emitted; });
+    for (std::size_t k = first; k < recipes.size(); ++k) recipes[k].wanted = -1;
+}
+
 void Piece::water() {
     const double end = pieceLength();
     struct Shower {
         double from, to;
         float volume, in, out;
     };
-    constexpr std::array<Shower, 3> showers{{{0, 9.0, 0.13f, 3.0f, 7.0f}, {kGather + 0.3, kEye + 4.2, 0.24f, 10.0f, 9.0f}, {kCrownOfIt - 1.0, kEnd + 3.2, 0.21f, 4.0f, 8.0f}}};
+    constexpr std::array<Shower, 3> showers{{{4.6, 9.6, 0.13f, 3.0f, 6.0f}, {kGather + 0.3, kEye + 4.2, 0.24f, 10.0f, 9.0f}, {kCrownOfIt - 1.0, kEnd + 3.2, 0.21f, 4.0f, 8.0f}}};
     for (int k = 0; k < 6; ++k) {
         const int rain = add("rain", [=] { return rainfall(9.0f + static_cast<float>(k) * 0.7f, static_cast<std::uint32_t>(700 + k)); }, true);
         for (const Shower &s : showers) {
@@ -277,14 +352,27 @@ void Piece::water() {
     }
     for (int k = 0; k < 2; ++k) {
         const int gale = add("gale", [=] { return numen::audio::wind(kRate, 13.0f + 2.3f * static_cast<float>(k), 0.85f, static_cast<std::uint32_t>(761 + k)); }, true);
-        for (const auto &[from, to, volume] : {std::tuple{kToMountains - 1.6, kToHall + 1.4, 0.36f}, std::tuple{kToDawn - 2.6, kToFinale + 1.6, 0.5f}}) {
+        for (const Trip &trip : kTrips) {
+            const bool sea = trip.place == Place::SeaDusk || trip.place == Place::SeaNight || trip.place == Place::SeaDawn;
+            const float volume = sea ? 0.22f : trip.place == Place::Ridge || trip.place == Place::SeaStorm || trip.place == Place::Dawn ? 0.5f : 0.36f;
+            const double from = std::max(trip.from - 1.0, 0.0);
             Cue &c = cue(bar(from), gale, {}, volume, 3.0f, Bus::Ambience);
             c.mover = k == 0 ? Mover::GaleLeft : Mover::GaleRight;
-            c.length = bar(to - from);
-            c.fadeIn = 4.5f;
-            c.fadeOut = 3.8f;
+            c.length = bar(trip.to + 1.0 - from);
+            c.fadeIn = 2.8f;
+            c.fadeOut = 2.8f;
             c.spread = 0.12f;
             c.air = 0;
+            c.travels = false;
+        }
+        const int sea = add("surf", [=] { return seamless(numen::audio::surf(kRate, 15.0f + 2.0f * static_cast<float>(k), static_cast<std::uint32_t>(771 + k)), 1.2f); }, true);
+        for (const Trip &trip : kTrips) {
+            if (trip.place != Place::SeaDusk && trip.place != Place::SeaNight && trip.place != Place::SeaStorm && trip.place != Place::SeaDawn) continue;
+            Cue &c = cue(bar(trip.from - 0.7), sea, ringAt(7, -4, k == 0 ? 0.8f : 0.2f), trip.place == Place::SeaStorm ? 0.75f : 0.5f, 7.0f, Bus::Ambience);
+            c.length = bar(trip.to + 0.7 - trip.from + 0.7);
+            c.fadeIn = 2.2f;
+            c.fadeOut = 2.4f;
+            c.spread = 0.3f;
             c.travels = false;
         }
     }
@@ -318,9 +406,9 @@ void Piece::water() {
             drops.push_back({t, place});
         }
     };
-    falling(1.2, bar(7.6), 0.62);
+    falling(bar(4.9), bar(8.0), 0.5);
     falling(bar(kShout + 0.8), bar(kCensing + 1.0), 0.8);
-    falling(bar(kEye + 3.4), bar(kToDawn), 0.6);
+    falling(bar(kEye + 3.0), bar(kEye + 4.5), 0.6);
     falling(bar(kEnd + 3.4), bar(kBarsInAll - 2.4), 0.8);
 
     const int sigh = add("breath", [] { return breath(4.6f, 821); });
@@ -339,7 +427,7 @@ void Piece::water() {
     s.send = 0.1f;
 
     const std::vector<Vec3> far{{-2600, 1900, -900}, {-2350, 1200, -1100}, {-2500, 500, -1000}, {-2420, 0, -1080}};
-    const double arrives = bar(4.4);
+    const double arrives = bar(6.6);
     const int roll = add("thunder", [far] { return numen::audio::thunder(far, Vec3{0, kHead, 0}, 77, kRate, 0.7f, 1.2f); });
     Cue &t = cue(arrives, roll, {-90, 60, -40}, 0.5f, 110.0f, Bus::Ambience);
     t.travels = false;
@@ -378,11 +466,11 @@ void Piece::fire() {
         c.send = 0.25f;
         const int burning = add("hearth", [=] { return hearth(8.0f + 0.61f * static_cast<float>(b), static_cast<std::uint32_t>(920 + b)); }, true);
         const double out = bar(kEnd + 1.6 + 2.0 * static_cast<double>(turn));
-        for (const auto &[from, to] : {std::pair{at + 0.12, bar(kToMountains + 0.6)}, std::pair{bar(kToHall - 0.8), bar(kToDawn + 0.4)}, std::pair{bar(kToFinale - 1.0), out}}) {
+        for (const auto &[from, to] : indoors(at + 0.12, out)) {
             Cue &h = cue(from, burning, bowlPlace(b), 0.3f, 18.0f, Bus::Ambience);
             h.length = to - from;
-            h.fadeIn = from > bar(kToMountains) ? 2.6f : 0.8f;
-            h.fadeOut = 2.4f;
+            h.fadeIn = from > at + 0.2 ? 1.6f : 0.8f;
+            h.fadeOut = 1.6f;
             h.travels = false;
         }
     }
@@ -923,13 +1011,13 @@ void Piece::censers() {
         const double from = bar(kCensing + k), end = bar(kEnd + 2.4 + 0.4 * k);
         Cue &fire = cue(bar(kCensing - 1.5 + 0.5 * k), lit, censerPlace(k, 0), 0.8f, 16.0f);
         fire.send = 0.3f;
-        for (const auto &[since, until] : {std::pair{bar(kCensing - 1.5 + 0.5 * k) + 0.1, bar(kToDawn + 0.3)}, std::pair{bar(kToFinale - 0.6), end}}) {
+        for (const auto &[since, until] : indoors(bar(kCensing - 1.5 + 0.5 * k) + 0.1, end)) {
             Cue &roar = cue(since, flames[static_cast<std::size_t>(k)], {}, 0.95f, 2.6f);
             roar.mover = mover;
             roar.roll = 1.25f;
             roar.length = until - since;
-            roar.fadeIn = since > bar(kEye) ? 2.0f : 0.6f;
-            roar.fadeOut = 2.4f;
+            roar.fadeIn = since > bar(kCensing) ? 1.5f : 0.6f;
+            roar.fadeOut = 1.5f;
             roar.send = 0.12f;
         }
         Cue &drop = cue(from + 0.02, latch, censerPlace(k, 0), 0.8f, 16.0f);

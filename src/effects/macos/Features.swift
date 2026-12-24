@@ -159,6 +159,7 @@ public final class Lightning: Feature {
     private let streams: [[Float]]
     public let bolts: [numen.effects.Bolt]
     public var schedule: StrikeSchedule
+    public var forced: (index: Int, brightness: Float)?
     private let current = Locked<(index: Int, brightness: Float)>((-1, 0))
     private let name: String
 
@@ -182,6 +183,10 @@ public final class Lightning: Feature {
     public var glslSource: String { EffectsShading.glsl(EffectsShading.glow, EffectsShading.boltBody, EffectsShading.boltGLSL) }
 
     public func prepare(_ time: Double) {
+        if let forced {
+            current.store((forced.index < streams.count ? forced.index : -1, forced.brightness))
+            return
+        }
         let s = strike(at: time)
         current.store((s.index, s.brightness))
     }
