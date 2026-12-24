@@ -7,6 +7,10 @@
 #include <unordered_map>
 #include <vector>
 
+namespace numen {
+class JobSystem;
+}
+
 namespace numen::physics {
 
 enum class BodyType : std::uint8_t { Static, Kinematic, Dynamic };
@@ -72,6 +76,22 @@ struct WorldSettings {
     float timeToSleep = 0.5f;
     float sleepSpeed = 0.05f;
     bool continuous = true;
+    JobSystem *jobs = nullptr;
+};
+
+struct DebugLine {
+    Vec3 a, b;
+    std::uint32_t colour = 0xffffffffu;
+};
+
+struct DebugDrawSettings {
+    bool bodies = true;
+    bool contacts = true;
+    bool joints = true;
+    bool bounds = false;
+    float normalLength = 0.2f;
+    float axisLength = 0.15f;
+    int circleSegments = 16;
 };
 
 struct TriggerEvent {
@@ -232,6 +252,7 @@ public:
     BodyType type(BodyId id) const;
     const Shape &shape(BodyId id) const;
     Pose pose(BodyId id) const;
+    Pose previousPose(BodyId id) const;
     Vec3 position(BodyId id) const { return pose(id).position; }
     Quat rotation(BodyId id) const { return pose(id).rotation; }
     Vec3 centreOfMass(BodyId id) const;
@@ -241,6 +262,8 @@ public:
     Mat3 inertia(BodyId id) const;
     bool awake(BodyId id) const;
     bool trigger(BodyId id) const;
+    float friction(BodyId id) const;
+    float restitution(BodyId id) const;
     std::uint64_t user(BodyId id) const;
     Bounds3 bounds(BodyId id) const;
 
@@ -284,6 +307,7 @@ public:
     BodyId jointBodyA(JointId id) const;
     BodyId jointBodyB(JointId id) const;
     const std::vector<JointBreakEvent> &jointBreakEvents() const { return breaks_; }
+    void debugLines(std::vector<DebugLine> &out, const DebugDrawSettings &settings = {}) const;
 
     void step();
     int update(float elapsedSeconds);
@@ -321,8 +345,10 @@ private:
     void synchronise(BodyData &body);
     void updateBroadPhase();
     void updatePairs();
+    float pairMargin(const BodyData &a, const BodyData &b) const;
     void destroyPair(std::size_t index);
     void solve(float dt);
+    void solveIsland(float dt, const std::vector<std::uint32_t> &bodies, const std::vector<std::uint32_t> &pairs, const std::vector<std::uint32_t> &joints, std::vector<std::uint32_t> &slot, std::vector<std::uint32_t> &breaking);
     void continuous(float dt);
     void updateSleep(float dt);
 

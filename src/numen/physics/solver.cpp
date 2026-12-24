@@ -1,5 +1,7 @@
 #include "physics/bodies.hpp"
 
+#include "core/jobs.hpp"
+
 #include <algorithm>
 
 namespace numen::physics {
@@ -163,7 +165,8 @@ void integratePosition(State &s, float h) {
 
 }
 
-void World::solve(float dt) {
+void World::solveIsland(float dt, const std::vector<std::uint32_t> &island, const std::vector<std::uint32_t> &islandPairs, const std::vector<std::uint32_t> &islandJoints,
+                        std::vector<std::uint32_t> &slot, std::vector<std::uint32_t> &breaking) {
     const WorldSettings &s = settings_;
     int substeps = std::max(1, s.substeps);
     float h = dt / float(substeps);
@@ -174,14 +177,10 @@ void World::solve(float dt) {
     solver.dynamicSoft = soften(hertz, s.contactDampingRatio, h);
     solver.staticSoft = soften(2.0f * hertz, s.contactDampingRatio, h);
 
-    std::vector<std::uint32_t> slot(bodies_.size(), 0);
     std::vector<std::uint32_t> owners;
     solver.states.emplace_back();
-    for (std::uint32_t i = 0; i < bodies_.size(); ++i) {
+    for (std::uint32_t i : island) {
         BodyData &b = bodies_[i];
-        if (!b.alive) continue;
-        b.previous = b.pose;
-        if (!b.active()) continue;
         State st;
         if (b.dynamic()) {
             st.v = b.linearVelocity;
@@ -198,11 +197,9 @@ void World::solve(float dt) {
     }
     std::vector<State> &states = solver.states;
 
-    for (std::uint32_t index = 0; index < pairs_.size(); ++index) {
+    for (std::uint32_t index : islandPairs) {
         const Pair &p = pairs_[index];
-        if (!p.touching || p.trigger) continue;
         const BodyData &a = bodies_[p.a], &b = bodies_[p.b];
-        if (!((a.dynamic() && a.awake) || (b.dynamic() && b.awake))) continue;
         Constraint k;
         k.a = slot[p.a];
         k.b = slot[p.b];
@@ -242,11 +239,8 @@ void World::solve(float dt) {
 
     std::vector<std::uint32_t> joints;
     std::vector<std::uint32_t> jointed;
-    for (std::uint32_t i = 0; i < joints_.size(); ++i) {
+    for (std::uint32_t i : islandJoints) {
         const JointData &j = joints_[i];
-        if (!j.alive) continue;
-        const BodyData &a = bodies_[j.a], &b = bodies_[j.b];
-        if (!((a.dynamic() && a.awake) || (b.dynamic() && b.awake))) continue;
         joints.push_back(i);
         if (slot[j.a]) jointed.push_back(j.a);
         if (slot[j.b]) jointed.push_back(j.b);
@@ -350,13 +344,12 @@ void World::solve(float dt) {
         }
     }
 
-    substep_ = h;
     for (std::uint32_t index : joints) {
         const JointData &j = joints_[index];
         if (j.breakForce == INFINITY && j.breakTorque == INFINITY) continue;
         Vec3 linear, angular;
         jointReaction(j, linear, angular);
-        if (length(linear) > j.breakForce * h || length(angular) > j.breakTorque * h) breaking_.push_back(index);
+        if (length(linear) > j.breakForce * h || length(angular) > j.breakTorque * h) breaking.push_back(index);
     }
 
     for (std::size_t n = 0; n < owners.size(); ++n) {
@@ -369,6 +362,76 @@ void World::solve(float dt) {
         poseOf(owners[n]);
         synchronise(b);
     }
+}
+
+void World::solve(float dt) {
+    std::vector<std::uint32_t> parent(bodies_.size());
+    for (std::uint32_t i = 0; i < parent.size(); ++i) parent[i] = i;
+    auto find = [&](std::uint32_t x) {
+        while (parent[x] != x) x = parent[x] = parent[parent[x]];
+        return x;
+    };
+    auto unite = [&](std::uint32_t x, std::uint32_t y) {
+        x = find(x);
+        y = find(y);
+        if (x != y) parent[std::max(x, y)] = std::min(x, y);
+    };
+    for (BodyData &b : bodies_)
+        if (b.alive) b.previous = b.pose;
+    std::vector<std::uint32_t> pairList, jointList;
+    for (std::uint32_t index = 0; index < pairs_.size(); ++index) {
+        const Pair &p = pairs_[index];
+        if (!p.touching || p.trigger) continue;
+        const BodyData &a = bodies_[p.a], &b = bodies_[p.b];
+        if (!((a.dynamic() && a.awake) || (b.dynamic() && b.awake))) continue;
+        pairList.push_back(index);
+        if (a.active() && b.active()) unite(p.a, p.b);
+    }
+    for (std::uint32_t i = 0; i < joints_.size(); ++i) {
+        const JointData &j = joints_[i];
+        if (!j.alive) continue;
+        const BodyData &a = bodies_[j.a], &b = bodies_[j.b];
+        if (!((a.dynamic() && a.awake) || (b.dynamic() && b.awake))) continue;
+        jointList.push_back(i);
+        if (a.active() && b.active()) unite(j.a, j.b);
+    }
+    struct Island {
+        std::vector<std::uint32_t> bodies, pairs, joints;
+        std::vector<std::uint32_t> breaking;
+    };
+    std::vector<std::uint32_t> islandOf(bodies_.size(), 0xffffffffu);
+    std::vector<Island> islands;
+    for (std::uint32_t i = 0; i < bodies_.size(); ++i) {
+        const BodyData &b = bodies_[i];
+        if (!b.alive || !b.active()) continue;
+        std::uint32_t root = find(i);
+        if (islandOf[root] == 0xffffffffu) {
+            islandOf[root] = std::uint32_t(islands.size());
+            islands.emplace_back();
+        }
+        islands[islandOf[root]].bodies.push_back(i);
+    }
+    auto owner = [&](std::uint32_t a, std::uint32_t b) {
+        std::uint32_t body = bodies_[a].active() ? a : b;
+        return islandOf[find(body)];
+    };
+    for (std::uint32_t index : pairList) {
+        std::uint32_t k = owner(pairs_[index].a, pairs_[index].b);
+        if (k != 0xffffffffu) islands[k].pairs.push_back(index);
+    }
+    for (std::uint32_t index : jointList) {
+        std::uint32_t k = owner(joints_[index].a, joints_[index].b);
+        if (k != 0xffffffffu) islands[k].joints.push_back(index);
+    }
+    std::vector<std::uint32_t> slot(bodies_.size(), 0);
+    auto work = [&](std::size_t k) { solveIsland(dt, islands[k].bodies, islands[k].pairs, islands[k].joints, slot, islands[k].breaking); };
+    if (settings_.jobs && islands.size() > 1)
+        settings_.jobs->parallelForEach(0, islands.size(), work);
+    else
+        for (std::size_t k = 0; k < islands.size(); ++k) work(k);
+    substep_ = dt / float(std::max(1, settings_.substeps));
+    for (const Island &island : islands) breaking_.insert(breaking_.end(), island.breaking.begin(), island.breaking.end());
+    std::sort(breaking_.begin(), breaking_.end());
     for (BodyData &b : bodies_) {
         b.force = {};
         b.torque = {};

@@ -269,8 +269,17 @@ void breaking() {
     JointId weld = chain.createJoint(f);
     float mb = chain.mass(beam);
     chain.setBreakLimits(weld, 0, 0.75f * mb * g);
-    run(chain, 1);
-    check(chain.valid(weld), "a weld holds a beam whose moment is below its strength");
+    float peak = 0;
+    int brokeAt = -1;
+    for (int i = 0; i < 60 && brokeAt < 0; ++i) {
+        chain.step();
+        if (chain.valid(weld)) peak = std::max(peak, length(chain.jointTorque(weld)) / (0.5f * mb * g));
+        if (!chain.jointBreakEvents().empty()) {
+            brokeAt = i;
+            peak = length(chain.jointBreakEvents()[0].torque) / (0.5f * mb * g);
+        }
+    }
+    check(chain.valid(weld), "a weld holds a beam whose moment is below its strength: peak " + std::to_string(peak) + " of the static moment, broke at step " + std::to_string(brokeAt));
     chain.applyForceAt(beam, {0, -mb * g, 0}, {1.1f, 0, 0});
     chain.step();
     check(!chain.valid(weld) && chain.jointBreakEvents().size() == 1, "and snaps under a load at its tip");

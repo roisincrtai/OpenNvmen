@@ -4,23 +4,33 @@ namespace numen::physics {
 
 namespace {
 
+bool moves(const BodyData &b) { return b.dynamic() && b.awake; }
+
 void applyPoint(BodyData &a, BodyData &b, Vec3 rA, Vec3 rB, Vec3 p) {
-    a.linearVelocity = a.linearVelocity - p * a.inverseMass;
-    a.angularVelocity = a.angularVelocity - a.inverseInertia * cross(rA, p);
-    b.linearVelocity = b.linearVelocity + p * b.inverseMass;
-    b.angularVelocity = b.angularVelocity + b.inverseInertia * cross(rB, p);
+    if (moves(a)) {
+        a.linearVelocity = a.linearVelocity - p * a.inverseMass;
+        a.angularVelocity = a.angularVelocity - a.inverseInertia * cross(rA, p);
+    }
+    if (moves(b)) {
+        b.linearVelocity = b.linearVelocity + p * b.inverseMass;
+        b.angularVelocity = b.angularVelocity + b.inverseInertia * cross(rB, p);
+    }
 }
 
 void applyAngular(BodyData &a, BodyData &b, Vec3 l) {
-    a.angularVelocity = a.angularVelocity - a.inverseInertia * l;
-    b.angularVelocity = b.angularVelocity + b.inverseInertia * l;
+    if (moves(a)) a.angularVelocity = a.angularVelocity - a.inverseInertia * l;
+    if (moves(b)) b.angularVelocity = b.angularVelocity + b.inverseInertia * l;
 }
 
 void applyLinearRow(BodyData &a, BodyData &b, Vec3 dir, Vec3 sA, Vec3 sB, float lambda) {
-    a.linearVelocity = a.linearVelocity - dir * (a.inverseMass * lambda);
-    a.angularVelocity = a.angularVelocity - a.inverseInertia * (sA * lambda);
-    b.linearVelocity = b.linearVelocity + dir * (b.inverseMass * lambda);
-    b.angularVelocity = b.angularVelocity + b.inverseInertia * (sB * lambda);
+    if (moves(a)) {
+        a.linearVelocity = a.linearVelocity - dir * (a.inverseMass * lambda);
+        a.angularVelocity = a.angularVelocity - a.inverseInertia * (sA * lambda);
+    }
+    if (moves(b)) {
+        b.linearVelocity = b.linearVelocity + dir * (b.inverseMass * lambda);
+        b.angularVelocity = b.angularVelocity + b.inverseInertia * (sB * lambda);
+    }
 }
 
 float linearRowVelocity(const BodyData &a, const BodyData &b, Vec3 dir, Vec3 sA, Vec3 sB) {
@@ -106,6 +116,12 @@ float spanOf(const JointData &j, Vec3 axis) {
     float s1 = std::max(j.swingSpan1, 1e-3f), s2 = std::max(j.swingSpan2, 1e-3f);
     if (squared(axis) < 1e-12f) return std::min(s1, s2);
     return 1.0f / std::sqrt(axis.y * axis.y / (s1 * s1) + axis.z * axis.z / (s2 * s2));
+}
+
+Mat3 anchorResponse(const BodyData &body, Vec3 r) {
+    if (body.inverseMass <= 0 || std::fabs(body.inverseInertia.determinant()) < 1e-30f) return body.inverseInertia;
+    Mat3 arm = Mat3::diagonal(Vec3{1, 1, 1} * squared(r)) + Mat3::outer(r, r) * -1.0f;
+    return (body.inverseInertia.inverse() + arm * (1.0f / body.inverseMass)).inverse();
 }
 
 Quat frameOf(const BodyData &body, Quat frame) { return (body.pose.rotation * frame).normalized(); }
@@ -273,15 +289,14 @@ void prepareJoint(JointData &j, BodyData &a, BodyData &b, float dt, const WorldS
         }
         if (coneDriving(j)) {
             Vec3 error = fa.rotate(rotationError((q * j.driveTarget.conjugate()).normalized()));
-            float trace = angularSum.trace();
-            float m = trace > 0 ? 3.0f / trace : 0.0f;
+            Mat3 response = anchorResponse(a, j.rA) + anchorResponse(b, j.rB);
             float omega = 2.0f * kPi * j.driveFrequency;
-            float stiffness = m * omega * omega;
-            float damping = 2.0f * m * j.driveDamping * omega;
-            float g = dt * (damping + dt * stiffness);
-            j.driveGamma = g > 0 ? 1.0f / g : 0.0f;
-            j.driveBias = error * (dt * stiffness * j.driveGamma);
-            j.driveMass = (angularSum + Mat3::diagonal(Vec3{1, 1, 1} * j.driveGamma)).inverse();
+            float soft = dt * (2.0f * j.driveDamping * omega + dt * omega * omega);
+            float scale = soft > 0 ? 1.0f / soft : 0.0f;
+            j.driveGamma = response * scale;
+            j.driveBias = error * (dt * omega * omega * scale);
+            j.driveMass = (angularSum + j.driveGamma).inverse();
+            j.frictionImpulse = {};
         }
         break;
     }
@@ -496,7 +511,7 @@ void solveJoint(JointData &j, BodyData &a, BodyData &b, float dt) {
         break;
     }
     case JointType::ConeTwist: {
-        if (j.frictionTorque > 0) {
+        if (j.frictionTorque > 0 && !coneDriving(j)) {
             Vec3 old = j.frictionImpulse;
             Vec3 total = clampLength(old + j.angularMass * -(b.angularVelocity - a.angularVelocity), j.frictionTorque * dt);
             j.frictionImpulse = total;
@@ -504,7 +519,7 @@ void solveJoint(JointData &j, BodyData &a, BodyData &b, float dt) {
         }
         if (coneDriving(j)) {
             Vec3 old = j.driveImpulse;
-            Vec3 lambda = j.driveMass * -((b.angularVelocity - a.angularVelocity) + j.driveBias + old * j.driveGamma);
+            Vec3 lambda = j.driveMass * -((b.angularVelocity - a.angularVelocity) + j.driveBias + j.driveGamma * old);
             Vec3 total = clampLength(old + lambda, j.driveMaxTorque * dt);
             j.driveImpulse = total;
             applyAngular(a, b, total - old);

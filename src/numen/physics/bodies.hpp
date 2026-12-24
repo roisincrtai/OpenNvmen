@@ -89,7 +89,7 @@ struct JointData {
     Vec3 swingAxis;
     float swingMass = 0, swingError = 0;
     Vec3 driveBias;
-    float driveGamma = 0;
+    Mat3 driveGamma = Mat3::zero();
     Mat3 driveMass = Mat3::zero();
     std::array<AxisRow, 6> rows;
     bool linearBlock = false, angularBlock = false;

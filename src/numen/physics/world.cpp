@@ -1,5 +1,7 @@
 #include "physics/bodies.hpp"
 
+#include "core/jobs.hpp"
+
 #include <chrono>
 #include <stdexcept>
 
@@ -163,6 +165,7 @@ void World::destroyPair(std::size_t index) {
 BodyType World::type(BodyId id) const { return data(id).type; }
 const Shape &World::shape(BodyId id) const { return data(id).shape; }
 Pose World::pose(BodyId id) const { return data(id).pose; }
+Pose World::previousPose(BodyId id) const { return data(id).previous; }
 Vec3 World::centreOfMass(BodyId id) const { return data(id).centre; }
 Vec3 World::linearVelocity(BodyId id) const { return data(id).linearVelocity; }
 Vec3 World::angularVelocity(BodyId id) const { return data(id).angularVelocity; }
@@ -170,6 +173,8 @@ float World::mass(BodyId id) const { return data(id).mass; }
 Mat3 World::inertia(BodyId id) const { return data(id).inertiaLocal; }
 bool World::awake(BodyId id) const { return data(id).awake; }
 bool World::trigger(BodyId id) const { return data(id).trigger; }
+float World::friction(BodyId id) const { return data(id).friction; }
+float World::restitution(BodyId id) const { return data(id).restitution; }
 std::uint64_t World::user(BodyId id) const { return data(id).user; }
 Bounds3 World::bounds(BodyId id) const {
     const BodyData &b = data(id);
@@ -641,13 +646,43 @@ void World::updateBroadPhase() {
     moved_.clear();
 }
 
+float World::pairMargin(const BodyData &a, const BodyData &b) const {
+    auto reach = [](const BodyData &body) {
+        Bounds3 local = body.shape.localBounds();
+        return 0.5f * length(local.upper - local.lower) + length((local.upper + local.lower) * 0.5f - body.localCentre);
+    };
+    float closing = length(a.linearVelocity - b.linearVelocity) + length(a.angularVelocity) * reach(a) + length(b.angularVelocity) * reach(b);
+    return settings_.speculativeDistance + std::min(closing * settings_.timeStep, settings_.fatMargin);
+}
+
 void World::updatePairs() {
     float tolerance = settings_.matchTolerance * settings_.matchTolerance;
+    std::vector<ContactSet> sets;
+    std::vector<std::uint8_t> ready;
+    if (settings_.jobs && pairs_.size() > 32) {
+        sets.resize(pairs_.size());
+        ready.assign(pairs_.size(), 0);
+        settings_.jobs->parallelForEach(0, pairs_.size(), [&](std::size_t i) {
+            const Pair &p = pairs_[i];
+            const BodyData &a = bodies_[p.a], &b = bodies_[p.b];
+            if (p.trigger || (!a.active() && !b.active()) || !tree_.bounds(a.proxy).overlaps(tree_.bounds(b.proxy))) return;
+            float margin = pairMargin(a, b);
+            if (!expanded(a.bounds, margin).overlaps(b.bounds)) return;
+            sets[i] = collide(a.shape, a.pose, b.shape, b.pose, margin);
+            ready[i] = 1;
+        });
+    }
     for (std::size_t i = 0; i < pairs_.size();) {
         Pair &p = pairs_[i];
         BodyData &a = bodies_[p.a], &b = bodies_[p.b];
         if (!tree_.bounds(a.proxy).overlaps(tree_.bounds(b.proxy))) {
             if (p.trigger && p.inside) events_.push_back({a.trigger ? idOf(p.a) : idOf(p.b), a.trigger ? idOf(p.b) : idOf(p.a), false});
+            if (!ready.empty()) {
+                sets[i] = sets.back();
+                ready[i] = ready.back();
+                sets.pop_back();
+                ready.pop_back();
+            }
             destroyPair(i);
             continue;
         }
@@ -655,7 +690,8 @@ void World::updatePairs() {
             ++i;
             continue;
         }
-        if (!expanded(a.bounds, settings_.speculativeDistance).overlaps(b.bounds)) {
+        float margin = pairMargin(a, b);
+        if (!expanded(a.bounds, margin).overlaps(b.bounds)) {
             if (p.trigger && p.inside) {
                 events_.push_back({a.trigger ? idOf(p.a) : idOf(p.b), a.trigger ? idOf(p.b) : idOf(p.a), false});
                 p.inside = false;
@@ -672,7 +708,7 @@ void World::updatePairs() {
             ++i;
             continue;
         }
-        ContactSet set = collide(a.shape, a.pose, b.shape, b.pose, settings_.speculativeDistance);
+        ContactSet set = !ready.empty() && ready[i] ? sets[i] : collide(a.shape, a.pose, b.shape, b.pose, margin);
         std::array<Pair::Point, ContactSet::capacity> old = p.points;
         int oldCount = p.count;
         bool used[ContactSet::capacity] = {false, false, false, false};
