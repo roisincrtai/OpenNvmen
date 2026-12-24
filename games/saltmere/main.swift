@@ -25,7 +25,7 @@ scene.environment.clouds.shadow = 0.55
 scene.environment.clouds.wind = v2(9, 3)
 scene.environment.shadows.radius = 140
 scene.environment.shadows.depth = 3000
-scene.environment.shadows.size = 4096
+scene.environment.shadows.size = 2048
 scene.environment.shadows.normalOffset = 0.4
 scene.environment.shadows.bias = 0.0006
 scene.environment.tone.exposure = 1.0
@@ -84,8 +84,16 @@ water.followsCamera = true
 water.snap = 4
 scene.add(numen.render.ocean(0.5, 30000, 256, 1.06), material: water)
 
-scene.add(game.boulders())
-scene.add(game.stacks())
+func dress(_ mesh: Mesh, _ kind: SurfaceKind, seed: UInt32, scale: Float = 1) {
+    var recipe = numen.render.surfaceRecipe(kind, seed)
+    recipe.base = v3(0.5, 0.5, 0.5)
+    recipe.second = v3(0.4, 0.4, 0.4)
+    mesh.dress(SurfaceTextures.computed(recipe), scale: scale)
+    mesh.material.surface.tint = v3(2, 2, 2)
+}
+
+dress(scene.add(game.boulders()), .Rock, seed: 3)
+dress(scene.add(game.stacks()), .Rock, seed: 4, scale: 0.25)
 for part in 0..<4 {
     scene.add(game.pines(Int32(part), 4))
 }
@@ -96,9 +104,12 @@ func at(_ p: numen.Vec3) -> Transform {
     t.position = p
     return t
 }
-scene.add(game.beacon()).transform = at(summit)
+let ring = scene.add(game.beacon())
+ring.transform = at(summit)
+dress(ring, .Rock, seed: 5, scale: 2)
 let firewood = scene.add(game.firewood())
 firewood.transform = at(summit)
+dress(firewood, .Planks, seed: 6, scale: 3)
 
 let floatShape = game.floatShape()
 var floats: [Mesh] = []
@@ -219,6 +230,11 @@ let particles = Particles([flames, embers, smoke, sand])
 scene.features.append(particles)
 
 let host = Host(title: "Saltmere - Open Numen", scene: scene)
+scene.rendering.cascades.distance = 220
+if host.options.graphics == .opengl {
+    scene.rendering.cascades.count = 3
+    scene.water.displacedWaves = 6
+}
 
 var orbitPending: Float = 0
 var tiltPending: Float = 0
@@ -307,6 +323,14 @@ scene.update = { scene in
         numen.render.addBillboard(&glows, v3(summit.x, summit.y + 0.7, summit.z), 3.5, v3(1.0, 0.45, 0.12) * (2.2 * flicker), 0)
     }
     glow.replace(glows)
+    if lit {
+        let t = Float(scene.time)
+        let flicker = 0.8 + 0.12 * sin(t * 11) + 0.08 * sin(t * 27 + 1.3)
+        let lamp = SceneLight.point(v3(summit.x, summit.y + 0.9, summit.z), colour: SceneLight.colour(kelvin: 1900), intensity: 3.5 * flicker, range: 60)
+        if scene.lights.isEmpty { scene.lights.append(lamp) } else { scene.lights[0] = lamp }
+    } else if !scene.lights.isEmpty {
+        scene.lights.removeAll()
+    }
     if game.hudRevision() != hudRevision {
         hudRevision = game.hudRevision()
         hud.replace(game.hud())

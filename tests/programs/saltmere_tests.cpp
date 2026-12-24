@@ -131,8 +131,9 @@ int play(const std::string &program, const std::string &numen, const std::string
 
     Ran playing = p.waitFrames(number(p.ask({"status"}).out, "frames").value_or(0) + 120);
     double gpu = decimal(playing.out, "gpu_ms").value_or(1e9), frame = decimal(playing.out, "frame_ms").value_or(1e9);
-    std::printf("saltmere %s playing at 1280x720: gpu %.2f ms, frame interval %.2f ms, %ld pixels\n", graphics.c_str(), gpu, frame,
-                number(playing.out, "pixels").value_or(0));
+    auto pixels = numbers(playing.out, "pixels");
+    std::printf("saltmere %s playing at 1280x720: gpu %.2f ms, frame interval %.2f ms, %ldx%ld pixels\n", graphics.c_str(), gpu, frame,
+                pixels.size() == 2 ? pixels[0] : 0L, pixels.size() == 2 ? pixels[1] : 0L);
     check(gpu > 0 && gpu < kFrameBudget, "the GPU draws a frame within the 60 Hz budget: " + std::to_string(gpu));
     check(frame > 0 && frame < 25, "frames follow each other at the display rate: " + std::to_string(frame));
 
