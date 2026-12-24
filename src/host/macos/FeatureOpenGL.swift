@@ -350,9 +350,10 @@ final class OpenGLFeatureContext: FeatureContext {
         guard let d = pipeline as? FeatureDescription, vertexCount > 0, instanceCount > 0 else { return }
         let hasDepth = self.hasDepth, far = self.far
         let reads = textures.prefix(Self.maximumTextures).map { $0 as? OpenGLFeatureTarget }
+        let owner = feature
         draws.append { [unowned self] in
             self.restoreHome()
-            self.submit(d, vertexCount: vertexCount, instanceCount: instanceCount, bytes: bytes, states: states, reads: reads, depth: hasDepth, far: far)
+            self.submit(d, vertexCount: vertexCount, instanceCount: instanceCount, bytes: bytes, states: states, reads: reads, depth: hasDepth, far: far, owner: owner)
         }
     }
 
@@ -360,6 +361,7 @@ final class OpenGLFeatureContext: FeatureContext {
               bytes: [FeatureBytes], states: [FeatureState], textures: [FeatureTexture]) {
         guard let t = target as? OpenGLFeatureTarget, let d = pipeline as? FeatureDescription else { return }
         let reads = textures.prefix(Self.maximumTextures).map { $0 as? OpenGLFeatureTarget }.map { $0?.texture == t.texture ? nil : $0 }
+        let owner = feature
         draws.append { [unowned self] in
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), t.framebuffer)
             glViewport(0, 0, GLsizei(t.width), GLsizei(t.height))
@@ -369,7 +371,7 @@ final class OpenGLFeatureContext: FeatureContext {
                 glClear(GLbitfield(GL_COLOR_BUFFER_BIT))
             }
             guard vertexCount > 0, instanceCount > 0 else { return }
-            self.submit(d, vertexCount: vertexCount, instanceCount: instanceCount, bytes: bytes, states: states, reads: reads, depth: false, far: false)
+            self.submit(d, vertexCount: vertexCount, instanceCount: instanceCount, bytes: bytes, states: states, reads: reads, depth: false, far: false, owner: owner)
         }
     }
 
@@ -385,10 +387,14 @@ final class OpenGLFeatureContext: FeatureContext {
     }
 
     private func submit(_ d: FeatureDescription, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState],
-                        reads: [OpenGLFeatureTarget?], depth hasDepth: Bool, far: Bool) {
+                        reads: [OpenGLFeatureTarget?], depth hasDepth: Bool, far: Bool, owner: Feature?) {
         let streams = states.compactMap { $0 as? OpenGLFeatureState }
         do {
-            guard let program = features.render(d) else { return }
+            guard let program = features.render(d) else {
+                FeatureReports.shared.failed(owner, "\(d.vertex) \(d.fragment)")
+                return
+            }
+            FeatureReports.shared.compiled(owner)
             features.bindBytes(bytes)
             glUseProgram(program)
             for (i, s) in streams.prefix(4).enumerated() {
@@ -451,8 +457,23 @@ final class OpenGLFeatureContext: FeatureContext {
         let features = self.features, source = feature.glslSource, owner = ObjectIdentifier(feature)
         let others = reads.prefix(Self.maximumReads).compactMap { $0 as? OpenGLFeatureState }
         steps.append {
-            guard let program = features.step(source, owner: owner, function: function, vectors: max(s.floatsPerItem / 4, 1)) else { return }
+            guard let program = features.step(source, owner: owner, function: function, vectors: max(s.floatsPerItem / 4, 1)) else {
+                FeatureReports.shared.failed(feature, function)
+                return
+            }
+            FeatureReports.shared.compiled(feature)
             features.run(program, s, bytes: bytes, reads: others, items: count)
+        }
+    }
+
+    func read(_ state: FeatureState, _ done: @escaping ([Float]) -> Void) {
+        guard let s = state as? OpenGLFeatureState else { return done([]) }
+        steps.append {
+            var values = [Float](repeating: 0, count: s.items * s.floatsPerItem)
+            glBindBuffer(GLenum(GL_TEXTURE_BUFFER), s.buffers[s.current])
+            values.withUnsafeMutableBytes { glGetBufferSubData(GLenum(GL_TEXTURE_BUFFER), 0, $0.count, $0.baseAddress) }
+            glBindBuffer(GLenum(GL_TEXTURE_BUFFER), 0)
+            done(values)
         }
     }
 

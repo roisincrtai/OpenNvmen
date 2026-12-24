@@ -31,6 +31,7 @@ final class MetalFeatures {
     private var failed: Set<String> = []
     private var renders: [String: MTLRenderPipelineState] = [:]
     private var computes: [String: MTLComputePipelineState] = [:]
+    private var broken: Set<String> = []
     private var depthStates: [Int: MTLDepthStencilState] = [:]
     private var states: [String: MetalFeatureState] = [:]
     private var targets: [String: MTLTexture] = [:]
@@ -140,8 +141,12 @@ final class MetalFeatures {
     func render(_ d: FeatureDescription, depth: Bool, samples: Int, wait: Bool, format: MTLPixelFormat = .rgba16Float) -> MTLRenderPipelineState? {
         let key = "\(d.vertex)|\(d.fragment)|\(d.blend)|\(depth)|\(samples)|\(format.rawValue)|\(d.owner.hashValue)"
         if let found = renders[key] { return found }
-        guard let library = library(d.source, wait: wait),
-              let vertex = library.makeFunction(name: d.vertex), let fragment = library.makeFunction(name: d.fragment) else { return nil }
+        guard !broken.contains(key), let library = library(d.source, wait: wait) else { return nil }
+        guard let vertex = library.makeFunction(name: d.vertex), let fragment = library.makeFunction(name: d.fragment) else {
+            FileHandle.standardError.write("feature pipeline \(d.vertex) \(d.fragment): no such function\n".data(using: .utf8)!)
+            broken.insert(key)
+            return nil
+        }
         let description = MTLRenderPipelineDescriptor()
         description.vertexFunction = vertex
         description.fragmentFunction = fragment
@@ -185,6 +190,7 @@ final class MetalFeatures {
             return made
         } catch {
             FileHandle.standardError.write("feature pipeline \(d.fragment): \(error)\n".data(using: .utf8)!)
+            broken.insert(key)
             return nil
         }
     }
@@ -192,10 +198,28 @@ final class MetalFeatures {
     func compute(_ source: String, owner: ObjectIdentifier, _ function: String, wait: Bool) -> MTLComputePipelineState? {
         let key = "\(function)|\(owner.hashValue)"
         if let found = computes[key] { return found }
-        guard let library = library(source, wait: wait), let kernel = library.makeFunction(name: function),
-              let made = try? device.makeComputePipelineState(function: kernel) else { return nil }
+        guard !broken.contains(key), let library = library(source, wait: wait) else { return nil }
+        guard let kernel = library.makeFunction(name: function), let made = try? device.makeComputePipelineState(function: kernel) else {
+            FileHandle.standardError.write("feature step \(function): no such kernel, or it did not build\n".data(using: .utf8)!)
+            broken.insert(key)
+            return nil
+        }
         computes[key] = made
         return made
+    }
+
+    func compiled(_ source: String) -> (done: Bool, failed: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        if libraries[source] != nil { return (true, false) }
+        return (failed.contains(source), failed.contains(source))
+    }
+
+    func report(_ feature: Feature?, _ source: String, _ program: String, made: Bool) {
+        let state = compiled(source)
+        if made { FeatureReports.shared.compiled(feature) }
+        else if state.failed { FeatureReports.shared.failed(feature, "library") }
+        else if state.done { FeatureReports.shared.failed(feature, program) }
     }
 
     func depthState(test: Bool, write: Bool) -> MTLDepthStencilState? {
@@ -254,8 +278,10 @@ final class MetalFeatureContext: FeatureContext {
     }
 
     func draw(_ pipeline: FeaturePipeline, vertexCount: Int, instanceCount: Int, bytes: [FeatureBytes], states: [FeatureState], textures: [FeatureTexture]) {
-        guard let encoder, let d = pipeline as? FeatureDescription, vertexCount > 0, instanceCount > 0,
-              let made = features.render(d, depth: hasDepth, samples: samples, wait: wait) else { return }
+        guard let encoder, let d = pipeline as? FeatureDescription, vertexCount > 0, instanceCount > 0 else { return }
+        let built = features.render(d, depth: hasDepth, samples: samples, wait: wait)
+        features.report(feature, d.source, "\(d.vertex) \(d.fragment)", made: built != nil)
+        guard let made = built else { return }
         encoder.setRenderPipelineState(made)
         if hasDepth, let state = features.depthState(test: d.depthTest || far, write: d.depthWrite && !far) { encoder.setDepthStencilState(state) }
         bind(encoder, vertexCount: vertexCount, instanceCount: instanceCount, bytes: bytes, states: states, textures: textures)
@@ -284,8 +310,10 @@ final class MetalFeatureContext: FeatureContext {
             targetEncoder = commands.makeRenderCommandEncoder(descriptor: pass)
             targetTexture = t.texture
         }
-        guard let encoder = targetEncoder, vertexCount > 0, instanceCount > 0,
-              let made = features.render(d, depth: false, samples: 1, wait: wait, format: t.texture.pixelFormat) else { return }
+        guard let encoder = targetEncoder, vertexCount > 0, instanceCount > 0 else { return }
+        let built = features.render(d, depth: false, samples: 1, wait: wait, format: t.texture.pixelFormat)
+        features.report(feature, d.source, "\(d.vertex) \(d.fragment)", made: built != nil)
+        guard let made = built else { return }
         encoder.setRenderPipelineState(made)
         bind(encoder, vertexCount: vertexCount, instanceCount: instanceCount, bytes: bytes, states: states, textures: textures)
     }
@@ -321,8 +349,10 @@ final class MetalFeatureContext: FeatureContext {
     }
 
     func step(_ state: FeatureState, function: String, bytes: [FeatureBytes], reads: [FeatureState], items: Int?) {
-        guard encoder == nil, let s = state as? MetalFeatureState, s.items > 0, let source = feature?.metalSource,
-              let made = features.compute(source, owner: ObjectIdentifier(feature!), function, wait: wait) else { return }
+        guard encoder == nil, let s = state as? MetalFeatureState, s.items > 0, let source = feature?.metalSource else { return }
+        let built = features.compute(source, owner: ObjectIdentifier(feature!), function, wait: wait)
+        features.report(feature, source, function, made: built != nil)
+        guard let made = built else { return }
         let count = min(max(items ?? s.items, 0), s.items)
         guard count > 0 else { return }
         if computeEncoder == nil { computeEncoder = commands.makeComputeCommandEncoder() }
@@ -341,6 +371,15 @@ final class MetalFeatureContext: FeatureContext {
         let width = made.threadExecutionWidth
         computeEncoder.dispatchThreadgroups(MTLSize(width: (count + width - 1) / width, height: 1, depth: 1),
                                             threadsPerThreadgroup: MTLSize(width: width, height: 1, depth: 1))
+    }
+
+    func read(_ state: FeatureState, _ done: @escaping ([Float]) -> Void) {
+        guard let s = state as? MetalFeatureState else { return done([]) }
+        let buffer = s.buffer, count = s.items * s.floatsPerItem
+        commands.addCompletedHandler { _ in
+            let pointer = buffer.contents().bindMemory(to: Float.self, capacity: count)
+            done(Array(UnsafeBufferPointer(start: pointer, count: count)))
+        }
     }
 
     func endCompute() {

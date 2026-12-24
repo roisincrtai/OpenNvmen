@@ -28,6 +28,7 @@ public protocol FeatureContext {
     func draw(_ pipeline: FeaturePipeline, into target: FeatureTexture, clear: SIMD4<Float>?, vertexCount: Int, instanceCount: Int,
               bytes: [FeatureBytes], states: [FeatureState], textures: [FeatureTexture])
     func step(_ state: FeatureState, function: String, bytes: [FeatureBytes], reads: [FeatureState], items: Int?)
+    func read(_ state: FeatureState, _ done: @escaping ([Float]) -> Void)
     var depth: FeatureTexture { get }
     var hdr: FeatureTexture { get }
 }
@@ -101,4 +102,34 @@ struct FeatureTextureName: FeatureTexture {
 func featureTargetSize(_ width: Int, _ height: Int, _ scale: Float) -> (width: Int, height: Int) {
     let s = Double(min(max(scale, 0.05), 1))
     return (max(Int((Double(width) * s).rounded()), 1), max(Int((Double(height) * s).rounded()), 1))
+}
+
+final class FeatureReports {
+    static let shared = FeatureReports()
+    private let lock = NSLock()
+    private var ready: Set<String> = []
+    private var failed: [String: [String]] = [:]
+
+    func compiled(_ feature: Feature?) {
+        guard let feature else { return }
+        let name = FeatureList.name(feature)
+        lock.lock()
+        ready.insert(name)
+        lock.unlock()
+    }
+
+    func failed(_ feature: Feature?, _ program: String) {
+        guard let feature else { return }
+        let name = FeatureList.name(feature)
+        lock.lock()
+        ready.insert(name)
+        if !(failed[name] ?? []).contains(program) { failed[name, default: []].append(program) }
+        lock.unlock()
+    }
+
+    func report(_ name: String) -> (ready: Bool, failed: [String]) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (ready.contains(name), failed[name] ?? [])
+    }
 }

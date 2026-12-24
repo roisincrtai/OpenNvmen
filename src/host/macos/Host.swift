@@ -509,7 +509,11 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } else if !arguments.isEmpty {
             return failure("usage: features [<name> | all] [on | off]")
         }
-        let list = names.map { "{\"name\":\(json($0)),\"on\":\(scene.features.off.contains($0) ? "false" : "true")}" }.joined(separator: ",")
+        let list = names.map { name -> String in
+            let report = FeatureReports.shared.report(name)
+            let failed = report.failed.map(json).joined(separator: ",")
+            return "{\"name\":\(json(name)),\"on\":\(scene.features.off.contains(name) ? "false" : "true"),\"ready\":\(report.ready),\"failed\":[\(failed)]}"
+        }.joined(separator: ",")
         return success([("features", "[\(list)]")])
     }
 
