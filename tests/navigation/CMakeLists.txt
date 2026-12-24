@@ -12,3 +12,8 @@ add_executable(numen_navquery_tests query_tests.cpp)
 target_link_libraries(numen_navquery_tests PRIVATE numen_navigation)
 target_compile_options(numen_navquery_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME numen.navigation.query COMMAND numen_navquery_tests)
+
+add_executable(numen_crowd_tests crowd_tests.cpp)
+target_link_libraries(numen_crowd_tests PRIVATE numen_navigation)
+target_compile_options(numen_crowd_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME numen.navigation.crowd COMMAND numen_crowd_tests)

@@ -101,3 +101,29 @@ for (const PathPoint &p : route)
     if (p.flags & kPathLinkStart) startJump(p.position);
 RaycastHit sight = query.raycast(query.nearest(agent, {1, 2, 1}).polygon, agent, enemy);
 ```
+
+## Crowds
+
+`crowd.hpp` (also in `NumenNavMesh`) moves many agents over a `NavMesh` at once. `Crowd::addAgent(position, params)` places an agent on the nearest polygon; `requestMove(id, target)` sends it to a point, `requestVelocity` drives it at a velocity (for a player-controlled character or a vehicle), `stop` halts it, and `setSteering` adds a velocity of the game's own each update, so any of the steering behaviours (wander, pursue, flee, formation slots) can be layered on top of path following; `steeringAgent(id)` gives the agent as a steering `Agent` to feed them. `update(seconds)` does, for every agent:
+
+1. **Checks.** An agent whose polygon has gone (a tile was rebuilt) is placed on the mesh again; a target whose polygon has gone is found again; a corridor whose next twelve polygons are no longer valid or no longer pass the agent's filter (a door has shut) is planned again, and partial paths are tried again every second.
+2. **Paths.** Up to `setPathBudget` agents (16 by default) get a new A* path each update, taken in turn so no agent waits for ever.
+3. **Corridors.** Each agent keeps a `PathCorridor`, the list of polygons from where it stands to its target. Its next corners come from the funnel over the corridor; every update the corridor is shortened by a raycast toward the second corner (visibility), and every half second by a small A* over the next few polygons (topology), so agents cut corners that a moving crowd has opened and take better ways the path did not see. After moving, the corridor is moved with the agent along the surface, so an agent pushed off its path picks it up again.
+4. **Neighbours** within the collision range (12 radii by default), at most ten, nearest first, from a spatial hash.
+5. **Off-mesh links.** An agent within 2.25 radii of a link's start leaves the mesh and walks the link: a jump follows a parabola that clears both ends, a ladder climbs and then steps off, and a door is walked through. It lands on the polygon at the far end and goes on with its corridor.
+6. **Desired velocity** toward the first corner, turned toward the second when `anticipateTurns` is set, slowed within two radii of the end, with separation from neighbours (which may turn the agent but not speed it up) and the game's steering added.
+7. **Avoidance** by optimal reciprocal collision avoidance: each neighbour gives a half-plane of velocities that will not collide with it within `avoidanceHorizon` seconds, with each agent taking half the responsibility (all of it when the other is not avoiding or is on a link), and the nearest walls give half-planes that keep the agent from reaching them within `wallHorizon`. The velocity closest to the desired one that satisfies them all is found by a 2D linear program; when they cannot all be met, the velocity that breaks the agent constraints least is taken, walls staying hard.
+8. **Integration** with the acceleration limit, then four rounds of pushing apart agents that still overlap, then the move along the surface.
+
+Every agent has its own `CrowdAgentParams` (radius, height, top speed and acceleration, ranges, weights, which of the steps above it uses) and one of 16 query filters, so soldiers can avoid water that dogs swim through. The update is deterministic: the same calls give the same positions.
+
+```cpp
+Crowd crowd(mesh);
+CrowdAgentParams villager;
+villager.maxSpeed = 1.4f;
+int id = crowd.addAgent(home, villager);
+crowd.requestMove(id, market);
+crowd.setSteering(id, wander(crowd.steeringAgent(id), seed, time, 0.5f, 0.3f) * 0.2f);
+crowd.update(dt);
+Vec3 at = crowd.agent(id)->position;
+```
