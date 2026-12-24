@@ -418,7 +418,7 @@ FN Traced tracePixel(Scene s, Guide g, int2 pixel, uint frameIndex, IMAGE probes
         out_.weights = float4(weight, m.roughness, 0.0f, 0.0f);
         if (weight > 0.0f) {
             float3 eye = xyz(frameAt(s, F_CAMERA_POSITION));
-            float3 view = normalize(p - eye);
+            float3 view = normalizeOr(p - eye, -n);
             float3 v = toLocal(-view, t, b, n);
             if (v.z <= 1.0e-4f) v = normalize(float3(v.x, v.y, 1.0e-4f));
             float3 l = float3(-v.x, -v.y, v.z);

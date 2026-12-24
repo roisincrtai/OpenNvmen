@@ -37,6 +37,11 @@ FN float3 lerp3(float3 a, float3 b, float t) { return a + (b - a) * t; }
 FN float3 reflectAbout(float3 d, float3 n) { return d - n * (2.0f * dot(d, n)); }
 FN float squared(float x) { return x * x; }
 
+FN float3 normalizeOr(float3 v, float3 fallback) {
+    float l = length(v);
+    return l > 1.0e-20f ? v / l : fallback;
+}
+
 FN float3 unpackTint(float w) {
     if (w < 0.5f) return float3(1.0f);
     uint c = uint(w);

@@ -208,7 +208,7 @@ layout(location = 2) out vec4 g2Out;
 layout(location = 3) out vec4 g3Out;
 void main() {
     vec3 camera = frame[F_CAMERA_POSITION].xyz;
-    vec3 n = normalize(worldNormal);
+    vec3 n = normalizeOr(worldNormal, vec3(0.0, 1.0, 0.0));
     vec3 view = worldPosition - camera;
     if (dot(n, view) > 0.0) n = -n;
     int m = int(materialIndex + 0.5);

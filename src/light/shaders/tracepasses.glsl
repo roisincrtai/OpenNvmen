@@ -17,7 +17,7 @@ flat in float materialIndex;
 layout(location = 0) out vec4 guideOut;
 void main() {
     vec3 camera = frame[F_CAMERA_POSITION].xyz;
-    vec3 n = normalize(worldNormal);
+    vec3 n = normalizeOr(worldNormal, vec3(0.0, 1.0, 0.0));
     vec3 view = worldPosition - camera;
     if (dot(n, view) > 0.0) n = -n;
     guideOut = vec4(n, length(view));

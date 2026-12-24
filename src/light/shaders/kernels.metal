@@ -192,7 +192,7 @@ struct GOut {
 
 fragment GOut gbufferFragment(GVertex in [[stage_in]], const device float4 *materials [[buffer(4)]], constant float4 *frame [[buffer(6)]]) {
     float3 camera = xyz(frame[F_CAMERA_POSITION]);
-    float3 n = normalize(in.normal);
+    float3 n = normalizeOr(in.normal, float3(0.0f, 1.0f, 0.0f));
     float3 view = in.world - camera;
     if (dot(n, view) > 0.0f) n = -n;
     int m = int(in.material + 0.5f);
