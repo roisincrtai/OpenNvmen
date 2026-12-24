@@ -54,7 +54,16 @@ let mapArt = ready.map
 note(String(format: "platformer: painted the sprites, the forest and the map in %.2f s", Date().timeIntervalSince(launched)))
 
 let game = Game()
-let renderer = Renderer(canvas, sprites: ready.spriteSlot, theme: ready.themeSlot, scenery: ready.scenerySlot, map: ready.mapSlot.colour)
+func blank(_ width: Int32, _ height: Int32) -> Slot {
+    var a = Atlas(width, height, 2)
+    let slot = Slot(colour: canvas.texture(a), normals: canvas.texture(a))
+    a.dropImage()
+    return slot
+}
+
+let library = Library(canvas, current: ThemeSet(theme: ready.themeSlot, scenery: ready.scenerySlot, holds: .forest),
+                      spare: ThemeSet(theme: blank(2048, 2048), scenery: blank(2048, 2560), holds: nil))
+let renderer = Renderer(canvas, sprites: ready.spriteSlot, library: library, map: ready.mapSlot.colour)
 let audio = Audio()
 
 canvas.clear = (0.02, 0.02, 0.04)
@@ -94,6 +103,7 @@ func sceneFor() -> String {
 }
 
 canvas.tick = { _ in
+    game.waiting = !library.ready(game.phase == .ending ? .forest : game.theme)
     game.tick(host.input)
     audio.setMusic(game.music)
     audio.music(musicFor())
@@ -209,6 +219,22 @@ host.handle("game") { _ in
         ("menu", String(game.menu)),
         ("buttons", "[" + buttons.joined(separator: ",") + "]"),
         ("nodes", "[" + nodes.joined(separator: ",") + "]"),
+        ("ready", library.ready(game.phase == .ending ? .forest : (game.phase == .map ? levels[game.selected].theme : game.theme)) ? "true" : "false"),
+        ("painting", json(library.job.map { String(describing: $0.theme) } ?? "")),
+    ])
+}
+
+host.handle("frames") { arguments in
+    if arguments.first == "reset" {
+        renderer.longestDraw = 0
+        renderer.draws = 0
+        library.longestStep = 0
+    }
+    return success([
+        ("draws", String(renderer.draws)),
+        ("longest_ms", String(format: "%.2f", renderer.longestDraw * 1000)),
+        ("longest_install_ms", String(format: "%.2f", library.longestStep * 1000)),
+        ("held", json(library.sets.map { $0.holds.map { String(describing: $0) } ?? "-" }.joined(separator: ","))),
     ])
 }
 

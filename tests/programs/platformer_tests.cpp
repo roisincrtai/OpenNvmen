@@ -129,6 +129,19 @@ struct Program {
 
     std::string phase() const { return word(ask({"game"}).out, "phase"); }
 
+    bool ready() const {
+        for (int i = 0; i < 150; ++i) {
+            if (ask({"game"}).out.find("\"ready\":true") != std::string::npos) return true;
+            std::this_thread::sleep_for(100ms);
+        }
+        return false;
+    }
+
+    bool level(const std::string &n) const {
+        bool started = ask({"level", n}).status == 0;
+        return ready() && started;
+    }
+
     bool click(const std::string &name) const {
         auto b = box(ask({"game"}).out, name);
         if (b.size() != 4) return false;
@@ -275,7 +288,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(p.click("go") && p.phase() == "playing", "clicking SET OFF starts the first level: " + p.phase());
     Hero begun = p.hero();
     check(begun.level == 1 && begun.lives == 3, "the first level begins with three lives");
-    check(p.ask({"level", "1"}).status == 0, "level 1 can be started fresh");
+    check(p.level("1"), "level 1 can be started fresh");
     Hero start = p.hero();
     check(start.lives == 3 && start.score == 0 && start.seeds == 0 && start.level == 1, "a fresh level starts with three lives and no score");
     check(start.state == "idle" || start.state == "fall" || start.state == "land", "the hero starts at rest: " + start.state);
@@ -296,7 +309,8 @@ int play(const std::string &program, const std::string &numen, const std::string
     Hero landed = p.hero();
     check(landed.grounded && landed.seeds >= 1 && landed.score >= 10, "the hero lands and has collected seeds on the way");
 
-    p.ask({"level", "1"});
+    p.level("1");
+    p.ask({"frames", "reset"});
     Route route = playLevelOne(p);
     std::printf("platformer %s route: %.1f s, %ld jumps, x %.1f, %ld seeds, score %ld, lives %ld, stomps %ld, springs %ld\n", graphics.c_str(),
                 route.seconds, route.jumps, route.last.x, route.last.seeds, route.last.score, route.last.lives, route.last.stomps, route.last.springs);
@@ -315,13 +329,20 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(p.click("go") && p.phase() == "playing", "clicking SET OFF on the map starts level 2");
     Ran cavern = p.ask({"world"});
     check(word(cavern.out, "theme") == "cave" && p.hero().level == 2, "level 2 is the limestone cave: " + cavern.out);
+    check(p.ready(), "the cave is painted by the time its level is played");
+    std::this_thread::sleep_for(1500ms);
+    Ran frames = p.ask({"frames"});
+    double longest = decimal(frames.out, "longest_ms").value_or(1e9);
+    std::printf("platformer %s from the forest to the cave: longest frame %.2f ms, longest texture install %.2f ms, %ld frames\n", graphics.c_str(), longest,
+                decimal(frames.out, "longest_install_ms").value_or(-1), number(frames.out, "draws").value_or(0));
+    check(number(frames.out, "draws").value_or(0) > 30 && longest < 50, "no frame takes 50 ms or more from the forest into the cave: " + frames.out);
     p.ask({"step", "0.8"});
     Image cave = p.shot("cave");
     check(!cave.empty(), "the cave can be pictured");
     p.ask({"step", "2.2"});
     keepPicture(numen, p.session, "platformer-cave", graphics);
 
-    p.ask({"level", "1"});
+    p.level("1");
     p.ask({"key", "down", "right"});
     long lives = 3;
     for (int i = 0; i < 300 && lives == 3; ++i) {
@@ -335,13 +356,13 @@ int play(const std::string &program, const std::string &numen, const std::string
     Hero again = p.hero();
     check(again.phase == "playing" && again.x < 6 && again.lives == 2, "the hero comes back at the start with one life fewer");
 
-    p.ask({"level", "1"});
+    p.level("1");
     p.ask({"key", "down", "right", "shift"});
     p.ask({"step", "1.5"});
     Image first = p.shot("first");
     Image same = p.shot("same");
     p.ask({"key", "release"});
-    p.ask({"level", "1"});
+    p.level("1");
     p.ask({"key", "down", "right", "shift"});
     p.ask({"step", "1.5"});
     Image replay = p.shot("replay");
@@ -352,7 +373,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"step", "0.5"});
     check(compare(first, p.shot("later")).mean > 1, "the picture changes as the game steps on");
     p.ask({"key", "release"});
-    p.ask({"level", "1"});
+    p.level("1");
     p.ask({"step", "3"});
     keepPicture(numen, p.session, "platformer", graphics);
 
@@ -362,7 +383,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(p.ask({"level", "9"}).status == 1, "a missing level is an error");
     check(p.ask({"level", "5"}).status == 1, "there are four levels");
 
-    p.ask({"level", "1"});
+    p.level("1");
     p.ask({"key", "down", "right"});
     double music = 0, effects = 0, ambience = 0;
     for (int i = 0; i < 60 && (music <= 0 || effects <= 0 || ambience <= 0); ++i) {
@@ -383,7 +404,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     for (const char *name : {"step.soft", "step.stone", "step.gravel", "step.wood", "step.water", "splash", "boar.grunt", "music.title"})
         check(sounds.out.find(name) != std::string::npos, std::string("the computed sound is loaded: ") + name);
 
-    check(p.ask({"level", "4"}).status == 0, "level 4 can be started");
+    check(p.level("4"), "level 4 can be started and its ruin is painted");
     Ran keep = p.ask({"world"});
     check(word(keep.out, "theme") == "ruin" && keep.out.find("\"state\":\"waiting\"") != std::string::npos, "the ruin holds the boar, waiting: " + keep.out);
     check(number(keep.out, "torches").value_or(0) >= 4, "the ruin is lit by torches: " + keep.out);
@@ -422,7 +443,7 @@ Image capture(const std::string &program, const std::string &numen, const std::s
     if (!up) return image;
     p.waitFrames(10);
     p.ask({"pause"});
-    p.ask({"level", "1"});
+    p.level("1");
     p.ask({"key", "down", "right", "shift"});
     p.ask({"step", "1.2"});
     p.ask({"key", "down", "space"});
@@ -455,7 +476,7 @@ int shoot(const std::string &program, const std::string &numen, const std::strin
     p.waitFrames(10);
     p.ask({"pause"});
     p.ask({"overlay", "off"});
-    p.ask({"level", "1"});
+    p.level("1");
     playLevelOne(p, 52.4);
     Ran answer = p.ask({"screenshot", path});
     check(answer.status == 0, "the screenshot is written: " + answer.out);

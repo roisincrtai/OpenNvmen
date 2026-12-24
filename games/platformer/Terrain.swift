@@ -432,10 +432,7 @@ func paintDecor(_ d: inout Drawing, _ theme: Theme, _ kind: Int) {
             }
         }
     case (.forest, 1):
-        for _ in 0..<30 {
-            let x = rng.range(0.25, 0.75), h = rng.range(0.15, 0.45)
-            d.taper(v(x, 0), v(x + rng.range(-0.15, 0.15), h), 0.012, 0.002, Paint(rng.pick([hex(0x4e6e2a), hex(0x6a8a3a), hex(0xa09a50), hex(0x3a5a22)])))
-        }
+        beechSprig(&d, &rng)
     case (.forest, 2):
         for k in 0..<3 {
             let x = 0.32 + Float(k) * 0.16, h = rng.range(0.14, 0.3), r = rng.range(0.07, 0.12)

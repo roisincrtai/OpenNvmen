@@ -10,6 +10,41 @@ struct LeafColours {
     var bark: Rgba
 }
 
+func beechLeaf(_ d: inout Drawing, _ at: V2, _ length: Float, _ angle: Float, tilt: Float, curl: Float, _ colour: Rgba, underside: Rgba? = nil, veins: Bool = false) {
+    let axis = dir(angle), side = v(-axis.y, axis.x)
+    let width = length * 0.31 * tilt
+    let n = 9
+    var left: [V2] = [], right: [V2] = []
+    for i in 0...n {
+        let t = Float(i) / Float(n)
+        let shape = pow(sin(.pi * pow(t, 0.75)), 0.9) * (1 - 0.2 * t)
+        let wave = 1 + 0.07 * sin(t * .pi * 9)
+        let base = add(at, mul(axis, t * length))
+        left.append(add(base, mul(side, width * shape * wave)))
+        right.append(sub(base, mul(side, width * shape * wave * (1 - curl))))
+    }
+    d.shape(left + right.reversed(), Paint(colour))
+    if let underside, curl > 0.2 {
+        let fold = (0...n).map { i -> V2 in
+            let t = Float(i) / Float(n)
+            let shape = pow(sin(.pi * pow(t, 0.75)), 0.9) * (1 - 0.2 * t)
+            return sub(add(at, mul(axis, t * length)), mul(side, width * shape * curl * 0.7))
+        }
+        d.shape(fold + right.reversed(), Paint(underside))
+    }
+    if veins {
+        let vein = alpha(scaled(colour, 0.7), 0.8)
+        d.path([at, add(at, mul(axis, length * 0.96))], length * 0.018, Paint(vein))
+        for k in 1...6 {
+            let t = Float(k) / 7.5
+            let a = add(at, mul(axis, t * length))
+            let reach = width * pow(sin(.pi * pow(t, 0.75)), 0.9) * 0.85
+            d.path([a, add(add(a, mul(axis, length * 0.1)), mul(side, reach))], length * 0.009, Paint(alpha(vein, 0.5)))
+            d.path([a, sub(add(a, mul(axis, length * 0.1)), mul(side, reach * (1 - curl)))], length * 0.009, Paint(alpha(vein, 0.5)))
+        }
+    }
+}
+
 func branchSites(_ d: inout Drawing, _ from: V2, _ heading: Float, _ length: Float, _ radius: Float, _ depth: Int, _ bark: Rgba,
                  _ rng: inout Random, _ sites: inout [V2], draw: Bool) {
     var pts = [from]
@@ -64,9 +99,12 @@ func leafCluster(_ d: inout Drawing, _ c: V2, _ r: Float, _ crown: V2, _ crownRa
                 }
                 colour = rng.jitter(colour, 0.06)
             }
-            d.ellipse(p, v(s, s * 0.48), rng.range(0, 3.1416), Paint(colour))
+            let angle = rng.range(0, 6.2832)
+            let curl: Float = rng.chance(0.25) ? rng.range(0.3, 0.7) : 0
+            beechLeaf(&d, sub(p, mul(dir(angle), s)), s * 2, angle, tilt: rng.range(0.4, 1), curl: curl, colour, underside: flat ? nil : blend(colour, colours.lit, 0.35))
             if !flat && pass == 2 && edge > 0.72 && facing > 0.45 && rng.chance(0.5) {
-                d.ellipse(add(p, mul(side, s * 0.5)), v(s * 0.8, s * 0.38), rng.range(0, 3.1416), Paint(alpha(colours.glow, 0.55)))
+                let a = rng.range(0, 6.2832)
+                beechLeaf(&d, add(p, mul(side, s * 0.3)), s * 1.7, a, tilt: rng.range(0.5, 1), curl: 0, alpha(colours.glow, 0.55))
             }
         }
     }
@@ -142,5 +180,20 @@ func undergrowth(_ d: inout Drawing, _ w: Float, _ h: Float, _ colour: Rgba, _ r
             blade(&d, v(o + x, -0.1), rng.range(0.5, min(h, 2.4)), rng.range(-0.5, 0.5), rng.range(0.025, 0.05), blend(colour, rim, rng.next() * 0.2),
                   rng.chance(0.4) ? alpha(rim, 0.6) : nil)
         }
+    }
+}
+
+func beechSprig(_ d: inout Drawing, _ rng: inout Random) {
+    let stem = [v(0.5, 0), v(0.47, 0.25), v(0.52, 0.5), v(0.5, 0.72)]
+    d.path(stem, 0.012, Paint(hex(0x5a4030)))
+    let greens = [hex(0x5a7a2a), hex(0x6e8e34), hex(0x88a040), hex(0x4a6a24)]
+    for k in 0..<11 {
+        let t = 0.18 + Float(k) / 11 * 0.8
+        let side: Float = k % 2 == 0 ? 1 : -1
+        let at = v(0.5 + side * 0.02, t * 0.72)
+        let angle = 1.5708 - side * rng.range(0.6, 1.2)
+        let colour = rng.pick(greens)
+        let curl: Float = rng.chance(0.3) ? rng.range(0.3, 0.6) : 0
+        beechLeaf(&d, at, rng.range(0.17, 0.26) * (1.1 - t * 0.4), angle, tilt: rng.range(0.55, 1), curl: curl, colour, underside: blend(colour, hex(0xc8d090), 0.4), veins: true)
     }
 }

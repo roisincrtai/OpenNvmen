@@ -40,11 +40,8 @@ let creditLines: [String] = [
 final class Renderer {
     let canvas: Canvas
     let spriteTexture: Int
-    let themeTextures: [Int]
-    let sceneryTextures: [Int]
+    let library: Library
     let spriteNormals: Int
-    let themeNormals: [Int]
-    let sceneryNormals: [Int]
     let mask: ShadowMask
     let sky: CanvasLayer
     let farGlow: CanvasLayer
@@ -66,23 +63,17 @@ final class Renderer {
     var endCamera = Camera2D()
     var width: Float = 16
 
-    let themeSlot: Slot
-    let scenerySlot: Slot
-    var painted = Theme.forest
     var firstFrame = true
+    var longestDraw: Double = 0
+    var draws = 0
 
-    init(_ canvas: Canvas, sprites slot: Slot, theme: Slot, scenery: Slot, map mapTexture: Int) {
+    init(_ canvas: Canvas, sprites slot: Slot, library: Library, map mapTexture: Int) {
         self.canvas = canvas
         let sprites = slot.colour
         spriteTexture = sprites
-        themeSlot = theme
-        scenerySlot = scenery
-        themeTextures = Array(repeating: theme.colour, count: Theme.allCases.count)
-        sceneryTextures = Array(repeating: scenery.colour, count: Theme.allCases.count)
+        self.library = library
         spriteNormals = slot.normals
-        themeNormals = Array(repeating: theme.normals, count: Theme.allCases.count)
-        sceneryNormals = Array(repeating: scenery.normals, count: Theme.allCases.count)
-        let themes = themeTextures, sceneries = sceneryTextures
+        let themes = [library.sets[0].theme.colour], sceneries = [library.sets[0].scenery.colour]
         mask = ShadowMask(canvas)
         sky = canvas.layer(sprites)
         farGlow = canvas.layer(sprites, blend: .additive)
@@ -108,25 +99,19 @@ final class Renderer {
 
     func tile(_ layer: CanvasLayer, _ theme: Theme, _ s: Sprite) { layer.batch.add(themeAtlas, s) }
 
-    func paint(_ theme: Theme) {
-        guard painted != theme else { return }
-        let started = Date()
-        let canvas = self.canvas, themeSlot = self.themeSlot, scenerySlot = self.scenerySlot
-        DispatchQueue.concurrentPerform(iterations: 2) { job in
-            if job == 0 {
-                var a = paintThemeArt(theme)
-                _ = upload(canvas, &a.sheet, detail: 3, into: themeSlot)
-            } else {
-                var a = paintScenery(theme)
-                _ = upload(canvas, &a.sheet, detail: 2, into: scenerySlot)
-            }
+    func wanted() -> (Theme, Theme?) {
+        let k: Int
+        switch game.phase {
+        case .title, .ending, .credits: k = 0
+        case .map: k = game.selected
+        default: k = game.level
         }
-        painted = theme
-        note(String(format: "platformer: painted the %@ in %.2f s", String(describing: theme), Date().timeIntervalSince(started)))
+        let current = game.phase == .ending || game.phase == .credits ? Theme.forest : levels[min(k, levels.count - 1)].theme
+        let after = k + 1 < levels.count ? levels[k + 1].theme : nil
+        return (current, after)
     }
 
     func use(_ theme: Theme) {
-        paint(theme)
         guard atlasTheme != theme.rawValue else { return }
         themeAtlas = scenes[theme.rawValue].sheet.atlas
         atlasTheme = theme.rawValue
@@ -204,14 +189,15 @@ final class Renderer {
         back.lights = Array(lights.prefix(7))
         dust.lights = Array(lights.prefix(7))
         back.ambient = (ambient.0 * 0.88, ambient.1 * 0.88, ambient.2 * 0.9)
-        back.normals = themeNormals[theme.rawValue]
-        ground.normals = themeNormals[theme.rawValue]
-        water.normals = themeNormals[theme.rawValue]
+        let set = library.set(for: theme) ?? library.sets[0]
+        back.normals = set.theme.normals
+        ground.normals = set.theme.normals
+        water.normals = set.theme.normals
         actors.normals = spriteNormals
         dust.normals = spriteNormals
         let (farAmbient, farSun) = skyLight(theme, c, far: true)
         for layer in strips + [front] {
-            layer.normals = sceneryNormals[theme.rawValue]
+            layer.normals = set.scenery.normals
             layer.ambient = farAmbient
             layer.lights = [farSun]
             layer.shadows = nil
@@ -238,15 +224,28 @@ final class Renderer {
     }
 
     func draw(_ aspect: Float) {
+        let began = Date()
+        defer {
+            longestDraw = max(longestDraw, Date().timeIntervalSince(began))
+            draws += 1
+        }
         if firstFrame {
             firstFrame = false
             note(String(format: "platformer: first frame drawn %.2f s after launch", Date().timeIntervalSince(launched)))
         }
+        let (current, after) = wanted()
+        library.poll(current: current, next: after)
         width = 9 * aspect
         for layer in worldLayers + [shade, map, hud] { layer.batch.clear() }
         map.visible = game.phase == .map
-        let showWorld = game.phase != .map && game.phase != .credits
+        let needed: Theme = game.phase == .ending ? .forest : game.theme
+        let showWorld = game.phase != .map && game.phase != .credits && library.ready(needed)
         for layer in worldLayers { layer.visible = showWorld }
+        if game.phase != .map && game.phase != .credits && !showWorld {
+            drawCard()
+            if game.phase == .title { drawOverlay(aspect) }
+            return
+        }
         shade.screen(width: width, height: 9)
         map.screen(width: width, height: 9)
         hud.screen(width: width, height: 9)
@@ -258,16 +257,23 @@ final class Renderer {
         drawOverlay(aspect)
     }
 
+    func drawCard() {
+        shade.batch.gradient(art.sheet.atlas, v(0, 0), v(width, 9), hex(0x07060a), hex(0x15101c))
+        let info = levels[min(game.level, levels.count - 1)]
+        text(hud, info.name, v(width / 2, 4.45), 0.62, hex(0xfff0c0), centred: true)
+        text(hud, info.place, v(width / 2, 3.75), 0.3, alpha(white, 0.6), centred: true)
+    }
+
     func drawWorld(_ aspect: Float, _ theme: Theme, _ camera: Camera2D) {
         let t = game.clock
         let look = looks[theme.rawValue]
-        let themeTexture = themeTextures[theme.rawValue]
+        let set = library.set(for: theme) ?? library.sets[0]
         use(theme)
-        back.texture = themeTexture
-        ground.texture = themeTexture
-        water.texture = themeTexture
-        for layer in strips { layer.texture = sceneryTextures[theme.rawValue] }
-        front.texture = sceneryTextures[theme.rawValue]
+        back.texture = set.theme.colour
+        ground.texture = set.theme.colour
+        water.texture = set.theme.colour
+        for layer in strips { layer.texture = set.scenery.colour }
+        front.texture = set.scenery.colour
         for layer in [back, ground, actors, dust, glow, water] { layer.view(camera, aspect: aspect) }
         let low = camera.viewLow(aspect, v(1, 1)), high = camera.viewHigh(aspect, v(1, 1))
         lamps = []
@@ -703,11 +709,12 @@ final class Renderer {
         lamps = []
         light(theme, camera, aspect, level: false)
         use(theme)
-        for layer in strips { layer.texture = sceneryTextures[0] }
-        front.texture = sceneryTextures[0]
-        back.texture = themeTextures[0]
-        ground.texture = themeTextures[0]
-        water.texture = themeTextures[0]
+        let set = library.set(for: .forest) ?? library.sets[0]
+        for layer in strips { layer.texture = set.scenery.colour }
+        front.texture = set.scenery.colour
+        back.texture = set.theme.colour
+        ground.texture = set.theme.colour
+        water.texture = set.theme.colour
         for layer in [back, ground, actors, dust, glow, water] { layer.view(camera, aspect: aspect) }
         let dawn = smooth(t / 8)
         sky.screen(width: 1, height: 1)

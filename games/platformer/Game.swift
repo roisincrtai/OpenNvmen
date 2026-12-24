@@ -134,6 +134,7 @@ final class Game {
     var decor: [(V2, Int32, Float, Float)] = []
     var backs: [(V2, Int32, V2)] = []
     var lips: [(V2, Bool)] = []
+    var waiting = false
     var soil: [(V2, Int, Bool, Float)] = []
     var columns = 0
     var rows = 0
@@ -502,6 +503,10 @@ final class Game {
     }
 
     func tick(_ input: Input) {
+        if waiting && phase != .title && phase != .map && phase != .credits {
+            held = Set(Input.keyNames.filter { input.isDown($0) })
+            return
+        }
         clock += step
         bannerTime = max(0, bannerTime - step)
         switch phase {
