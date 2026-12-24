@@ -94,7 +94,7 @@ void points() {
     PolyRef start = query.nearest({5, 0, 10}, {2, 4, 2}).polygon;
     RaycastHit blocked = query.raycast(start, {5, 0, 10}, {25, 0, 10});
     check(blocked.hit && blocked.point.x > 12.6f && blocked.point.x < 14, "a ray toward the wall stops at its edge, got " + std::to_string(blocked.point.x));
-    check(blocked.normal.x < -0.9f, "the hit normal faces back from the wall");
+    check(blocked.normal.x < -0.9f, "the hit normal faces back from the wall, got (" + std::to_string(blocked.normal.x) + ", " + std::to_string(blocked.normal.y) + ", " + std::to_string(blocked.normal.z) + ") against the ray (1, 0, 0)");
     check(blocked.polygons.size() >= 1 && blocked.polygons.front() == start, "the ray lists the polygons it crossed");
     PolyRef top = query.nearest({5, 0, 26}, {2, 4, 2}).polygon;
     RaycastHit clear = query.raycast(top, {5, 0, 26}, {20, 0, 26});

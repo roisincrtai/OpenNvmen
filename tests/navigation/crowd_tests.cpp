@@ -1,6 +1,7 @@
 #include "../check.hpp"
 #include "crowd.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -37,17 +38,23 @@ void single() {
     check(id >= 0 && crowd.agent(id)->state == AgentState::Walking, "an agent placed on the mesh walks");
     check(crowd.requestMove(id, {25, 0, 5}), "a target on the mesh is accepted");
     bool inWall = false, offMesh = false;
-    float time = 0;
+    float time = 0, walked = 0, fastest = 0;
+    float planned = crowd.query().pathLength(crowd.query().path({5, 0, 5}, {25, 0, 5}));
+    float speed = crowd.agent(id)->params.maxSpeed;
     while (time < 30 && !crowd.agent(id)->arrived) {
+        Vec3 before = crowd.agent(id)->position;
         crowd.update(kStep);
         time += kStep;
         Vec3 p = crowd.agent(id)->position;
+        walked += flatGap(before, p);
+        fastest = std::max(fastest, flatGap(before, p) / kStep);
         if (p.x > 14 && p.x < 16 && p.z < 22) inWall = true;
         if (!onMesh(crowd, p)) offMesh = true;
     }
     const CrowdAgent *a = crowd.agent(id);
     check(a->arrived && flatGap(a->position, {25, 0, 5}) < 0.5f, "the agent walks round the wall to its target, took " + std::to_string(time) + " s");
-    check(time > 9 && time < 20, "the walk takes about as long as the path at walking speed");
+    float expected = planned / speed;
+    check(time > expected * 0.95f && time < expected * 1.5f + 1, "the walk takes about as long as the path at walking speed: took " + std::to_string(time) + " s, path " + std::to_string(planned) + " m / " + std::to_string(speed) + " m/s = " + std::to_string(expected) + " s, walked " + std::to_string(walked) + " m, top speed " + std::to_string(fastest) + " m/s");
     check(!inWall, "the agent never walks through the wall");
     check(!offMesh, "the agent stays on the mesh");
     check(a->corridor.path().size() <= 3, "the corridor has been used up behind the agent");

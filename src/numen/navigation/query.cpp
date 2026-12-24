@@ -372,7 +372,7 @@ RaycastHit NavQuery::raycast(PolyRef start, Vec3 from, Vec3 to, const QueryFilte
             out.point.x = p.x;
             out.point.z = p.z;
             Vec3 edge = b - a;
-            out.normal = normalize(Vec3{edge.z, 0, -edge.x});
+            out.normal = normalize(Vec3{-edge.z, 0, edge.x});
             return out;
         }
         out.polygons.push_back(next);
