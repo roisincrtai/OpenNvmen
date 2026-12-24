@@ -507,8 +507,9 @@ final class Hall {
             let a = Float(strikes) * 2.4
             struck = SIMD2(sin(a), cos(a)) * 12
         }
-        let sky = v3(0.62, 0.74, 1)
-        lights.append(.spot(v3(7, 60, 9), toward: v3(-1.5, 0, -2), colour: sky, intensity: 14000, angle: 0.36, range: 90))
+        let morning = min(max(Float((clock - resonance.barAt(Double(resonance.kDawn))) / 20), 0), 1)
+        let sky = v3(0.62 + 0.38 * morning, 0.74 - 0.03 * morning, 1 - 0.58 * morning)
+        lights.append(.spot(v3(7, 60, 9), toward: v3(-1.5, 0, -2), colour: sky, intensity: 14000 + 30000 * morning, angle: 0.36, range: 90))
         if flash > 0.004 {
             lights.append(.spot(v3(struck.x, 60, struck.y), toward: v3(-struck.x * 0.12, 0, -struck.y * 0.12), colour: v3(0.7, 0.8, 1), intensity: 42000 * flash, angle: 0.4, range: 120))
             lights.append(.point(v3(0, 27, 0), colour: v3(0.7, 0.8, 1), intensity: 900 * flash, range: 45, shadows: false))

@@ -675,6 +675,7 @@ const char *placeName(int trip) {
     case Place::SeaStorm: return "storm at sea";
     case Place::Dawn: return "dawn";
     case Place::SeaDawn: return "sea at dawn";
+    case Place::Glow: return "dawn glow";
     }
     return "";
 }

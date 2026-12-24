@@ -128,7 +128,6 @@ Vec3 moverPlace(Mover mover, double time) {
         const float u = std::clamp(1.0f - static_cast<float>((end - time) / (2.0 * kBar)), 0.0f, 1.0f);
         return ringAt(9.0f - 5.0f * u, 3.0f + 9.0f * u, 0.5f + 0.4f * u + 2.6f * u * u * u);
     }
-    case Mover::Snuff: return ringAt(12.0f, 3.0f, snuffTurn(time));
     case Mover::Flight: {
         const float u = static_cast<float>((time - bar(kDawn)) / kBar);
         const float a = 0.5f + 0.28f * u + 0.012f * u * u;
@@ -185,8 +184,7 @@ float downpour(double time) {
     const float b = static_cast<float>(time / kBar);
     const float opening = 0.34f * ease((b - 4.4f) / 1.2f) * (1.0f - ease((b - 6.2f) / 3.0f));
     const float storm = ease((b - (kGather + 0.5f)) / 4.0f) * (1.0f - ease((b - (kEye + 0.6f)) / 3.4f));
-    const float climax = 0.85f * ease((b - (kCrownOfIt - 1.0f)) / 1.5f) * (1.0f - ease((b - (kEnd + 0.2f)) / 3.2f));
-    return std::max(opening, std::max(storm, climax));
+    return std::max(opening, storm);
 }
 
 int Piece::add(std::string name, std::function<Samples()> make, bool loop) {
@@ -248,11 +246,12 @@ Piece::Piece() {
     bridges();
     eye();
     triumph();
-    silence();
+    grace();
     for (Cue &c : cues) {
         const double b = c.heard / kBar;
         if (c.length > 0) continue;
-        if (b > kStorm - 0.1 && b < kStorm + 7.95) c.volume *= 0.8f;
+        if (b > kChant - 0.1 && b < kChant + 3.95) c.volume *= 0.84f;
+        else if (b > kStorm - 0.1 && b < kStorm + 7.95) c.volume *= 0.8f;
         else if (b >= kStorm + 7.95 && b < kStormHush - 0.05) c.volume *= 0.88f;
         else if (b > kTriumph - 3 && b < kTriumph - 0.05) c.volume *= 0.7f;
         else if (b > kTriumph + 0.1 && b < kReturn - 0.05) c.volume *= 0.86f;
@@ -338,7 +337,7 @@ void Piece::water() {
         double from, to;
         float volume, in, out;
     };
-    constexpr std::array<Shower, 3> showers{{{4.6, 9.6, 0.13f, 3.0f, 6.0f}, {kGather + 0.3, kEye + 4.2, 0.24f, 10.0f, 9.0f}, {kCrownOfIt - 1.0, kEnd + 3.2, 0.21f, 4.0f, 8.0f}}};
+    constexpr std::array<Shower, 2> showers{{{4.6, 9.6, 0.13f, 3.0f, 6.0f}, {kGather + 0.3, kEye + 4.2, 0.24f, 10.0f, 9.0f}}};
     for (int k = 0; k < 6; ++k) {
         const int rain = add("rain", [=] { return rainfall(9.0f + static_cast<float>(k) * 0.7f, static_cast<std::uint32_t>(700 + k)); }, true);
         for (const Shower &s : showers) {
@@ -353,12 +352,12 @@ void Piece::water() {
     for (int k = 0; k < 2; ++k) {
         const int gale = add("gale", [=] { return numen::audio::wind(kRate, 13.0f + 2.3f * static_cast<float>(k), 0.85f, static_cast<std::uint32_t>(761 + k)); }, true);
         for (const Trip &trip : kTrips) {
-            const bool sea = trip.place == Place::SeaDusk || trip.place == Place::SeaNight || trip.place == Place::SeaDawn;
-            const float volume = sea ? 0.22f : trip.place == Place::Ridge || trip.place == Place::SeaStorm || trip.place == Place::Dawn ? 0.5f : 0.36f;
-            const double from = std::max(trip.from - 1.0, 0.0);
+            const bool sea = trip.place == Place::SeaDusk || trip.place == Place::SeaNight || trip.place == Place::SeaDawn, still = trip.place == Place::Glow;
+            const float volume = still ? 0.07f : sea ? 0.22f : trip.place == Place::Ridge || trip.place == Place::SeaStorm || trip.place == Place::Dawn ? 0.5f : 0.36f;
+            const double from = std::max(trip.from - 1.0, 0.0), to = std::min(trip.to + 1.0, static_cast<double>(kBarsInAll));
             Cue &c = cue(bar(from), gale, {}, volume, 3.0f, Bus::Ambience);
             c.mover = k == 0 ? Mover::GaleLeft : Mover::GaleRight;
-            c.length = bar(trip.to + 1.0 - from);
+            c.length = bar(to - from);
             c.fadeIn = 2.8f;
             c.fadeOut = 2.8f;
             c.spread = 0.12f;
@@ -367,20 +366,21 @@ void Piece::water() {
         }
         const int sea = add("surf", [=] { return seamless(numen::audio::surf(kRate, 15.0f + 2.0f * static_cast<float>(k), static_cast<std::uint32_t>(771 + k)), 1.2f); }, true);
         for (const Trip &trip : kTrips) {
-            if (trip.place != Place::SeaDusk && trip.place != Place::SeaNight && trip.place != Place::SeaStorm && trip.place != Place::SeaDawn) continue;
-            Cue &c = cue(bar(trip.from - 0.7), sea, ringAt(7, -4, k == 0 ? 0.8f : 0.2f), trip.place == Place::SeaStorm ? 0.75f : 0.5f, 7.0f, Bus::Ambience);
-            c.length = bar(trip.to + 0.7 - trip.from + 0.7);
-            c.fadeIn = 2.2f;
-            c.fadeOut = 2.4f;
+            if (trip.place != Place::SeaDusk && trip.place != Place::SeaNight && trip.place != Place::SeaStorm && trip.place != Place::SeaDawn && trip.place != Place::Glow) continue;
+            const bool still = trip.place == Place::Glow;
+            Cue &c = cue(bar(trip.from - 0.7), sea, ringAt(7, -4, k == 0 ? 0.8f : 0.2f), trip.place == Place::SeaStorm ? 0.75f : still ? 0.3f : 0.5f, 7.0f, Bus::Ambience);
+            c.length = bar(std::min(trip.to + 0.7, static_cast<double>(kBarsInAll)) - trip.from + 0.7);
+            c.fadeIn = still ? 6.0f : 2.2f;
+            c.fadeOut = still ? 7.0f : 2.4f;
             c.spread = 0.3f;
             c.travels = false;
         }
     }
     const int wind = add("moan", [] { return moan(23, 801); }, true);
     Cue &w = cue(0, wind, {0, 33, 0}, 0.5f, 31.0f, Bus::Ambience);
-    w.length = end;
+    w.length = std::min(end, bar(kEnd + 3.0));
     w.fadeIn = 4.0f;
-    w.fadeOut = 4.0f;
+    w.fadeOut = 6.0f;
     w.spread = 0.3f;
     w.send = 0.4f;
     w.travels = false;
@@ -409,7 +409,6 @@ void Piece::water() {
     falling(bar(4.9), bar(8.0), 0.5);
     falling(bar(kShout + 0.8), bar(kCensing + 1.0), 0.8);
     falling(bar(kEye + 3.0), bar(kEye + 4.5), 0.6);
-    falling(bar(kEnd + 3.4), bar(kBarsInAll - 2.4), 0.8);
 
     const int sigh = add("breath", [] { return breath(4.6f, 821); });
     for (double at : {bar(1.6), bar(5.9)}) {
@@ -1139,7 +1138,7 @@ void Piece::storm() {
         Vec3 top, foot;
         float volume;
     };
-    const std::array<Strike, 12> bolts{{{bar(kGather + 1.5), {900, 1300, -700}, {620, 0, -520}, 0.6f},
+    const std::array<Strike, 9> bolts{{{bar(kGather + 1.5), {900, 1300, -700}, {620, 0, -520}, 0.6f},
                                        {bar(kStorm), {150, 900, -260}, {90, 60, -130}, 0.95f},
                                        {bar(kStorm + 4), {-420, 1000, 300}, {-260, 40, 170}, 0.7f},
                                        {bar(kStorm + 8), {-90, 900, 260}, {-70, 60, 110}, 0.9f},
@@ -1147,10 +1146,7 @@ void Piece::storm() {
                                        {bar(kStormHush), {-300, 1000, -260}, {-120, 50, -90}, 0.9f},
                                        {bar(kStormAgain), {200, 900, 240}, {80, 60, 100}, 0.95f},
                                        {bar(kStormAgain + 4), {-420, 1000, -300}, {-220, 40, -150}, 0.75f},
-                                       {bar(kEye), {40, 900, -60}, {20, 44, -24}, 1.0f},
-                                       {bar(kCrownOfIt), {90, 900, -240}, {60, 60, -90}, 0.95f},
-                                       {bar(kCrownOfIt + 4), {300, 900, 200}, {150, 50, 120}, 0.8f},
-                                       {bar(kEnd), {0, 900, 40}, {-12, 40, 16}, 1.0f}}};
+                                       {bar(kEye), {40, 900, -60}, {20, 44, -24}, 1.0f}}};
     std::uint32_t seed = 2001;
     for (const Strike &s : bolts) {
         const std::vector<Vec3> path{s.top, s.top * 0.6f + s.foot * 0.4f + Vec3{40, 0, -30}, s.top * 0.25f + s.foot * 0.75f + Vec3{-20, 0, 25}, s.foot};
@@ -1378,32 +1374,85 @@ void Piece::bridges() {
     t.spread = 0.5f;
     t.send = 0.25f;
     flashes.push_back({bar(kEye + 2.4) - 5.0, 0.2f});
-
-    voices(kEnd + 3.0, {{{{4, 74}, {4, 74}, {4, 71}, {4, 69}, {8, 69}}, {{4, 69}, {4, 67}, {4, 67}, {4, 66}, {8, 66}}, {{4, 66}, {4, 62}, {4, 62}, {4, 62}, {8, 62}}, {{4, 50}, {4, 43}, {4, 43}, {4, 38}, {8, 38}}}}, Vowel::Oo, 0.42f, 2520, 1.0f, 0.55f);
-    strings(kEnd + 1.6, {{5.6f, 38}, {8, 43}, {12, 38}}, 7, 0.34f, behind, 2531, 1.0f, 0.5f);
-    toll(bar(kEnd + 3), 0, 0.5f);
-    toll(bar(kEnd + 6), 1, 0.38f);
-    toll(bar(kEnd + 8), 0, 0.42f);
 }
 
-void Piece::silence() {
-    const int blow = add("gust", [] { return gust(static_cast<float>(2.3 * kBar), 2101); });
-    Cue &g = cue(bar(kEnd + 1.4), blow, {}, 0.9f, 11.0f);
-    g.mover = Mover::Snuff;
-    g.length = 2.3 * kBar;
-    g.send = 0.35f;
-    const int hiss = add("plunge", [] { return plunge(2111); });
-    Cue &p = cue(bar(kEnd + 3.9), hiss, ringAt(9, 0.1f, 0.68f), 0.5f, 9.0f);
-    p.send = 0.5f;
-    drops.push_back({bar(kEnd + 3.9), ringAt(9, 0.05f, 0.68f)});
-    const int last = add("breath", [] { return breath(5.0f, 2121); });
-    Cue &b = cue(bar(kBarsInAll - 5.2), last, {0.12f, kHead + 0.02f, 0.45f}, 0.6f, 0.6f, Bus::Voice);
-    b.air = 0;
-    b.send = 0.08f;
-    const Vec3 near = ringAt(1.5f, 1.2f, 0.69f);
-    Cue &d = cue(bar(kBarsInAll - 1.6), dropSounds + 5, near, 0.9f, 1.4f);
-    d.send = 0.8f;
-    drops.push_back({bar(kBarsInAll - 1.6), ringAt(4.2f, 0.05f, 0.69f)});
+void Piece::grace() {
+    const auto choirOf = [&](double at, const std::array<std::vector<Tune>, 4> &tunes, Vowel vowel, int singers, float volume, std::uint32_t seed, float from, float to) {
+        for (std::size_t p = 0; p < 4; ++p) {
+            std::vector<Sung> line = sing(0, tunes[p], vowel, 0.72f, 0.05f);
+            swell(line, from, to);
+            const double whole = line.back().start + line.back().length + 2.6;
+            const Voice voice = std::array<Voice, 4>{Voice::Soprano, Voice::Alto, Voice::Tenor, Voice::Bass}[p];
+            const int made = add("choir", [=] { return choir(line, voice, singers, whole, static_cast<std::uint32_t>(seed + p)); });
+            Cue &c = cue(bar(at), made, kChoir[p], volume, 24.0f, Bus::Music);
+            c.spread = 0.14f;
+            c.send = 0.6f;
+        }
+    };
+    const auto bow = [&](double at, const std::vector<Tune> &tune, int players, float volume, Vec3 place, std::uint32_t seed, float from, float to) {
+        std::vector<Sung> line = sing(0, tune, Vowel::Ah, 0.7f, 0.01f);
+        swell(line, from, to);
+        const double whole = line.back().start + line.back().length + 2.4;
+        const int made = add("legato", [=] { return legato(line, players, whole, seed); });
+        Cue &c = cue(bar(at), made, place, volume, 15.0f, Bus::Music);
+        c.spread = 0.3f;
+        c.send = 0.5f;
+    };
+    const auto alone = [&](double at, const std::vector<Tune> &tune, Vec3 place, float volume, std::uint32_t seed, float from, float to) {
+        std::vector<Sung> line = sing(0, tune, Vowel::Ah, 0.75f, 0.03f);
+        swell(line, from, to);
+        const double whole = line.back().start + line.back().length + 2.4;
+        const int made = add("choir", [=] { return choir(line, Voice::Soprano, 2, whole, seed); });
+        Cue &c = cue(bar(at), made, place, volume, 9.0f, Bus::Music);
+        c.spread = 0.04f;
+        c.send = 0.65f;
+    };
+    const Vec3 left = ringAt(15, 5, 0.8f), right = ringAt(15, 5, 0.2f), behind = ringAt(15, 3, 0.5f), above = ringAt(9, 9, 0.0f), higher = ringAt(9, 13, 0.06f);
+
+    const double hum = kEnd + 2.4, chant = kEnd + 4, hymn = kEnd + 12, amen = kEnd + 24, rest = kEnd + 28;
+    bow(hum, {{6.4f, 38}, {8, 38}, {8, 43}, {4, 45}, {4, 42}, {4, 40}, {4, 45}}, 7, 0.3f, behind, 2531, 0.5f, 0.8f);
+    bow(hum + 0.2, {{5.6f, 62}, {8, 62}, {8, 62}, {4, 61}, {4, 62}, {4, 59}, {4, 57}}, 8, 0.2f, right, 2532, 0.5f, 0.8f);
+    choirOf(chant, {{{{8, 66}, {8, 67}, {4, 64}, {4, 69}, {4, 67}, {3.8f, 66}},
+                     {{4, 62}, {4, 62}, {8, 62}, {4, 61}, {4, 62}, {2, 64}, {2, 61}, {3.8f, 62}},
+                     {{4, 57}, {4, 59}, {8, 59}, {8, 57}, {4, 59}, {3.8f, 57}},
+                     {{4, 50}, {4, 47}, {4, 43}, {4, 52}, {4, 45}, {4, 54}, {2, 52}, {2, 45}, {3.8f, 50}}}},
+            Vowel::Oo, 9, 0.34f, 2520, 0.6f, 0.9f);
+    alone(chant, {{3, 69}, {1, 71}, {4, 74}, {2, 76}, {2, 74}, {4, 71}, {2, 73}, {1, 74}, {1, 76}, {4, 78}, {2, 76}, {1, 74}, {1, 73}, {3.8f, 74}}, above, 0.42f, 2541, 0.75f, 1.0f);
+
+    const std::array<std::vector<Tune>, 4> song{{{{2, 78}, {1, 76}, {1, 74}, {4, 76}, {2, 74}, {1, 73}, {1, 71}, {4, 73}, {2, 74}, {2, 76}, {4, 78}, {2, 79}, {1, 78}, {1, 76}, {4, 76},
+                                                   {3, 81}, {1, 79}, {2, 83}, {1, 81}, {1, 79}, {2, 78}, {2, 76}, {4, 74}},
+                                                  {{4, 69}, {4, 69}, {4, 66}, {4, 69}, {4, 71}, {4, 69}, {4, 71}, {2, 74}, {2, 73}, {4, 74}, {4, 74}, {2, 74}, {2, 73}, {4, 69}},
+                                                  {{4, 62}, {4, 64}, {4, 62}, {4, 61}, {4, 62}, {4, 62}, {4, 64}, {4, 64}, {4, 66}, {4, 67}, {2, 69}, {2, 67}, {4, 66}},
+                                                  {{4, 50}, {4, 49}, {4, 47}, {4, 54}, {4, 43}, {4, 54}, {4, 52}, {4, 45}, {4, 50}, {4, 43}, {4, 45}, {4, 50}}}};
+    choirOf(hymn, song, Vowel::Ah, 14, 0.6f, 2550, 0.62f, 1.0f);
+    bow(hymn, song[0], 10, 0.24f, left, 2561, 0.6f, 1.0f);
+    bow(hymn, song[1], 8, 0.2f, right, 2562, 0.6f, 1.0f);
+    bow(hymn, song[3], 7, 0.36f, behind, 2563, 0.6f, 1.0f);
+    {
+        const std::vector<Sung> warm = sing(0, {{4, 57}, {4, 59}, {2, 57}, {2, 57}, {4, 54}}, Vowel::Ah, 0.6f, 0.03f);
+        const int made = add("horns", [=] { return horns(warm, 4, 0.35f, 7.8 * kBar, 2571); });
+        for (Vec3 place : {kHornLeft, kHornRight}) {
+            Cue &c = cue(bar(hymn + 8), made, place, 0.26f, 20.0f, Bus::Music);
+            c.spread = 0.12f;
+            c.send = 0.6f;
+        }
+    }
+
+    choirOf(amen, {{{{8, 74}, {8, 74}}, {{8, 71}, {8, 69}}, {{8, 67}, {8, 66}}, {{8, 43}, {8, 50}}}}, Vowel::Ah, 14, 0.52f, 2580, 1.0f, 0.75f);
+    alone(amen, {{2, 83}, {2, 86}, {4, 83}, {2, 81}, {2, 78}, {4, 81}}, higher, 0.36f, 2591, 1.0f, 0.8f);
+    bow(amen, {{8, 79}, {8, 78}, {14, 74}}, 9, 0.17f, left, 2592, 0.9f, 0.4f);
+    bow(amen, {{8, 43}, {8, 38}, {14, 38}}, 7, 0.32f, behind, 2593, 0.9f, 0.5f);
+    choirOf(rest, {{{{14, 74}}, {{14, 69}}, {{14, 66}}, {{14, 50}}}}, Vowel::Oo, 9, 0.38f, 2600, 1.0f, 1.0f);
+
+    toll(bar(chant), 0, 0.42f);
+    toll(bar(chant + 4), 1, 0.34f);
+    toll(bar(hymn), 0, 0.5f);
+    toll(bar(hymn + 4), 1, 0.4f);
+    toll(bar(hymn + 8), 0, 0.5f);
+    toll(bar(amen), 4, 0.42f);
+    toll(bar(amen + 2), 0, 0.46f);
+    toll(bar(rest), 0, 0.38f);
+    toll(bar(rest + 2), 1, 0.26f);
 }
 
 }

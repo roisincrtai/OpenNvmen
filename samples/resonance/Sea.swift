@@ -7,7 +7,7 @@ import ResonanceCore
 
 final class Sea {
     let scene = Scene()
-    private let calm: numen.procedural.Sea, swell: numen.procedural.Sea, wild: numen.procedural.Sea
+    private let calm: numen.procedural.Sea, swell: numen.procedural.Sea, wild: numen.procedural.Sea, still: numen.procedural.Sea
     private let rain = Rain()
     private let bolts: Lightning
     private let sky = NightSky(starDensity: 1, starBrightness: 1)
@@ -34,6 +34,7 @@ final class Sea {
         calm = sea(11, 7.5, 0.85)
         swell = sea(12, 11, 0.95)
         wild = sea(13, 17, 1)
+        still = sea(14, 3.6, 0.5)
         var recipes: [BoltRecipe] = []
         for k in 0..<8 {
             var r = BoltRecipe()
@@ -80,6 +81,9 @@ final class Sea {
         e.atmosphere = .init()
         e.clouds = .init()
         e.tone.ambient = 1
+        scene.water.ripple = here == .Glow ? 0.28 : 0.5
+        scene.water.roughness = here == .Glow ? 0.03 : 0.05
+        scene.space.bloom.strength = here == .Glow ? 0.16 : 0.08
         switch here {
         case .SeaStorm:
             scene.water.waves = numen.procedural.windWaves(wild)
@@ -105,6 +109,17 @@ final class Sea {
             e.clouds.altitude = 1700
             e.clouds.brightness = 0.12
             e.clouds.wind = v2(14, 5)
+        case .Glow:
+            scene.water.waves = numen.procedural.windWaves(still)
+            scene.water.foam = 0
+            e.atmosphere.turbidity = 3
+            e.atmosphere.glow = 0.34
+            e.fog.density = 0.0001
+            e.fog.falloff = 0.004
+            e.fog.sunScatter = 1
+            e.clouds.coverage = 0.52
+            e.clouds.altitude = 2100
+            e.clouds.wind = v2(5, 2)
         default:
             scene.water.waves = numen.procedural.windWaves(calm)
             scene.water.foam = 0.3
@@ -124,16 +139,17 @@ final class Sea {
         }
     }
 
-    var exposure: Float { lit == .SeaNight ? 1.7 : lit == .SeaStorm ? 1.15 : 1.05 }
+    var exposure: Float { lit == .SeaNight ? 1.7 : lit == .SeaStorm ? 1.15 : lit == .Glow ? 1.2 : 1.05 }
 
     func update(_ show: resonance.Show, _ clock: Double, _ here: resonance.Place, _ from: Double) {
         if lit != here || began != from { enter(here, from) }
-        let t = Float(clock - from), storm = here == .SeaStorm
-        let speed: Float = storm ? 34 : here == .SeaNight ? 46 : 38
-        let height: Float = storm ? 15 + 4 * sin(t * 0.21) : here == .SeaNight ? 9 + 3 * sin(t * 0.33) : 7 + max(0, t - 6) * 1.1
+        let t = Float(clock - from), storm = here == .SeaStorm, glow = here == .Glow
+        let speed: Float = glow ? 11 : storm ? 34 : here == .SeaNight ? 46 : 38
+        let height: Float = glow ? 4 + 0.3 * t : storm ? 15 + 4 * sin(t * 0.21) : here == .SeaNight ? 9 + 3 * sin(t * 0.33) : 7 + max(0, t - 6) * 1.1
         place = SIMD3(26 * sin(t * 0.17), height, -speed * t)
         bank = 0.1 * cos(t * 0.17) * (storm ? 1.6 : 1) + (storm ? 0.03 * sin(t * 1.3) : 0)
-        slope = storm ? 0.015 + 0.02 * sin(t * 0.7) : 0.03
+        if glow { bank *= 0.15 }
+        slope = glow ? 0.045 : storm ? 0.015 + 0.02 * sin(t * 0.7) : 0.03
         let flash = show.flash()
         switch here {
         case .SeaStorm:
@@ -154,6 +170,9 @@ final class Sea {
             rain.ambient = SIMD3(0.05, 0.06, 0.075) + SIMD3(0.8, 0.88, 1) * 0.9 * flash
             scene.water.rainStrength = 1
             scene.water.rain = pour
+        case .Glow:
+            scene.environment.sun = Sun(azimuth: .pi + 0.05, elevation: 0.004 + 0.1 * (1 - exp(-t / 55)))
+            scene.water.rain = 0
         case .SeaNight:
             scene.environment.sun = Sun(azimuth: .pi - 0.22, elevation: 0.27)
             scene.water.rain = 0

@@ -285,17 +285,18 @@ int main(int argc, char **argv) {
         levels[static_cast<std::size_t>(m)] = loudness(whole, static_cast<std::size_t>(movementStart(m) * kRate), static_cast<std::size_t>(movementStart(m + 1) * kRate));
         std::printf("movement %d: %.1f LUFS\n", m + 1, levels[static_cast<std::size_t>(m)]);
     }
-    check(levels[5] > levels[7] + 3.0, "the storm is louder than the silence", levels[5] - levels[7]);
-    check(levels[6] > levels[7] + 3.0, "the silence falls after the dawn", levels[6] - levels[7]);
+    check(levels[5] > levels[7] + 3.0, "the storm is louder than the grace after it", levels[5] - levels[7]);
+    check(levels[6] > levels[7] + 3.0, "peace falls after the dawn", levels[6] - levels[7]);
 
     struct Episode {
         const char *name;
         int from, last, next;
+        int ending = 0;
     };
     for (const Episode &e : {Episode{"fire", 0, resonance::kFireEnd, resonance::kDrumsIn}, Episode{"drums", resonance::kDrumsIn, resonance::kRing, resonance::kSoar},
                              Episode{"beacons", resonance::kSoar, resonance::kLand, resonance::kChant}, Episode{"oath", resonance::kChant, resonance::kShout, resonance::kCensing},
                              Episode{"bells", resonance::kCensing, resonance::kAmen, resonance::kGather}, Episode{"storm", resonance::kGather, resonance::kEye, resonance::kDawn},
-                             Episode{"dawn", resonance::kDawn, resonance::kEnd, resonance::kBarsInAll}}) {
+                             Episode{"dawn", resonance::kDawn, resonance::kEnd, resonance::kBarsInAll}, Episode{"grace", resonance::kEnd + 4, resonance::kEnd + 24, resonance::kBarsInAll, resonance::kEnd + 28}}) {
         const auto sample = [](double bar) { return static_cast<std::size_t>(barAt(bar) * kRate); };
         const double opening = loudness(whole, sample(e.from), sample(e.from + 4)), climax = loudness(whole, sample(e.last - 4), sample(e.last + 1));
         const double rest = loudness(whole, sample(e.last + 2), sample(std::min(e.last + 4, e.next)));
@@ -304,7 +305,7 @@ int main(int argc, char **argv) {
             const double step = 6.283185307179586 * 440.0 * std::pow(2.0, (pitch - 69) / 12.0) / kRate;
             std::complex<double> sum = 0, turn = 1;
             const std::complex<double> by(std::cos(step), std::sin(step));
-            for (std::size_t k = sample(e.last + 0.25); k < sample(e.last + 1.25); ++k) {
+            for (std::size_t k = sample(std::max(e.last, e.ending) + 0.25); k < sample(std::max(e.last, e.ending) + 1.25); ++k) {
                 sum += static_cast<double>(whole[k * 2] + whole[k * 2 + 1]) * turn;
                 turn *= by;
             }
@@ -314,14 +315,23 @@ int main(int argc, char **argv) {
         const auto strongest = std::max_element(chroma.begin(), chroma.end()) - chroma.begin();
         std::printf("%s: opens at %.1f, climax %.1f, rest %.1f LUFS, strongest note %d, home %.2f\n", e.name, opening, climax, rest, static_cast<int>(strongest), home);
         check(climax > opening + 1.0, "the episode builds to its climax", climax - opening);
-        check(rest < climax - 3.0, "the episode rings down before the next", climax - rest);
+        check(rest < climax - 3.0 || e.last > resonance::kEnd, "the episode rings down before the next", climax - rest);
         check(strongest == 2 && home > 0.5, "the episode ends at home on D", home);
     }
+
+    for (double b = resonance::kEye + 6; b < resonance::kBarsInAll; b += 0.5) check(resonance::downpour(barAt(b)) <= 0, "no rain falls once the dawn has come, bar", b);
+    for (const auto &flash : piece.flashes) check(flash.at < barAt(resonance::kEye + 4), "no lightning after the storm, bar", flash.at / barAt(1));
+    for (const auto &drum : piece.drums)
+        for (const Hit &h : drum) check(h.at < barAt(resonance::kEnd + 1), "the drums rest in the last scene, bar", h.at / barAt(1));
+    const double hymn = loudness(whole, static_cast<std::size_t>(barAt(resonance::kEnd + 12) * kRate), static_cast<std::size_t>(barAt(resonance::kEnd + 24) * kRate));
+    const double last = loudness(whole, static_cast<std::size_t>(barAt(resonance::kBarsInAll - 2) * kRate), whole.size() / 2);
+    check(hymn > -23 && hymn < -14, "the hymn is gentle but clear", hymn);
+    check(last < hymn - 9, "the last chord fades away", last - hymn);
 
     std::vector<double> changes;
     for (const resonance::Trip &t : resonance::kTrips) {
         if (t.from > 0) changes.push_back(t.from);
-        changes.push_back(t.to);
+        if (t.to < resonance::kBarsInAll) changes.push_back(t.to);
     }
     for (double change : changes) {
         const auto at = static_cast<std::size_t>(barAt(change) * kRate), half = static_cast<std::size_t>(1.5 * kRate);

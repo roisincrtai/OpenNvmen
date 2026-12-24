@@ -5,7 +5,7 @@ import NumenHost
 import NumenRender
 import ResonanceCore
 
-let names = ["Fire", "Drums", "Beacons", "Oath", "Bells", "Storm", "Dawn", "Silence"]
+let names = ["Fire", "Drums", "Beacons", "Oath", "Bells", "Storm", "Dawn", "Grace"]
 var ready: Flight?
 let making = DispatchGroup()
 DispatchQueue.global(qos: .userInitiated).async(group: making) { ready = Flight() }
@@ -215,13 +215,15 @@ func countdown(_ now: Date) {
 func cutLight(_ clock: Double) -> Float {
     var light: Float = 1
     for k in 0..<Int32(resonance.kTripCount) {
-        for (at, down, up) in [(resonance.tripFrom(k), 0.9, 1.3), (resonance.tripTo(k), 0.8, 0.9)] where at > 0 {
+        for (at, down, up) in [(resonance.tripFrom(k), 0.9, k == Int32(resonance.kTripCount) - 1 ? 6.0 : 1.3), (resonance.tripTo(k), 0.8, 0.9)] where at > 0 {
             let gone = clock - at
             if gone >= -down, gone < 0 { light *= Float(-gone / down) }
             if gone >= 0, gone < up { light *= Float(gone / up) }
         }
     }
     light *= Float(min(clock / 2.5, 1))
+    let over = clock - resonance.showLength()
+    if over > -2.5 { light *= over < 2 ? Float((2 - over) / 4.5) : Float(min(max((over - 4) / 5, 0), 1)) }
     return light
 }
 
@@ -250,7 +252,7 @@ func press(_ key: String) {
 func stage(_ place: resonance.Place) -> Scene {
     switch place {
     case .Hall: return hall.scene
-    case .SeaDusk, .SeaNight, .SeaStorm, .SeaDawn: return sea.scene
+    case .SeaDusk, .SeaNight, .SeaStorm, .SeaDawn, .Glow: return sea.scene
     default: return flight.scene
     }
 }

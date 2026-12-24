@@ -50,7 +50,7 @@ int main(int argc, char **argv) {
     };
     for (const Stop &stop : {Stop{2.5, "night", 2}, Stop{12, "hall", 2}, Stop{19, "sea at dusk", 12}, Stop{33, "hall", 2}, Stop{44, "ridge", 12}, Stop{52, "hall", 2}, Stop{75, "valley", 10},
                              Stop{102, "hall", 2}, Stop{113, "sea at night", 2}, Stop{128, "hall", 2}, Stop{139, "day", 20}, Stop{157, "storm at sea", 4}, Stop{174, "hall", 2}, Stop{198, "dawn", 12},
-                             Stop{210, "sea at dawn", 12}, Stop{222, "hall", 1}}) {
+                             Stop{210, "sea at dawn", 12}, Stop{216, "hall", 2}, Stop{236, "dawn glow", 12}}) {
         char bar[16];
         std::snprintf(bar, sizeof bar, "%.1f", stop.bar);
         ask({"show", "bar", bar});

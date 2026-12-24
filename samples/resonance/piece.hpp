@@ -33,7 +33,7 @@ inline constexpr float kRope = 28.31f;
 inline constexpr float kSwing = 0.56f;
 inline constexpr float kHead = 2.35f;
 
-enum class Mover { None, Breath, Whisper, Trough, Crown, CenserA, CenserB, Riser, Snuff, Flight, Orbit, GaleLeft, GaleRight };
+enum class Mover { None, Breath, Whisper, Trough, Crown, CenserA, CenserB, Riser, Flight, Orbit, GaleLeft, GaleRight };
 
 struct Hit {
     double at = 0;
@@ -120,7 +120,7 @@ private:
     void storm();
     void eye();
     void triumph();
-    void silence();
+    void grace();
 };
 
 }

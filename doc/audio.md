@@ -223,7 +223,7 @@ build/unsigned/numen --session sound scene
 
 ## The resonance example
 
-`samples/resonance` plays a written score of 234 bars, about 12,000 cues, through the spatial engine. `plan.hpp` holds the timeline in bars, `piece.cpp` the score, `instruments.cpp` the synthesized instruments, and `show.cpp` schedules each cue early enough for its sound to travel and still land on the beat. `numen.sample.resonance.sound` renders the whole piece without a device and checks its peak and loudness, that each movement builds to a climax, ends on its home note and rings down before the next, that nothing is cut off, that the sound carries across each change of scene, that the opening fanfare builds to its hit and dies away before the count, and that turning the head moves a drum to the other ear.
+`samples/resonance` plays a written score of 254 bars, about 12,000 cues, through the spatial engine. `plan.hpp` holds the timeline in bars, `piece.cpp` the score, `instruments.cpp` the synthesized instruments, and `show.cpp` schedules each cue early enough for its sound to travel and still land on the beat. `numen.sample.resonance.sound` renders the whole piece without a device and checks its peak and loudness, that each movement builds to a climax, ends on its home note and rings down before the next, that nothing is cut off, that the sound carries across each change of scene, that the opening fanfare builds to its hit and dies away before the count, that no rain, lightning or drum is left in the last movement, and that turning the head moves a drum to the other ear.
 
 ## The storm example
 
