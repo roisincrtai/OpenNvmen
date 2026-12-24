@@ -73,7 +73,7 @@ public final class Mouse {
         let kinds: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp,
                                             .rightMouseDragged, .otherMouseDown, .otherMouseUp, .otherMouseDragged, .scrollWheel, .magnify]
         monitor = NSEvent.addLocalMonitorForEvents(matching: kinds) { [weak self] event in
-            guard let self, let view = self.view, event.window === view.window else { return event }
+            guard let self, let view = self.view, event.window === view.window, self.script == nil else { return event }
             let local = view.convert(event.locationInWindow, from: nil)
             let at = MousePoint(x: Double(local.x), y: Double(view.bounds.height - local.y))
             self.measure()

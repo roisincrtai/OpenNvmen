@@ -37,7 +37,7 @@ Every program has a Dock icon and shows its window at the normal level. Whoever 
 | `mouse` | answers the pointer's `position` in points from the top-left of the picture, its `ndc` (-1 to 1, y up), the `buttons` held, and any running `drag` with its start and total movement |
 | `mouse move X Y` | moves the pointer, as a real mouse would; with a button held this drags |
 | `mouse down X Y [left\|right\|middle]`, `mouse up X Y [BUTTON]` | presses or lets go of a button at a point |
-| `mouse drag X0 Y0 X1 Y1 [MS] [BUTTON]` | presses at the first point, moves to the second over MS milliseconds (200 when left out) at 60 steps a second, and lets go; the answer comes at once and `scripted` stays true until the drag ends |
+| `mouse drag X0 Y0 X1 Y1 [MS] [BUTTON]` | presses at the first point, moves to the second over MS milliseconds (200 when left out) at 60 steps a second, and lets go; the answer comes at once and `scripted` stays true until the drag ends; while it runs, the real pointer is ignored |
 | `mouse scroll DX DY` | scrolls by points; vertical scrolling also zooms |
 | `mouse zoom FACTOR` | pinches by a factor, above 1 to zoom in |
 | `overlay` | answers whether the frame rate overlay is shown |
