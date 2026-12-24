@@ -181,7 +181,12 @@ int play(const std::string &program, const std::string &numen, const std::string
     std::this_thread::sleep_for(500ms);
     Image moving2 = p.shot("demo2");
     check(compare(moving1, moving2).mean > 0.05, "the picture follows the hiker across the island");
+    p.ask({"game", "demo", "off"});
+    Ran framed = p.ask({"game", "view"});
+    check(word(framed.out, "view") == "framed", "game view frames the hiker against the island: " + framed.out);
+    std::this_thread::sleep_for(1500ms);
     keepPicture(numen, p.session, "saltmere", graphics);
+    p.ask({"game", "view", "off"});
 
     auto code = p.stop();
     check(code && *code == 0, "Saltmere quits cleanly");

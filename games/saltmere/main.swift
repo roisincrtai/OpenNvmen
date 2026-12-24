@@ -59,7 +59,8 @@ func surface(_ kind: SurfaceKind, seed: UInt32, base: numen.Vec3, second: numen.
     return SurfaceTextures.computed(recipe)
 }
 
-ground.palette.layerFade = 520
+ground.palette.macro = 0.6
+ground.palette.macroScale = 140
 let rockFace = surface(.Rock, seed: 23, base: v3(0.3, 0.285, 0.26), second: v3(0.2, 0.19, 0.18), wear: 0.6)
 let turf = SurfaceTextures.computed(.Grass, seed: 22)
 let beach = surface(.Sand, seed: 21, base: v3(0.52, 0.46, 0.35), second: v3(0.42, 0.37, 0.28))

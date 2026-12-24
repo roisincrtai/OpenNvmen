@@ -239,15 +239,6 @@ float cavity(const Island &island, int column, int row) {
     return std::clamp(1 - std::max(rise, 0.0f) * 0.12f, 0.55f, 1.0f);
 }
 
-Vec3 macro(Vec3 p) {
-    const auto &nz = noise();
-    float mid = nz.fbm(Vec2{p.x * 0.04f + 11, p.z * 0.04f - 5}, numen::procedural::Fractal{2, 1, 2.0f, 0.5f});
-    float wide = nz.fbm(Vec2{p.x / 160 - 40, p.z / 160 + 23}, numen::procedural::Fractal{2, 1, 2.0f, 0.5f});
-    float hue = nz.fbm(Vec2{p.x / 95 + 7, p.z / 95 + 61}, numen::procedural::Fractal{2, 1, 2.0f, 0.5f});
-    float bright = 1 + 0.09f * mid + 0.13f * wide;
-    return Vec3{bright * (1 + 0.05f * hue), bright, bright * (1 - 0.06f * hue)};
-}
-
 Ground classify(const Island &, Vec3 p, Vec3 n, float occlusion) {
     const auto &nz = noise();
     numen::procedural::Fractal patch{4, 1.0f / 9, 2.0f, 0.5f};
@@ -323,7 +314,7 @@ std::vector<numen::render::MeshData> groundMeshes(const Island &island, int laye
                 numen::render::Vertex v;
                 v.position = f.position(c, r);
                 v.normal = normals[i];
-                v.albedo = g.tint * macro(v.position);
+                v.albedo = g.tint;
                 v.roughness = g.roughness;
                 v.occlusion = g.occlusion;
                 m.add(v);

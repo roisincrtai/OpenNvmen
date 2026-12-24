@@ -68,6 +68,7 @@ struct Game::State {
     Soundscape sound;
     Phase phase = Phase::Title;
     bool demo = false;
+    bool framed = false;
     double lastTime = -1;
     double clock = 0;
     double accumulator = 0;
@@ -409,6 +410,20 @@ struct Game::State {
             view = camera;
             return;
         }
+        if (framed) {
+            float a = sunAzimuth() + 0.7f;
+            Vec3 target = foot() + Vec3{0, 1.05f, 0};
+            Vec3 position = target + Vec3{std::sin(a) * 9.5f, 2.6f, std::cos(a) * 9.5f};
+            float g = std::max(island.height(Vec2{position.x, position.z}), 0.0f);
+            position.y = std::max(position.y, g + 1.6f);
+            camera.position = position;
+            camera.target = target;
+            camera.verticalFov = 0.72f;
+            eye = position;
+            look = target;
+            view = camera;
+            return;
+        }
         bool manual = std::fabs(c.orbit) > 1e-4f || std::fabs(c.tilt) > 1e-4f;
         orbit += c.orbit;
         tilt = std::clamp(tilt + c.tilt, -0.2f, 1.1f);
@@ -626,6 +641,7 @@ std::string Game::status() const {
     out += ",\"jumps\":" + std::to_string(s.jumps);
     out += ",\"travelled\":" + number(s.travelled, 1);
     out += ",\"camera\":" + vector(s.view.position);
+    out += ",\"view\":" + quoted(s.framed ? "framed" : "follow");
     out += ",\"message\":" + quoted(float(s.clock) < s.messageUntil ? s.message : "");
     out += ",\"hud\":" + std::to_string(s.revision);
     return out + "}";
@@ -649,7 +665,11 @@ std::string Game::command(const Words &words) {
         if (s.demo && s.phase != Phase::Playing) s.begin();
         return status();
     }
-    return "{\"ok\":false,\"error\":\"usage: game [start | title | demo on|off]\"}";
+    if (verb == "view" && words.size() <= 2 && (words.size() == 1 || words[1] == "on" || words[1] == "off")) {
+        s.framed = words.size() == 1 || words[1] == "on";
+        return status();
+    }
+    return "{\"ok\":false,\"error\":\"usage: game [start | title | demo on|off | view [on|off]]\"}";
 }
 
 std::string Game::audio(const Words &words) { return state_->sound.answer(words); }
