@@ -6,12 +6,12 @@ add_test(NAME numen.control COMMAND numen_control_tests)
 
 add_executable(numen_asset_budget_tests assets/budget_tests.cpp)
 target_compile_options(numen_asset_budget_tests PRIVATE -Wall -Wextra -Wpedantic)
-add_test(NAME numen.assets.budget COMMAND numen_asset_budget_tests "${PROJECT_SOURCE_DIR}/examples")
+add_test(NAME numen.assets.budget COMMAND numen_asset_budget_tests "${PROJECT_SOURCE_DIR}/samples")
 
 if(APPLE)
     add_executable(numen_program_tests programs/program_tests.cpp)
     foreach(graphics metal opengl)
-        add_test(NAME numen.example.hello.${graphics}
+        add_test(NAME numen.sample.hello.${graphics}
                  COMMAND numen_program_tests $<TARGET_FILE:numen_hello> $<TARGET_FILE:numen> ${graphics})
     endforeach()
 endif()
@@ -32,10 +32,10 @@ if(APPLE)
     target_compile_options(numen_example_tests PRIVATE -Wall -Wextra -Wpedantic)
     foreach(example ocean mountains lake)
         foreach(graphics metal opengl)
-            add_test(NAME numen.example.${example}.${graphics}
+            add_test(NAME numen.sample.${example}.${graphics}
                      COMMAND numen_example_tests $<TARGET_FILE:numen_${example}> $<TARGET_FILE:numen> ${graphics} ${example})
         endforeach()
-        add_test(NAME numen.example.${example}.match
+        add_test(NAME numen.sample.${example}.match
                  COMMAND numen_example_tests --match $<TARGET_FILE:numen_${example}> $<TARGET_FILE:numen> ${example})
     endforeach()
     add_executable(numen_lock_tests programs/lock_tests.cpp)
@@ -72,9 +72,9 @@ if(APPLE)
         list(GET numen_sound_${example} 0 sounds)
         list(GET numen_sound_${example} 1 buses)
         list(GET numen_sound_${example} 2 mouse)
-        add_test(NAME numen.example.${example}.sound
+        add_test(NAME numen.sample.${example}.sound
                  COMMAND numen_sound_tests $<TARGET_FILE:numen_${target}> $<TARGET_FILE:numen> ${example} ${sounds} ${buses} ${mouse})
-        set_tests_properties(numen.example.${example}.sound PROPERTIES ENVIRONMENT "NUMEN_AUDIO_SILENT=1" RESOURCE_LOCK numen_program)
+        set_tests_properties(numen.sample.${example}.sound PROPERTIES ENVIRONMENT "NUMEN_AUDIO_SILENT=1" RESOURCE_LOCK numen_program)
     endforeach()
 endif()
 
@@ -85,23 +85,23 @@ if(APPLE)
     foreach(example alien-star battle-station machine-world star-battle)
         string(REPLACE "-" "_" target ${example})
         foreach(graphics metal opengl)
-            add_test(NAME numen.example.${example}.${graphics}
+            add_test(NAME numen.sample.${example}.${graphics}
                      COMMAND numen_space_tests $<TARGET_FILE:numen_${target}> $<TARGET_FILE:numen> ${graphics} ${example})
-            set_tests_properties(numen.example.${example}.${graphics} PROPERTIES ENVIRONMENT NUMEN_AUDIO_SILENT=1 RUN_SERIAL TRUE)
+            set_tests_properties(numen.sample.${example}.${graphics} PROPERTIES ENVIRONMENT NUMEN_AUDIO_SILENT=1 RUN_SERIAL TRUE)
         endforeach()
-        add_test(NAME numen.example.${example}.match
+        add_test(NAME numen.sample.${example}.match
                  COMMAND numen_space_tests --match $<TARGET_FILE:numen_${target}> $<TARGET_FILE:numen> ${example})
-        set_tests_properties(numen.example.${example}.match PROPERTIES ENVIRONMENT NUMEN_AUDIO_SILENT=1 RUN_SERIAL TRUE)
+        set_tests_properties(numen.sample.${example}.match PROPERTIES ENVIRONMENT NUMEN_AUDIO_SILENT=1 RUN_SERIAL TRUE)
     endforeach()
     add_executable(numen_collision_tests programs/collision_tests.cpp)
     target_link_libraries(numen_collision_tests PRIVATE "-framework CoreFoundation" "-framework CoreGraphics" "-framework ImageIO")
     target_compile_options(numen_collision_tests PRIVATE -Wall -Wextra -Wpedantic)
     foreach(graphics metal opengl)
-        add_test(NAME numen.example.collision.${graphics}
+        add_test(NAME numen.sample.collision.${graphics}
                  COMMAND numen_collision_tests $<TARGET_FILE:numen_collision> $<TARGET_FILE:numen> ${graphics})
     endforeach()
-    add_test(NAME numen.example.collision.match COMMAND numen_collision_tests --match $<TARGET_FILE:numen_collision> $<TARGET_FILE:numen>)
-    set_tests_properties(numen.example.collision.metal numen.example.collision.opengl numen.example.collision.match
+    add_test(NAME numen.sample.collision.match COMMAND numen_collision_tests --match $<TARGET_FILE:numen_collision> $<TARGET_FILE:numen>)
+    set_tests_properties(numen.sample.collision.metal numen.sample.collision.opengl numen.sample.collision.match
                          PROPERTIES RESOURCE_LOCK numen_program)
     add_subdirectory(nature)
 endif()

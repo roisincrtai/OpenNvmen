@@ -89,7 +89,7 @@ The interfaces are described in [core.md](core.md).
 |---|---|
 | Unit tests | each module's interface, run by ctest |
 | Picture tests | each back end against the processor reference, within stated tolerances |
-| Program tests | examples started as real windowed programs and driven through the control socket: input, waits, screenshots, status |
+| Program tests | samples started as real windowed programs and driven through the control socket: input, waits, screenshots, status |
 | Budget tests | frame time and memory per module, at stated window sizes |
 | Soak tests | long runs that must keep memory flat |
 

@@ -19,7 +19,7 @@ if(APPLE)
     target_compile_options(numen_light_show_tests PRIVATE -Wall -Wextra -Wpedantic)
     foreach(show palace pharaoh)
         foreach(graphics metal opengl)
-            add_test(NAME numen.example.${show}.${graphics}
+            add_test(NAME numen.sample.${show}.${graphics}
                      COMMAND numen_light_show_tests ${show} $<TARGET_FILE:numen_${show}> $<TARGET_FILE:numen> ${graphics})
         endforeach()
     endforeach()
