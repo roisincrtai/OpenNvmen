@@ -40,7 +40,7 @@ public:
     int gateCount() const;
     numen::render::MeshData trees(int part, int parts) const;
     numen::render::MeshData rocks() const;
-    numen::render::MeshData body() const;
+    numen::render::MeshData body(int part) const;
     int bodyRevision() const;
     numen::render::MeshData wheel(int part) const;
     numen::render::SurfaceMaps tyreMaps() const;

@@ -86,7 +86,11 @@ for k in 0..<Int(game.propCount()) {
     props.append(mesh)
 }
 
-let body = scene.add(game.body())
+var lacquer = Material()
+lacquer.surface.clearCoat = 1
+lacquer.surface.clearCoatRoughness = 0.035
+let body = scene.add(game.body(0), material: lacquer)
+let bodyTrim = scene.add(game.body(1))
 var bodyRevision = game.bodyRevision()
 let tyreMaps = game.tyreMaps()
 var tyreTextures = SurfaceTextures(albedo: Texture(tyreMaps.albedo), normal: Texture(tyreMaps.normal), orm: Texture(tyreMaps.orm))
@@ -109,7 +113,7 @@ let hud = scene.add(MeshData(), material: hudLook)
 hud.castsShadow = false
 
 var dust = ParticleSystem(Emitter())
-dust.capacity = 9000
+dust.capacity = 4000
 dust.rate = 0
 dust.source.seed = 41
 dust.source.shape = numen.effects.Shape.Disc
@@ -118,7 +122,7 @@ dust.source.direction = v3(0, 1, 0)
 dust.source.spread = 0.7
 dust.source.speed = 1.4
 dust.source.speedSpread = 0.5
-dust.source.lifetime = 5
+dust.source.lifetime = 4
 dust.source.lifetimeSpread = 0.4
 dust.source.gravity = v3(0, 0.12, 0)
 dust.source.drag = 0.9
@@ -126,16 +130,16 @@ dust.source.wind = v3(1.8, 0.1, 0.9)
 dust.source.turbulence = 0.7
 dust.source.turbulenceRate = 0.35
 dust.source.sizeStart = 0.7
-dust.source.sizeEnd = 4.5
-dust.source.colourStart = v4(0.44, 0.39, 0.32, 0.32)
-dust.source.colourEnd = v4(0.47, 0.43, 0.37, 0)
+dust.source.sizeEnd = 3.8
+dust.source.colourStart = v4(0.58, 0.52, 0.42, 0.15)
+dust.source.colourEnd = v4(0.62, 0.57, 0.48, 0)
 dust.source.fadeIn = 0.15
 dust.source.lit = true
 dust.source.blend = numen.effects.Blend.Alpha
 dust.sprite = .Smoke
 dust.sorted = true
 dust.soft = 0.6
-dust.shadow = 0.5
+dust.shadow = 0
 dust.spin = 0.3
 dust.spinSpread = 0.5
 dust.rotation = 6.28
@@ -153,11 +157,12 @@ gravel.source.lifetime = 1.4
 gravel.source.lifetimeSpread = 0.3
 gravel.source.gravity = v3(0, -9.81, 0)
 gravel.source.drag = 0.1
-gravel.source.sizeStart = 0.025
-gravel.source.sizeEnd = 0.025
-gravel.source.sizeSpread = 0.6
-gravel.source.colourStart = v4(0.3, 0.27, 0.22, 1)
-gravel.source.colourEnd = v4(0.3, 0.27, 0.22, 1)
+gravel.source.sizeStart = 0.014
+gravel.source.sizeEnd = 0.014
+gravel.source.sizeSpread = 0.7
+gravel.source.stretch = 0.02
+gravel.source.colourStart = v4(0.36, 0.31, 0.24, 1)
+gravel.source.colourEnd = v4(0.36, 0.31, 0.24, 1)
 gravel.source.fadeIn = 0.01
 gravel.source.lit = true
 gravel.source.blend = numen.effects.Blend.Alpha
@@ -235,8 +240,8 @@ puff.source.drag = 1.2
 puff.source.wind = v3(1.8, 0.1, 0.9)
 puff.source.sizeStart = 0.8
 puff.source.sizeEnd = 3.5
-puff.source.colourStart = v4(0.45, 0.4, 0.33, 0.4)
-puff.source.colourEnd = v4(0.47, 0.43, 0.37, 0)
+puff.source.colourStart = v4(0.58, 0.52, 0.42, 0.22)
+puff.source.colourEnd = v4(0.62, 0.57, 0.48, 0)
 puff.source.lit = true
 puff.source.blend = numen.effects.Blend.Alpha
 puff.sprite = .Smoke
@@ -305,9 +310,11 @@ scene.update = { scene in
 
     if game.bodyRevision() != bodyRevision {
         bodyRevision = game.bodyRevision()
-        body.replace(game.body())
+        body.replace(game.body(0))
+        bodyTrim.replace(game.body(1))
     }
     body.transform = game.bodyTransform()
+    bodyTrim.transform = body.transform
     for k in 0..<4 {
         let placed = game.wheelTransform(Int32(k))
         wheels[2 * k].transform = placed

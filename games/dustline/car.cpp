@@ -400,7 +400,7 @@ void soilFrom(numen::render::MeshData &out, std::size_t from, float level) {
 
 }
 
-numen::render::MeshData carBody(float dirt) {
+numen::render::MeshData carShell(float dirt) {
     numen::render::MeshData out;
     std::vector<Slice> cuts = slices();
     std::vector<Station> st;
@@ -567,6 +567,50 @@ numen::render::MeshData carBody(float dirt) {
                           placed(Vec3{0.5f, -0.28f, rear - 0.02f}, Quat::axisAngle(Vec3{1, 0, 0}, -numen::kPi * 0.5f)));
     addBox(out, Vec3{1.5f, 0.04f, 3.3f}, Vec3{0, -0.335f, 0}, Paint{{0.03f, 0.03f, 0.03f}, 0.7f});
     soilFrom(out, parts, dirt);
+    return out;
+}
+
+namespace {
+
+bool lacquered(const float *v) {
+    float r = v[9];
+    float light = v[6] * 0.2126f + v[7] * 0.7152f + v[8] * 0.0722f;
+    return r >= 0.06f && r <= 0.2f && light > 0.03f;
+}
+
+}
+
+numen::render::MeshData carBody(float dirt, int part) {
+    numen::render::MeshData all = carShell(dirt);
+    numen::render::MeshData out;
+    constexpr std::size_t n = numen::render::kVertexFloats;
+    bool surface = all.hasSurface();
+    std::vector<std::uint32_t> remap(all.vertexCount(), 0xffffffffu);
+    for (std::size_t t = 0; t + 2 < all.indices.size(); t += 3) {
+        bool coated = true;
+        for (int k = 0; k < 3; ++k) coated = coated && lacquered(&all.vertices[all.indices[t + std::size_t(k)] * n]);
+        if (coated != (part == 0)) continue;
+        std::uint32_t corner[3];
+        for (int k = 0; k < 3; ++k) {
+            std::uint32_t i = all.indices[t + std::size_t(k)];
+            if (remap[i] == 0xffffffffu) {
+                remap[i] = std::uint32_t(out.vertexCount());
+                const float *v = &all.vertices[i * n];
+                out.vertices.insert(out.vertices.end(), v, v + n);
+                if (part == 0) {
+                    float &r = out.vertices[out.vertices.size() - n + 9];
+                    r = std::min(0.36f + 2 * (r - 0.07f), 0.6f);
+                }
+                if (surface) {
+                    const float *u = &all.surface[i * numen::render::kSurfaceFloats];
+                    out.surface.insert(out.surface.end(), u, u + numen::render::kSurfaceFloats);
+                }
+                out.bounds.include(Vec3{v[0], v[1], v[2]});
+            }
+            corner[k] = remap[i];
+        }
+        out.indices.insert(out.indices.end(), corner, corner + 3);
+    }
     return out;
 }
 

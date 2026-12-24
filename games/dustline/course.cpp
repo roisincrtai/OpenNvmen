@@ -493,26 +493,61 @@ numen::render::MeshData roadMesh(const Course &course) {
     return out;
 }
 
+namespace {
+
+void strut(numen::render::MeshData &out, Vec3 a, Vec3 b, float t, Vec3 colour) {
+    Vec3 d = b - a;
+    float len = numen::length(d);
+    if (len < 1e-4f) return;
+    Vec3 dir = d / len;
+    Vec3 axis = cross(Vec3{0, 1, 0}, dir);
+    float l = numen::length(axis);
+    Quat q = l < 1e-5f ? (dir.y > 0 ? Quat{} : Quat::axisAngle(Vec3{1, 0, 0}, numen::kPi)) : Quat::axisAngle(axis / l, std::acos(std::clamp(dir.y, -1.0f, 1.0f)));
+    numen::render::MeshData m = numen::render::box(Vec3{t, len, t}, colour, 0.45f);
+    for (std::size_t i = 0; i < m.vertexCount(); ++i) m.vertices[i * numen::render::kVertexFloats + 10] = 1;
+    numen::render::append(out, m, placed((a + b) * 0.5f, q));
+}
+
+void truss(numen::render::MeshData &out, Vec3 from, Vec3 to, Vec3 across, Vec3 up, float size, Vec3 colour) {
+    Vec3 corner[4] = {across * size + up * size, across * -size + up * size, across * -size + up * -size, across * size + up * -size};
+    float len = numen::length(to - from);
+    int bays = std::max(1, int(len / (size * 4)));
+    for (int c = 0; c < 4; ++c) strut(out, from + corner[c], to + corner[c], 0.045f, colour);
+    for (int b = 0; b < bays; ++b) {
+        Vec3 p0 = from + (to - from) * (float(b) / float(bays)), p1 = from + (to - from) * (float(b + 1) / float(bays));
+        for (int c = 0; c < 4; ++c) {
+            strut(out, p0 + corner[c], p0 + corner[(c + 1) % 4], 0.025f, colour);
+            strut(out, p0 + corner[c], p1 + corner[(c + 1) % 4], 0.022f, colour);
+        }
+    }
+}
+
+}
+
 numen::render::MeshData gateMesh(const Course &course, int gate) {
     numen::render::MeshData out;
     const RoadSample &s = course.at(course.gates[std::size_t(gate)]);
     float half = course.width * 0.5f + 1.6f;
-    Vec3 timber{0.21f, 0.14f, 0.08f};
+    Vec3 steel{0.55f, 0.56f, 0.58f};
     Quat yaw = yawAlong(s.side);
     float top = 3.6f;
     Vec3 left = s.position - s.side * half, right = s.position + s.side * half;
     float groundL = course.height(Vec2{left.x, left.z});
     float groundR = course.height(Vec2{right.x, right.z});
+    Vec3 along = normalize(cross(s.side, Vec3{0, 1, 0}));
+    float beam = std::max(groundL, groundR) + top;
     for (float sign : {-1.0f, 1.0f}) {
         Vec3 foot = sign < 0 ? left : right;
         float g = sign < 0 ? groundL : groundR;
-        float tall = std::max(groundL, groundR) + top - g + 0.4f;
-        numen::render::append(out, numen::render::box(Vec3{0.16f, tall, 0.16f}, timber, 0.85f), placed(Vec3{foot.x, g - 0.4f + tall * 0.5f, foot.z}, yaw));
-        numen::render::append(out, numen::render::box(Vec3{0.5f, 0.06f, 0.5f}, Vec3{0.16f, 0.15f, 0.14f}, 0.9f), placed(Vec3{foot.x, g + 0.03f, foot.z}, yaw));
+        truss(out, Vec3{foot.x, g, foot.z}, Vec3{foot.x, beam + 0.2f, foot.z}, s.side, along, 0.16f, steel);
+        numen::render::append(out, numen::render::box(Vec3{0.6f, 0.04f, 0.6f}, Vec3{0.2f, 0.2f, 0.21f}, 0.5f), placed(Vec3{foot.x, g + 0.02f, foot.z}, yaw));
+        for (float k : {-1.0f, 1.0f}) {
+            Vec3 bag = Vec3{foot.x, g + 0.1f, foot.z} + along * (k * 0.55f);
+            numen::render::append(out, numen::render::box(Vec3{0.45f, 0.2f, 0.3f}, Vec3{0.12f, 0.12f, 0.1f}, 0.95f), placed(bag, yaw));
+        }
     }
-    float beam = std::max(groundL, groundR) + top;
     Vec3 centre{s.position.x, beam, s.position.z};
-    numen::render::append(out, numen::render::box(Vec3{half * 2 + 0.3f, 0.16f, 0.16f}, timber, 0.85f), placed(centre, yaw));
+    truss(out, centre - s.side * (half + 0.16f), centre + s.side * (half + 0.16f), along, Vec3{0, 1, 0}, 0.16f, steel);
     const int cells = 14;
     float span = half * 2 - 0.4f;
     for (int c = 0; c < cells; ++c)
@@ -522,10 +557,131 @@ numen::render::MeshData gateMesh(const Course &course, int gate) {
             if (gate == 0) colour = ((c + r) % 2 == 0) ? white : black;
             else colour = r == 0 ? orange : (c % 2 == 0 ? white : orange);
             float x = (float(c) + 0.5f) / float(cells) * span - span * 0.5f;
-            Vec3 at = centre + s.side * x + Vec3{0, -0.32f - float(r) * 0.34f, 0};
+            float sag = 0.07f * (1 - (2 * x / span) * (2 * x / span));
+            Vec3 at = centre + s.side * x + Vec3{0, -0.36f - float(r) * 0.34f - sag, 0};
             numen::render::append(out, numen::render::box(Vec3{span / float(cells), 0.34f, 0.02f}, colour, 0.75f), placed(at, yaw));
         }
     return out;
+}
+
+namespace {
+
+Quat towards(Vec3 dir) {
+    Vec3 up{0, 1, 0};
+    Vec3 axis = cross(up, dir);
+    float l = numen::length(axis);
+    if (l < 1e-5f) return dir.y > 0 ? Quat{} : Quat::axisAngle(Vec3{1, 0, 0}, numen::kPi);
+    return Quat::axisAngle(axis / l, std::acos(std::clamp(dir.y, -1.0f, 1.0f)));
+}
+
+void limb(numen::render::MeshData &out, Vec3 from, Vec3 to, float r0, float r1, Vec3 bark, int sides) {
+    Vec3 d = to - from;
+    float len = numen::length(d);
+    if (len < 1e-4f) return;
+    numen::render::MeshData tube;
+    for (int k = 0; k <= sides; ++k) {
+        float a = float(k) / float(sides) * 2 * numen::kPi;
+        float c = std::cos(a), n = std::sin(a);
+        numen::render::Vertex v;
+        v.normal = normalize(Vec3{c, (r0 - r1) / len, n});
+        v.albedo = bark * (0.85f + 0.3f * unit(std::uint32_t(k) * 31 + std::uint32_t(sides)));
+        v.roughness = 0.92f;
+        v.position = Vec3{c * r0, 0, n * r0};
+        v.occlusion = 0.7f;
+        tube.add(v);
+        v.position = Vec3{c * r1, len, n * r1};
+        v.occlusion = 0.85f;
+        tube.add(v);
+    }
+    for (std::uint32_t k = 0; k < std::uint32_t(sides); ++k) {
+        std::uint32_t i = k * 2;
+        tube.triangle(i, i + 1, i + 2);
+        tube.triangle(i + 1, i + 3, i + 2);
+    }
+    numen::render::append(out, tube, placed(from, towards(d / len)));
+}
+
+void clump(numen::render::MeshData &out, Vec3 at, float size, Vec3 colour, std::uint32_t seed, float shade) {
+    numen::render::MeshData c = numen::render::sphere(1, 7, 5, colour, 0.8f);
+    const auto &nz = noise();
+    for (std::size_t i = 0; i < c.vertexCount(); ++i) {
+        float *v = &c.vertices[i * numen::render::kVertexFloats];
+        Vec3 n{v[0], v[1], v[2]};
+        float bump = 0.75f + 0.5f * unit(mixed(seed, std::uint32_t(i) + 50)) + 0.2f * nz.fbm(Vec2{n.x * 3 + float(seed % 97), n.z * 3 + n.y * 2},
+                                                                                              numen::procedural::Fractal{2, 1, 2, 0.5f});
+        Vec3 p = Vec3{n.x * 1.15f, n.y * 0.55f, n.z * 1.15f} * (size * bump);
+        Vec3 soft = normalize(n * 0.55f + Vec3{0, 0.75f, 0});
+        float under = 0.5f + 0.5f * n.y;
+        v[0] = at.x + p.x;
+        v[1] = at.y + p.y;
+        v[2] = at.z + p.z;
+        v[3] = soft.x;
+        v[4] = soft.y;
+        v[5] = soft.z;
+        float tone = 0.85f + 0.3f * unit(mixed(seed, std::uint32_t(i) + 900));
+        v[6] = colour.x * tone;
+        v[7] = colour.y * tone;
+        v[8] = colour.z * tone;
+        v[12] = std::clamp(shade * (0.45f + 0.55f * under), 0.2f, 1.0f);
+    }
+    numen::render::append(out, c, numen::Transform{});
+}
+
+numen::render::MeshData stonePine(std::uint32_t seed, float height) {
+    numen::render::MeshData out;
+    Vec3 bark{0.13f, 0.09f, 0.065f}, upper{0.26f, 0.15f, 0.09f};
+    Vec3 needles = Vec3{0.05f, 0.07f, 0.035f} * (0.85f + 0.3f * unit(mixed(seed, 3)));
+    float base = 0.13f + height * 0.012f;
+    float lean = (unit(mixed(seed, 5)) - 0.5f) * 0.25f;
+    float leanAt = unit(mixed(seed, 6)) * 6.28f;
+    Vec3 tilt{std::cos(leanAt) * lean, 0, std::sin(leanAt) * lean};
+    const int trunkSteps = 6;
+    float crownStart = height * (0.48f + 0.14f * unit(mixed(seed, 7)));
+    std::vector<Vec3> spine;
+    for (int k = 0; k <= trunkSteps; ++k) {
+        float u = float(k) / trunkSteps;
+        float y = crownStart * 1.08f * u;
+        float wob = 0.25f * std::sin(u * 5 + float(seed % 13));
+        spine.push_back(Vec3{tilt.x * y + wob * 0.3f, y, tilt.z * y + wob * 0.2f});
+    }
+    for (int k = 0; k < trunkSteps; ++k) {
+        float u0 = float(k) / trunkSteps, u1 = float(k + 1) / trunkSteps;
+        Vec3 colour = bark * (1 - u0) + upper * u0;
+        limb(out, spine[std::size_t(k)], spine[std::size_t(k + 1)], base * (1 - 0.55f * u0), base * (1 - 0.55f * u1), colour, 9);
+    }
+    Vec3 top = spine.back();
+    float spread = height * (0.26f + 0.08f * unit(mixed(seed, 8)));
+    int arms = 4 + int(mixed(seed, 9) % 3u);
+    for (int a = 0; a < arms; ++a) {
+        std::uint32_t as = mixed(seed, 100 + std::uint32_t(a));
+        float yaw = (float(a) + 0.4f * unit(as)) / float(arms) * 6.28f;
+        float rise = 0.55f + 0.35f * unit(as + 1);
+        Vec3 dir = normalize(Vec3{std::cos(yaw), rise, std::sin(yaw)});
+        float reach = spread * (0.75f + 0.4f * unit(as + 2));
+        Vec3 from = top - Vec3{0, height * 0.04f * float(a % 2), 0};
+        Vec3 elbow = from + dir * (reach * 0.6f);
+        Vec3 end = elbow + normalize(Vec3{dir.x, 0.25f, dir.z}) * (reach * 0.5f);
+        limb(out, from, elbow, base * 0.4f, base * 0.25f, upper, 7);
+        limb(out, elbow, end, base * 0.25f, base * 0.1f, upper, 6);
+        int clumps = 3 + int(as % 3u);
+        for (int c = 0; c < clumps; ++c) {
+            std::uint32_t cs = mixed(as, 40 + std::uint32_t(c));
+            Vec3 at = end + Vec3{(unit(cs) - 0.5f) * reach * 0.6f, (unit(cs + 1) - 0.2f) * height * 0.06f, (unit(cs + 2) - 0.5f) * reach * 0.6f};
+            float size = height * (0.07f + 0.05f * unit(cs + 3));
+            clump(out, at, size, needles, cs, 0.8f + 0.2f * unit(cs + 4));
+        }
+        Vec3 mid = from + (end - from) * 0.55f + Vec3{0, height * 0.05f, 0};
+        clump(out, mid, height * 0.075f, needles * 0.9f, mixed(as, 77), 0.6f);
+    }
+    for (int c = 0; c < 3; ++c) {
+        std::uint32_t cs = mixed(seed, 300 + std::uint32_t(c));
+        float a = unit(cs) * 6.28f;
+        Vec3 at = top + Vec3{std::cos(a) * spread * 0.3f, height * (0.1f + 0.05f * unit(cs + 1)), std::sin(a) * spread * 0.3f};
+        clump(out, at, height * 0.1f, needles, cs, 0.9f);
+    }
+    return out;
+}
+
 }
 
 numen::render::MeshData treeMesh(const Course &course, int part, int parts) {
@@ -533,18 +689,7 @@ numen::render::MeshData treeMesh(const Course &course, int part, int parts) {
     for (std::size_t k = 0; k < course.trees.size(); ++k) {
         if (int(k % std::size_t(parts)) != part) continue;
         const Tree &t = course.trees[k];
-        numen::effects::PineRecipe recipe;
-        recipe.seed = t.seed;
-        recipe.height = t.height;
-        recipe.radius = t.height * 0.22f;
-        recipe.tiers = 7;
-        recipe.segments = 10;
-        recipe.droop = 0.3f;
-        recipe.ragged = 0.35f;
-        recipe.snow = 0;
-        recipe.needles = Vec3{0.028f, 0.048f, 0.026f} * (0.8f + 0.4f * unit(t.seed + 3));
-        recipe.bark = Vec3{0.11f, 0.075f, 0.05f};
-        numen::render::append(out, numen::effects::pine(recipe), placed(t.root, Quat::axisAngle(Vec3{0, 1, 0}, t.turn)));
+        numen::render::append(out, stonePine(t.seed, t.height), placed(t.root - Vec3{0, 0.3f, 0}, Quat::axisAngle(Vec3{0, 1, 0}, t.turn)));
     }
     return out;
 }

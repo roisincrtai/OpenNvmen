@@ -152,6 +152,8 @@ struct Game::State {
     bool startHeld = false, resetHeld = false, cameraHeld = false;
     bool aiming = false;
     float aimHold = 0;
+    float demoStuck = 0;
+    int unstuck = 0;
 
     State() {
         world.settings().substeps = 4;
@@ -186,7 +188,7 @@ struct Game::State {
                 Vec3 foot = s.position + s.side * (sign * (course.width * 0.5f + 1.6f));
                 physics::BodySettings post;
                 post.type = physics::BodyType::Static;
-                post.shape = physics::Shape::box(Vec3{0.08f, 2.2f, 0.08f});
+                post.shape = physics::Shape::box(Vec3{0.18f, 2.2f, 0.18f});
                 post.position = Vec3{foot.x, course.height(Vec2{foot.x, foot.z}) + 2.0f, foot.z};
                 world.createBody(post);
             }
@@ -333,6 +335,17 @@ struct Game::State {
         upsideDown = 0;
     }
 
+    void unstick() {
+        float s = std::fmod(lastAlong + 9 + course.length, course.length);
+        placeCar(s);
+        total += 9;
+        lastAlong = course.at(s).distance;
+        offTrack = 0;
+        upsideDown = 0;
+        demoStuck = 0;
+        ++unstuck;
+    }
+
     void track(float dt) {
         Vec3 p = carPosition();
         Nearest n = course.nearest(p, hint, 60);
@@ -416,6 +429,8 @@ struct Game::State {
         if (demo && phase == Phase::Racing) {
             autopilot(steerInput, throttle, brake);
             handbrake = false;
+            demoStuck = std::fabs(car->speed()) < 1 && throttle > 0.3f ? demoStuck + dt : 0;
+            if (demoStuck > 2.5f) unstick();
         }
         if (aiming) {
             steerInput = 0;
@@ -715,7 +730,7 @@ numen::render::MeshData Game::gate(int index) const { return gateMesh(state_->co
 int Game::gateCount() const { return int(state_->course.gates.size()); }
 numen::render::MeshData Game::trees(int part, int parts) const { return treeMesh(state_->course, part, parts); }
 numen::render::MeshData Game::rocks() const { return rockMesh(state_->course); }
-numen::render::MeshData Game::body() const { return carBody(float(state_->grime) / float(kGrimeSteps)); }
+numen::render::MeshData Game::body(int part) const { return carBody(float(state_->grime) / float(kGrimeSteps), part); }
 int Game::bodyRevision() const { return state_->grime; }
 numen::render::MeshData Game::wheel(int part) const { return carWheel(part); }
 numen::render::SurfaceMaps Game::tyreMaps() const { return dustline::tyreMaps(); }
@@ -797,6 +812,7 @@ std::string Game::status() const {
     std::string out = "{\"ok\":true";
     out += ",\"phase\":" + quoted(phaseName(s.phase));
     out += ",\"demo\":" + std::string(s.demo ? "true" : "false");
+    out += ",\"unstuck\":" + std::to_string(s.unstuck);
     out += ",\"time\":" + number(s.raceTime);
     out += ",\"limit\":" + number(kLimit, 0);
     out += ",\"lap\":" + std::to_string(s.lap);

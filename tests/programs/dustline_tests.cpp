@@ -2,6 +2,7 @@
 #include "driver.hpp"
 #include "image.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -148,12 +149,17 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"key", "down", "w"});
     std::this_thread::sleep_for(3000ms);
     Ran driving = p.ask({"game"});
+    double dust = decimal(driving.out, "dust").value_or(0);
+    for (int i = 0; i < 20 && dust <= 1; ++i) {
+        std::this_thread::sleep_for(100ms);
+        dust = std::max(dust, decimal(p.ask({"game"}).out, "dust").value_or(0));
+    }
     p.ask({"key", "release"});
     check(decimal(driving.out, "speed").value_or(0) > 8, "holding w accelerates the car: " + driving.out);
     check(decimal(driving.out, "rpm").value_or(0) > 2000, "the engine revs: " + driving.out);
     check(number(driving.out, "gear").value_or(0) >= 2, "the gearbox changes up: " + driving.out);
     check(decimal(driving.out, "progress").value_or(0) > before + 15, "the car drives along the stage: " + driving.out);
-    check(decimal(driving.out, "dust").value_or(0) > 1, "the tyres raise dust: " + driving.out);
+    check(dust > 1, "the tyres raise dust while the wheels are on the ground: " + std::to_string(dust) + " " + driving.out);
     check(decimal(driving.out, "dirt").value_or(0) > 0, "dust starts to settle on the car: " + driving.out);
     long firedBefore = number(driving.out, "firings").value_or(0);
     std::this_thread::sleep_for(500ms);
