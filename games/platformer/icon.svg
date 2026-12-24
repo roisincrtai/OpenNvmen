@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2244"/>
+      <stop offset="0.55" stop-color="#6a4a6e"/>
+      <stop offset="0.82" stop-color="#e08a52"/>
+      <stop offset="1" stop-color="#f6c486"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff2cc"/>
+      <stop offset="0.45" stop-color="#ffc878" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#ff9a50" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f08a3a"/>
+      <stop offset="0.6" stop-color="#c8541e"/>
+      <stop offset="1" stop-color="#8a3212"/>
+    </linearGradient>
+    <linearGradient id="tail" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a8401a"/>
+      <stop offset="1" stop-color="#e87a34"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1e2a"/>
+      <stop offset="1" stop-color="#120c14"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <circle cx="700" cy="640" r="300" fill="url(#sun)"/>
+  <path d="M0 776 C 200 744 380 756 520 756 C 700 756 860 724 1024 744 L 1024 1024 L 0 1024 Z" fill="url(#hill)"/>
+  <path d="M293 600 C 221 592 170 528 189 448 C 205 384 261 352 301 376 C 277 416 282 472 318 512 C 342 538 357 560 357 584 Z" fill="url(#tail)"/>
+  <path d="M189 448 C 179 416 189 384 213 368 C 230 355 253 352 264 362 C 237 376 213 408 205 456 Z" fill="#f6eadb"/>
+  <path d="M333 528 C 381 488 469 480 541 488 C 581 493 613 496 645 480 L 685 432 L 701 376 L 725 424 L 749 384 L 762 448 C 797 464 829 488 845 512 C 854 528 845 541 826 544 L 781 550 C 757 560 742 584 733 608 L 725 664 L 742 752 L 702 752 L 691 672 L 669 624 C 637 632 589 634 541 629 L 493 640 L 474 752 L 435 752 L 443 672 L 413 624 C 381 608 349 584 333 528 Z" fill="url(#fur)"/>
+  <path d="M762 448 C 797 464 829 488 845 512 C 854 528 845 541 826 544 L 781 550 C 770 528 765 496 762 448 Z" fill="#f6eadb"/>
+  <path d="M541 629 C 589 634 637 632 669 624 C 653 600 605 589 557 592 C 541 600 534 616 541 629 Z" fill="#f2dcc2"/>
+  <path d="M691 672 L 702 752 L 742 752 L 733 688 Z" fill="#1e1410"/>
+  <path d="M443 672 L 435 752 L 474 752 L 482 688 Z" fill="#1e1410"/>
+  <circle cx="848" cy="522" r="16" fill="#1a1210"/>
+</svg>

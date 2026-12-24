@@ -2,6 +2,7 @@
 #include "driver.hpp"
 #include "image.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -45,6 +46,33 @@ std::vector<double> decimals(const std::string &json, const std::string &key) {
         p = end;
     }
     return out;
+}
+
+std::vector<double> box(const std::string &json, const std::string &name) {
+    std::vector<double> out;
+    auto at = json.find("[\"" + name + "\",");
+    if (at == std::string::npos) return out;
+    const char *q = json.c_str() + at + name.size() + 4;
+    for (int i = 0; i < 4; ++i) {
+        char *end = nullptr;
+        double value = std::strtod(q, &end);
+        if (end == q) break;
+        out.push_back(value);
+        q = *end == ',' ? end + 1 : end;
+    }
+    return out;
+}
+
+double held(const std::string &status, const std::string &bus) {
+    const auto at = status.find("\"" + bus + "\":{");
+    if (at == std::string::npos) return -1;
+    const auto hold = status.find("\"hold\":[", at);
+    if (hold == std::string::npos) return -1;
+    const char *q = status.c_str() + hold + 8;
+    char *end = nullptr;
+    double left = std::strtod(q, &end);
+    double right = *end == ',' ? std::strtod(end + 1, nullptr) : left;
+    return std::max(left, right);
 }
 
 struct Program {
@@ -97,6 +125,18 @@ struct Program {
         h.phase = word(answer.out, "phase");
         h.state = word(answer.out, "state");
         return h;
+    }
+
+    std::string phase() const { return word(ask({"game"}).out, "phase"); }
+
+    bool click(const std::string &name) const {
+        auto b = box(ask({"game"}).out, name);
+        if (b.size() != 4) return false;
+        std::string x = std::to_string((b[0] + b[2]) / 2), y = std::to_string((b[1] + b[3]) / 2);
+        ask({"mouse", "move", x, y});
+        bool down = ask({"mouse", "down", x, y}).status == 0;
+        bool up = ask({"mouse", "up", x, y}).status == 0;
+        return down && up;
     }
 
     Image shot(const std::string &name) const {
@@ -225,6 +265,16 @@ int play(const std::string &program, const std::string &numen, const std::string
 
     Ran paused = p.ask({"pause"});
     check(paused.status == 0 && paused.out.find("\"paused\":true") != std::string::npos, "pause is answered: " + paused.out);
+    Ran title = p.ask({"game"});
+    check(word(title.out, "phase") == "title", "the game opens on its title screen: " + title.out);
+    check(box(title.out, "new").size() == 4 && box(title.out, "map").size() == 4, "the title screen shows its buttons: " + title.out);
+    check(p.ask({"finish"}).status == 1, "finish is an error on the title screen");
+    check(p.click("new") && p.phase() == "map", "clicking NEW GAME with the mouse opens the trail map: " + p.phase());
+    Ran trail = p.ask({"game"});
+    check(number(trail.out, "selected").value_or(0) == 1 && number(trail.out, "unlocked").value_or(0) == 1, "a new game starts at the first place on the map: " + trail.out);
+    check(p.click("go") && p.phase() == "playing", "clicking SET OFF starts the first level: " + p.phase());
+    Hero begun = p.hero();
+    check(begun.level == 1 && begun.lives == 3, "the first level begins with three lives");
     check(p.ask({"level", "1"}).status == 0, "level 1 can be started fresh");
     Hero start = p.hero();
     check(start.lives == 3 && start.score == 0 && start.seeds == 0 && start.level == 1, "a fresh level starts with three lives and no score");
@@ -256,7 +306,16 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(route.last.springs >= 1, "the route bounces on a spring");
     p.ask({"step", "3.5"});
     Hero next = p.hero();
-    check(next.level == 2 && next.phase == "playing", "clearing level 1 opens level 2, the crystal cave");
+    Ran onward = p.ask({"game"});
+    check(next.level == 2 && next.phase == "map", "clearing level 1 goes to the trail map with level 2 chosen: " + onward.out);
+    check(number(onward.out, "unlocked").value_or(0) == 2 && onward.out.find("\"cleared\":[1]") != std::string::npos, "the map marks level 1 cleared and opens level 2");
+    p.ask({"step", "1"});
+    Image trailMap = p.shot("map");
+    check(!trailMap.empty(), "the trail map can be pictured");
+    check(p.click("go") && p.phase() == "playing", "clicking SET OFF on the map starts level 2");
+    Ran cavern = p.ask({"world"});
+    check(word(cavern.out, "theme") == "cave" && p.hero().level == 2, "level 2 is the limestone cave: " + cavern.out);
+    p.ask({"step", "0.8"});
     Image cave = p.shot("cave");
     check(!cave.empty(), "the cave can be pictured");
 
@@ -297,6 +356,44 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(p.ask({"step", "-1"}).status == 1, "a negative step is an error");
     check(p.ask({"time", "5"}).status == 1, "a canvas cannot jump to a time");
     check(p.ask({"level", "9"}).status == 1, "a missing level is an error");
+    check(p.ask({"level", "5"}).status == 1, "there are four levels");
+
+    p.ask({"level", "1"});
+    p.ask({"key", "down", "right"});
+    double music = 0, effects = 0, ambience = 0;
+    for (int i = 0; i < 60 && (music <= 0 || effects <= 0 || ambience <= 0); ++i) {
+        p.ask({"key", i % 6 == 0 ? "down" : "up", "space"});
+        p.ask({"step", "0.1"});
+        std::this_thread::sleep_for(100ms);
+        Ran meters = p.ask({"audio", "status"});
+        music = std::max(music, held(meters.out, "music"));
+        effects = std::max(effects, held(meters.out, "effects"));
+        ambience = std::max(ambience, held(meters.out, "ambience"));
+    }
+    p.ask({"key", "release"});
+    std::printf("platformer %s buses: music %.4f, effects %.4f, ambience %.4f\n", graphics.c_str(), music, effects, ambience);
+    check(music > 0, "the level's music plays on the music bus: " + std::to_string(music));
+    check(effects > 0, "footsteps and jumps play on the effects bus: " + std::to_string(effects));
+    check(ambience > 0, "the forest's ambient bed plays on the ambience bus: " + std::to_string(ambience));
+    Ran sounds = p.ask({"audio", "sounds"});
+    for (const char *name : {"step.soft", "step.stone", "step.gravel", "step.wood", "step.water", "splash", "boar.grunt", "music.title"})
+        check(sounds.out.find(name) != std::string::npos, std::string("the computed sound is loaded: ") + name);
+
+    check(p.ask({"level", "4"}).status == 0, "level 4 can be started");
+    Ran keep = p.ask({"world"});
+    check(word(keep.out, "theme") == "ruin" && keep.out.find("\"state\":\"waiting\"") != std::string::npos, "the ruin holds the boar, waiting: " + keep.out);
+    check(number(keep.out, "torches").value_or(0) >= 4, "the ruin is lit by torches: " + keep.out);
+    p.ask({"step", "0.8"});
+    check(!p.shot("ruin").empty(), "the ruin by night can be pictured");
+    check(p.ask({"finish"}).status == 0 && p.phase() == "cleared", "finish clears the last level");
+    p.ask({"step", "3.5"});
+    check(p.phase() == "ending", "clearing the last level shows the ending: " + p.phase());
+    p.ask({"step", "6"});
+    check(!p.shot("ending").empty(), "the ending can be pictured");
+    p.ask({"step", "6"});
+    check(p.phase() == "credits", "the ending rolls into the credits: " + p.phase());
+    p.ask({"step", "4"});
+    check(p.click("title") && p.phase() == "title", "clicking TITLE in the credits goes back to the title screen: " + p.phase());
     check(p.ask({"camera", "1", "2", "3", "0", "0", "0"}).status == 1, "a canvas has no 3D camera");
     Ran audio = p.ask({"audio", "status"});
     check(audio.out.find("\"output\":0") != std::string::npos, "the tests run silent: " + audio.out);
