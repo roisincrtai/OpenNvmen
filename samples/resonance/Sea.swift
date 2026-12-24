@@ -92,12 +92,13 @@ final class Sea {
         case .SeaStorm:
             scene.water.waves = numen.procedural.windWaves(wild)
             scene.water.foam = 0.75
-            e.atmosphere.turbidity = 4
-            e.fog.density = 0.00035
-            e.clouds.coverage = 0.96
+            e.atmosphere.turbidity = 2
+            e.fog.density = 0.00016
+            e.clouds.coverage = 0.74
+            e.atmosphere.discBrightness = 0
             e.clouds.altitude = 1300
             e.clouds.scale = 1.0 / 2100
-            e.clouds.density = 2.4
+            e.clouds.density = 1.1
             e.clouds.wind = v2(24, 8)
         case .SeaNight:
             scene.water.waves = numen.procedural.windWaves(swell)
@@ -154,7 +155,7 @@ final class Sea {
         }
     }
 
-    var exposure: Float { lit == .SeaNight ? 1.7 : lit == .SeaStorm ? 1.15 : lit == .Glow ? 1.2 : lit == .SeaNoon ? 0.85 : lit == .SeaDusk ? 1.35 : 1.05 }
+    var exposure: Float { lit == .SeaNight ? 1.7 : lit == .SeaStorm ? 1.6 : lit == .Glow ? 1.2 : lit == .SeaNoon ? 0.85 : lit == .SeaDusk ? 1.35 : 1.05 }
 
     func update(_ show: resonance.Show, _ clock: Double, _ here: resonance.Place, _ from: Double) {
         if lit != here || began != from { enter(here, from) }
@@ -168,9 +169,9 @@ final class Sea {
         let flash = show.flash()
         switch here {
         case .SeaStorm:
-            scene.environment.sun = Sun(azimuth: .pi + 0.9, elevation: 0.2)
-            scene.environment.atmosphere.tint = v3(0.78, 0.92, 1.12)
-            scene.environment.atmosphere.brightness = 0.42 + 1.2 * flash
+            scene.environment.sun = Sun(azimuth: .pi + 0.35, elevation: 0.42)
+            scene.environment.atmosphere.tint = v3(0.62, 0.84, 1.15)
+            scene.environment.atmosphere.brightness = 0.34 + 1.2 * flash
             scene.environment.atmosphere.sunIntensity = 1.5 + 2.6 * flash
             scene.environment.clouds.brightness = 0.75 + 2.2 * flash
             if show.flashCount() != Int32(strikes) {

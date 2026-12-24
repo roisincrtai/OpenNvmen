@@ -66,9 +66,8 @@ final class Flight {
 
     init() {
         var curtains = Aurora()
-        curtains.brightness = 1.7
+        curtains.brightness = 0.2
         curtains.heading = 0.5
-        curtains.steps = 24
         sky = NightSky(aurora: curtains, starDensity: 1, starBrightness: 1)
         var recipe = numen.procedural.TerrainRecipe()
         recipe.seed = 7
@@ -135,7 +134,7 @@ final class Flight {
         lit = here
         if here == .Night {
             let ahead = night.at(1200), yaw = night.heading(1200)
-            sky.aurora?.centre = v2(ahead.x + sin(yaw) * 15000, ahead.z - cos(yaw) * 15000)
+            sky.aurora?.centre = v2(ahead.x + sin(yaw) * 190000, ahead.z - cos(yaw) * 190000)
             sky.aurora?.heading = yaw + 0.35
         }
         var e = scene.environment

@@ -132,6 +132,9 @@ func write() {
     burning.swirl = 0.5
     burning.wind = SIMD2(0.16, 0.5)
     lettering.add("notice", text: "Put on your headphones", font: font(62), colour: warm, centre: SIMD2(0, -0.29), tracking: 4, spacing: 1.3, style: burning)
+    var small = burning
+    small.flame = 0.015
+    lettering.add("spatial", text: "This is spatial audio: the sound moves all around you", font: font(42), colour: warm, centre: SIMD2(0, -0.375), tracking: 3, spacing: 1.2, style: small)
     quick.forming = 0.42
     quick.leaving = 0.55
     quick.swirl = 0.4
@@ -214,6 +217,7 @@ func countdown(_ now: Date) {
             phase = .loading(since: now)
             lettering.show("headphones")
             lettering.show("notice")
+            lettering.show("spatial")
         }
     case .loading(let since):
         if show.ready(), now.timeIntervalSince(since) > 2.6 { phase = .counting(since: now, said: 4) }

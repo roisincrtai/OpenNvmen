@@ -10,7 +10,7 @@ The effects module, `src/effects` (library `numen_effects`), computes natural ph
 | `effects/volume.hpp` | `Volume`: ellipsoid, plume and tower forms filled with 3D value noise; billowing, drift, swirl, lean, glow from below and lightning flashes; slab entry and transmittance for ray marching |
 | `effects/lightning.hpp` | `bolt()`: a forked bolt by midpoint displacement with branches; `boltMesh()`; `strike()` and `flicker()` for a repeatable strike schedule |
 | `effects/flow.hpp` | `downhill()`: a lava or water path that follows the slope of a heightfield with inertia and meander; `ribbon()`: a draped ribbon along it |
-| `effects/aurora.hpp` | `Aurora`: folding curtains of light; `radiance()` finds the crossings of a ray with every curtain sheet |
+| `effects/aurora.hpp` | `Aurora`: curtains of light 95 to 330 km up that fold over themselves, green below, dim red above, violet at the foot where they are bright; `radiance()` adds the light of every soft sheet along a ray, stretch by stretch |
 | `effects/plants.hpp` | `pine()`: a conifer with drooping tiers and snow |
 | `effects/galaxy.hpp` | `Galaxy`: a density-wave spiral of stars on rotated elliptical orbits, with arms and dust lanes |
 | `effects/meadow.hpp` | `Meadow`: rolling ground and grass blades that bend with sweeping gusts |

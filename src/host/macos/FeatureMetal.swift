@@ -32,6 +32,7 @@ final class MetalFeatures {
     private var renders: [String: MTLRenderPipelineState] = [:]
     private var computes: [String: MTLComputePipelineState] = [:]
     private var broken: Set<String> = []
+    private var faulty: Set<String> = []
     private var depthStates: [Int: MTLDepthStencilState] = [:]
     private var states: [String: MetalFeatureState] = [:]
     private var targets: [String: MTLTexture] = [:]
@@ -145,6 +146,7 @@ final class MetalFeatures {
         guard let vertex = library.makeFunction(name: d.vertex), let fragment = library.makeFunction(name: d.fragment) else {
             FileHandle.standardError.write("feature pipeline \(d.vertex) \(d.fragment): no such function\n".data(using: .utf8)!)
             broken.insert(key)
+            faulty.insert("\(d.vertex) \(d.fragment)")
             return nil
         }
         let description = MTLRenderPipelineDescriptor()
@@ -191,6 +193,7 @@ final class MetalFeatures {
         } catch {
             FileHandle.standardError.write("feature pipeline \(d.fragment): \(error)\n".data(using: .utf8)!)
             broken.insert(key)
+            faulty.insert("\(d.vertex) \(d.fragment)")
             return nil
         }
     }
@@ -202,6 +205,7 @@ final class MetalFeatures {
         guard let kernel = library.makeFunction(name: function), let made = try? device.makeComputePipelineState(function: kernel) else {
             FileHandle.standardError.write("feature step \(function): no such kernel, or it did not build\n".data(using: .utf8)!)
             broken.insert(key)
+            faulty.insert(function)
             return nil
         }
         computes[key] = made
@@ -219,7 +223,7 @@ final class MetalFeatures {
         let state = compiled(source)
         if made { FeatureReports.shared.compiled(feature) }
         else if state.failed { FeatureReports.shared.failed(feature, "library") }
-        else if state.done { FeatureReports.shared.failed(feature, program) }
+        else if state.done && faulty.contains(program) { FeatureReports.shared.failed(feature, program) }
     }
 
     func depthState(test: Bool, write: Bool) -> MTLDepthStencilState? {

@@ -397,18 +397,31 @@ void auroras() {
     check(std::fabs(curtainAcross(a, 1, 2000, 10) - curtainAcross(a, 1, 2000, 40)) > 10, "curtains ripple over time");
     check(std::fabs(curtainAcross(a, 0, 2000, 10) - curtainAcross(a, 2, 2000, 10)) > 1000, "curtains hang apart");
     Vec2 along{std::cos(a.heading), std::sin(a.heading)}, across{-std::sin(a.heading), std::cos(a.heading)};
-    float c = curtainAcross(a, 1, 3000, 12);
-    Vec2 xz = a.centre + along * 3000 + across * c;
+    const auto placeAt = [&](float side) {
+        float lowest = 1e30f;
+        Vec2 best;
+        for (int k = -4000; k <= 4000; ++k) {
+            Vec2 at = a.centre + along * 30000 + across * (static_cast<float>(k) * 60);
+            float d = std::fabs(sheetDistance(a, 1, {at.x, a.bottom, at.y}, 12) - side);
+            if (d < lowest) {
+                lowest = d;
+                best = at;
+            }
+        }
+        return best;
+    };
+    Vec2 xz = placeAt(0);
     float lowH = a.bottom + (a.top - a.bottom) * 0.08f, highH = a.bottom + (a.top - a.bottom) * 0.75f;
     Vec3 onLow{xz.x, lowH, xz.y}, onHigh{xz.x, highH, xz.y};
-    check(sheetDistance(a, 1, onLow, 12) < 1, "a point placed on a curtain lies on its sheet");
+    check(sheetDistance(a, 1, onLow, 12) < 200, "a point placed on a curtain lies on its sheet");
     Vec3 low = emission(a, onLow, 12), high = emission(a, onHigh, 12);
     check(low.y > low.x && low.y > low.z && low.y > 0.01f, "the foot of a curtain glows green");
     check(high.x / std::max(high.y, 1e-6f) > low.x / std::max(low.y, 1e-6f), "a curtain turns red toward its top");
     check(emission(a, {xz.x, a.bottom - 10, xz.y}, 12) == Vec3{} && emission(a, {xz.x, a.top + 10, xz.y}, 12) == Vec3{}, "nothing glows outside the curtain's band");
-    Vec3 aside = emission(a, onLow + Vec3{across.x * 2000, 0, across.y * 2000}, 12);
-    check(aside.y < low.y * 0.01f, "the glow is a thin sheet");
-    Vec3 watcher{xz.x + across.x * 6000, 10, xz.y + across.y * 6000};
+    Vec2 off = placeAt(a.width * 6);
+    Vec3 aside = emission(a, {off.x, lowH, off.y}, 12);
+    check(aside.y < low.y * 0.2f, "the glow gathers in a sheet");
+    Vec3 watcher{xz.x + across.x * 60000, 10, xz.y + across.y * 60000};
     Ray up{watcher, normalize(onLow - watcher)};
     Vec3 sky = radiance(a, up, 12);
     check(sky.y > 0, "looking up into the aurora sees it");
@@ -416,7 +429,7 @@ void auroras() {
     check(!near(radiance(a, up, 12), radiance(a, up, 30), 1e-5f), "the aurora changes over time");
     float packed[kAuroraFloats];
     pack(a, packed);
-    check(packed[3] == 3 && packed[4] == a.bottom && near(packed[21], a.low.y), "an aurora packs into its GPU constants");
+    check(packed[3] == 3 && packed[4] == a.bottom && near(packed[21], a.low.y) && packed[32] == a.haze, "an aurora packs into its GPU constants");
 }
 
 void plants() {
