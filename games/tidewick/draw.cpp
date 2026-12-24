@@ -61,6 +61,12 @@ const float kFarHorizon[5] = {5, 5, 5, 6, 7};
 
 void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
     aspect = aspectNow;
+    struct Defer {
+        bool &flag;
+        ~Defer() { flag = false; }
+    } defer{deferring};
+    deferring = gpuLit(layer);
+    bool gpu = deferring;
     const rnd::Atlas &A = actors;
     const rnd::Atlas &P = props;
     const rnd::Atlas &T = tiles;
@@ -79,6 +85,15 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
         float bottom = bottomWorld - cy0 + cy0 * parallax.y;
         int k0 = int(std::floor(l.x / wide)), k1 = int(std::floor(h.x / wide));
         for (int k = k0; k <= k1; ++k) batch.rect(S, frame, Vec2{float(k) * wide, bottom}, Vec2{float(k + 1) * wide, bottom + tall}, colour);
+    };
+
+    auto haze = [&](Vec2 parallax, float alpha, float height) {
+        Vec2 l = camera.viewLow(aspect, parallax), h = camera.viewHigh(aspect, parallax);
+        float base = horizon - cy0 + cy0 * parallax.y;
+        float k = 1 + flash * 1.2f;
+        Rgba mist{(0.13f + 0.2f * dawn) * k, (0.15f + 0.14f * dawn) * k, (0.19f + 0.08f * dawn) * k, alpha * (0.7f + 0.3f * plan.fogDensity)};
+        batch.gradient(S, Vec2{l.x - 1, l.y - 1}, Vec2{h.x + 1, base}, mist, mist);
+        batch.gradient(S, Vec2{l.x - 1, base}, Vec2{h.x + 1, base + height}, mist, withAlpha(mist, 0));
     };
 
     switch (layer) {
@@ -119,16 +134,22 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
     case FarLayer: {
         float f = 0.92f + flash * 0.9f;
         strip(frames.far, kFarWide, kFarHigh, Vec2{0.1f, 0.1f}, horizon - kFarHorizon[std::clamp(level, 0, 4)], Rgba{f + 0.2f * dawn, f + 0.1f * dawn, f, 1});
+        haze(Vec2{0.1f, 0.1f}, 0.42f, 5.5f);
+        drawRain(batch, Vec2{0.1f, 0.1f}, 220, 0.3f, 0.01f, 0.09f * plan.rain, 11);
         break;
     }
     case MidLayer: {
         float f = 0.88f + flash * 0.7f;
         strip(frames.mid, kMidWide, kMidHigh, Vec2{0.25f, 0.25f}, horizon - 1.2f, Rgba{f + 0.15f * dawn, f + 0.08f * dawn, f, 1});
+        haze(Vec2{0.25f, 0.25f}, 0.3f, 4.5f);
+        drawRain(batch, Vec2{0.25f, 0.25f}, 180, 0.42f, 0.013f, 0.12f * plan.rain, 23);
         break;
     }
     case NearLayer: {
         float f = 0.82f + flash * 0.5f;
         strip(frames.near, kNearWide, kNearHigh, Vec2{0.5f, 0.5f}, horizon - 2.0f, Rgba{f + 0.1f * dawn, f + 0.05f * dawn, f, 1});
+        haze(Vec2{0.5f, 0.5f}, 0.18f, 3.5f);
+        drawRain(batch, Vec2{0.5f, 0.5f}, 150, 0.55f, 0.016f, 0.15f * plan.rain, 37);
         break;
     }
     case HazeLayer: {
@@ -405,32 +426,23 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
             sprite(batch, A, frames.claw, boss.claw, Vec2{3, 2.4f}, Vec2{0.5f, 0.92f}, cc);
         }
         bool showHero = phase == Phase::Playing || phase == Phase::Paused || phase == Phase::Dying || phase == Phase::Cleared;
+        auto castShadows = [&](Vec2 foot, float height, float width) {
+            float s = surfaceBelow(foot.x, foot.y + 0.05f);
+            if (s < -50 || foot.y - s > 0.4f) return;
+            for (const Light &l : list) {
+                if (!l.shadows) continue;
+                float above = l.position.y - s;
+                float dx = foot.x - l.position.x;
+                if (above <= height + 0.2f || std::fabs(dx) > l.radius) continue;
+                float reach = std::min(dx * height / (above - height), 5.0f * (dx < 0 ? -1.0f : 1.0f));
+                float k = l.strength * (1 - std::fabs(dx) / l.radius) * visibility(l.position, foot + Vec2{0, 0.3f});
+                if (k < 0.03f) continue;
+                Vec2 centre{foot.x + reach * 0.5f, s - 0.04f};
+                sprite(batch, A, frames.shadow, centre, Vec2{std::fabs(reach) + width, 0.26f}, Vec2{0.5f, 0.5f}, Rgba{1, 1, 1, std::min(0.6f, 0.45f * k)});
+            }
+        };
         if (showHero) {
             Vec2 p = hero.body.position;
-            int frame;
-            float rotation = 0;
-            if (phase == Phase::Dying) {
-                frame = event == "drowned" ? frames.fall : frames.hurt;
-                rotation = event == "drowned" ? 0 : timer * 2.0f * (hero.facingRight ? 1.0f : -1.0f);
-            } else if (rope.active) {
-                bool forward = (rope.velocity.x >= 0) == hero.facingRight;
-                frame = frames.swing[forward ? 0 : 1];
-                Vec2 r = rope.anchor - grip();
-                rotation = std::atan2(r.x, r.y) * -0.35f;
-            } else if (gliding) {
-                frame = frames.glide[std::size_t(int(clock * 5) % 2)];
-            } else if (kindle > 0 || phase == Phase::Cleared) {
-                frame = frames.kindle[kindle > 0.22f ? 0 : 1];
-            } else if (!hero.grounded) {
-                frame = hero.body.velocity.y > 0 ? frames.jump : frames.fall;
-            } else if (hero.motion == phys::Motion::Land) {
-                frame = frames.land;
-            } else if (std::fabs(hero.body.velocity.x) > 0.3f) {
-                float stepLength = std::fabs(hero.body.velocity.x) > 6 ? 1.05f : 0.72f;
-                frame = frames.run[std::size_t(int(stride / (2 * stepLength) * 8)) % frames.run.size()];
-            } else {
-                frame = frames.idle[std::size_t(int(clock * 2.5f)) % frames.idle.size()];
-            }
             if (rope.active || rope.flying) {
                 Vec2 hand = grip() + Vec2{hero.facingRight ? 0.12f : -0.12f, 0.2f};
                 Vec2 end = rope.flying ? hand + (rope.anchor - hand) * clamp01(rope.throwTime / 0.12f) : rope.anchor;
@@ -439,14 +451,98 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
                 batch.line(A, frames.white, hand, mid, 0.05f, rc);
                 batch.line(A, frames.white, mid, end, 0.05f, rc);
             }
-            if (phase != Phase::Dying) shadow(p, 1.0f);
-            Rgba c = lightAt(p + Vec2{0, 1}, list);
-            if (invulnerable > 0 && phase == Phase::Playing && std::fmod(invulnerable, 0.16f) < 0.08f) c.a = 0.45f;
-            if (phase == Phase::Dying && event == "drowned") c.a = clamp01(1 - timer / 1.2f);
-            sprite(batch, A, frame, p, Vec2{1.8f * squashX, 2.1f * squashY}, Vec2{0.5f, 0.12f / 2.1f}, c, rotation, !hero.facingRight);
+            if (phase != Phase::Dying) {
+                shadow(p, 1.0f);
+                if (!gpu) castShadows(p, 1.75f, 0.5f);
+            }
         }
-        steam.draw(batch, A);
-        spray.draw(batch, A);
+        for (const Enemy &e : enemies) {
+            if (gpu || !e.alive || e.kind == Kind::Eel || e.kind == Kind::Moth) continue;
+            if (!visible(e.body.position - Vec2{2, 2}, e.body.position + Vec2{2, 2})) continue;
+            castShadows(e.body.position, e.kind == Kind::Whelk ? 1.9f : 0.7f, e.kind == Kind::Whelk ? 0.9f : 1.0f);
+        }
+        for (Vec2 c : crates) {
+            int cx = int(c.x), cy = int(c.y);
+            if (gpu || plan.at(cx, cy - 1) == 'k' || !visible(c, c + Vec2{1, 1})) continue;
+            int stack = 1;
+            while (plan.at(cx, cy + stack) == 'k') ++stack;
+            castShadows(Vec2{c.x + 0.5f, c.y}, float(stack), 0.9f);
+        }
+        for (const Lamp &l : lamps) {
+            if (!l.lit) continue;
+            Vec2 head = l.position + Vec2{0, 3.05f};
+            if (!visible(head, head)) continue;
+            for (int m = 0; m < 4; ++m) {
+                float fm = float(m);
+                Vec2 at = head + Vec2{std::sin(clock * (2.3f + fm * 0.7f) + l.phase + fm * 1.9f) * (0.35f + 0.12f * fm), 0.15f + std::cos(clock * (3.1f + fm * 0.5f) + fm) * 0.3f};
+                float flutter = 0.6f + 0.4f * std::sin(clock * 40 + fm * 3);
+                sprite(batch, A, frames.dot, at, Vec2{0.07f, 0.05f * flutter + 0.02f}, Vec2{0.5f, 0.5f}, Rgba{1.0f, 0.86f, 0.62f, 0.85f});
+            }
+        }
+        for (const Drip &d : drips) {
+            Vec2 tail = d.position - d.velocity * 0.012f;
+            Rgba lc = lightAt(d.position, list);
+            batch.line(A, frames.white, tail, d.position, 0.025f, Rgba{0.3f + 0.6f * lc.r, 0.32f + 0.6f * lc.g, 0.36f + 0.6f * lc.b, 0.55f});
+        }
+        drawParticles(batch, steam, list, true);
+        drawParticles(batch, spray, list, true);
+        break;
+    }
+    case HeroLayer: {
+        bool showHero = phase == Phase::Playing || phase == Phase::Paused || phase == Phase::Dying || phase == Phase::Cleared;
+        if (!showHero) break;
+        const rnd::Atlas &H = cast;
+        Vec2 p = hero.body.position;
+        float rotation = 0;
+        if (phase == Phase::Dying && event != "drowned") rotation = timer * 2.0f * (hero.facingRight ? 1.0f : -1.0f);
+        if (rope.active) {
+            Vec2 r = rope.anchor - grip();
+            rotation = std::atan2(r.x, r.y) * -0.3f;
+        }
+        float alpha = 1;
+        if (invulnerable > 0 && phase == Phase::Playing && std::fmod(invulnerable, 0.16f) < 0.08f) alpha = 0.45f;
+        if (phase == Phase::Dying && event == "drowned") alpha = clamp01(1 - timer / 1.2f);
+        Vec2 size{1.8f * squashX, 2.1f * squashY};
+        Vec2 pivot{0.5f, 0.12f / 2.1f};
+        auto lit = [&](int frame, float a) {
+            std::size_t before = batch.quads();
+            sprite(batch, H, frame, p, size, pivot, Rgba{1, 1, 1, a}, rotation, !hero.facingRight);
+            float *w = batch.writable() + before * rnd::kSpriteFloats * rnd::kSpriteVertices;
+            for (int v = 0; v < rnd::kSpriteVertices; ++v) {
+                float *q = w + v * rnd::kSpriteFloats;
+                Vec2 at{q[0], q[1]};
+                Rgba c = lightAt(p + (at - p) * 0.8f + Vec2{0, 0.15f}, list);
+                float va = q[7];
+                q[4] = c.r * va;
+                q[5] = c.g * va;
+                q[6] = c.b * va;
+            }
+        };
+        lit(heroFrame, alpha);
+        if (heroBlend > 0.01f && heroPrev != heroFrame) lit(heroPrev, alpha * heroBlend * 0.85f);
+        break;
+    }
+    case CastShadowLayer: {
+        bool showHero = phase == Phase::Playing || phase == Phase::Paused || phase == Phase::Cleared;
+        if (!showHero || gpuLighting) break;
+        Vec2 centre = hero.body.position + Vec2{0, 1};
+        for (const Light &l : list) {
+            if (!l.shadows) continue;
+            Vec2 d = centre - l.position;
+            float dist = numen::length(d);
+            if (dist > l.radius || dist < 0.3f) continue;
+            Vec2 at = hero.body.position + d * 0.45f;
+            bool wall = false;
+            for (const Decor &dc : decor) {
+                bool back = dc.prop == Prop::Facade0 || dc.prop == Prop::Facade1 || dc.prop == Prop::Facade2 || dc.prop == Prop::Tower || dc.prop == Prop::Tank;
+                Vec2 size = dc.prop == Prop::Tower ? Vec2{5, 16} : (dc.prop == Prop::Tank ? Vec2{3, 4} : Vec2{5, 8});
+                if (back && at.x > dc.position.x && at.x < dc.position.x + size.x && at.y + 1 > dc.position.y && at.y + 1 < dc.position.y + size.y) wall = true;
+            }
+            if (!wall) continue;
+            float k = l.strength * (1 - dist / l.radius) * visibility(l.position, centre);
+            if (k < 0.05f) continue;
+            sprite(batch, cast, heroFrame, at, Vec2{1.8f * 1.35f, 2.1f * 1.35f}, Vec2{0.5f, 0.12f / 2.1f}, Rgba{0.02f, 0.02f, 0.03f, std::min(0.45f, 0.32f * k)}, 0, !hero.facingRight);
+        }
         break;
     }
     case FrontWaterLayer: {
@@ -525,7 +621,7 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
             batch.line(A, frames.white, lamp, lamp + (end - lamp) * 0.5f, 0.9f, Rgba{0.22f * k, 0.2f * k, 0.15f * k, 1});
             sprite(batch, A, frames.glow, lamp, Vec2{4, 4}, Vec2{0.5f, 0.5f}, Rgba{0.9f * k, 0.8f * k, 0.6f * k, 1});
         }
-        embers.draw(batch, A);
+        drawParticles(batch, embers, list, false);
         break;
     }
     case RainLayer: {
@@ -667,6 +763,48 @@ void World::drawHud(rnd::SpriteBatch &batch) {
         }
         break;
     }
+    }
+}
+
+void World::drawParticles(rnd::SpriteBatch &batch, const rnd::Particles2D &system, const std::vector<Light> &list, bool lit) const {
+    for (const rnd::Particle &p : system.particles()) {
+        float t = clamp01(p.age / std::max(p.life, 1e-4f));
+        Rgba c{p.colour.r + (p.endColour.r - p.colour.r) * t, p.colour.g + (p.endColour.g - p.colour.g) * t, p.colour.b + (p.endColour.b - p.colour.b) * t,
+               p.colour.a + (p.endColour.a - p.colour.a) * t};
+        if (c.a <= 0.003f) continue;
+        if (lit) {
+            Rgba l = lightAt(p.position, list);
+            c = Rgba{c.r * (0.25f + 0.85f * l.r), c.g * (0.25f + 0.85f * l.g), c.b * (0.25f + 0.85f * l.b), c.a};
+        }
+        float size = p.size + (p.endSize - p.size) * t;
+        sprite(batch, actors, p.frame, p.position, Vec2{size, size}, Vec2{0.5f, 0.5f}, c, p.rotation);
+    }
+}
+
+void World::drawRain(rnd::SpriteBatch &batch, Vec2 parallax, int count, float length, float width, float alpha, std::uint32_t seed) const {
+    if (alpha <= 0.002f || !scenery) return;
+    float calm = phase == Phase::Ending ? std::max(0.0f, 1 - endingClock / 8) : 1.0f;
+    Vec2 l = camera.viewLow(aspect, parallax), h = camera.viewHigh(aspect, parallax);
+    float wide = h.x - l.x + 2, high = h.y - l.y + 2;
+    float speed = 14 * (0.4f + parallax.x);
+    Vec2 slant{wind * 0.35f, -1};
+    float k = 1 + flash * 1.5f;
+    Rgba c{0.5f * k, 0.55f * k, 0.62f * k, alpha * calm};
+    auto hash = [](std::uint32_t x) {
+        x ^= x >> 16;
+        x *= 0x7feb352du;
+        x ^= x >> 15;
+        x *= 0x846ca68bu;
+        x ^= x >> 16;
+        return float(x & 0xffffff) / 16777216.0f;
+    };
+    for (int i = 0; i < count; ++i) {
+        std::uint32_t key = std::uint32_t(i) * 2654435761u + seed;
+        float hx = hash(key), hy = hash(key + 1), hv = 0.8f + 0.4f * hash(key + 2);
+        float y = h.y + 1 - std::fmod(hy * high + clock * speed * hv, high);
+        float x = l.x - 1 + std::fmod(hx * wide + (h.y + 1 - y) * wind * 0.35f + 100 * wide, wide);
+        Vec2 a{x, y};
+        batch.line(*scenery, 0, a, a + slant * length, width, c);
     }
 }
 

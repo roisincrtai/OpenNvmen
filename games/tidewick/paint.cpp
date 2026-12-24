@@ -1,5 +1,8 @@
 #include "paint.hpp"
 
+#include <map>
+#include <mutex>
+
 namespace tidewick::paint {
 
 std::uint32_t mash(std::uint32_t x) {
@@ -114,13 +117,20 @@ Rgba shadeWith(const Stuff &s, Vec3 n, Vec2 p, const Lighting &l, float occlusio
 }
 
 Pixels::Pixels(int width, int height, float scale)
-    : width_(std::max(width, 1)), height_(std::max(height, 1)), scale_(scale), pixels_(std::size_t(width_) * std::size_t(height_), Rgba{0, 0, 0, 0}) {}
+    : width_(std::max(width, 1)), height_(std::max(height, 1)), scale_(scale), pixels_(std::size_t(width_) * std::size_t(height_), Rgba{0, 0, 0, 0}),
+      normals_(std::size_t(width_) * std::size_t(height_), Vec3{0, 0, 1}) {}
 
 void Pixels::over(int x, int y, Rgba c) {
+    Vec3 n = next_;
+    next_ = Vec3{0, 0, 1};
     if (x < 0 || y < 0 || x >= width_ || y >= height_) return;
     float a = clamp01(c.a);
     if (a <= 0) return;
     Rgba &d = at(x, y);
+    Vec3 &dn = normals_[std::size_t(y) * std::size_t(width_) + std::size_t(x)];
+    Vec3 blended = n * a + dn * (d.a * (1 - a));
+    float bl = numen::length(blended);
+    dn = bl > 1e-5f ? blended * (1 / bl) : n;
     float outA = a + d.a * (1 - a);
     if (outA <= 1e-6f) return;
     float k = d.a * (1 - a);
@@ -156,11 +166,60 @@ void Pixels::darken(Vec2 low, Vec2 high, const std::function<float(Vec2)> &k) {
         }
 }
 
+namespace {
+
+std::mutex normalLock;
+std::map<const numen::render::Atlas *, std::vector<std::uint8_t>> normalStore;
+
+std::vector<std::uint8_t> *normalsFor(const numen::render::Atlas &atlas) {
+    std::lock_guard<std::mutex> hold(normalLock);
+    auto &bytes = normalStore[&atlas];
+    std::size_t size = std::size_t(atlas.width()) * std::size_t(atlas.height()) * 4;
+    if (bytes.size() != size) {
+        bytes.assign(size, 0);
+        for (std::size_t i = 0; i < size; i += 4) {
+            bytes[i] = 128;
+            bytes[i + 1] = 128;
+            bytes[i + 2] = 255;
+        }
+    }
+    return &bytes;
+}
+
+std::uint8_t unit8(float v) { return std::uint8_t(std::lround(clamp01(v) * 255)); }
+
+}
+
+std::vector<std::uint8_t> takeNormals(const numen::render::Atlas &atlas) {
+    std::lock_guard<std::mutex> hold(normalLock);
+    auto found = normalStore.find(&atlas);
+    if (found == normalStore.end()) return {};
+    std::vector<std::uint8_t> out = std::move(found->second);
+    normalStore.erase(found);
+    return out;
+}
+
+void forgetNormals(const numen::render::Atlas &atlas) {
+    std::lock_guard<std::mutex> hold(normalLock);
+    normalStore.erase(&atlas);
+}
+
 void Pixels::commit(numen::render::Atlas &atlas, int frame) const {
     if (frame < 0 || frame >= atlas.frames()) return;
     const numen::render::AtlasFrame &f = atlas.frame(frame);
     numen::procedural::Image &image = atlas.image();
     int w = std::min(f.width, width_), h = std::min(f.height, height_);
+    std::vector<std::uint8_t> &normals = *normalsFor(atlas);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            Vec3 n = normalAt(x, y);
+            std::size_t k = (std::size_t(f.y + y) * std::size_t(atlas.width()) + std::size_t(f.x + x)) * 4;
+            if (k + 3 >= normals.size()) continue;
+            normals[k] = unit8(n.x * 0.5f + 0.5f);
+            normals[k + 1] = unit8(n.y * 0.5f + 0.5f);
+            normals[k + 2] = unit8(n.z * 0.5f + 0.5f);
+            normals[k + 3] = unit8(at(x, y).a);
+        }
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x) {
             Rgba c = at(x, y);
@@ -356,6 +415,7 @@ void draw(Pixels &px, const Shape &shape, const std::function<Rgba(Vec2, Vec3)> 
         if (cover <= 0) return Rgba{0, 0, 0, 0};
         Rgba c = shader(p, n);
         c.a *= cover;
+        px.normalNext(n);
         return c;
     });
 }

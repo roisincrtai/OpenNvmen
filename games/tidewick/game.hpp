@@ -62,10 +62,12 @@ enum Layer {
     HazeLayer,
     BackLayer,
     BackLitLayer,
+    CastShadowLayer,
     WaterLayer,
     DeepGlowLayer,
     TileLayerIndex,
     ActorLayer,
+    HeroLayer,
     FrontWaterLayer,
     GlowLayer,
     RainLayer,
@@ -75,18 +77,51 @@ enum Layer {
     LayerCount
 };
 
+struct LampLight {
+    float x = 0;
+    float y = 0;
+    float height = 1;
+    float r = 1;
+    float g = 1;
+    float b = 1;
+    float radius = 1;
+    float intensity = 0;
+    float size = 0.3f;
+};
+
+struct ShadowArea {
+    float x = 0;
+    float y = 0;
+    float width = 0;
+    float height = 0;
+};
+
+struct Tint {
+    float r = 1;
+    float g = 1;
+    float b = 1;
+};
+
 class Game {
 public:
     Game();
 
     int atlasCount() const;
     numen::render::Atlas atlas(int index) const;
+    numen::render::Atlas normalAtlas(int index) const;
     void dropImages();
     int sceneryVersion() const;
 
     int layerCount() const { return LayerCount; }
     int layerAtlas(int layer) const;
     bool layerAdditive(int layer) const;
+    bool layerLit(int layer) const;
+    int layerNormals(int layer) const;
+    std::vector<LampLight> lamps() const;
+    Tint ambient() const;
+    ShadowArea shadowArea() const;
+    int maskVersion() const;
+    numen::render::Atlas mask() const;
 
     void tick(const Controls &controls);
     void draw(int layer, float aspect, numen::render::SpriteBatch &batch);

@@ -45,6 +45,7 @@ void relief(Pixels &px, const std::function<Texel(Vec2)> &f, float strength, con
             s.grain = 0;
             Rgba c = shadeWith(s, n, p, light, t.ao);
             c.a = t.colour.a;
+            px.normalNext(n);
             px.over(x, y, c);
         }
 }

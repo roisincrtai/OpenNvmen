@@ -113,6 +113,11 @@ struct Streak {
     float length = 0.6f;
 };
 
+struct Drip {
+    Vec2 position;
+    Vec2 velocity;
+};
+
 struct Fog {
     Vec2 position;
     float size = 4;
@@ -170,6 +175,8 @@ struct Light {
     Rgba colour;
     float radius;
     float strength;
+    bool shadows = false;
+    float height = 1.2f;
 };
 
 struct MenuItem {

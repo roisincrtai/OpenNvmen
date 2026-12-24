@@ -15,13 +15,45 @@ var textures: [Int] = []
 for index in 0..<game.atlasCount() {
     textures.append(canvas.texture(game.atlas(index)))
 }
+var normalTextures: [Int: Int] = [:]
 var layers: [CanvasLayer] = []
 for index in 0..<game.layerCount() {
     let texture = textures[Int(game.layerAtlas(index))]
-    layers.append(canvas.layer(texture, blend: game.layerAdditive(index) ? .additive : .alpha))
+    let layer = canvas.layer(texture, blend: game.layerAdditive(index) ? .additive : .alpha)
+    let normals = Int(game.layerNormals(index))
+    if normals >= 0 {
+        if normalTextures[normals] == nil {
+            normalTextures[normals] = canvas.texture(game.normalAtlas(Int32(normals)))
+        }
+        layer.normals = normalTextures[normals]
+    }
+    layers.append(layer)
 }
+let maskTexture = canvas.texture(game.mask())
+var maskShown = game.maskVersion()
 var sceneryShown = game.sceneryVersion()
 game.dropImages()
+
+func light(_ layer: CanvasLayer, _ index: Int32) {
+    guard game.layerLit(index) else {
+        layer.normals = nil
+        layer.lights = []
+        layer.shadows = nil
+        layer.ambient = (1, 1, 1)
+        return
+    }
+    let normals = Int(game.layerNormals(index))
+    layer.normals = normals >= 0 ? normalTextures[normals] : nil
+    let tint = game.ambient()
+    layer.ambient = (tint.r, tint.g, tint.b)
+    var lights: [CanvasLight] = []
+    for lamp in game.lamps() {
+        lights.append(CanvasLight(x: lamp.x, y: lamp.y, height: lamp.height, colour: (lamp.r, lamp.g, lamp.b), radius: lamp.radius, intensity: lamp.intensity, size: lamp.size))
+    }
+    layer.lights = lights
+    let area = game.shadowArea()
+    layer.shadows = area.width > 0 ? CanvasShadows(mask: maskTexture, x: area.x, y: area.y, width: area.width, height: area.height) : nil
+}
 
 let host = Host(title: "Tidewick", stage: .canvas(canvas))
 let sound = Soundtrack(master: 0.8)
@@ -128,12 +160,17 @@ canvas.draw = { c in
         c.textures[textures[3]].replace(game.atlas(3))
         game.dropImages()
     }
+    if game.maskVersion() != maskShown {
+        maskShown = game.maskVersion()
+        c.textures[maskTexture].replace(game.mask())
+    }
     for index in 0..<layers.count {
         let layer = layers[index]
         layer.batch.clear()
         game.draw(Int32(index), c.aspect, &layer.batch)
         let m = game.view(Int32(index), c.aspect)
         layer.transform = [m[0], m[1], m[2], m[3], m[4], m[5]]
+        light(layer, Int32(index))
     }
 }
 
@@ -163,7 +200,7 @@ host.handle("game") { arguments in
     let view = String(format: ",\"view\":[%.1f,%.1f],\"music\":%d}", host.mouse.width, host.mouse.height, playing)
     return String(text.dropLast()) + view
 }
-for name in ["hero", "world", "level", "warp", "boss", "strike", "power", "lives", "choose", "pausemenu", "title"] {
+for name in ["hero", "world", "level", "warp", "boss", "strike", "power", "lives", "choose", "pausemenu", "title", "lighting"] {
     let command = name == "pausemenu" ? "pause" : name
     host.handle(name) { arguments in forward(command, arguments) }
 }

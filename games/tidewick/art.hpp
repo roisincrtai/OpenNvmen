@@ -21,7 +21,7 @@ struct Frames {
     std::array<TileFrames, MaterialCount> tiles{};
     int plank = 0, grating = 0, ghost = 0;
 
-    std::vector<int> idle, run, glide, swing, kindle;
+    std::vector<int> idle, run, walk, glide, swing, kindle, arc, landing, takeoff;
     int jump = 0, fall = 0, land = 0, hurt = 0;
     std::vector<int> crab;
     int crabUp = 0, crabDead = 0;
@@ -51,6 +51,7 @@ constexpr float kNearWide = 60, kNearHigh = 14;
 void paintTiles(numen::render::Atlas &atlas, Frames &frames);
 void paintProps(numen::render::Atlas &atlas, Frames &frames);
 void paintActors(numen::render::Atlas &atlas, Frames &frames);
+void paintHero(numen::render::Atlas &atlas, Frames &frames);
 void paintScenery(numen::render::Atlas &atlas, Frames &frames, int level);
 
 }

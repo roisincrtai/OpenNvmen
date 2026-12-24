@@ -56,6 +56,29 @@ struct Pose {
     float footN = 0, footF = 0;
 };
 
+Pose blend(const Pose &a, const Pose &b, float t) {
+    auto m = [t](float x, float y) { return x + (y - x) * t; };
+    Pose p;
+    p.hipX = m(a.hipX, b.hipX);
+    p.hipY = m(a.hipY, b.hipY);
+    p.lean = m(a.lean, b.lean);
+    p.thighN = m(a.thighN, b.thighN);
+    p.kneeN = m(a.kneeN, b.kneeN);
+    p.thighF = m(a.thighF, b.thighF);
+    p.kneeF = m(a.kneeF, b.kneeF);
+    p.armN = m(a.armN, b.armN);
+    p.elbowN = m(a.elbowN, b.elbowN);
+    p.armF = m(a.armF, b.armF);
+    p.elbowF = m(a.elbowF, b.elbowF);
+    p.head = m(a.head, b.head);
+    p.flare = m(a.flare, b.flare);
+    p.open = m(a.open, b.open);
+    p.pole = m(a.pole, b.pole);
+    p.footN = m(a.footN, b.footN);
+    p.footF = m(a.footF, b.footF);
+    return p;
+}
+
 Vec2 down(float angle, float len) { return {std::sin(angle) * len, -std::cos(angle) * len}; }
 
 const Rgba kCoat = hex(0x8a6a28), kCoatDeep = hex(0x5e4818), kWool = hex(0x23262e), kBoot = hex(0x1a1716), kSkin = hex(0xc4927a), kGlove = hex(0x3a2a20);
@@ -142,12 +165,13 @@ void paintHero(Pixels &px, const Pose &p) {
 
 std::vector<Pose> idlePoses() {
     std::vector<Pose> out;
-    for (int i = 0; i < 4; ++i) {
-        float a = float(i) / 4 * 6.283f;
+    for (int i = 0; i < 12; ++i) {
+        float a = float(i) / 12 * 6.283f;
         Pose p;
-        p.hipY = 0.92f + 0.006f * std::sin(a);
-        p.lean = 0.04f + 0.01f * std::sin(a);
-        p.armN = 0.35f + 0.03f * std::sin(a);
+        p.hipY = 0.92f + 0.011f * std::sin(a);
+        p.lean = 0.04f + 0.018f * std::sin(a);
+        p.armN = 0.35f + 0.05f * std::sin(a);
+        p.armF = -0.15f + 0.04f * std::sin(a + 0.4f);
         p.elbowN = 0.85f;
         p.pole = 0.42f + 0.03f * std::sin(a + 0.5f);
         p.head = 0.02f * std::sin(a + 1);
@@ -158,28 +182,28 @@ std::vector<Pose> idlePoses() {
     return out;
 }
 
-std::vector<Pose> runPoses() {
+std::vector<Pose> runPoses(int count, float amount) {
     std::vector<Pose> out;
-    for (int i = 0; i < 8; ++i) {
-        float f = float(i) / 8 * 6.283f;
+    for (int i = 0; i < count; ++i) {
+        float f = float(i) / float(count) * 6.283f;
         Pose p;
-        auto legAt = [](float phase, float &thigh, float &knee, float &foot) {
-            thigh = 0.62f * std::sin(phase);
+        auto legAt = [amount](float phase, float &thigh, float &knee, float &foot) {
+            thigh = 0.62f * amount * std::sin(phase);
             float swing = std::max(0.0f, std::cos(phase));
-            knee = 0.12f + 1.25f * std::pow(swing, 1.4f) + 0.2f * std::max(0.0f, -std::sin(phase));
+            knee = 0.12f + 1.25f * amount * amount * std::pow(swing, 1.4f) + 0.2f * amount * std::max(0.0f, -std::sin(phase));
             foot = std::clamp(-(thigh - knee) * 0.7f, -1.0f, 0.35f) * (swing > 0.2f ? 1.0f : 0.4f);
         };
         legAt(f, p.thighN, p.kneeN, p.footN);
         legAt(f + 3.14159f, p.thighF, p.kneeF, p.footF);
-        p.hipY = 0.9f + 0.035f * std::cos(2 * f);
-        p.lean = 0.16f;
-        p.armN = 0.35f - 0.25f * std::sin(f);
-        p.elbowN = 1.15f;
-        p.armF = 0.55f * std::sin(f);
-        p.elbowF = 1.0f;
-        p.pole = 0.75f - 0.1f * std::sin(f);
-        p.flare = 0.35f + 0.15f * std::sin(2 * f);
-        p.head = -0.1f;
+        p.hipY = 0.92f - 0.02f * amount + 0.035f * amount * std::cos(2 * f);
+        p.lean = 0.03f + 0.13f * amount;
+        p.armN = 0.35f - 0.25f * amount * std::sin(f);
+        p.elbowN = 0.85f + 0.3f * amount;
+        p.armF = 0.55f * amount * std::sin(f);
+        p.elbowF = 0.4f + 0.6f * amount;
+        p.pole = 0.45f + 0.3f * amount - 0.1f * amount * std::sin(f);
+        p.flare = (0.35f + 0.15f * std::sin(2 * f)) * amount;
+        p.head = -0.1f * amount;
         out.push_back(p);
     }
     return out;
@@ -191,8 +215,12 @@ void paintHeroFrames(numen::render::Atlas &atlas, Frames &frames) {
         paintHero(px, p);
         return store(atlas, px, 1.8f, 2.1f);
     };
-    for (const Pose &p : idlePoses()) frames.idle.push_back(make(p));
-    for (const Pose &p : runPoses()) frames.run.push_back(make(p));
+    std::vector<Pose> idle = idlePoses();
+    for (const Pose &p : idle) frames.idle.push_back(make(p));
+    std::vector<Pose> run = runPoses(16, 1.0f);
+    for (const Pose &p : run) frames.run.push_back(make(p));
+    for (const Pose &p : runPoses(12, 0.55f)) frames.walk.push_back(make(p));
+    std::vector<Pose> glideKeys, swingKeys;
     Pose jump;
     jump.thighN = 0.95f;
     jump.kneeN = 1.4f;
@@ -208,6 +236,7 @@ void paintHeroFrames(numen::render::Atlas &atlas, Frames &frames) {
     jump.lean = 0.1f;
     jump.flare = 0.6f;
     frames.jump = make(jump);
+    Pose keyJump = jump;
     Pose fall;
     fall.thighN = 0.35f;
     fall.kneeN = 0.5f;
@@ -223,6 +252,7 @@ void paintHeroFrames(numen::render::Atlas &atlas, Frames &frames) {
     fall.flare = 0.9f;
     fall.lean = 0.02f;
     frames.fall = make(fall);
+    Pose keyFall = fall;
     Pose land;
     land.hipY = 0.74f;
     land.thighN = 0.95f;
@@ -239,6 +269,7 @@ void paintHeroFrames(numen::render::Atlas &atlas, Frames &frames) {
     land.pole = 1.0f;
     land.flare = 0.3f;
     frames.land = make(land);
+    Pose keyLand = land;
     for (int k = 0; k < 2; ++k) {
         Pose g;
         g.thighN = 0.25f;
@@ -255,7 +286,7 @@ void paintHeroFrames(numen::render::Atlas &atlas, Frames &frames) {
         g.flare = 1.0f;
         g.open = 0.8f + 0.2f * float(k);
         g.lean = 0.1f;
-        frames.glide.push_back(make(g));
+        glideKeys.push_back(g);
     }
     for (int k = 0; k < 2; ++k) {
         Pose s;
@@ -273,7 +304,7 @@ void paintHeroFrames(numen::render::Atlas &atlas, Frames &frames) {
         s.flare = 0.5f;
         s.lean = -0.1f;
         s.hipY = 0.92f;
-        frames.swing.push_back(make(s));
+        swingKeys.push_back(s);
     }
     for (int k = 0; k < 2; ++k) {
         Pose s;
@@ -300,6 +331,14 @@ void paintHeroFrames(numen::render::Atlas &atlas, Frames &frames) {
     hurt.pole = -0.9f;
     hurt.flare = 0.8f;
     frames.hurt = make(hurt);
+    for (int k = 0; k < 8; ++k) {
+        float t = float(k) / 7;
+        frames.arc.push_back(make(blend(keyJump, keyFall, t * t * (3 - 2 * t))));
+    }
+    for (int k = 0; k < 4; ++k) frames.landing.push_back(make(blend(keyLand, idle[0], float(k) / 4)));
+    for (int k = 0; k < 4; ++k) frames.takeoff.push_back(make(blend(run[0], keyJump, float(k + 1) / 5)));
+    for (int k = 0; k < 6; ++k) frames.glide.push_back(make(blend(glideKeys[0], glideKeys[1], 0.5f - 0.5f * std::cos(float(k) / 6 * 6.283f))));
+    for (int k = 0; k < 8; ++k) frames.swing.push_back(make(blend(swingKeys[0], swingKeys[1], float(k) / 7)));
 }
 
 void paintCrab(numen::render::Atlas &atlas, Frames &frames) {
@@ -782,9 +821,13 @@ void paintType(numen::render::Atlas &atlas, Frames &frames) {
 
 }
 
-void paintActors(numen::render::Atlas &atlas, Frames &frames) {
+void paintHero(numen::render::Atlas &atlas, Frames &frames) {
     frames.white = atlas.white();
     paintHeroFrames(atlas, frames);
+}
+
+void paintActors(numen::render::Atlas &atlas, Frames &frames) {
+    frames.white = atlas.white();
     paintBoss(atlas, frames);
     paintWhelk(atlas, frames);
     paintCrab(atlas, frames);

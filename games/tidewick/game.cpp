@@ -2,6 +2,7 @@
 
 #include "world.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <sstream>
 
@@ -87,7 +88,8 @@ std::string World::heroJson() const {
       << ",\"motion\":\"" << phys::motionName(hero.motion) << "\",\"facing\":\"" << (hero.facingRight ? "right" : "left") << "\",\"gliding\":" << flag(gliding)
       << ",\"rope\":" << flag(rope.active) << ",\"anchor\":" << pair(rope.anchor) << ",\"ropeLength\":" << number(rope.length)
       << ",\"invulnerable\":" << number(invulnerable) << ",\"ground\":\"" << (groundMaterial() == Wood ? "wood" : groundMaterial() == Metal ? "metal" : groundMaterial() == Slate ? "slate" : groundMaterial() == Rock ? "rock" : "cobble")
-      << "\",\"respawn\":" << pair(respawn) << ",\"stride\":" << number(stride) << "}";
+      << "\",\"respawn\":" << pair(respawn) << ",\"stride\":" << number(stride) << ",\"animation\":\"" << animationName() << "\",\"frame\":" << heroFrame
+      << ",\"blend\":" << number(heroBlend) << "}";
     return o.str();
 }
 
@@ -116,7 +118,8 @@ std::string World::worldJson() const {
     }
     o << "],\"hidden\":" << hidden.size() << ",\"revealed\":" << int(revealed) << ",\"flash\":" << number(flash) << ",\"nextStrike\":" << number(nextStrike)
       << ",\"thunderPending\":" << pending.size() << ",\"wind\":" << number(wind) << ",\"rain\":" << streaks.size() << ",\"particles\":" << (spray.live() + embers.live() + steam.live())
-      << ",\"scenery\":" << sceneryVersion << ",\"heard\":[";
+      << ",\"scenery\":" << sceneryVersion << ",\"lighting\":\"" << (gpuLighting ? "gpu" : "cpu") << "\",\"mask\":" << maskVersion << ",\"normals\":" << (normalsMade ? 1 : 0)
+      << ",\"drips\":" << drips.size() << ",\"heard\":[";
     for (std::size_t i = 0; i < heard.size(); ++i) o << (i ? "," : "") << jsonText(heard[i]);
     o << "]}";
     return o.str();
@@ -172,6 +175,13 @@ std::string World::command(const Words &words) {
         nextStrike = 0;
         return status();
     }
+    if (name == "lighting") {
+        std::string which = words.size() > 1 ? words[1] : "";
+        if (which == "gpu") gpuLighting = true;
+        else if (which == "cpu") gpuLighting = false;
+        else if (!which.empty()) return failed("lighting is gpu or cpu");
+        return status();
+    }
     if (name == "power") {
         std::string which = words.size() > 1 ? words[1] : "";
         if (which == "coat") hasCoat = true;
@@ -208,21 +218,37 @@ std::string World::command(const Words &words) {
 
 Game::Game() : state_(std::make_shared<State>()) {}
 
-int Game::atlasCount() const { return 4; }
+int Game::atlasCount() const { return 5; }
 
 numen::render::Atlas Game::atlas(int index) const {
     switch (index) {
     case 0: return state_->tiles;
     case 1: return state_->actors;
     case 2: return state_->props;
+    case 4: return state_->cast;
     default: return *state_->scenery;
     }
+}
+
+numen::render::Atlas Game::normalAtlas(int index) const {
+    numen::render::Atlas out = atlas(index);
+    const std::vector<std::uint8_t> &bytes = state_->normals[std::size_t(std::clamp(index, 0, 4))];
+    numen::procedural::Image &image = out.image();
+    if (bytes.size() != std::size_t(image.width()) * std::size_t(image.height()) * 4) return out;
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x) {
+            std::size_t k = (std::size_t(y) * std::size_t(image.width()) + std::size_t(x)) * 4;
+            image.set(x, y, numen::procedural::Rgba{float(bytes[k]) / 255, float(bytes[k + 1]) / 255, float(bytes[k + 2]) / 255, float(bytes[k + 3]) / 255});
+        }
+    return out;
 }
 
 void Game::dropImages() {
     state_->tiles.dropImage();
     state_->actors.dropImage();
     state_->props.dropImage();
+    state_->cast.dropImage();
+    for (auto &bytes : state_->normals) std::vector<std::uint8_t>().swap(bytes);
     if (state_->scenery) state_->scenery->dropImage();
 }
 
@@ -238,6 +264,8 @@ int Game::layerAtlas(int layer) const {
     case BackLayer:
     case BackLitLayer: return 2;
     case TileLayerIndex: return 0;
+    case HeroLayer:
+    case CastShadowLayer: return 4;
     default: return 1;
     }
 }
@@ -261,7 +289,57 @@ void Game::tick(const Controls &controls) {
         w.buildMenu();
     }
     w.tick(controls);
+    if (w.gpuLighting) w.buildMask();
 }
+
+bool Game::layerLit(int layer) const { return state_->gpuLit(layer); }
+
+int Game::layerNormals(int layer) const { return layerLit(layer) ? layerAtlas(layer) : -1; }
+
+std::vector<LampLight> Game::lamps() const {
+    const World &w = *state_;
+    std::vector<Light> list = w.lights();
+    Vec2 centre = w.camera.centre;
+    std::stable_sort(list.begin(), list.end(), [centre](const Light &a, const Light &b) {
+        Vec2 da = a.position - centre, db = b.position - centre;
+        return numen::dot(da, da) - a.radius * a.radius < numen::dot(db, db) - b.radius * b.radius;
+    });
+    std::vector<LampLight> out;
+    for (const Light &l : list) {
+        if (out.size() >= 24) break;
+        LampLight g;
+        g.x = l.position.x;
+        g.y = l.position.y;
+        g.height = l.height;
+        g.r = l.colour.r;
+        g.g = l.colour.g;
+        g.b = l.colour.b;
+        g.radius = l.radius * 0.9f;
+        g.intensity = l.strength * 0.85f;
+        g.size = l.shadows ? 0.45f : 0.25f;
+        out.push_back(g);
+    }
+    return out;
+}
+
+Tint Game::ambient() const {
+    const World &w = *state_;
+    bool was = w.deferring;
+    w.deferring = false;
+    Rgba a = w.lightAt(w.camera.centre, {});
+    w.deferring = was;
+    return Tint{a.r, a.g, a.b};
+}
+
+ShadowArea Game::shadowArea() const {
+    const World &w = *state_;
+    if (!w.gpuLighting) return ShadowArea{};
+    return ShadowArea{w.maskLow.x, w.maskLow.y, float(w.mask.width()) / 4, float(w.mask.height()) / 4};
+}
+
+int Game::maskVersion() const { return state_->maskVersion; }
+
+numen::render::Atlas Game::mask() const { return state_->mask; }
 
 void Game::draw(int layer, float aspect, numen::render::SpriteBatch &batch) { state_->draw(layer, aspect, batch); }
 

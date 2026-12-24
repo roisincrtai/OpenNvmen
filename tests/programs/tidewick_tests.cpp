@@ -231,10 +231,16 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(walking.x > settled.x + 1.5 && walking.motion == "run" && walking.vx > 3.5, "holding right walks the lamplighter to the right");
     std::string heard = p.world();
     check(has(heard, "step.cobble"), "footsteps on the cobbles are called: " + heard);
+    std::string gait = p.ask({"hero"}).out;
+    check(has(gait, "\"animation\":\"walk\"") || has(gait, "\"animation\":\"run\""), "the lamplighter walks or runs through a long cycle of poses: " + gait);
+    check(has(heard, "\"lighting\":\"gpu\"") && number(heard, "normals").value_or(0) == 1, "sprites and tiles are lit per pixel from normal maps made when they are painted: " + heard);
+    check(number(heard, "mask").value_or(0) >= 1, "a shadow mask of the tiles, the lamplighter and the foes is made for the lights");
     p.ask({"key", "down", "right", "space"});
     p.ask({"step", "0.15"});
     Hero rising = p.hero();
     check(rising.vy > 0 && !rising.grounded, "space jumps");
+    std::string leap = p.ask({"hero"}).out;
+    check(has(leap, "\"animation\":\"air\"") || has(leap, "\"animation\":\"takeoff\""), "the jump plays its own poses: " + leap);
     check(has(p.world(), "\"jump\""), "the jump is heard");
     p.ask({"key", "down", "right"});
     p.ask({"step", "1.0"});
@@ -243,6 +249,10 @@ int play(const std::string &program, const std::string &numen, const std::string
     State scored = p.game();
     check(scored.lamps >= 1 && scored.vials >= 1 && scored.score >= 60, "walking past the first lamp lights it and oil vials are collected: " + scored.json);
 
+    Ran flat = p.ask({"lighting", "cpu"});
+    check(flat.status == 0 && has(p.world(), "\"lighting\":\"cpu\""), "lighting can fall back to lights worked out per corner on the CPU");
+    check(p.ask({"lighting", "gpu"}).status == 0 && has(p.world(), "\"lighting\":\"gpu\""), "and back to per-pixel lighting");
+    check(p.ask({"lighting", "sun"}).status == 1, "an unknown lighting is an error");
     p.warp(18.5, 7.05);
     p.ask({"step", "0.3"});
     p.ask({"strike"});

@@ -48,19 +48,71 @@ void building(Pixels &px, const Building &b, float period) {
                 if (std::fabs(p.x - c.first) < 0.16f && p.y < roofAt(s, c.first) + c.second + 0.25f && p.y > roof - 0.1f) chimney = true;
             if (p.y > roof && !chimney) return Rgba{0, 0, 0, 0};
             float tex = fbm(p * 3.0f, 3, b.seed);
+            int kind = int(b.seed % 3u);
             Rgba c = scale(b.wall, 0.8f + 0.35f * tex);
-            if (p.y > b.top - 0.05f && !chimney) c = scale(c, 0.7f);
-            if (chimney) c = scale(b.wall, 0.75f);
+            if (p.y <= b.top && !chimney) {
+                if (kind == 0) {
+                    float row = p.y / 0.085f;
+                    float ri = std::floor(row);
+                    float col = p.x / 0.21f + (int(ri) & 1 ? 0.5f : 0.0f);
+                    float fu = col - std::floor(col), fv = row - ri;
+                    float tone = hash01(int(std::floor(col)), int(ri), b.seed + 3);
+                    c = scale(mix(b.wall, Rgba{b.wall.r * 1.25f, b.wall.g * 0.85f, b.wall.b * 0.75f, 1}, tone * 0.6f), 0.78f + 0.34f * tex);
+                    if (fu < 0.09f || fv < 0.14f) c = scale(mix(b.wall, Rgba{0.5f, 0.5f, 0.48f, 1}, 0.35f), 0.72f);
+                } else if (kind == 1) {
+                    float row = p.y / 0.32f;
+                    float ri = std::floor(row);
+                    float width = 0.55f + 0.4f * hash01(int(ri), 7, b.seed + 5);
+                    float col = p.x / width + hash01(int(ri), 3, b.seed + 6);
+                    float fu = col - std::floor(col), fv = row - ri;
+                    float tone = hash01(int(std::floor(col)), int(ri), b.seed + 4);
+                    c = scale(b.wall, 0.82f + 0.3f * tone + 0.2f * (tex - 0.5f));
+                    if (fu < 0.04f || fv < 0.07f) c = scale(c, 0.6f);
+                } else {
+                    float boards = p.x / 0.17f;
+                    float fu = boards - std::floor(boards);
+                    float grain = fbm(v2(p.x * 40.0f, p.y * 2.0f), 3, b.seed + 8);
+                    c = scale(b.wall, 0.7f + 0.45f * grain * (0.7f + 0.3f * hash01(int(std::floor(boards)), 1, b.seed)));
+                    if (fu < 0.08f) c = scale(c, 0.55f);
+                }
+                float streak = fbm(v2(p.x * 14.0f, p.y * 0.7f), 3, b.seed + 15);
+                float underEave = 1 - smooth(0.0f, 2.4f, b.top - p.y);
+                c = scale(c, 1 - 0.32f * smooth(0.5f, 0.78f, streak) * (0.45f + 0.55f * underEave));
+                float rise = clamp01((p.y - b.base) / 0.7f);
+                float moss = smooth(0.48f, 0.72f, fbm(p * 7.0f, 3, b.seed + 17)) * (1 - rise);
+                c = mix(c, Rgba{0.16f, 0.2f, 0.1f, 1}, moss * 0.65f);
+                float sheen = 0.05f + 0.1f * smooth(0.55f, 0.9f, fbm(v2(p.x * 3.0f, p.y * 9.0f), 2, b.seed + 19));
+                c = mix(c, Rgba{0.42f, 0.48f, 0.58f, 1}, sheen);
+            } else if (!chimney) {
+                float row = (roof - p.y) / 0.11f;
+                float fv = row - std::floor(row);
+                float slate = hash01(int(std::floor(p.x / 0.16f + float(int(row) & 1) * 0.5f)), int(row), b.seed + 21);
+                c = scale(Rgba{0.2f, 0.22f, 0.26f, 1}, 0.75f + 0.35f * slate);
+                if (fv < 0.12f) c = mix(c, Rgba{0.5f, 0.56f, 0.66f, 1}, 0.35f);
+                if (fv > 0.88f) c = scale(c, 0.6f);
+            }
+            if (p.y > b.top - 0.05f && p.y <= b.top + 0.04f && !chimney) c = scale(c, 0.55f);
+            if (chimney) c = scale(b.wall, 0.7f + 0.3f * tex);
             if (p.y < b.top - 0.3f && p.y > b.base + 0.4f && !chimney) {
                 float u = (p.x - s.x0) / w * cols, v = (p.y - b.base) / (b.top - b.base) * rows;
                 float fu = u - std::floor(u), fv = v - std::floor(v);
+                float on = hash01(int(std::floor(u)), int(std::floor(v)), b.seed + 9);
+                bool lit = on < b.lit;
+                float warm = 0.7f + 0.3f * hash01(int(std::floor(u)), int(std::floor(v)), b.seed + 11);
                 if (fu > 0.32f && fu < 0.68f && fv > 0.25f && fv < 0.72f) {
-                    float on = hash01(int(std::floor(u)), int(std::floor(v)), b.seed + 9);
-                    if (on < b.lit) {
-                        float warm = 0.7f + 0.3f * hash01(int(std::floor(u)), int(std::floor(v)), b.seed + 11);
-                        return Rgba{1.0f * warm, 0.66f * warm, 0.32f * warm, 1};
+                    bool bar = std::fabs(fu - 0.5f) < 0.03f || std::fabs(fv - 0.52f) < 0.035f;
+                    if (lit && !bar) {
+                        float inner = 1 - 0.35f * smooth(0.0f, 0.18f, std::fabs(fu - 0.5f) + std::fabs(fv - 0.48f) * 0.5f);
+                        return Rgba{1.0f * warm * inner, 0.66f * warm * inner, 0.32f * warm * inner, 1};
                     }
-                    return scale(c, 0.45f);
+                    if (bar) return scale(c, 0.35f);
+                    return mix(scale(c, 0.35f), Rgba{0.3f, 0.36f, 0.46f, 1}, 0.25f * (1 - fv));
+                }
+                if (fu > 0.28f && fu < 0.72f && fv > 0.19f && fv < 0.25f) c = mix(c, Rgba{0.55f, 0.55f, 0.52f, 1}, 0.4f);
+                if (lit) {
+                    float dx = std::max(0.0f, std::fabs(fu - 0.5f) - 0.18f), dy = std::max(0.0f, std::max(0.25f - fv, fv - 0.72f));
+                    float spill = std::exp(-(dx * dx + dy * dy) * 60.0f) * 0.55f * warm;
+                    c = Rgba{c.r + spill * 0.5f, c.g + spill * 0.3f, c.b + spill * 0.12f, c.a};
                 }
             }
             return c;
