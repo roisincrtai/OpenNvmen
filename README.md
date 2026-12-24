@@ -124,7 +124,7 @@ Programs take `--session NAME`, `--graphics metal|opengl`, `--size WIDTHxHEIGHT`
 CMakeLists.txt      build definition (standalone or add_subdirectory)
 CMakePresets.json   the configure, build and test presets
 src/numen/          the engine, one folder per module
-samples/           the samples, each a small program that shows and tests the engine
+samples/            small programs that show and test the engine
 games/              the demo games, each with its own icon
 tests/              unit, picture and program tests
 doc/                design, guides, the logo and the screenshots
