@@ -49,6 +49,9 @@ struct Island {
 float shape(float x, float z);
 
 std::vector<numen::render::MeshData> terrainMeshes(const Island &island);
+std::vector<numen::render::MeshData> groundMeshes(const Island &island, int layer);
+numen::render::MeshData grassMesh(const Island &island, int part, int parts);
+numen::render::MeshData pebbleMesh(const Island &island);
 numen::render::MeshData seabedMesh(const Island &island);
 numen::render::MeshData boulderMesh(const Island &island);
 numen::render::MeshData stackMesh(const Island &island);

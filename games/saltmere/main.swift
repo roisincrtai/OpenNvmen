@@ -51,9 +51,31 @@ ground.palette.sandHeight = 2.6
 ground.palette.waterLevel = 0
 ground.palette.detail = 1
 ground.palette.detailScale = 0.12
-for tile in game.terrain() {
-    scene.add(tile, material: ground)
+func surface(_ kind: SurfaceKind, seed: UInt32, base: numen.Vec3, second: numen.Vec3, wear: Float = 0.4) -> SurfaceTextures {
+    var recipe = numen.render.surfaceRecipe(kind, seed)
+    recipe.base = base
+    recipe.second = second
+    recipe.wear = wear
+    return SurfaceTextures.computed(recipe)
 }
+
+let layers: [(SurfaceTextures, Float)] = [
+    (surface(.Sand, seed: 21, base: v3(0.52, 0.46, 0.35), second: v3(0.42, 0.37, 0.28)), 2.0),
+    (surface(.Sand, seed: 22, base: v3(0.085, 0.115, 0.04), second: v3(0.17, 0.15, 0.07), wear: 0.7), 0.6),
+    (surface(.Rock, seed: 23, base: v3(0.3, 0.285, 0.26), second: v3(0.2, 0.19, 0.18), wear: 0.6), 0.45),
+]
+for (layer, look) in layers.enumerated() {
+    for tile in game.ground(Int32(layer)) {
+        let mesh = scene.add(tile)
+        mesh.dress(look.0, scale: look.1)
+        mesh.material.surface.triplanarSharpness = 6
+    }
+}
+for part in 0..<6 {
+    let blades = scene.add(game.grass(Int32(part), 6))
+    blades.castsShadow = false
+}
+scene.add(game.pebbles())
 var deep = ground
 deep.palette.sandHeight = 40
 scene.add(game.seabed(), material: deep).castsShadow = false
@@ -120,6 +142,9 @@ for k in 0..<Int(game.floatCount()) {
 }
 
 let hiker = scene.add(MeshData())
+hiker.dress(surface(.Tiles, seed: 24, base: v3(0.5, 0.5, 0.5), second: v3(0.46, 0.46, 0.46), wear: 0.2), scale: 40)
+hiker.material.surface.tint = v3(2, 2, 2)
+hiker.material.surface.normalScale = 0.6
 
 var hudLook = Material()
 hudLook.look.kind = .Emissive

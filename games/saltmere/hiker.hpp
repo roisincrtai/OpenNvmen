@@ -52,6 +52,8 @@ private:
         Vec3 normal;
         Vec3 albedo;
         float roughness = 0.8f;
+        Vec2 uv;
+        Vec3 tangent{1, 0, 0};
         std::array<int, 3> joints{0, 0, 0};
         std::array<float, 3> weights{1, 0, 0};
     };

@@ -244,60 +244,122 @@ void Hiker::buildSkin() {
         {{0, 1.26f, -0.17f}, {0.15f, 0.21f, 0.085f}, pack, 0.8f, Chest, Spine, -1.0f},
     };
 
-    auto addVertex = [&](Vec3 p, Vec3 n, Vec3 colour, float roughness, std::array<int, 3> joints, std::array<float, 3> weights) {
+    auto addVertex = [&](Vec3 p, Vec3 n, Vec3 colour, float roughness, std::array<int, 3> joints, std::array<float, 3> weights, Vec2 uv,
+                         Vec3 tangent) {
         float total = weights[0] + weights[1] + weights[2];
         for (float &w : weights) w /= total;
-        skin_.push_back({p, normalize(n), colour, roughness, joints, weights});
+        Skin k;
+        k.position = p;
+        k.normal = normalize(n);
+        k.albedo = colour;
+        k.roughness = roughness;
+        k.uv = uv;
+        k.tangent = tangent;
+        k.joints = joints;
+        k.weights = weights;
+        skin_.push_back(k);
         return std::uint32_t(skin_.size() - 1);
     };
+    auto cloth = [&](Vec3 colour) {
+        return colour.x == jacket.x || colour.x == trousers.x || colour.x == hat.x || colour.x == pack.x || colour.x == roll.x;
+    };
 
-    const int sides = 14;
+    const int sides = 28;
+    std::uint32_t seed = 3;
     for (const Part &part : parts) {
+        ++seed;
         Vec3 axis = part.b - part.a;
         float length = numen::length(axis);
         Vec3 along = axis / length;
         Vec3 side = std::fabs(along.y) > 0.7f ? Vec3{1, 0, 0} : normalize(cross(Vec3{0, 1, 0}, along));
         Vec3 depth = normalize(cross(side, along));
         if (std::fabs(along.y) > 0.7f) depth = Vec3{0, 0, 1};
-        const int rings = std::max(3, int(length / 0.05f));
+        bool fabric = cloth(part.colour);
+        float uvScale = fabric ? 1.0f : 0.05f;
+        const int rings = std::max(6, int(length / 0.018f));
+        const int domes = 5;
+        float capA = std::min(part.ra.x, part.ra.y) * 0.85f, capB = std::min(part.rb.x, part.rb.y) * 0.85f;
         std::uint32_t first = std::uint32_t(skin_.size());
-        for (int r = 0; r <= rings; ++r) {
-            float t = float(r) / float(rings);
-            Vec3 centre = part.a + axis * t;
+        int total = rings + 2 * domes;
+        for (int r = 0; r <= total; ++r) {
+            float t, shrink = 1, push = 0;
+            if (r < domes) {
+                float k = float(domes - r) / float(domes);
+                t = 0;
+                shrink = std::cos(k * numen::kPi * 0.5f);
+                push = -std::sin(k * numen::kPi * 0.5f) * capA;
+            } else if (r > rings + domes) {
+                float k = float(r - rings - domes) / float(domes);
+                t = 1;
+                shrink = std::cos(k * numen::kPi * 0.5f);
+                push = std::sin(k * numen::kPi * 0.5f) * capB;
+            } else {
+                t = float(r - domes) / float(rings);
+            }
+            shrink = std::max(shrink, 0.02f);
+            Vec3 centre = part.a + axis * t + along * push;
             float bulge = part.bulge * std::sin(numen::kPi * t);
-            float rx = part.ra.x + (part.rb.x - part.ra.x) * t + bulge;
-            float rz = part.ra.y + (part.rb.y - part.ra.y) * t + bulge;
+            float rx = (part.ra.x + (part.rb.x - part.ra.x) * t + bulge) * shrink;
+            float rz = (part.ra.y + (part.rb.y - part.ra.y) * t + bulge) * shrink;
             float wp = part.parent >= 0 ? 0.5f * (1 - smooth(0, 0.35f, t)) : 0;
             float wc = part.child >= 0 ? 0.5f * smooth(0.65f, 1, t) : 0;
             std::array<int, 3> joints{part.joint, std::max(part.parent, 0), std::max(part.child, 0)};
             std::array<float, 3> weights{1 - wp - wc, wp, wc};
+            float girth = numen::kPi * (rx + rz);
             for (int k = 0; k <= sides; ++k) {
                 float a = 2 * numen::kPi * float(k) / float(sides);
-                Vec3 out = side * (std::cos(a) * rx) + depth * (std::sin(a) * rz);
+                float fold = 0;
+                if (fabric && shrink > 0.9f) {
+                    float nearJoint = std::max(smooth(0.3f, 0.0f, t), smooth(0.7f, 1.0f, t));
+                    float phase = t * length * 85 + 1.6f * std::sin(a * 2 + float(seed)) + 0.7f * std::sin(a * 5 + float(seed) * 1.7f);
+                    fold = (0.004f + 0.006f * nearJoint) * std::sin(phase) + 0.0025f * std::sin(a * 7 + t * 9 + float(seed));
+                    if (part.colour.x == jacket.x && t > 0.85f && part.child < 0) fold += 0.004f;
+                }
+                float fx = rx + fold, fz = rz + fold;
+                Vec3 out = side * (std::cos(a) * fx) + depth * (std::sin(a) * fz);
                 Vec3 n = side * (std::cos(a) / rx) + depth * (std::sin(a) / rz);
-                addVertex(centre + out, n, part.colour, part.roughness, joints, weights);
+                Vec3 tangent = side * -std::sin(a) + depth * std::cos(a);
+                Vec2 uv{a / (2 * numen::kPi) * girth * uvScale, (t * length + push) * uvScale};
+                addVertex(centre + out, n, part.colour, part.roughness, joints, weights, uv, tangent);
             }
         }
-        for (int r = 0; r < rings; ++r)
+        for (int r = 0; r < total; ++r)
             for (int k = 0; k < sides; ++k) {
                 std::uint32_t i = first + std::uint32_t(r * (sides + 1) + k), w = sides + 1;
                 indices_.insert(indices_.end(), {i, i + w, i + 1, i + 1, i + w, i + w + 1});
             }
-        for (int end = 0; end < 2; ++end) {
-            float t = float(end);
-            Vec3 centre = part.a + axis * t;
-            std::array<int, 3> joints{part.joint, 0, 0};
-            std::uint32_t hub = addVertex(centre, along * (end == 0 ? -1.0f : 1.0f), part.colour, part.roughness, joints, {1, 0, 0});
-            std::uint32_t ring = first + std::uint32_t((end == 0 ? 0 : rings) * (sides + 1));
+        std::size_t last = skin_.size();
+        std::vector<Vec3> sum(last - first, Vec3{});
+        for (int r = 0; r < total; ++r)
             for (int k = 0; k < sides; ++k) {
-                if (end == 0) indices_.insert(indices_.end(), {hub, ring + std::uint32_t(k), ring + std::uint32_t(k) + 1});
-                else indices_.insert(indices_.end(), {hub, ring + std::uint32_t(k) + 1, ring + std::uint32_t(k)});
+                std::uint32_t i = std::uint32_t(r * (sides + 1) + k), w = sides + 1;
+                std::uint32_t tri[2][3] = {{i, i + w, i + 1}, {i + 1, i + w, i + w + 1}};
+                for (auto &q : tri) {
+                    Vec3 p0 = skin_[first + q[0]].position, p1 = skin_[first + q[1]].position, p2 = skin_[first + q[2]].position;
+                    Vec3 face = cross(p1 - p0, p2 - p0);
+                    for (std::uint32_t v : q) sum[v] += face;
+                }
+            }
+        for (int r = 0; r <= total; ++r) {
+            for (int k = 0; k <= sides; ++k) {
+                std::size_t i = std::size_t(r * (sides + 1) + k);
+                std::size_t twin = std::size_t(r * (sides + 1) + (k == sides ? 0 : k == 0 ? sides : k));
+                Vec3 n = sum[i] + (k == 0 || k == sides ? sum[twin] : Vec3{});
+                float l = numen::length(n);
+                if (l > 1e-9f) {
+                    Vec3 g = n / l;
+                    if (dot(g, skin_[first + i].normal) < 0) g = g * -1.0f;
+                    skin_[first + i].normal = g;
+                }
             }
         }
     }
-    const int segments = 18, bands = 12;
+    const int segments = 32, bands = 22;
     for (const Blob &blob : blobs) {
         std::uint32_t first = std::uint32_t(skin_.size());
+        bool fabric = cloth(blob.colour);
+        float uvScale = fabric ? 1.0f : 0.05f;
+        float mean = (blob.radii.x + blob.radii.y + blob.radii.z) / 3;
         for (int b = 0; b <= bands; ++b) {
             float phi = numen::kPi * float(b) / float(bands);
             for (int s = 0; s <= segments; ++s) {
@@ -311,7 +373,9 @@ void Hiker::buildSkin() {
                     if (blob.split > 0 && blob.split < 1e8f) w = 0.6f * smooth(blob.split - 0.04f, blob.split + 0.08f, p.z);
                     else if (blob.split < 0) w = 0.3f * smooth(1.35f, 1.1f, p.y);
                 }
-                addVertex(p, n, blob.colour, blob.roughness, joints, {1 - w, w, 0});
+                Vec3 tangent{-std::sin(theta), 0, std::cos(theta)};
+                Vec2 uv{theta * mean * uvScale, phi * mean * uvScale};
+                addVertex(p, n, blob.colour, blob.roughness, joints, {1 - w, w, 0}, uv, tangent);
             }
         }
         for (int b = 0; b < bands; ++b)
@@ -407,22 +471,29 @@ void Hiker::skin(const numen::Transform &place) {
     std::vector<numen::Mat4> palette(world_.size());
     for (std::size_t j = 0; j < world_.size(); ++j) palette[j] = world_[j].matrix() * skeleton_.joints[j].inverseBind;
     mesh_.vertices.clear();
+    mesh_.surface.clear();
     mesh_.vertices.reserve(skin_.size() * numen::render::kVertexFloats);
     mesh_.bounds = numen::Bounds3{};
     for (const Skin &s : skin_) {
-        Vec3 p{}, n{};
+        Vec3 p{}, n{}, g{};
         for (int k = 0; k < 3; ++k) {
             float w = s.weights[std::size_t(k)];
             if (w <= 0) continue;
             const numen::Mat4 &m = palette[std::size_t(s.joints[std::size_t(k)])];
             p += m.transformPoint(s.position) * w;
             n += m.transformDirection(s.normal) * w;
+            g += m.transformDirection(s.tangent) * w;
         }
         numen::render::Vertex v;
         v.position = p;
         v.normal = normalize(n);
         v.albedo = s.albedo;
         v.roughness = s.roughness;
+        v.uv = s.uv;
+        Vec3 t = g - v.normal * dot(g, v.normal);
+        float tl = numen::length(t);
+        t = tl > 1e-6f ? t / tl : Vec3{1, 0, 0};
+        v.tangent = numen::Vec4{t.x, t.y, t.z, 1};
         mesh_.add(v);
     }
 }

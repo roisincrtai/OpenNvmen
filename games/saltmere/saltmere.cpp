@@ -542,6 +542,9 @@ struct Game::State {
 Game::Game() : state_(std::make_shared<State>()) {}
 
 std::vector<numen::render::MeshData> Game::terrain() const { return terrainMeshes(state_->island); }
+std::vector<numen::render::MeshData> Game::ground(int layer) const { return groundMeshes(state_->island, layer); }
+numen::render::MeshData Game::grass(int part, int parts) const { return grassMesh(state_->island, part, parts); }
+numen::render::MeshData Game::pebbles() const { return pebbleMesh(state_->island); }
 numen::render::MeshData Game::seabed() const { return seabedMesh(state_->island); }
 numen::render::MeshData Game::boulders() const { return boulderMesh(state_->island); }
 numen::render::MeshData Game::stacks() const { return stackMesh(state_->island); }
