@@ -5,7 +5,7 @@ import NumenHost
 struct GalaxyLook {
     var discLevel: Float = 0.5
     var lumCap: Float = 2
-    var spotCut: Float = 10
+    var spotCut: Float = 6
     var giantCut: Float = 28
     var spotSigma: Float = 0.8
     var knotFlux: Float = 400

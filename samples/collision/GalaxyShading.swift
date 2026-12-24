@@ -484,7 +484,7 @@ enum GalaxyShading {
         float index = lum * dot(s2.xyz, float3(0.2126, 0.7152, 0.0722));
         bool spot = (pop == 2 && index > pass.w) || (pop < 2 && lum > q2.y);
         float away = max(length(p - F.eye.xyz), 0.05);
-        float flux = q.x / (away * away);
+        float flux = q.x * smoothstep(1.5, 4.0, away) / (away * away);
         float worldPixel = away * 2.0 * F.forward.w * F.viewport.w;
         float sigma = 1.0;
         float3 rgb = float3(0.0, 0.0, 0.0);
@@ -731,7 +731,7 @@ enum GalaxyShading {
 
     fragment float4 gx_pack_fragment(GxScreenOut in [[stage_in]], texture2d<float> light [[texture(7)]], texture2d<float> count [[texture(8)]]) {
         uint2 at = uint2(in.clip.xy);
-        return float4(light.read(at).xyz, count.read(at).x * (1.0 / 256.0));
+        return min(float4(light.read(at).xyz, count.read(at).x * (1.0 / 256.0)), float4(30000.0, 30000.0, 30000.0, 30000.0));
     }
 
     fragment float4 gx_down_fragment(GxScreenOut in [[stage_in]], texture2d<float> source [[texture(7)]]) {
@@ -841,7 +841,7 @@ enum GalaxyShading {
     }
     void gx_pack_fragment() {
         ivec2 at = ivec2(gl_FragCoord.xy);
-        result = vec4(texelFetch(featureTexture0, at, 0).xyz, texelFetch(featureTexture1, at, 0).x * (1.0 / 256.0));
+        result = min(vec4(texelFetch(featureTexture0, at, 0).xyz, texelFetch(featureTexture1, at, 0).x * (1.0 / 256.0)), vec4(30000.0));
     }
     void gx_down_fragment() {
         ivec2 at = ivec2(gl_FragCoord.xy) * 2;
