@@ -2,6 +2,7 @@
 
 #include "audio/binaural.hpp"
 #include "audio/dsp.hpp"
+#include "audio/generator.hpp"
 #include "audio/queue.hpp"
 #include "audio/sound.hpp"
 #include "audio/spatial.hpp"
@@ -130,6 +131,7 @@ public:
     Mixer &operator=(const Mixer &) = delete;
 
     VoiceId play(const std::shared_ptr<const Sound> &sound, const PlayOptions &options = {});
+    VoiceId play(const std::shared_ptr<Generator> &generator, const PlayOptions &options = {});
     void stop(VoiceId voice, float fade = 0.0f, Time at = 0);
     void stopAll(float fade = 0.0f, Time at = 0);
     void setVolume(VoiceId voice, float volume, Time at = 0);
@@ -182,6 +184,7 @@ private:
         VoiceId voice = 0;
         Bus bus = Bus::Master;
         const Sound *sound = nullptr;
+        Generator *generator = nullptr;
         MusicStream *stream = nullptr;
         PlayOptions options;
         Listener listener;
@@ -233,6 +236,7 @@ private:
         Placement placement;
         std::int64_t stopAfter = 0;
         float stopStep = 0;
+        Generator *generator = nullptr;
     };
     struct Published {
         std::atomic<float> delay{0}, distance{0}, spread{0}, gainLeft{0}, gainRight{0}, levelLeft{0}, levelRight{0}, cutoff{0}, x{0}, y{0}, z{0};
@@ -287,6 +291,9 @@ private:
     Queue<Reply> replies_;
     mutable std::mutex sending_;
     std::vector<std::shared_ptr<const Sound>> sounds_;
+    std::shared_ptr<const Sound> carrier_;
+    std::vector<std::pair<VoiceId, std::shared_ptr<Generator>>> generators_;
+    std::vector<float> generated_;
     std::vector<std::shared_ptr<const Sound>> forgotten_;
     std::vector<Command> overflow_;
     std::vector<std::shared_ptr<MusicStream>> streams_;

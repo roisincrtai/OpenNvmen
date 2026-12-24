@@ -259,6 +259,31 @@ std::uint32_t Engine::emit(const std::string &name, const std::string &bus, floa
     return s.mixer->play(found->second, options);
 }
 
+std::uint32_t Engine::generate(std::shared_ptr<Generator> source, const std::string &bus, float volume, float x, float y, float z, float near,
+                               float far) {
+    State &s = *state_;
+    const auto target = busNamed(bus.empty() ? "effects" : bus);
+    if (!s.mixer || !source || !target) return 0;
+    PlayOptions options;
+    options.bus = *target;
+    options.volume = volume;
+    options.emitter.enabled = true;
+    options.emitter.position = {x, y, z};
+    options.emitter.minDistance = std::max(near, 0.001f);
+    options.emitter.maxDistance = std::max(far, options.emitter.minDistance * 1.01f);
+    return s.mixer->play(source, options);
+}
+
+std::uint32_t Engine::generate(std::shared_ptr<Generator> source, const std::string &bus, float volume) {
+    State &s = *state_;
+    const auto target = busNamed(bus.empty() ? "effects" : bus);
+    if (!s.mixer || !source || !target) return 0;
+    PlayOptions options;
+    options.bus = *target;
+    options.volume = volume;
+    return s.mixer->play(source, options);
+}
+
 void Engine::stop(std::uint32_t voice, float fade) {
     if (state_->mixer && voice != 0) state_->mixer->stop(voice, std::max(fade, 0.0f));
 }

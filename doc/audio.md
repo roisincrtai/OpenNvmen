@@ -143,6 +143,10 @@ space.update(dt);
 
 `thunder(path, listener, seed, rate)` builds thunder from a bolt's channel as heard from one place, after Few's model: the channel is made tortuous at 3 m steps, each step sends an N-shaped pulse that arrives `(r - nearest) / c` after the first, louder when the step is seen side-on and wider the further it travels; steps within 300 m of the nearest point add the crack, and the energy arriving in each 5 ms shapes a low rumble. So a near strike cracks and a far one rumbles, a long bolt rolls for as long as its far end takes to be heard, and every strike sounds different. `rollOf` gives the direction the sound arrives from at each moment: the thunder starts from the bolt's nearest point and moves along the bolt as sound from further parts arrives.
 
+### Generators
+
+A `Generator` (`audio/generator.hpp`) makes sound live: the mixer calls its `render(mono, frames, sampleRate)` on the audio thread for each block it plays, so an engine, a fire or a wind can follow the game second by second. The game changes its parameters through atomics of its own. `Mixer::play(generator, options)` and `Engine::generate(generator, bus, volume, x, y, z, near, far)` return an ordinary voice: volume, moving, occlusion, attachment, delay, binaural rendering and stop all work as for a stored sound; pitch is the generator's own business. The mixer holds the generator until its voice has ended.
+
 ### Engine and Swift
 
 The engine drives a `Space` in `update()`. Game code makes targets and poses them, or lets `SoundSpace` (in `NumenSound`) pose them from meshes and closures:

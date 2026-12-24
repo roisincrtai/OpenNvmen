@@ -1,5 +1,6 @@
 #pragma once
 
+#include "generator.hpp"
 #include "synth.hpp"
 
 #include <cstdint>
@@ -32,6 +33,9 @@ public:
     bool store(const std::string &name, const std::vector<float> &samples, int maxVoices);
     std::uint32_t loop(const std::string &name, const std::string &bus, float volume, float fadeIn);
     std::uint32_t emit(const std::string &name, const std::string &bus, float volume, float x, float y, float z, bool loop, float near, float far);
+    std::uint32_t generate(std::shared_ptr<Generator> source, const std::string &bus, float volume, float x, float y, float z, float near,
+                           float far);
+    std::uint32_t generate(std::shared_ptr<Generator> source, const std::string &bus, float volume);
     void stop(std::uint32_t voice, float fade);
     void setVolume(std::uint32_t voice, float volume);
     void setPitch(std::uint32_t voice, float pitch);

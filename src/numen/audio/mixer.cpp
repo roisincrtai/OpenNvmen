@@ -50,6 +50,17 @@ Mixer::Mixer(const MixerSettings &settings)
     for (std::size_t i = 0; i < voices_.size(); ++i) published_[i].store(0);
     const auto block = static_cast<std::size_t>(settings_.blockSize);
     for (auto &b : busBuffers_) b.assign(block, 0.0f);
+    generated_.assign(block, 0.0f);
+    {
+        std::vector<float> silence(block, 0.0f);
+        auto carrier = makeSound(settings_.sampleRate, 1, silence);
+        if (carrier) {
+            carrier->name = "generator";
+            carrier->loopStart = 0;
+            carrier->maxVoices = 0;
+        }
+        carrier_ = carrier;
+    }
     for (auto *group : {&sendBuffer_, &wetBuffer_, &deckBuffer_})
         for (auto &b : *group) b.assign(block, 0.0f);
     for (auto &bus : buses_) bus.compressor.configure({}, settings_.sampleRate);
@@ -92,6 +103,24 @@ VoiceId Mixer::play(const std::shared_ptr<const Sound> &sound, const PlayOptions
     c.sound = sound.get();
     c.bus = options.bus;
     c.options = options;
+    send(c);
+    return c.voice;
+}
+
+VoiceId Mixer::play(const std::shared_ptr<Generator> &generator, const PlayOptions &options) {
+    if (!generator || !carrier_) return 0;
+    std::lock_guard lock(sending_);
+    Command c;
+    c.kind = Kind::Play;
+    c.at = options.at;
+    c.voice = nextVoice_++;
+    c.sound = carrier_.get();
+    c.generator = generator.get();
+    c.bus = options.bus;
+    c.options = options;
+    c.options.loop = true;
+    c.options.offset = 0;
+    generators_.emplace_back(c.voice, generator);
     send(c);
     return c.voice;
 }
@@ -249,6 +278,7 @@ void Mixer::forget(const std::shared_ptr<const Sound> &sound) {
 void Mixer::update() {
     std::lock_guard lock(sending_);
     flush();
+    std::erase_if(generators_, [&](const auto &g) { return !playing(g.first); });
     Reply reply;
     while (replies_.pop(reply)) {
         if (reply.kind == ReplyKind::Forgotten) {
@@ -385,6 +415,7 @@ void Mixer::startVoice(const Command &c) {
     v.id = c.voice;
     v.state = VoiceState::Playing;
     v.sound = c.sound;
+    v.generator = c.generator;
     v.bus = o.bus == Bus::Master ? Bus::Effects : o.bus;
     const std::int64_t start = std::clamp<std::int64_t>(o.offset, 0, std::max<std::int64_t>(c.sound->frames() - 1, 0));
     v.position = static_cast<std::uint64_t>(start) << 32;
@@ -594,6 +625,11 @@ void Mixer::renderVoice(Voice &v, int count) {
         for (auto &f : v.lowpass) f.reset();
     }
     const bool filtered = v.cutoff > 0.0f;
+    if (v.generator) {
+        std::fill(generated_.begin(), generated_.begin() + count, 0.0f);
+        v.generator->render(generated_.data(), count, settings_.sampleRate);
+        pitch = 1.0f;
+    }
     const auto step = static_cast<std::uint64_t>(std::llround(static_cast<double>(pitch) * s.sampleRate / settings_.sampleRate * kOne));
     const std::int64_t end = v.loop ? s.loopEndFrame() : s.frames();
     const std::int64_t loopStart = std::clamp<std::int64_t>(s.loopStart, 0, std::max<std::int64_t>(end - 1, 0));
@@ -629,6 +665,7 @@ void Mixer::renderVoice(Voice &v, int count) {
                        : a;
         }
         if (spatial && stereo) a = c = 0.5f * (a + c);
+        if (v.generator) a = c = generated_[static_cast<std::size_t>(i)];
         if (filtered) {
             a = v.lowpass[0].process(a);
             c = stereo && !spatial ? v.lowpass[1].process(c) : a;
@@ -773,7 +810,11 @@ void Mixer::renderSpatial(Voice &v, int count) {
             v.tapRight[t] = gain * r.gain * pan.right;
         }
     }
-    const float pitch = v.pitch * (lined ? 1.0f : p.pitch);
+    if (v.generator) {
+        std::fill(generated_.begin(), generated_.begin() + count, 0.0f);
+        v.generator->render(generated_.data(), count, settings_.sampleRate);
+    }
+    const float pitch = v.generator ? 1.0f : v.pitch * (lined ? 1.0f : p.pitch);
     const auto step = static_cast<std::uint64_t>(std::llround(static_cast<double>(pitch) * s.sampleRate / settings_.sampleRate * kOne));
     const std::int64_t end = v.loop ? s.loopEndFrame() : s.frames();
     const std::int64_t loopStart = std::clamp<std::int64_t>(s.loopStart, 0, std::max<std::int64_t>(end - 1, 0));
@@ -824,6 +865,7 @@ void Mixer::renderSpatial(Voice &v, int count) {
                         a = 0.5f * (a + cubic(fetch(planeRight, index - 1), fetch(planeRight, index), fetch(planeRight, index + 1),
                                               fetch(planeRight, index + 2), f));
                 }
+                if (v.generator) a = generated_[static_cast<std::size_t>(i)];
                 v.position += step;
                 if (static_cast<std::int64_t>(v.position >> 32) >= end) {
                     if (v.loop && loopLength > 0) {

@@ -458,7 +458,51 @@ void thunders() {
 
 }
 
+class Tone : public Generator {
+public:
+    explicit Tone(float frequency) : frequency_(frequency) {}
+    void render(float *mono, int frames, int sampleRate) override {
+        for (int i = 0; i < frames; ++i) {
+            mono[i] = 0.5f * std::sin(phase_);
+            phase_ += 2.0f * kPi * frequency_ / static_cast<float>(sampleRate);
+            if (phase_ > 2.0f * kPi) phase_ -= 2.0f * kPi;
+        }
+        pulled_ += frames;
+    }
+    long pulled() const { return pulled_; }
+
+private:
+    float frequency_;
+    float phase_ = 0;
+    long pulled_ = 0;
+};
+
+void generators() {
+    Mixer mixer(settings());
+    auto tone = std::make_shared<Tone>(440);
+    PlayOptions o;
+    o.pan = 0;
+    const VoiceId voice = mixer.play(tone, o);
+    const std::vector<float> out = render(mixer, kRate);
+    check(voice != 0 && mixer.playing(voice), "a generator plays as a voice");
+    check(std::abs(crossings(out, 0, kRate) - 880) <= 2, "a generator's own signal is heard: " + std::to_string(crossings(out, 0, kRate)));
+    check(tone->pulled() == kRate, "the mixer pulls exactly the frames it plays from a generator: " + std::to_string(tone->pulled()));
+    check(std::fabs(energy(out, 0, 0, kRate) / kRate - 0.125 * 0.5) < 0.002, "a generator in the middle is panned at equal power");
+    mixer.stop(voice);
+    render(mixer, 960);
+    mixer.update();
+    check(!mixer.playing(voice) && tone.use_count() == 1, "a stopped generator is let go");
+    Mixer far(settings());
+    auto distant = std::make_shared<Tone>(300);
+    PlayOptions p;
+    p.emitter = plain({0, 0, -kSpeedOfSound * 0.1f});
+    far.play(distant, p);
+    const std::vector<float> heard = render(far, kRate / 2);
+    check(std::abs(first(heard, 0, 1e-4f) - kRate / 10) <= 30, "a generator far away is heard after the time sound takes: " + std::to_string(first(heard, 0, 1e-4f)));
+}
+
 int main() {
+    generators();
     delays();
     doppler();
     curves();
