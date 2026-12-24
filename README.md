@@ -1,4 +1,4 @@
-<p align="center"><b>Demo video:</b> <a href="https://youtu.be/EbJpajnu914?si=Ee2JR3I2vgwhMtOl">https://youtu.be/EbJpajnu914?si=Ee2JR3I2vgwhMtOl</a></p>
+<p align="center"><b>Demo video:</b> <a href="https://youtu.be/LwQSCOnUaLA">https://youtu.be/LwQSCOnUaLA</a></p>
 
 <p align="center"><img src="logos/01.svg" alt="Open Numen" width="200"></p>
 
@@ -8,7 +8,7 @@ Open Numen is a general-purpose, open-source engine for 2D and 3D games, written
 
 ## The demo and what it tests
 
-The video above is **Resonance** (`samples/resonance`), the first long test of the engine as a whole. The engine filmed it itself, live on an Apple M4 Mac with Metal, at 2500 x 1406 pixels, 28 to 39 frames a second. **Wear headphones**: the sound moves all around you. The whole piece runs a little over eleven minutes; the video shows the first ten.
+The video above is **Resonance** (`samples/resonance`), the first long test of the engine as a whole. The engine filmed it itself, live on an Apple M4 Mac with Metal, at 2500 x 1406 pixels, 22 to 48 frames a second from minute to minute. **Wear headphones**: the sound moves all around you. The video shows the whole piece, from the opening to its last note, in eleven and a half minutes.
 
 You stand in a ruined, flooded Roman temple among eight giant drums, and leave it fourteen times for the world outside. No picture, model or sound is loaded from a file, apart from the logo and the system's own lettering: everything is computed.
 
