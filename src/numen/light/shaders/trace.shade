@@ -11,26 +11,48 @@ FN bool boxHit(float4 lo, float4 hi, float3 o, float3 inv, float tMax, OUT(float
     float lowest = max(max(min(t0.x, t1.x), min(t0.y, t1.y)), max(min(t0.z, t1.z), 0.0f));
     float highest = min(min(max(t0.x, t1.x), max(t0.y, t1.y)), min(max(t0.z, t1.z), tMax));
     entry = lowest;
-    return lowest <= highest;
+    return lowest <= highest * 1.0000004f;
+}
+
+FN float3 rayFrame(float3 v, int axis) { return axis == 0 ? float3(v.y, v.z, v.x) : (axis == 1 ? float3(v.z, v.x, v.y) : v); }
+
+FN float edgeValue(float ax, float ay, float bx, float by) {
+    float p = ax * by;
+    float q = ay * bx;
+    float e = p - q;
+    return abs(e) <= 2.4e-7f * (abs(p) + abs(q)) ? 0.0f : e;
 }
 
 FN bool triangleHit(float3 o, float3 d, float3 a, float3 b, float3 c, float tMax, OUT(float) t, OUT(float) u, OUT(float) v) {
-    float3 e1 = b - a;
-    float3 e2 = c - a;
-    float3 p = cross(d, e2);
-    float det = dot(e1, p);
     t = 0.0f;
     u = 0.0f;
     v = 0.0f;
-    if (abs(det) < 1.0e-14f) return false;
+    float3 m = abs(d);
+    int axis = m.x >= m.y ? (m.x >= m.z ? 0 : 2) : (m.y >= m.z ? 1 : 2);
+    float3 dd = rayFrame(d, axis);
+    if (dd.z == 0.0f) return false;
+    float sx = dd.x / dd.z;
+    float sy = dd.y / dd.z;
+    float sz = 1.0f / dd.z;
+    float3 pa = rayFrame(a - o, axis);
+    float3 pb = rayFrame(b - o, axis);
+    float3 pc = rayFrame(c - o, axis);
+    float ax = pa.x - sx * pa.z;
+    float ay = pa.y - sy * pa.z;
+    float bx = pb.x - sx * pb.z;
+    float by = pb.y - sy * pb.z;
+    float cx = pc.x - sx * pc.z;
+    float cy = pc.y - sy * pc.z;
+    float eu = edgeValue(cx, cy, bx, by);
+    float ev = edgeValue(ax, ay, cx, cy);
+    float ew = edgeValue(bx, by, ax, ay);
+    if ((eu < 0.0f || ev < 0.0f || ew < 0.0f) && (eu > 0.0f || ev > 0.0f || ew > 0.0f)) return false;
+    float det = eu + ev + ew;
+    if (det == 0.0f) return false;
     float inv = 1.0f / det;
-    float3 q = o - a;
-    u = dot(q, p) * inv;
-    if (u < 0.0f || u > 1.0f) return false;
-    float3 r = cross(q, e1);
-    v = dot(d, r) * inv;
-    if (v < 0.0f || u + v > 1.0f) return false;
-    t = dot(e2, r) * inv;
+    t = (eu * pa.z + ev * pb.z + ew * pc.z) * sz * inv;
+    u = ev * inv;
+    v = ew * inv;
     return t > 0.0f && t < tMax;
 }
 

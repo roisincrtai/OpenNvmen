@@ -2,8 +2,10 @@
 #include "light/mirror.hpp"
 #include "light/processor.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstdio>
+#include <map>
 
 using namespace numen;
 using namespace numen::light;
@@ -169,6 +171,86 @@ void reflections() {
     check(w.reflection.x > 2 * w.reflection.y, "a polished floor facing a red wall reflects red");
 }
 
+Mesh closedBall(int n, float radius) {
+    Mesh m;
+    std::map<std::array<int, 3>, std::uint32_t> index;
+    auto vertex = [&](int x, int y, int z) {
+        std::array<int, 3> key{x, y, z};
+        auto found = index.find(key);
+        if (found != index.end()) return found->second;
+        Vec3 d = normalize(Vec3{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)});
+        std::uint32_t h = static_cast<std::uint32_t>((x + 17) * 73856093) ^ static_cast<std::uint32_t>((y + 31) * 19349663) ^ static_cast<std::uint32_t>((z + 47) * 83492791);
+        float r = radius * (0.85f + 0.3f * static_cast<float>(h % 1000u) / 1000.0f);
+        auto at = static_cast<std::uint32_t>(m.positions.size());
+        m.positions.push_back(d * r);
+        m.normals.push_back(d);
+        index[key] = at;
+        return at;
+    };
+    for (int sx : {-1, 1})
+        for (int sy : {-1, 1})
+            for (int sz : {-1, 1})
+                for (int a = 0; a < n; ++a)
+                    for (int b = 0; a + b < n; ++b) {
+                        auto p = [&](int i, int j) { return vertex(sx * i, sy * j, sz * (n - i - j)); };
+                        m.indices.insert(m.indices.end(), {p(a, b), p(a + 1, b), p(a, b + 1)});
+                        m.materials.push_back(0);
+                        if (a + b + 2 <= n) {
+                            m.indices.insert(m.indices.end(), {p(a + 1, b), p(a + 1, b + 1), p(a, b + 1)});
+                            m.materials.push_back(0);
+                        }
+                    }
+    return m;
+}
+
+void edges() {
+    World world;
+    world.addMaterial(Material{});
+    Mesh ball = closedBall(7, 2);
+    int shell = world.addMesh(ball);
+    Mat4 placed[2] = {Mat4::translation({3, 1, -2}), Mat4::translation({-4, 2, 5}) * Mat4::rotation(Quat::axisAngle(normalize(Vec3{1, 2, 3}), 0.7f))};
+    for (const Mat4 &t : placed) world.addInstance(shell, t);
+    Mesh floor = gridMesh({-10, 0, -10}, {20, 0, 0}, {0, 0, 20}, 16, 16, 0);
+    world.addInstance(world.addMesh(floor), Mat4::translation({0, -5, 0}));
+    world.commit();
+    const Packed &p = world.packed();
+    int rays = 0;
+    int missed = 0;
+    auto fire = [&](Vec3 origin, Vec3 target) {
+        Vec3 d = target - origin;
+        if (length(d) < 1e-4f) return;
+        ++rays;
+        if (!closestHit(p, Ray{origin, normalize(d)}).hit()) ++missed;
+    };
+    const Vec3 inside[3] = {{0, 0, 0}, {0.4f, -0.3f, 0.2f}, {-0.5f, 0.25f, -0.35f}};
+    for (const Mat4 &t : placed)
+        for (const Vec3 &from : inside) {
+            Vec3 origin = t.transformPoint(from);
+            for (const Vec3 &corner : ball.positions) fire(origin, t.transformPoint(corner));
+            for (std::size_t k = 0; k < ball.triangles(); ++k)
+                for (int e = 0; e < 3; ++e) {
+                    Vec3 a = ball.positions[ball.indices[3 * k + e]];
+                    Vec3 b = ball.positions[ball.indices[3 * k + (e + 1) % 3]];
+                    for (float f : {0.5f, 0.25f, 0.8f}) fire(origin, t.transformPoint(a + (b - a) * f));
+                }
+        }
+    int shellRays = rays;
+    int shellMissed = missed;
+    for (int j = 1; j < 16; ++j)
+        for (int i = 1; i < 16; ++i) {
+            Vec3 corner{-10 + 1.25f * static_cast<float>(i), -5, -10 + 1.25f * static_cast<float>(j)};
+            fire(corner + Vec3{0, 6, 0}, corner);
+            fire(corner + Vec3{0.3f, 4, -0.7f}, corner);
+            fire(corner + Vec3{-2.5f, 3, 1.25f}, corner + Vec3{0.625f, 0, 0});
+            fire(corner + Vec3{0, 5, 0}, corner + Vec3{0, 0, 0.625f});
+            fire(corner + Vec3{1.1f, 2, 1.7f}, corner + Vec3{0.625f, 0, 0.625f});
+        }
+    std::printf("  rays from inside closed shells through shared edges and corners %d, missed %d; rays onto floor edges and corners %d, missed %d\n", shellRays,
+                shellMissed, rays - shellRays, missed - shellMissed);
+    check(shellMissed == 0, "a ray from inside a closed mesh through a shared edge or corner always hits");
+    check(missed == shellMissed, "a ray onto a shared edge or corner of a floor always hits");
+}
+
 void mirror() {
     Mirror m;
     render::Camera camera;
@@ -232,6 +314,7 @@ int main() {
     occlusion();
     bleeding();
     reflections();
+    edges();
     mirror();
     return numen::testing::finish("numen.light.tracing");
 }
