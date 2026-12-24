@@ -428,22 +428,32 @@ func sceneTraceTests(_ backends: [Backend], _ scene: String, _ seconds: Double, 
         } else {
             check(lit < 0.1, "\(backend.name) resolves the \(scene) view the processor finds out of the sun without letting sunlight in")
         }
-        var timed = showWorld(scene, 640, 360, seconds)
-        timed.settings.shadows = true
-        timed.settings.occlusion = true
-        timed.settings.indirect = true
-        timed.settings.reflections = true
-        timed.commit()
-        var best = Double.infinity
-        for frame in 0..<10 {
-            if frame > 0 {
-                timed.advance()
-                timed.commit()
+        for sceneSettings in [false, true] {
+            let low = sceneSettings && opengl ? (320, 180) : (640, 360)
+            var timed = showWorld(scene, low.0, low.1, seconds)
+            timed.settings.shadows = true
+            timed.settings.occlusion = true
+            timed.settings.indirect = true
+            timed.settings.reflections = true
+            if sceneSettings {
+                timed.settings.probeInterval = opengl ? 8 : 4
+                timed.settings.indirectEvery = opengl ? 4 : 2
+                timed.settings.reflectionEvery = 2
+                timed.settings.occlusionEvery = opengl ? 4 : 2
             }
-            let ms = backend.traceScene(timed, width: 1280, height: 720)
-            if frame >= 2 { best = min(best, ms) }
+            timed.commit()
+            var best = Double.infinity
+            for frame in 0..<10 {
+                if frame > 0 {
+                    timed.advance()
+                    timed.commit()
+                }
+                let ms = backend.traceScene(timed, width: 1280, height: 720)
+                if frame >= 2 { best = min(best, ms) }
+            }
+            say(String(format: "%@ traced passes for 1280x720 (traced at %dx%d%@) on %@: %.1f ms a frame at best", scene, low.0, low.1,
+                       sceneSettings ? ", with the scene tracing settings" : ", every probe and every pixel each frame", backend.name, best))
         }
-        say(String(format: "%@ traced passes for 1280x720 (traced at 640x360) on %@: %.1f ms a frame at best", scene, backend.name, best))
     }
 }
 
