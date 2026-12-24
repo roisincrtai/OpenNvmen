@@ -757,6 +757,10 @@ int Merger::nextBlock(float *rows) {
     put(rows, 6, start + static_cast<float>(n) * s.setup.step, begin[0].velocity.x, begin[0].velocity.y, begin[0].velocity.z);
     put(rows, 7, begin[1].velocity, static_cast<float>(startStep - segment * kMergerSegment));
     std::copy(s.galaxies.begin(), s.galaxies.end(), rows + kMergerHeaderRows * 4);
+    for (int w = 0; w < 2; ++w) {
+        DiscState d = disc(w);
+        put(rows, kMergerStepDiscRow + w, d.normal, d.coherence);
+    }
     for (int i = 0; i <= n; ++i) {
         const Moment &at = s.history[static_cast<std::size_t>(i)];
         put(rows, kMergerSampleRow + 3 * i, at.cores[0].position, 0);

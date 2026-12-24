@@ -23,6 +23,7 @@ inline constexpr int kMergerCells = kMergerRings * kMergerSectors;
 inline constexpr float kMergerInner = 0.4f;
 inline constexpr float kMergerOuter = 5;
 inline constexpr int kMergerPlaneRow = kMergerSampleRow + 3 * (kMergerSegment + 1);
+inline constexpr int kMergerStepDiscRow = kMergerPlaneRow + 8;
 inline constexpr int kMergerFieldRow = kMergerPlaneRow + 11;
 inline constexpr int kMergerRows = kMergerFieldRow + 4 * kMergerCells;
 inline constexpr int kMergerDispersions = 12;
