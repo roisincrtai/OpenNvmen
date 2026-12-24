@@ -1,4 +1,4 @@
-<p align="center"><img src="doc/logo.svg" alt="Open Numen" width="560"></p>
+<p align="center"><img src="logos/01.svg" alt="Open Numen" width="200"></p>
 
 # Open Numen
 
