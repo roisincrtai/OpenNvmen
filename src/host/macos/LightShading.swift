@@ -181,6 +181,7 @@ enum LightShading {
         float sa = sin(angle);
         float2 shift = float2(0.37, 0.61) * level;
         float halfScale = scale / 3.0;
+        p += float3(noised(p.xz * scale * 0.13 + shift).yz, 0.0).xzy * (0.2 / scale);
         if (w.x >= 0.02) {
             sum = layerTap(D_PASS sum, layerTurn(p.zy, ca, sa) * scale + shift, layerTurn(dpx.zy, ca, sa) * halfScale, layerTurn(dpy.zy, ca, sa) * halfScale, tile, 0, n, ca, sa, weight * w.x MAPS_PASS);
         }

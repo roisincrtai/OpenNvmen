@@ -512,18 +512,20 @@ final class MetalScenery {
         return (vertices, indices)
     }
 
-    private func drawMeshes(_ scene: Scene, _ encoder: MTLRenderCommandEncoder, _ pass: Scene.Pass, width: Int, height: Int) {
+    private func drawMeshes(_ scene: Scene, _ encoder: MTLRenderCommandEncoder, _ pass: Scene.Pass, within clip: [Float]?, width: Int, height: Int) {
         for item in scene.drawn(pass, width: width, height: height) {
             guard let found = buffers(for: item) else { continue }
-            let copies = instanceWork?.bind(item, eye: scene.view.position, encoder) ?? 1
-            guard copies > 0 else { continue }
+            let runs = instanceWork?.bind(item, eye: scene.view.position, within: clip, depth: true, encoder) ?? [0..<1]
+            guard !runs.isEmpty else { continue }
             var draw = scene.drawConstants(item)
             encoder.setVertexBuffer(found.vertices, offset: 0, index: 0)
             encoder.setVertexBytes(&draw, length: draw.count * 4, index: 2)
             encoder.setFragmentBytes(&draw, length: draw.count * 4, index: 2)
             lighting?.bindMaterial(item, encoder)
-            encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32,
-                                          indexBuffer: found.indices, indexBufferOffset: 0, instanceCount: copies)
+            for run in runs {
+                encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32, indexBuffer: found.indices, indexBufferOffset: 0,
+                                              instanceCount: run.count, baseVertex: 0, baseInstance: run.lowerBound)
+            }
         }
     }
 
@@ -550,13 +552,15 @@ final class MetalScenery {
         encoder.setDepthStencilState(depthOn)
         for item in scene.drawn(.main, width: width, height: height) where !item.blended {
             guard let found = buffers(for: item) else { continue }
-            let copies = instanceWork?.bind(item, eye: scene.view.position, encoder) ?? 1
-            guard copies > 0 else { continue }
+            let runs = instanceWork?.bind(item, eye: scene.view.position, within: caster, depth: true, encoder) ?? [0..<1]
+            guard !runs.isEmpty else { continue }
             var draw = scene.drawConstants(item)
             encoder.setVertexBuffer(found.vertices, offset: 0, index: 0)
             encoder.setVertexBytes(&draw, length: draw.count * 4, index: 2)
-            encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32,
-                                          indexBuffer: found.indices, indexBufferOffset: 0, instanceCount: copies)
+            for run in runs {
+                encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32, indexBuffer: found.indices, indexBufferOffset: 0,
+                                              instanceCount: run.count, baseVertex: 0, baseInstance: run.lowerBound)
+            }
         }
         encoder.endEncoding()
         var view = sceneLighting.temporalView + [Float(w), Float(h), 1 / Float(w), 1 / Float(h)]
@@ -698,7 +702,7 @@ final class MetalScenery {
                 bindFrame(&frame, encoder)
                 encoder.setRenderPipelineState(shadow)
                 encoder.setDepthStencilState(depthOn)
-                drawMeshes(scene, encoder, .shadow, width: width, height: height)
+                drawMeshes(scene, encoder, .shadow, within: nil, width: width, height: height)
                 encoder.endEncoding()
             }
             lightMap = map
@@ -721,7 +725,7 @@ final class MetalScenery {
                 encoder.setFragmentTexture(lightMap, index: 2)
                 encoder.setRenderPipelineState(meshReflected)
                 encoder.setDepthStencilState(depthOn)
-                drawMeshes(scene, encoder, .reflection, width: width, height: height)
+                drawMeshes(scene, encoder, .reflection, within: Array(reflected[0..<16]), width: width, height: height)
                 encoder.setRenderPipelineState(skyReflected)
                 encoder.setDepthStencilState(depthFar)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -759,7 +763,7 @@ final class MetalScenery {
             encoder.setFragmentTexture(lightMap, index: 2)
             encoder.setRenderPipelineState(mesh)
             encoder.setDepthStencilState(depthOn)
-            drawMeshes(scene, encoder, .main, width: width, height: height)
+            drawMeshes(scene, encoder, .main, within: Array(frame[0..<16]), width: width, height: height)
             spaceWork?.drawLooks(scene, encoder, &space, width: width, height: height) { self.buffers(for: $0) }
             if !spaceSky {
                 bindFrame(&frame, encoder)
@@ -803,7 +807,7 @@ final class MetalScenery {
                 encoder.setFragmentTexture(scene.reflects ? mirrored : behind, index: 0)
                 encoder.setFragmentTexture(behind, index: 1)
                 encoder.setFragmentTexture(lightMap, index: 2)
-                drawMeshes(scene, encoder, .water, width: width, height: height)
+                drawMeshes(scene, encoder, .water, within: Array(frame[0..<16]), width: width, height: height)
                 encoder.endEncoding()
             }
         }

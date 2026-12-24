@@ -250,15 +250,18 @@ final class MetalLighting {
                              buffers: (Mesh) -> (vertices: MTLBuffer, indices: MTLBuffer)?) {
         var m = matrix
         withUnsafeBytes(of: &m) { encoder.setVertexBytes($0.baseAddress!, length: 64, index: 3) }
+        let clip = withUnsafeBytes(of: &m) { Array($0.bindMemory(to: Float.self).prefix(16)) }
         for item in items {
             guard let found = buffers(item) else { continue }
-            let copies = instanceWork?.bind(item, eye: scene.view.position, encoder) ?? 1
-            guard copies > 0 else { continue }
+            let runs = instanceWork?.bind(item, eye: scene.view.position, within: clip, encoder) ?? [0..<1]
+            guard !runs.isEmpty else { continue }
             var draw = scene.drawConstants(item)
             encoder.setVertexBuffer(found.vertices, offset: 0, index: 0)
             encoder.setVertexBytes(&draw, length: draw.count * 4, index: 2)
-            encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32, indexBuffer: found.indices, indexBufferOffset: 0,
-                                          instanceCount: copies)
+            for run in runs {
+                encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32, indexBuffer: found.indices, indexBufferOffset: 0,
+                                              instanceCount: run.count, baseVertex: 0, baseInstance: run.lowerBound)
+            }
         }
     }
 

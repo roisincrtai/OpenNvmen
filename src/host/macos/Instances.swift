@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import OpenGL.GL3
+import simd
 import NumenRender
 
 public final class Instances {
@@ -15,7 +16,9 @@ public final class Instances {
     private var cells: [Int64: [Int]] = [:]
     private var centres: [Int64: SIMD3<Float>] = [:]
     private var packed: [Float] = []
+    private var boxes: [Int64: numen.Bounds3] = [:]
     private var shown: [Int64] = []
+    private var placed: [(first: Int, count: Int, box: numen.Bounds3)] = []
     private(set) var visible: [Float] = []
     private(set) var count = 0
     private(set) var revision = 0
@@ -59,6 +62,7 @@ public final class Instances {
         packed.reserveCapacity(transforms.count * Self.floats)
         cells = [:]
         centres = [:]
+        boxes = [:]
         var box = numen.Bounds3()
         let corners = (0..<8).map { c -> SIMD3<Float> in
             SIMD3(c & 1 == 0 ? local.lower.x : local.upper.x, c & 2 == 0 ? local.lower.y : local.upper.y, c & 4 == 0 ? local.lower.z : local.upper.z)
@@ -70,18 +74,22 @@ public final class Instances {
                        m[4], m[5], m[6], 0.7 + 0.6 * Self.unit(i, 2),
                        m[8], m[9], m[10], 0.82 + 0.36 * Self.unit(i, 3),
                        m[12], m[13], m[14], 0]
+            let k = key(m[12], m[14])
+            var cell = boxes[k] ?? numen.Bounds3()
             for c in corners {
                 let p = SIMD3(m[0] * c.x + m[4] * c.y + m[8] * c.z + m[12], m[1] * c.x + m[5] * c.y + m[9] * c.z + m[13],
                               m[2] * c.x + m[6] * c.y + m[10] * c.z + m[14])
                 box.include(numen.Vec3(x: p.x, y: p.y, z: p.z))
+                cell.include(numen.Vec3(x: p.x, y: p.y, z: p.z))
             }
-            let k = key(m[12], m[14])
+            boxes[k] = cell
             cells[k, default: []].append(i)
             centres[k, default: .zero] += SIMD3(m[12], m[13], m[14])
         }
         for (k, members) in cells { centres[k] = (centres[k] ?? .zero) / Float(members.count) }
         bounds = box
         shown = []
+        placed = []
         revision += 1
         visible = []
         count = 0
@@ -98,12 +106,41 @@ public final class Instances {
         guard near != shown || (visible.isEmpty && !near.isEmpty) else { return }
         shown = near
         var out: [Float] = []
+        placed = []
         for k in near {
+            placed.append((out.count / Self.floats, cells[k]?.count ?? 0, boxes[k] ?? numen.Bounds3()))
             for i in cells[k] ?? [] { out += packed[(i * Self.floats)..<((i + 1) * Self.floats)] }
         }
         visible = out
         count = out.count / Self.floats
         revision += 1
+    }
+
+    func runs(within clip: [Float]?, of mesh: Mesh, depth: Bool) -> [Range<Int>] {
+        guard let clip, clip.count >= 16 else { return count > 0 ? [0..<count] : [] }
+        var matrix = mesh.transform.matrix()
+        let m = withUnsafeBytes(of: &matrix) { Array($0.bindMemory(to: Float.self).prefix(16)) }
+        func columns(_ v: [Float]) -> simd_float4x4 {
+            simd_float4x4(SIMD4(v[0], v[1], v[2], v[3]), SIMD4(v[4], v[5], v[6], v[7]), SIMD4(v[8], v[9], v[10], v[11]), SIMD4(v[12], v[13], v[14], v[15]))
+        }
+        let t = (columns(clip) * columns(m)).transpose, w = t.columns.3
+        var planes = [w + t.columns.0, w - t.columns.0, w + t.columns.1, w - t.columns.1]
+        if depth { planes.append(w) }
+        let margin = 0.5 + abs(sway) * 4
+        var out: [Range<Int>] = []
+        for cell in placed where cell.count > 0 {
+            let low = SIMD3(cell.box.lower.x, cell.box.lower.y, cell.box.lower.z) - margin, high = SIMD3(cell.box.upper.x, cell.box.upper.y, cell.box.upper.z) + margin
+            let inside = planes.allSatisfy { p in
+                p.x * (p.x > 0 ? high.x : low.x) + p.y * (p.y > 0 ? high.y : low.y) + p.z * (p.z > 0 ? high.z : low.z) + p.w >= 0
+            }
+            guard inside else { continue }
+            if let last = out.last, cell.first - last.upperBound <= 4 {
+                out[out.count - 1] = last.lowerBound..<(cell.first + cell.count)
+            } else {
+                out.append(cell.first..<(cell.first + cell.count))
+            }
+        }
+        return out
     }
 
     func prepare(_ mesh: Mesh, eye: numen.Vec3) {
@@ -145,22 +182,23 @@ final class MetalInstances {
         empty = device.makeBuffer(length: 64, options: .storageModeShared)
     }
 
-    func bind(_ item: Mesh, eye: numen.Vec3, _ encoder: MTLRenderCommandEncoder) -> Int {
+    func bind(_ item: Mesh, eye: numen.Vec3, within clip: [Float]?, depth: Bool = false, _ encoder: MTLRenderCommandEncoder) -> [Range<Int>] {
         guard let instances = item.instances else {
             encoder.setVertexBuffer(empty, offset: 0, index: 9)
-            return 1
+            return [0..<1]
         }
         instances.prepare(item, eye: eye)
-        guard instances.count > 0 else { return 0 }
+        let runs = instances.runs(within: clip, of: item, depth: depth)
+        guard !runs.isEmpty else { return [] }
         let key = ObjectIdentifier(instances)
         if made[key]?.revision != instances.revision {
             guard let buffer = instances.visible.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }) else {
-                return 0
+                return []
             }
             made[key] = (instances.revision, buffer)
         }
         encoder.setVertexBuffer(made[key]?.buffer, offset: 0, index: 9)
-        return instances.count
+        return runs
     }
 }
 
