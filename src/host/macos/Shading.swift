@@ -811,7 +811,8 @@ enum Shading {
         float3 shading = normal;
         float rough = material.x;
         float metal = material.y;
-        float occlusion = material.w;
+        float openness = material.w;
+        float occlusion = 1.0;
         float3 emission = float3(0.0, 0.0, 0.0);
         float coat = D.coat.x;
         if (D.place.w > 0.5) {
@@ -842,7 +843,7 @@ enum Shading {
                 base = base * warmth * (1.0 + 0.35 * k * broadShade);
             }
         } else {
-            SurfaceSample s = sampleSurface(D_PASS albedo, normal, material, uv, tangent, local, localNormal MAPS_PASS);
+            SurfaceSample s = sampleSurface(D_PASS albedo, normal, float4(material.xyz, 1.0), uv, tangent, local, localNormal MAPS_PASS);
             base = s.albedo;
             shading = s.normal;
             rough = s.roughness;
@@ -851,12 +852,13 @@ enum Shading {
             emission = s.emission;
             coat *= D.coat.z > 0.5 ? s.coatMask : 1.0;
         }
+        float skyOcclusion = occlusion * min(openness, tracedShade.z);
         occlusion *= tracedShade.z;
         float3 colour;
         if (F.ibl.x > 0.5) {
-            colour = sunDirect(F_PASS p, shading, base, rough, metal, material.z) + imageAmbient(F_PASS p, shading, normal, base, rough, metal, occlusion, tracedIndirect, tracedReflection ENV_PASS);
+            colour = sunDirect(F_PASS p, shading, base, rough, metal, material.z) + imageAmbient(F_PASS p, shading, normal, base, rough, metal, occlusion, skyOcclusion, tracedIndirect, tracedReflection ENV_PASS);
         } else {
-            colour = lightSurface(F_PASS p, shading, base, rough, metal, material.z, occlusion);
+            colour = lightSurface(F_PASS p, shading, base, rough, metal, material.z, skyOcclusion);
         }
         colour += localLights(F_PASS p, shading, base, rough, metal LIGHTS_PASS) * tracedShade.y;
         if (coat > 0.0) {
@@ -874,7 +876,8 @@ enum Shading {
                 seen = skyRadiance(F_PASS r, 0.0) * F.tone.y;
             }
             float horizon = clamp(1.0 + dot(r, normal), 0.0, 1.0);
-            coatLight += seen * environmentBRDF(coatF0, coatRough, nv) * (occlusion * horizon * horizon);
+            float coatOcclusion = F.ibl.x > 0.5 ? mix(skyOcclusion, occlusion, tracedReflection.w) : skyOcclusion;
+            coatLight += seen * environmentBRDF(coatF0, coatRough, nv) * (coatOcclusion * horizon * horizon);
             colour = colour * (1.0 - fc * coat) + coatLight * coat;
         }
         colour += emission;

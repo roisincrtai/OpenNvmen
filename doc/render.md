@@ -23,6 +23,19 @@ By default the picture uses the fixed exposure `environment.tone.exposure`. With
 - **Exact frames.** A screenshot or other exact frame uses the settled value for its own picture, so tests repeat. So does the first frame after automatic exposure is turned on.
 - **Cost.** The two passes show in `gpu_passes_ms` as `exposure luma` and `exposure`. When automatic, the exposure replaces `tone.exposure` and does not multiply it.
 
+## Sky openness
+
+`Vertex::occlusion` (float 12 of the 14 vertex floats) is the vertex's baked sky openness: 1 under open sky, towards 0 deep indoors or in a pit. Terrain meshes bake it from the heightfield, and an indoor scene can bake it per vertex the same way. It scales only the light that comes from the sky:
+
+- the sky ambient (irradiance map, or the analytic sky without image lighting);
+- the environment reflection;
+- the clear coat's sky reflection.
+
+It never scales the sun or local lights. So that nothing is darkened twice:
+
+- **Contact shading.** It combines with the contact occlusion (GTAO, or traced ambient occlusion) as the smaller of the two, `min(openness, contact)`, not their product. Occlusion maps still multiply.
+- **Traced light.** Where traced indirect light replaces the irradiance map, the diffuse ignores the openness, because the trace already sees the walls. The same holds for the part of a reflection that is traced.
+
 ## Clear coat
 
 `SurfaceLook.clearCoat` (0 to 1, default 0) puts a thin clear layer over a surface, as on car paint, varnished wood or lacquer. The layer is a second, smooth dielectric lobe (f0 0.04) with roughness `clearCoatRoughness` (default 0.04). It reflects the sun through GGX, and the image light (or the sky, without image light) through the split-sum. It follows the surface's geometric normal, so a normal-mapped base keeps a smooth coat. Everything under it is dimmed by the light the coat reflects, 1 - F_coat x clearCoat. With `clearCoatMask` and an ORM map, the ORM map's alpha scales the coat. Terrain has no coat.
