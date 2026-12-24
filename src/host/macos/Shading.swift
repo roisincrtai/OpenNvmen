@@ -76,6 +76,7 @@ enum Shading {
         float4 emission;
         float4 surfaceExtra;
         float4x4 previousModel;
+        float4 coat;
     };
     """
 
@@ -812,6 +813,7 @@ enum Shading {
         float metal = material.y;
         float occlusion = material.w;
         float3 emission = float3(0.0, 0.0, 0.0);
+        float coat = D.coat.x;
         if (D.place.w > 0.5) {
             TerrainLook terrain = terrainLook(D_PASS p, normal, dist);
             float4 look = terrain.look;
@@ -847,6 +849,7 @@ enum Shading {
             metal = s.metalness;
             occlusion = s.occlusion;
             emission = s.emission;
+            coat *= D.coat.z > 0.5 ? s.coatMask : 1.0;
         }
         occlusion *= tracedShade.z;
         float3 colour;
@@ -856,6 +859,24 @@ enum Shading {
             colour = lightSurface(F_PASS p, shading, base, rough, metal, material.z, occlusion);
         }
         colour += localLights(F_PASS p, shading, base, rough, metal LIGHTS_PASS) * tracedShade.y;
+        if (coat > 0.0) {
+            float3 v = normalize(F.eye.xyz - p);
+            float nv = max(dot(normal, v), 0.0001);
+            float coatRough = D.coat.y;
+            float fc = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
+            float3 coatF0 = float3(0.04, 0.04, 0.04);
+            float3 coatLight = sunSpecular(F_PASS normal, v, coatRough, coatF0) * F.sunRadiance.xyz * material.z;
+            float3 r = reflect(-v, normal);
+            float3 seen;
+            if (F.ibl.x > 0.5) {
+                seen = mix(SAMPLE_CUBE(environmentMap, r, coatRough * (F.ibl.w - 1.0)).xyz, tracedReflection.xyz, tracedReflection.w) * (F.ibl.z * F.tone.y);
+            } else {
+                seen = skyRadiance(F_PASS r, 0.0) * F.tone.y;
+            }
+            float horizon = clamp(1.0 + dot(r, normal), 0.0, 1.0);
+            coatLight += seen * environmentBRDF(coatF0, coatRough, nv) * (occlusion * horizon * horizon);
+            colour = colour * (1.0 - fc * coat) + coatLight * coat;
+        }
         colour += emission;
         return applyFog(F_PASS colour, p);
     }

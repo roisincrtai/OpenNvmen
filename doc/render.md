@@ -13,6 +13,10 @@ A mesh has one vertex stream of 14 floats per vertex: position, normal, colour, 
 
 Normal maps follow the glTF convention: green points up the image, toward decreasing `v`.
 
+## Clear coat
+
+`SurfaceLook.clearCoat` (0 to 1, default 0) puts a thin clear layer over a surface, as on car paint, varnished wood or lacquer. The layer is a second, smooth dielectric lobe (f0 0.04) with roughness `clearCoatRoughness` (default 0.04). It reflects the sun through GGX, and the image light (or the sky, without image light) through the split-sum. It follows the surface's geometric normal, so a normal-mapped base keeps a smooth coat. Everything under it is dimmed by the light the coat reflects, 1 - F_coat x clearCoat. With `clearCoatMask` and an ORM map, the ORM map's alpha scales the coat. Terrain has no coat.
+
 ## Ambient occlusion
 
 `rendering.post.occlusion` turns on screen-space ground-truth ambient occlusion (GTAO), on Metal and OpenGL. It is off by default.

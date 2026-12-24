@@ -161,6 +161,17 @@ void surfaces() {
         if (draw[i] == 1 && draw[i + 1] == 1 && draw[i + 2] == 0 && draw[i + 3] == 0 && draw[i + 4] == 2 && draw[i + 5] == 3) found = true;
     check(found, "draw constants carry the texture maps and UV scale");
     check(draw[kPreviousModelOffset] == 1 && draw[kPreviousModelOffset + 5] == 1, "draw constants carry the previous model matrix");
+    check(draw[kPreviousModelOffset + 16] == 0, "a surface without clear coat has none");
+    Material lacquered;
+    lacquered.surface.clearCoat = 0.8f;
+    lacquered.surface.clearCoatRoughness = 0.1f;
+    lacquered.surface.clearCoatMask = true;
+    float coated[kDrawFloats] = {};
+    packDraw(lacquered, Transform{}, camera, kMapOrm, true, coated);
+    check(coated[kPreviousModelOffset + 16] == 0.8f && coated[kPreviousModelOffset + 17] == 0.1f && coated[kPreviousModelOffset + 18] == 1,
+          "draw constants carry the clear coat, its roughness and its ORM alpha mask");
+    packDraw(lacquered, Transform{}, camera, kMapAlbedo, true, coated);
+    check(coated[kPreviousModelOffset + 18] == 0, "the coat mask needs an ORM map");
 }
 
 Camera viewer() {

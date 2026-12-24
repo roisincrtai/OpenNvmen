@@ -15,7 +15,7 @@ inline constexpr int kMaxWaves = 32;
 inline constexpr int kMaxBodies = 4;
 inline constexpr int kFrameFloats = kBaseFrameFloats + kRenderingFloats;
 static_assert(kBaseFrameFloats == 140 + kMaxWaves * 8);
-inline constexpr int kDrawFloats = 84;
+inline constexpr int kDrawFloats = 88;
 inline constexpr int kPreviousModelOffset = 68;
 
 struct Body {

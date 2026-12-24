@@ -113,6 +113,7 @@ enum LightShading {
         float metalness;
         float occlusion;
         float3 emission;
+        float coatMask;
     };
 
     float3 unpackNormal(float3 c, float scale) {
@@ -244,6 +245,7 @@ enum LightShading {
         s.metalness = clamp(material.y * D.surfaceFactors.w, 0.0, 1.0);
         s.occlusion = material.w;
         s.emission = D.emission.xyz;
+        s.coatMask = 1.0;
         float mapped = D.maps.x + D.maps.y + D.maps.z + D.maps.w;
         if (mapped < 0.5) {
             return s;
@@ -254,7 +256,9 @@ enum LightShading {
                 s.albedo *= SAMPLE_MAP(albedoMap, st).xyz;
             }
             if (D.maps.z > 0.5) {
-                float3 orm = SAMPLE_MAP(ormMap, st).xyz;
+                float4 ormFull = SAMPLE_MAP(ormMap, st);
+                float3 orm = ormFull.xyz;
+                s.coatMask = ormFull.w;
                 s.occlusion *= mix(1.0, orm.x, D.surfaceFactors.y);
                 s.roughness = clamp(orm.y * D.surfaceFactors.z, 0.02, 1.0);
                 s.metalness = clamp(orm.z * D.surfaceFactors.w, 0.0, 1.0);
@@ -286,7 +290,9 @@ enum LightShading {
             s.albedo *= c;
         }
         if (D.maps.z > 0.5) {
-            float3 orm = SAMPLE_MAP(ormMap, ux).xyz * w.x + SAMPLE_MAP(ormMap, uy).xyz * w.y + SAMPLE_MAP(ormMap, uz).xyz * w.z;
+            float4 ormFull = SAMPLE_MAP(ormMap, ux) * w.x + SAMPLE_MAP(ormMap, uy) * w.y + SAMPLE_MAP(ormMap, uz) * w.z;
+            float3 orm = ormFull.xyz;
+            s.coatMask = ormFull.w;
             s.occlusion *= mix(1.0, orm.x, D.surfaceFactors.y);
             s.roughness = clamp(orm.y * D.surfaceFactors.z, 0.02, 1.0);
             s.metalness = clamp(orm.z * D.surfaceFactors.w, 0.0, 1.0);

@@ -165,6 +165,7 @@ void packDraw(const Material &material, const Transform &transform, const Camera
     put(out, f.emissive * f.emissiveIntensity, f.triplanarScale);
     put(out, terrain ? p.macro : f.triplanarSharpness, terrain ? p.layerFade : 0.0f, 0, terrain ? p.macroScale : 0.0f);
     put(out, transform.matrix());
+    put(out, terrain ? 0.0f : std::clamp(f.clearCoat, 0.0f, 1.0f), std::clamp(f.clearCoatRoughness, 0.02f, 1.0f), f.clearCoatMask && (maps & kMapOrm) ? 1.0f : 0.0f, 0);
     while (out < start + kDrawFloats) *out++ = 0;
 }
 

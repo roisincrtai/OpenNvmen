@@ -93,6 +93,9 @@ struct SurfaceLook {
     float emissiveIntensity = 0;
     float triplanarScale = 1;
     float triplanarSharpness = 4;
+    float clearCoat = 0;
+    float clearCoatRoughness = 0.04f;
+    bool clearCoatMask = false;
 };
 
 struct Material {
