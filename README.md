@@ -88,7 +88,6 @@ Live frame rate while playing at 1280x720 points on a 60 Hz display, read from `
 | ocean | 60 fps, GPU 7.5 to 11.5 ms | 58 to 60 fps, GPU 11 to 13 ms |
 | mountains | 60 fps, GPU 7 to 10 ms | 59 to 60 fps, GPU 10 to 11.5 ms |
 | lake | 60 fps, GPU 3.5 to 13 ms | 60 fps, GPU 10.5 to 12.5 ms |
-| platformer | 60 fps (GPU 0.5 ms) | 60 fps (GPU 8.7 ms) |
 | hello | 60 fps, GPU 0.3 ms | 60 fps, GPU 0.2 ms |
 
 ## Games
