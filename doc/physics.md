@@ -42,7 +42,7 @@ Dedicated routines handle the common pairs: sphere-sphere, sphere-capsule, capsu
 
 **Manifolds** have at most four points. Reduction keeps the deepest point, the one farthest from it, the one that makes the largest triangle with those two, and the one that makes the largest area on the other side. Points carry local positions on both bodies; the next step's points take the impulses of old points within `matchTolerance` (2 cm) on both bodies, which is what makes warm starting work.
 
-Contacts are created within a margin before touching: `speculativeDistance` (2 cm) plus the distance the two bodies can close in one step, from their relative speed and their spin times their size (up to `fatMargin`). The solver lets a speculative point close only by its gap, so a fast limb or a falling crate is stopped at the surface instead of sinking into it for a step. The spin part uses how far a body's surface moves when it turns: nothing for a sphere, the half length of a capsule's segment, and half the diagonal of the bounds for other shapes.
+Contacts are created within a margin before touching: `speculativeDistance` (2 cm), or, when it is larger, the distance the two bodies can close in one step, from their relative speed and their spin times their size (up to `fatMargin`). Slow bodies, such as a settling pile, keep the 2 cm margin. The solver lets a speculative point close only by its gap, so a fast limb or a falling crate is stopped at the surface instead of sinking into it for a step. The spin part uses how far a body's surface moves when it turns: nothing for a sphere, the half length of a capsule's segment, and half the diagonal of the bounds for other shapes.
 
 ## Dynamics
 
@@ -81,7 +81,7 @@ A body may rest when its centre and every point of its bounding box move slower 
 
 ### Continuous collision
 
-After integration, a dynamic body that moved more than half its inner radius in the step (or any distance, when `continuous` is set on the body) is swept from its start position along its motion by conservative advancement against everything in the swept bounds. If it hits something it is put back at the time of impact, less the slop, and the next step's speculative contact stops it. Rotation is not swept.
+After integration, a dynamic body that moved more than half its inner radius in the step (or any distance, when `continuous` is set on the body) is swept from its start position along its motion by conservative advancement against everything in the swept bounds that it had no contact with in the step (those the solver has already stopped at their surface; a jointed limb that lands is not pulled back away from its joint). If it hits something it is put back at the time of impact, less the slop, and the next step's speculative contact stops it. Rotation is not swept.
 
 ## Joints
 

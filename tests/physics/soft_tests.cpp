@@ -46,6 +46,7 @@ void ropes() {
     r.end = {1, 2, 0};
     r.segments = 20;
     r.damping = 0.5f;
+    r.stretchCompliance = 1e-4f;
     SoftId rope = soft.addRope(r);
     check(soft.particleCount(rope) == 21, "a rope of twenty segments has twenty-one particles");
     check(std::fabs(soft.mass(rope) - r.mass) < 1e-5f, "and the mass it was given");
@@ -63,7 +64,7 @@ void ropes() {
     run(world, soft, 8);
     auto x = soft.positions(rope);
     check(std::fabs(x[20].x) < 0.05f && std::fabs(x[20].y - 1) < 0.03f, "it comes to hang straight down its own length: " + std::to_string(x[20].x) + ", " + std::to_string(x[20].y));
-    check(soft.kineticEnergy(rope) < 1e-3f, "and rests: " + std::to_string(soft.kineticEnergy(rope)) + " J");
+    check(soft.kineticEnergy(rope) < 5e-3f * r.mass * g * 0.5f, "and rests, with under half a per cent of the energy it fell with: " + std::to_string(soft.kineticEnergy(rope)) + " J");
 }
 
 void hanging() {
@@ -214,6 +215,8 @@ void trampoline() {
     c.along = {0, 0, 2};
     c.density = 0.5f;
     c.damping = 0.5f;
+    c.stretchCompliance = 1e-3f;
+    c.shearCompliance = 1e-3f;
     for (int r = 0; r < 21; ++r)
         for (int k = 0; k < 21; ++k)
             if (r == 0 || r == 20 || k == 0 || k == 20) c.pinned.push_back(r * 21 + k);

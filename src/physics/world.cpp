@@ -658,7 +658,7 @@ float World::pairMargin(const BodyData &a, const BodyData &b) const {
         return 0.5f * length(local.upper - local.lower) + offset;
     };
     float closing = length(a.linearVelocity - b.linearVelocity) + length(a.angularVelocity) * reach(a) + length(b.angularVelocity) * reach(b);
-    return settings_.speculativeDistance + std::min(closing * settings_.timeStep, settings_.fatMargin);
+    return std::max(settings_.speculativeDistance, std::min(closing * settings_.timeStep, settings_.fatMargin));
 }
 
 void World::updatePairs() {
@@ -772,6 +772,8 @@ void World::continuous(float) {
             if (o == i) return true;
             const BodyData &other = bodies_[o];
             if (other.trigger || !shouldCollide(i, o)) return true;
+            auto known = pairLookup_.find(pairKey(std::min(i, o), std::max(i, o)));
+            if (known != pairLookup_.end() && pairs_[known->second].touching) return true;
             auto hit = castShape(b.shape, castPose, translation, other.shape, other.pose);
             if (hit && !hit->initialOverlap && hit->fraction < best) best = hit->fraction;
             return true;
