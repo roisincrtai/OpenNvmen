@@ -13,8 +13,8 @@ numen_app_icon(numen_farlight "${CMAKE_CURRENT_SOURCE_DIR}/icon.svg")
 target_link_libraries(numen_farlight PRIVATE NumenHost NumenEffects farlight_core)
 target_compile_options(numen_farlight PRIVATE
     "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${CMAKE_CURRENT_SOURCE_DIR}>"
-    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${PROJECT_SOURCE_DIR}/src/numen/effects>"
-    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src/numen/render>"
-    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src/numen/core>"
+    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${PROJECT_SOURCE_DIR}/src/effects>"
+    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src/render>"
+    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src/core>"
     "$<$<COMPILE_LANGUAGE:Swift>:-O>")
 numen_runnable(numen_farlight)

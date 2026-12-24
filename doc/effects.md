@@ -1,6 +1,6 @@
 # Effects
 
-The effects module, `src/numen/effects` (library `numen_effects`), computes natural phenomena from small recipes, so the samples store no pictures or meshes for them. Every piece is plain C++ that runs on the processor and packs into a few rows of `float4` constants; shaders that draw it on the GPU can repeat the same formulas, and the unit tests check the C++ side number by number. Swift imports the headers as `NumenEffectsCore`.
+The effects module, `src/effects` (library `numen_effects`), computes natural phenomena from small recipes, so the samples store no pictures or meshes for them. Every piece is plain C++ that runs on the processor and packs into a few rows of `float4` constants; shaders that draw it on the GPU can repeat the same formulas, and the unit tests check the C++ side number by number. Swift imports the headers as `NumenEffectsCore`.
 
 ## Pieces
 

@@ -1,6 +1,6 @@
 # Render
 
-The render module draws scenes in real time. `numen_render` in `src/numen/render` holds the processor side: meshes, cameras, the sun and sky, textures, the light list, the shadow cascades and the per-frame constants. `NumenHost` in `src/numen/host/macos` draws them on Metal and on OpenGL 4.1. Both back ends share one shader source, written once with a few macros and compiled as Metal Shading Language and as GLSL 4.10, so every feature looks the same on both.
+The render module draws scenes in real time. `numen_render` in `src/render` holds the processor side: meshes, cameras, the sun and sky, textures, the light list, the shadow cascades and the per-frame constants. `NumenHost` in `src/host/macos` draws them on Metal and on OpenGL 4.1. Both back ends share one shader source, written once with a few macros and compiled as Metal Shading Language and as GLSL 4.10, so every feature looks the same on both.
 
 ## Meshes and surfaces
 

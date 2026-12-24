@@ -1,6 +1,6 @@
 # Scene
 
-The scene module, `numen_scene` in `src/numen/scene`, holds the world's entities, their components, the transform hierarchy, cameras, lights, prefabs, level streaming and the scene text format. It depends only on `numen_core`.
+The scene module, `numen_scene` in `src/scene`, holds the world's entities, their components, the transform hierarchy, cameras, lights, prefabs, level streaming and the scene text format. It depends only on `numen_core`.
 
 ## Entities
 

@@ -1,6 +1,6 @@
 # Navigation
 
-The navigation module, `numen_navigation` in `src/numen/navigation`, moves agents through a world: steering behaviours, navigation meshes built from level geometry, path queries on them, crowds of agents that avoid each other, grid and graph path search for 2D games, and behaviour trees, utility selection and state machines for deciding what to do. It depends only on `numen_core` and the standard library. Units are metres and seconds, Y is up.
+The navigation module, `numen_navigation` in `src/navigation`, moves agents through a world: steering behaviours, navigation meshes built from level geometry, path queries on them, crowds of agents that avoid each other, grid and graph path search for 2D games, and behaviour trees, utility selection and state machines for deciding what to do. It depends only on `numen_core` and the standard library. Units are metres and seconds, Y is up.
 
 ## Steering
 

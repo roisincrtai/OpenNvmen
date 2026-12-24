@@ -1,6 +1,6 @@
 # Assets
 
-The asset module, `numen_asset` in `src/numen/asset`, reads glTF 2.0 files into engine data and prepares meshes for drawing: index and vertex order, bounding volumes and levels of detail. It depends on `numen_core`, `numen_scene` and `numen_animation`, and on nothing outside the standard library: the JSON reader, the base64 decoder and the decimal number reader are the engine's own.
+The asset module, `numen_asset` in `src/asset`, reads glTF 2.0 files into engine data and prepares meshes for drawing: index and vertex order, bounding volumes and levels of detail. It depends on `numen_core`, `numen_scene` and `numen_animation`, and on nothing outside the standard library: the JSON reader, the base64 decoder and the decimal number reader are the engine's own.
 
 ## JSON and base64
 

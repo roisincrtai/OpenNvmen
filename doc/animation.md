@@ -1,6 +1,6 @@
 # Animation
 
-The animation module, `numen_animation` in `src/numen/animation`, turns clips of keyframes into poses of a skeleton, blends and layers them, runs them through state machines, corrects them with inverse kinematics, and produces the matrices a GPU needs to skin a mesh. It depends only on `numen_core`.
+The animation module, `numen_animation` in `src/animation`, turns clips of keyframes into poses of a skeleton, blends and layers them, runs them through state machines, corrects them with inverse kinematics, and produces the matrices a GPU needs to skin a mesh. It depends only on `numen_core`.
 
 ## Skeletons and poses
 

@@ -2,7 +2,7 @@
 
 The core is the bottom layer of the engine: memory, jobs, containers, names, numbers, logging, results, reflection, serialization, files and time. It uses only the C++20 standard library and the system's own calls, and every other module may use it.
 
-It builds as the static library `numen_core` from `src/numen/core`. Headers are included either by name (`#include "jobs.hpp"`) or by their full path (`#include "numen/core/jobs.hpp"`); everything is in the namespace `numen`. The tests are in `tests/core`, one program per area, run by `ctest`.
+It builds as the static library `numen_core` from `src/core`. Headers are included either by name (`#include "jobs.hpp"`) or by their full path (`#include "core/jobs.hpp"`); everything is in the namespace `numen`. The tests are in `tests/core`, one program per area, run by `ctest`.
 
 | Header | What it holds |
 |---|---|

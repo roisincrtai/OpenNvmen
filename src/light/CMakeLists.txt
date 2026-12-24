@@ -30,8 +30,8 @@ if(APPLE)
         "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -std=c++20>"
         "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -DGL_SILENCE_DEPRECATION>"
         "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${CMAKE_CURRENT_SOURCE_DIR}>"
-        "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src/numen>"
-        "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src/numen/core>")
+        "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src>"
+        "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src/core>")
     target_compile_options(NumenLight PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:-O>")
     target_include_directories(NumenLight INTERFACE "${CMAKE_CURRENT_BINARY_DIR}")
 endif()

@@ -1,6 +1,6 @@
 # Light
 
-The light module traces rays. `numen_light` in `src/numen/light` builds the acceleration structures, packs a scene for the GPU, and holds the processor tracer, the reference that every GPU picture is checked against. `NumenLight` adds the Metal and OpenGL back ends. The same shading code runs on all three: it is written once in the `.shade` files and compiled as C++, as Metal Shading Language, and as GLSL 4.1.
+The light module traces rays. `numen_light` in `src/light` builds the acceleration structures, packs a scene for the GPU, and holds the processor tracer, the reference that every GPU picture is checked against. `NumenLight` adds the Metal and OpenGL back ends. The same shading code runs on all three: it is written once in the `.shade` files and compiled as C++, as Metal Shading Language, and as GLSL 4.1.
 
 ## Worlds
 

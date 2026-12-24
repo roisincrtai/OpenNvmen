@@ -1,6 +1,6 @@
 # Physics
 
-The physics module, `numen_physics` in `src/numen/physics`, simulates rigid bodies with collision, contact, friction, joints and sleeping, answers ray, shape-cast and overlap queries, reports triggers, and moves a capsule character. It depends only on `numen_core` and the standard library (the ragdoll builder also reads the animation module's skeleton type, from its header), and runs on the calling thread unless it is given a job system (see Parallel solving). `physics/physics.hpp` includes everything. Units are metres, kilograms and seconds; gravity is -9.81 m/s² along Y by default.
+The physics module, `numen_physics` in `src/physics`, simulates rigid bodies with collision, contact, friction, joints and sleeping, answers ray, shape-cast and overlap queries, reports triggers, and moves a capsule character. It depends only on `numen_core` and the standard library (the ragdoll builder also reads the animation module's skeleton type, from its header), and runs on the calling thread unless it is given a job system (see Parallel solving). `physics/physics.hpp` includes everything. Units are metres, kilograms and seconds; gravity is -9.81 m/s² along Y by default.
 
 ## Shapes
 

@@ -25,7 +25,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 if(BUILD_TESTING)
-    set(NUMEN_PHYSICS_TESTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/physics")
+    set(NUMEN_PHYSICS_TESTS "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/physics")
     foreach(suite shapes tree collision queries dynamics joints character determinism stress tiles platformer compound constraints ragdoll vehicle soft world2d parallel)
         add_executable(numen_physics_${suite}_tests "${NUMEN_PHYSICS_TESTS}/${suite}_tests.cpp")
         target_link_libraries(numen_physics_${suite}_tests PRIVATE numen_physics)

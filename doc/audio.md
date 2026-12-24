@@ -1,10 +1,10 @@
 # Audio
 
-The audio module, `src/numen/audio` (library `numen_audio`), plays a game's sound: a mixer with buses and effects, preloaded sounds with voice limits, streamed music with crossfades and loops, 3D positional sound and reverb zones. Every file is read, decoded and resampled by nxmpeg, the engine's multimedia framework, and the sound reaches the speakers through nxmpeg's `audiotoolbox` output device. The mixer can also render into a buffer without any device, so tests compare exact numbers.
+The audio module, `src/audio` (library `numen_audio`), plays a game's sound: a mixer with buses and effects, preloaded sounds with voice limits, streamed music with crossfades and loops, 3D positional sound and reverb zones. Every file is read, decoded and resampled by nxmpeg, the engine's multimedia framework, and the sound reaches the speakers through nxmpeg's `audiotoolbox` output device. The mixer can also render into a buffer without any device, so tests compare exact numbers.
 
 ## nxmpeg
 
-nxmpeg is a git submodule at `submodules/nxmpeg`, built by `src/numen/audio/CMakeLists.txt` with `add_subdirectory`, without its player and its own tests. It provides:
+nxmpeg is a git submodule at `submodules/nxmpeg`, built by `src/audio/CMakeLists.txt` with `add_subdirectory`, without its player and its own tests. It provides:
 
 | Library | Used for |
 |---|---|

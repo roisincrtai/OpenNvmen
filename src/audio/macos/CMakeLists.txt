@@ -7,7 +7,7 @@ foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
 endforeach()
 target_link_libraries(NumenSound PUBLIC NumenHost numen_audio)
 target_compile_options(NumenSound PUBLIC
-    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${PROJECT_SOURCE_DIR}/src/numen/audio>"
-    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src/numen>")
+    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${PROJECT_SOURCE_DIR}/src/audio>"
+    "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-Xcc -I${PROJECT_SOURCE_DIR}/src>")
 target_compile_options(NumenSound PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:-O>")
 target_include_directories(NumenSound INTERFACE "${CMAKE_CURRENT_BINARY_DIR}")
