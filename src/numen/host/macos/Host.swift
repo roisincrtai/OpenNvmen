@@ -233,7 +233,9 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.center()
+        window.collectionBehavior.insert([.moveToActiveSpace, .fullScreenAuxiliary])
         window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
         NSApplication.shared.activate()
         graphics.ready = { [weak self] in self?.retry() }
         self.graphics = graphics
