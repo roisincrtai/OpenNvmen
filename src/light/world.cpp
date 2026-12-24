@@ -461,7 +461,9 @@ void World::commit() {
     scene[F_SAMPLING].x = static_cast<float>(s.accumulated);
     scene[F_SAMPLING].z = static_cast<float>(seed);
     scene[F_PROGRESS] = {static_cast<float>(s.accumulated), 0, static_cast<float>(s.frames & 0xffffffu), static_cast<float>(s.run & 0xffffffu)};
-    scene[F_PROBE_CONTROL] = {0.97f, settings.indirect ? 1.0f : 0.0f, static_cast<float>(s.frames & 0xffffffu), 0};
+    int interval = std::max(settings.probeInterval, 1);
+    scene[F_PROBE_CONTROL] = {std::pow(0.97f, static_cast<float>(interval)), settings.indirect ? 1.0f : 0.0f, static_cast<float>(s.frames & 0xffffffu),
+                              static_cast<float>(interval)};
     p.frame = scene;
     s.topology = false;
     s.geometry = false;

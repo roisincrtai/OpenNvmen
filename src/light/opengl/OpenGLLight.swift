@@ -575,8 +575,8 @@ public final class OpenGLLight {
         let denoise = values[30 * 4] > 0.5
         var shade = "t.shade", indirect = "t.indirect", reflection = "t.reflection"
         if denoise {
-            if flags.0 > 0.5 || flags.1 > 0.5 { shade = denoiseSignal(world, "t.shade", passes: 2) }
-            if flags.2 > 0.5 { indirect = denoiseSignal(world, "t.indirect", passes: 3) }
+            if flags.0 > 0.5 || flags.1 > 0.5 { shade = denoiseSignal(world, "t.shade", passes: 1) }
+            if flags.2 > 0.5 { indirect = denoiseSignal(world, "t.indirect", passes: 2) }
             if flags.3 > 0.5 { reflection = denoiseSignal(world, "t.reflection", passes: 1) }
             swap("g0", "pg0")
             swap("g1", "pg1")

@@ -106,6 +106,7 @@ struct Settings {
     float environmentScale = 1;
     bool environment = false;
     float probeSpacing = 0;
+    int probeInterval = 1;
     float environmentLevels = 1;
 };
 

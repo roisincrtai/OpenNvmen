@@ -659,9 +659,9 @@ public final class MetalLight {
         var shade = "t.shade", indirect = "t.indirect", reflection = "t.reflection"
         if denoise {
             stage = "trace.denoise"
-            if flags.0 > 0.5 || flags.1 > 0.5 { shade = denoiseSignal(commands, "t.shade", passes: 3) }
-            if flags.2 > 0.5 { indirect = denoiseSignal(commands, "t.indirect", passes: 4) }
-            if flags.3 > 0.5 { reflection = denoiseSignal(commands, "t.reflection", passes: 2) }
+            if flags.0 > 0.5 || flags.1 > 0.5 { shade = denoiseSignal(commands, "t.shade", passes: 2) }
+            if flags.2 > 0.5 { indirect = denoiseSignal(commands, "t.indirect", passes: 2) }
+            if flags.3 > 0.5 { reflection = denoiseSignal(commands, "t.reflection", passes: 1) }
             swap("g0", "pg0")
             swap("g1", "pg1")
             traceHistory = true

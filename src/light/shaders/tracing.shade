@@ -320,10 +320,21 @@ FN float3 probeDirection(Scene s, int index) {
     return float3(c * d.x + sn * d.z, d.y, c * d.z - sn * d.x);
 }
 
+FN bool probeDue(Scene s, IMAGE probes, int slot) {
+    float4 control = frameAt(s, F_PROBE_CONTROL);
+    int interval = max(int(control.w + 0.5f), 1);
+    if (interval <= 1) return true;
+    float3 cell = probeCellOf(s, slot);
+    float4 info = FETCH(probes, int2(3, slot));
+    if (abs(info.x - cell.x) + abs(info.y - cell.y) + abs(info.z - cell.z) > 0.5f || info.w <= 0.0f) return true;
+    return (slot + int(control.z)) % interval == 0;
+}
+
 FN ProbeRay traceProbe(Scene s, IMAGE probes, int slot, int index) {
     ProbeRay out_;
     out_.radiance = float4(0.0f);
     out_.miss = float4(0.0f);
+    if (!probeDue(s, probes, slot)) return out_;
     float3 origin = probePositionOf(s, slot);
     float3 d = probeDirection(s, index);
     Hit h = traceMasked(s, origin, d, BIG, MASK_SOLID);
@@ -345,6 +356,7 @@ FN ProbeRay traceProbe(Scene s, IMAGE probes, int slot, int index) {
 }
 
 FN float4 updateProbe(Scene s, IMAGE rays, IMAGE previous, int slot, int texel) {
+    if (!probeDue(s, previous, slot)) return FETCH(previous, int2(texel, slot));
     float3 cell = probeCellOf(s, slot);
     float4 info = FETCH(previous, int2(3, slot));
     bool fresh = abs(info.x - cell.x) + abs(info.y - cell.y) + abs(info.z - cell.z) > 0.5f || info.w <= 0.0f;
