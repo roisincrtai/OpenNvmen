@@ -91,7 +91,7 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
         Vec2 l = camera.viewLow(aspect, parallax), h = camera.viewHigh(aspect, parallax);
         float base = horizon - cy0 + cy0 * parallax.y;
         float k = 1 + flash * 1.2f;
-        Rgba mist{(0.13f + 0.2f * dawn) * k, (0.15f + 0.14f * dawn) * k, (0.19f + 0.08f * dawn) * k, alpha * (0.7f + 0.3f * plan.fogDensity)};
+        Rgba mist{(0.2f + 0.2f * dawn) * k, (0.23f + 0.14f * dawn) * k, (0.3f + 0.08f * dawn) * k, alpha * (0.7f + 0.3f * plan.fogDensity)};
         batch.gradient(S, Vec2{l.x - 1, l.y - 1}, Vec2{h.x + 1, base}, mist, mist);
         batch.gradient(S, Vec2{l.x - 1, base}, Vec2{h.x + 1, base + height}, mist, withAlpha(mist, 0));
     };
@@ -132,21 +132,21 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
         break;
     }
     case FarLayer: {
-        float f = 0.92f + flash * 0.9f;
+        float f = 1.3f + flash * 0.9f;
         strip(frames.far, kFarWide, kFarHigh, Vec2{0.1f, 0.1f}, horizon - kFarHorizon[std::clamp(level, 0, 4)], Rgba{f + 0.2f * dawn, f + 0.1f * dawn, f, 1});
         haze(Vec2{0.1f, 0.1f}, 0.42f, 5.5f);
         drawRain(batch, Vec2{0.1f, 0.1f}, 220, 0.3f, 0.01f, 0.09f * plan.rain, 11);
         break;
     }
     case MidLayer: {
-        float f = 0.88f + flash * 0.7f;
+        float f = 1.22f + flash * 0.7f;
         strip(frames.mid, kMidWide, kMidHigh, Vec2{0.25f, 0.25f}, horizon - 1.2f, Rgba{f + 0.15f * dawn, f + 0.08f * dawn, f, 1});
         haze(Vec2{0.25f, 0.25f}, 0.3f, 4.5f);
         drawRain(batch, Vec2{0.25f, 0.25f}, 180, 0.42f, 0.013f, 0.12f * plan.rain, 23);
         break;
     }
     case NearLayer: {
-        float f = 0.82f + flash * 0.5f;
+        float f = 1.12f + flash * 0.5f;
         strip(frames.near, kNearWide, kNearHigh, Vec2{0.5f, 0.5f}, horizon - 2.0f, Rgba{f + 0.1f * dawn, f + 0.05f * dawn, f, 1});
         haze(Vec2{0.5f, 0.5f}, 0.18f, 3.5f);
         drawRain(batch, Vec2{0.5f, 0.5f}, 150, 0.55f, 0.016f, 0.15f * plan.rain, 37);
@@ -329,13 +329,22 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
                     const TileFrames &tf = frames.tiles[std::size_t(material[k])];
                     bool top = !solidAt(c, r + 1);
                     int frame = top ? tf.top[std::size_t(variant[k])] : tf.inner[std::size_t(variant[k])];
-                    float occlusion = 1 - 0.1f * float(std::min(depth[k], 5));
-                    float occBelow = 1 - 0.1f * float(std::min(depth[k] + 1, 5));
+                    std::uint32_t hc = std::uint32_t(c) * 73856093u ^ std::uint32_t(r) * 19349663u;
+                    hc ^= hc >> 13;
+                    hc *= 0x5bd1e995u;
+                    hc ^= hc >> 15;
+                    float stone = float(hc & 0xffff) / 65535.0f, hue = float((hc >> 16) & 0xff) / 255.0f - 0.5f;
+                    float patch = 0.5f + 0.5f * std::sin(float(c) * 0.37f + float(r) * 1.3f) * std::sin(float(c) * 0.11f + 2.1f);
+                    float shade = (0.84f + 0.26f * stone) * (1 - 0.16f * patch);
+                    float occlusion = (1 - 0.1f * float(std::min(depth[k], 5))) * shade;
+                    float occBelow = (1 - 0.1f * float(std::min(depth[k] + 1, 5))) * shade;
+                    Rgba tone{1 + 0.1f * hue, 1, 1 - 0.1f * hue, 1};
                     if (r < plan.water) {
                         occlusion *= 0.55f;
                         occBelow *= 0.55f;
                     }
-                    litRect(batch, T, frame, a, b, times(at(c, r), occBelow), times(at(c + 1, r), occBelow), times(at(c + 1, r + 1), occlusion), times(at(c, r + 1), occlusion));
+                    litRect(batch, T, frame, a, b, tinted(times(at(c, r), occBelow), tone), tinted(times(at(c + 1, r), occBelow), tone), tinted(times(at(c + 1, r + 1), occlusion), tone),
+                            tinted(times(at(c, r + 1), occlusion), tone));
                     Rgba edge = times(at(c, r), occlusion);
                     if (!solidAt(c - 1, r)) batch.rect(T, tf.left, a, Vec2{a.x + 0.1875f, b.y}, edge);
                     if (!solidAt(c + 1, r)) batch.rect(T, tf.right, Vec2{b.x - 0.1875f, a.y}, b, edge);
@@ -490,7 +499,7 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
     }
     case HeroLayer: {
         bool showHero = phase == Phase::Playing || phase == Phase::Paused || phase == Phase::Dying || phase == Phase::Cleared;
-        if (!showHero) break;
+        if (!showHero || heroHidden) break;
         const rnd::Atlas &H = cast;
         Vec2 p = hero.body.position;
         float rotation = 0;
@@ -590,6 +599,16 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
             if (s > -50 && h > 0.3f && h < 6) {
                 float k = l.strength * 0.4f * (1 - h / 6);
                 sprite(batch, A, frames.soft, Vec2{l.position.x, s - 0.08f}, Vec2{r * 0.8f, 0.22f}, Vec2{0.5f, 0.5f}, times(l.colour, k));
+            }
+            if (s > -50 && h > 0.3f && h < 7 && s >= float(plan.water)) {
+                float k = l.strength * (1 - h / 7);
+                for (int i = 0; i < 6; ++i) {
+                    float t = (float(i) + 0.5f) / 6;
+                    float fi = float(i);
+                    float shimmer = 0.55f + 0.45f * std::sin(clock * 3.1f + fi * 1.7f + l.position.x * 2.3f);
+                    Vec2 at{l.position.x + 0.06f * std::sin(clock * 2.0f + fi * 2.1f), s - 0.06f - t * 0.85f};
+                    sprite(batch, A, frames.soft, at, Vec2{0.16f + 0.14f * t, 0.16f}, Vec2{0.5f, 0.5f}, times(l.colour, k * 0.26f * shimmer * (1 - t * 0.65f)));
+                }
             }
         }
         for (const Vial &v : vials) {

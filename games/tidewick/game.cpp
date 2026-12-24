@@ -100,7 +100,8 @@ std::string World::worldJson() const {
     float revealed = 0;
     for (float r : reveal) revealed += r > 0.45f ? 1.0f : 0.0f;
     o << "{\"ok\":true,\"columns\":" << plan.columns << ",\"rows\":" << plan.rows << ",\"water\":" << plan.water << ",\"start\":" << pair(start) << ",\"goal\":" << pair(goal)
-      << ",\"camera\":" << pair(camera.centre) << ",\"enemies\":" << enemies.size() << ",\"alive\":" << alive << ",\"rings\":[";
+      << ",\"camera\":" << pair(camera.centre) << ",\"view\":[" << number(camera.viewLow(aspect).x) << "," << number(camera.viewLow(aspect).y) << ","
+      << number(camera.viewHigh(aspect).x) << "," << number(camera.viewHigh(aspect).y) << "]" << ",\"enemies\":" << enemies.size() << ",\"alive\":" << alive << ",\"rings\":[";
     for (std::size_t i = 0; i < rings.size(); ++i) o << (i ? "," : "") << pair(rings[i].position);
     o << "],\"lampsAt\":[";
     for (std::size_t i = 0; i < lamps.size(); ++i) o << (i ? "," : "") << pair(lamps[i].position);
@@ -137,7 +138,18 @@ std::string World::command(const Words &words) {
     const std::string &name = words[0];
     auto arg = [&](std::size_t i, float otherwise) { return i < words.size() ? parse(words[i], otherwise) : otherwise; };
     if (name == "game") return status();
-    if (name == "hero") return heroJson();
+    if (name == "hero") {
+        if (words.size() > 2 && words[1] == "shield") {
+            invulnerable = std::max(0.0f, std::stof(words[2]));
+            return heroJson();
+        }
+        if (words.size() > 2 && words[1] == "hidden") {
+            heroHidden = words[2] == "1" || words[2] == "true";
+            return heroJson();
+        }
+        if (words.size() > 1) return failed("hero takes shield SECONDS or hidden 1|0");
+        return heroJson();
+    }
     if (name == "world") return worldJson();
     if (name == "boss") {
         if (words.size() > 1 && words[1] == "hit") {

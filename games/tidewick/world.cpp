@@ -171,6 +171,7 @@ void World::load(int index, bool fresh) {
     totalVials = 0;
     levelTime = 0;
     rng = Random(1000u + std::uint32_t(level) * 17u);
+    fx = Random(977u + std::uint32_t(level) * 31u);
     spray = rnd::Particles2D(1600, 3);
     embers = rnd::Particles2D(600, 5);
     steam = rnd::Particles2D(500, 9);
@@ -187,7 +188,7 @@ void World::load(int index, bool fresh) {
             char ch = plan.at(c, r);
             Vec2 cell{float(c), float(r)};
             std::size_t k = std::size_t(r * C + c);
-            variant[k] = int(std::uint32_t(c * 7919 + r * 104729) % 3u);
+            variant[k] = int((std::uint32_t(c) * 2654435761u ^ std::uint32_t(r) * 40503u) % 6u);
             auto solid = [&](Material m) {
                 grid.set(c, r, phys::Cell::Solid);
                 material[k] = m;
@@ -337,7 +338,7 @@ void World::load(int index, bool fresh) {
     camera.low = Vec2{0, -1};
     camera.high = Vec2{float(C), float(R)};
     camera.follow.lookAhead = 2.6f;
-    camera.follow.lookUp = 1.6f;
+    camera.follow.lookUp = 2.9f;
     streaks.clear();
     int count = int(700 * plan.rain) + 120;
     for (int i = 0; i < count; ++i) {
@@ -368,7 +369,7 @@ void World::load(int index, bool fresh) {
     spawn();
 }
 
-void World::spawn() {
+void World::spawn(bool afterDeath) {
     hero = phys::PlatformerController();
     hero.body.half = kHeroHalf;
     hero.tuning.walkSpeed = 4.8f;
@@ -389,7 +390,7 @@ void World::spawn() {
     hero.place(respawn);
     rope = Rope{};
     gliding = false;
-    invulnerable = 1.5f;
+    invulnerable = afterDeath ? 1.5f : 0.0f;
     wasGrounded = false;
     squashX = squashY = 1;
     camera.snap(hero.body.position, aspect);
@@ -422,7 +423,7 @@ void World::cue(const std::string &name, Vec2 at, float volume, bool spatial, fl
     c.far = far;
     queue.push_back(c);
     heard.push_back(name);
-    while (heard.size() > 60) heard.pop_front();
+    while (heard.size() > 200) heard.pop_front();
 }
 
 bool World::solidAt(int c, int r) const {
@@ -804,6 +805,11 @@ void World::swing(const Controls &c, bool hookPressed) {
         if (rope.throwTime > 0.12f) {
             rope.flying = false;
             cue("catch", rope.anchor, 0.8f);
+            if (hero.grounded) rope.length = std::clamp(len(grip() - rope.anchor) - 0.7f, 1.8f, 8.5f);
+        } else if (hero.grounded) {
+            rope.grip = grip();
+            if (hookPressed) rope.active = false;
+            return;
         }
     }
     Vec2 g = grip();
@@ -896,7 +902,7 @@ void World::dying() {
     if (timer > 1.6f) {
         if (lives > 0) {
             phase = Phase::Playing;
-            spawn();
+            spawn(true);
         } else {
             phase = Phase::Over;
             menu = 0;
@@ -1590,12 +1596,12 @@ std::vector<Light> World::lights() const {
         Vec2 head = l.position + Vec2{0, 3.05f};
         if (!visible(head)) continue;
         float flicker = 0.92f + 0.08f * std::sin(clock * 13 + l.phase) * std::sin(clock * 7.3f + l.phase * 2);
-        out.push_back({head, Rgba{1.0f, 0.68f, 0.36f, 1}, 6.0f, (1.25f + l.flare * 1.5f) * flicker, true});
+        out.push_back({head, Rgba{1.0f, 0.68f, 0.36f, 1}, 6.5f, (1.25f + l.flare * 1.5f) * flicker, true, 2.2f});
     }
     if (phase == Phase::Playing || phase == Phase::Dying || phase == Phase::Cleared || phase == Phase::Paused) {
         Vec2 tip = hero.body.position + Vec2{hero.facingRight ? 0.8f : -0.8f, 1.95f};
-        if (hasLantern) out.push_back({hero.body.position + Vec2{0, 1.2f}, Rgba{1.0f, 0.78f, 0.5f, 1}, 6.5f, 1.15f, false, 0.9f});
-        else out.push_back({tip, Rgba{1.0f, 0.62f, 0.3f, 1}, 2.6f, 0.75f + 0.08f * std::sin(clock * 17), false, 0.6f});
+        if (hasLantern) out.push_back({hero.body.position + Vec2{hero.facingRight ? 0.55f : -0.55f, 1.05f}, Rgba{1.0f, 0.78f, 0.5f, 1}, 6.5f, 1.3f, false, 1.4f});
+        else out.push_back({tip, Rgba{1.0f, 0.62f, 0.3f, 1}, 3.2f, 0.9f + 0.08f * std::sin(clock * 17), false, 0.9f});
     }
     if (phase == Phase::Cleared && timer > 0.5f) out.push_back({goal + Vec2{0, 4.0f}, Rgba{1.0f, 0.65f, 0.3f, 1}, 9, 2.2f, true, 2.0f});
     for (const Decor &d : decor)
@@ -1660,13 +1666,13 @@ void World::buildMask() {
     for (int r = r0; r < r0 + int(unitsH); ++r)
         for (int c = c0; c < c0 + int(unitsW); ++c)
             if (grid.at(c, r) == phys::Cell::Solid) put(Vec2{float(c), float(r)}, Vec2{float(c + 1), float(r + 1)}, 1);
-    bool showHero = phase == Phase::Playing || phase == Phase::Paused || phase == Phase::Cleared;
+    bool showHero = !heroHidden && (phase == Phase::Playing || phase == Phase::Paused || phase == Phase::Cleared);
     if (showHero) {
         Vec2 p = hero.body.position;
         float lean = gliding ? 0.25f : 0.0f;
-        put(p + Vec2{-0.22f, 0.15f}, p + Vec2{0.22f, 1.0f}, 0.85f);
-        put(p + Vec2{-0.28f + lean, 0.9f}, p + Vec2{0.28f + lean, 1.55f}, 0.9f);
-        put(p + Vec2{-0.14f, 1.55f}, p + Vec2{0.14f, 1.85f}, 0.8f);
+        put(p + Vec2{-0.2f, 0.15f}, p + Vec2{0.2f, 1.0f}, 0.75f);
+        put(p + Vec2{-0.25f + lean, 0.9f}, p + Vec2{0.25f + lean, 1.5f}, 0.8f);
+        put(p + Vec2{-0.12f, 1.5f}, p + Vec2{0.12f, 1.8f}, 0.7f);
     }
     for (const Enemy &e : enemies) {
         if (!e.alive || e.kind == Kind::Moth || e.kind == Kind::Eel) continue;
@@ -1716,7 +1722,7 @@ void World::dripping() {
     if (phase == Phase::Ending) rate *= std::max(0.0f, 1 - endingClock / 8);
     for (Vec2 source : dripSources) {
         if (source.x < low.x || source.x > high.x || source.y < low.y || source.y > high.y) continue;
-        if (rng.unit() < rate * kStep && drips.size() < 160) drips.push_back(Drip{source, Vec2{wind * 0.1f, 0}});
+        if (fx.unit() < rate * kStep && drips.size() < 160) drips.push_back(Drip{source, Vec2{wind * 0.1f, 0}});
     }
     for (std::size_t i = 0; i < drips.size();) {
         Drip &d = drips[i];
@@ -1741,7 +1747,7 @@ void World::dripping() {
             b.colour = Rgba{0.8f, 0.85f, 0.9f, 0.6f};
             b.endColour = Rgba{0.8f, 0.85f, 0.9f, 0};
             spray.burst(b);
-            if (rng.unit() < 0.12f && std::fabs(next.x - camera.centre.x) < 10) cue("drip", Vec2{next.x, y}, 0.3f, true, 4, 30);
+            if (fx.unit() < 0.05f && std::fabs(next.x - camera.centre.x) < 8) cue("drip", Vec2{next.x, y}, 0.3f, true, 4, 30);
             drips[i] = drips.back();
             drips.pop_back();
             continue;
@@ -1757,9 +1763,9 @@ void World::dripping() {
     if (plan.water > 0) {
         for (float x : seaWalls) {
             if (x < low.x || x > high.x) continue;
-            if (rng.unit() > (0.4f + 1.6f * plan.storm) * kStep) continue;
+            if (fx.unit() > (0.4f + 1.6f * plan.storm) * kStep) continue;
             rnd::Burst b;
-            b.count = 5 + int(rng.unit() * 8 * plan.storm);
+            b.count = 5 + int(fx.unit() * 8 * plan.storm);
             b.position = Vec2{x, waterY(x)};
             b.velocity = Vec2{wind * 0.8f, 2.5f + 3.5f * plan.storm};
             b.spread = Vec2{1.6f, 2.0f};
@@ -1798,7 +1804,7 @@ void World::animate() {
     } else if (gliding) {
         seq = Glide;
         frame = pick(frames.glide, int(clock * 7) % int(frames.glide.size()));
-    } else if (kindle > 0 || phase == Phase::Cleared) {
+    } else if ((kindle > 0 && hero.grounded && vx < 1.5f) || phase == Phase::Cleared) {
         seq = Kindle;
         frame = frames.kindle[kindle > 0.22f ? 0 : 1];
     } else if (!hero.grounded) {

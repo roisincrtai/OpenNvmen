@@ -176,7 +176,7 @@ void paintCobble(numen::render::Atlas &atlas, TileFrames &tf) {
     const Lighting light = neutral();
     std::vector<Course> topCourses = {{0.5f, 0.74f, {0.1f, 0.62f}}, {0.0f, 0.5f, {0.0f, 0.55f}}, {-0.5f, 0.0f, {0.25f, 0.8f}}};
     std::vector<Course> innerCourses = {{0.5f, 1.0f, {0.25f, 0.8f}}, {0.0f, 0.5f, {0.0f, 0.55f}}};
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         Pixels px(int(kTile), int(kTile), kTile);
         std::uint32_t seed = 101;
         relief(px, [&](Vec2 p) {
@@ -195,10 +195,14 @@ void paintCobble(numen::render::Atlas &atlas, TileFrames &tf) {
         tf.top[std::size_t(k)] = frameOf(atlas, 1, 1, kTile);
         commit(atlas, tf.top[std::size_t(k)], px, true);
     }
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         Pixels px(int(kTile), int(kTile), kTile);
+        std::vector<Course> courses = innerCourses;
+        if (k % 3 == 2) courses = {{0.66f, 1.0f, {0.1f, 0.55f}}, {0.33f, 0.66f, {0.3f, 0.8f}}, {0.0f, 0.33f, {0.05f, 0.45f, 0.75f}}};
+        for (Course &c : courses)
+            for (float &j : c.joints) j = std::fmod(j + 0.21f * float(k) + 0.07f * float(int(c.bottom * 10) % 3), 1.0f);
         relief(px, [&](Vec2 p) {
-            Texel t = ashlar(p, innerCourses, 101, hex(0x58564f), hex(0x44464a), 0.03f, 0.35f);
+            Texel t = ashlar(p, courses, 101 + std::uint32_t(k) * 13, hex(0x58564f), hex(0x44464a), 0.03f, 0.35f);
             float moss = wrapNoise(v2(p.x * 3 + float(k) * 7, p.y * 3), 3.0f, 4, 333 + std::uint32_t(k));
             if (moss > 0.66f && p.x > 0.1f && p.x < 0.9f) t.colour = mix(t.colour, hex(0x2f3a24), smooth(0.66f, 0.8f, moss) * 0.7f);
             return t;
@@ -217,7 +221,7 @@ void paintWood(numen::render::Atlas &atlas, TileFrames &tf) {
         Rgba c = scale(base, 0.72f + 0.25f * rings * 0.6f + 0.3f * weather);
         return mix(c, hex(0x5a5e60), 0.25f * smooth(0.5f, 0.8f, weather));
     };
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         Pixels px(int(kTile), int(kTile), kTile);
         relief(px, [&](Vec2 p) {
             Texel t;
@@ -278,7 +282,7 @@ void paintWood(numen::render::Atlas &atlas, TileFrames &tf) {
         tf.top[std::size_t(k)] = frameOf(atlas, 1, 1, kTile);
         commit(atlas, tf.top[std::size_t(k)], px, false);
     }
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         Pixels px(int(kTile), int(kTile), kTile);
         relief(px, [&](Vec2 p) {
             Texel t;
@@ -339,7 +343,7 @@ void paintSlate(numen::render::Atlas &atlas, TileFrames &tf) {
         t.gloss = 40;
         return t;
     };
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         Pixels px(int(kTile), int(kTile), kTile);
         relief(px, [&](Vec2 p) {
             if (p.y > 0.86f) {
@@ -363,7 +367,7 @@ void paintSlate(numen::render::Atlas &atlas, TileFrames &tf) {
         tf.top[std::size_t(k)] = frameOf(atlas, 1, 1, kTile);
         commit(atlas, tf.top[std::size_t(k)], px, true);
     }
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         Pixels px(int(kTile), int(kTile), kTile);
         relief(px, [&](Vec2 p) { return slates(p, 410, 0.55f); }, 1.4f, light);
         tf.inner[std::size_t(k)] = frameOf(atlas, 1, 1, kTile);
@@ -404,7 +408,7 @@ void paintBrick(numen::render::Atlas &atlas, TileFrames &tf) {
         t.gloss = 16;
         return t;
     };
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         Pixels px(int(kTile), int(kTile), kTile);
         relief(px, [&](Vec2 p) {
             if (p.y > 0.88f) {
@@ -425,7 +429,7 @@ void paintBrick(numen::render::Atlas &atlas, TileFrames &tf) {
         tf.top[std::size_t(k)] = frameOf(atlas, 1, 1, kTile);
         commit(atlas, tf.top[std::size_t(k)], px, true);
     }
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         Pixels px(int(kTile), int(kTile), kTile);
         relief(px, [&](Vec2 p) { return bricks(p, 510, 0.35f + 0.25f * float(k)); }, 1.5f, light);
         tf.inner[std::size_t(k)] = frameOf(atlas, 1, 1, kTile);
@@ -464,7 +468,7 @@ void paintMetal(numen::render::Atlas &atlas, TileFrames &tf) {
         t.ao = seam < 0.02f ? 0.6f : 1.0f;
         return t;
     };
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         Pixels px(int(kTile), int(kTile), kTile);
         relief(px, [&](Vec2 p) {
             if (p.y > 0.9f) {
@@ -483,7 +487,7 @@ void paintMetal(numen::render::Atlas &atlas, TileFrames &tf) {
         tf.top[std::size_t(k)] = frameOf(atlas, 1, 1, kTile);
         commit(atlas, tf.top[std::size_t(k)], px, true);
     }
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         Pixels px(int(kTile), int(kTile), kTile);
         relief(px, [&](Vec2 p) { return plate(p, 610 + std::uint32_t(k), 0.4f); }, 1.2f, light);
         tf.inner[std::size_t(k)] = frameOf(atlas, 1, 1, kTile);
@@ -513,7 +517,7 @@ void paintRock(numen::render::Atlas &atlas, TileFrames &tf) {
         t.ao = 1 - smooth(0.8f, 0.95f, crack) * 0.5f;
         return t;
     };
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         Pixels px(int(kTile), int(kTile), kTile);
         relief(px, [&](Vec2 p) {
             Texel t = rock(p, 700);
@@ -534,7 +538,7 @@ void paintRock(numen::render::Atlas &atlas, TileFrames &tf) {
         tf.top[std::size_t(k)] = frameOf(atlas, 1, 1, kTile);
         commit(atlas, tf.top[std::size_t(k)], px, true);
     }
-    for (int k = 0; k < 3; ++k) {
+    for (int k = 0; k < 6; ++k) {
         Pixels px(int(kTile), int(kTile), kTile);
         relief(px, [&](Vec2 p) { return rock(p, 700 + std::uint32_t(k) * 0); }, 1.0f, light);
         tf.inner[std::size_t(k)] = frameOf(atlas, 1, 1, kTile);

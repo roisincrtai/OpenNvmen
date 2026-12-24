@@ -17,6 +17,8 @@ struct World {
     int maskVersion = 0;
     std::uint64_t maskSum = 0;
     bool gpuLighting = true;
+    bool heroHidden = false;
+    Random fx{977};
     mutable bool deferring = false;
     std::unique_ptr<rnd::Atlas> scenery;
     std::array<std::vector<std::uint8_t>, 5> normals;
@@ -110,7 +112,7 @@ struct World {
     World();
     void paintScenery(int index);
     void load(int index, bool fresh);
-    void spawn();
+    void spawn(bool afterDeath = false);
     void reset();
     void begin(int index);
 

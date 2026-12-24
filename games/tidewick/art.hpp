@@ -10,8 +10,8 @@ namespace tidewick {
 enum Material { Cobble, Wood, Slate, Brick, Metal, Rock, MaterialCount };
 
 struct TileFrames {
-    std::array<int, 3> top{};
-    std::array<int, 3> inner{};
+    std::array<int, 6> top{};
+    std::array<int, 6> inner{};
     int left = 0;
     int right = 0;
     int under = 0;

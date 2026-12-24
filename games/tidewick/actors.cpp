@@ -793,37 +793,192 @@ void paintParticles(numen::render::Atlas &atlas, Frames &frames) {
     }
 }
 
+using Stroke = std::vector<Vec2>;
+
+Stroke arcOf(float cx, float cy, float rx, float ry, float from, float to) {
+    Stroke out;
+    int steps = std::max(4, int(std::fabs(to - from) / 12));
+    for (int i = 0; i <= steps; ++i) {
+        float a = (from + (to - from) * float(i) / float(steps)) * 3.14159265f / 180;
+        out.push_back(v2(cx + rx * std::cos(a), cy + ry * std::sin(a)));
+    }
+    return out;
+}
+
+Stroke join(Stroke a, const Stroke &b) {
+    a.insert(a.end(), b.begin(), b.end());
+    return a;
+}
+
+std::vector<Stroke> letterform(char c) {
+    auto L = [](std::initializer_list<Vec2> p) { return Stroke(p); };
+    auto dot = [](float x, float y) { return Stroke{v2(x, y), v2(x, y)}; };
+    switch (c) {
+    case '0': return {arcOf(2, 3, 2, 3, 0, 360)};
+    case '1': return {L({{2, 0}, {2, 6}, {0.9f, 5}}), L({{1.1f, 0}, {2.9f, 0}})};
+    case '2': return {join(arcOf(2, 4.4f, 1.9f, 1.6f, 160, -40), L({{0, 0}, {4, 0}}))};
+    case '3': return {join(arcOf(2, 4.6f, 1.8f, 1.4f, 150, -90), arcOf(2, 1.6f, 2, 1.6f, 90, -150))};
+    case '4': return {L({{3, 0}, {3, 6}, {0, 1.8f}, {4, 1.8f}})};
+    case '5': return {L({{3.8f, 6}, {0.4f, 6}, {0.2f, 3.4f}}), arcOf(2, 2, 2, 2, 130, -150)};
+    case '6': return {arcOf(2.1f, 3, 1.9f, 3, 65, 200), arcOf(2, 1.9f, 2, 1.9f, 0, 360)};
+    case '7': return {L({{0, 6}, {4, 6}, {1.5f, 0}}), L({{0, 6}, {0, 5.3f}})};
+    case '8': return {arcOf(2, 4.6f, 1.7f, 1.4f, 0, 360), arcOf(2, 1.7f, 2, 1.7f, 0, 360)};
+    case '9': return {arcOf(2, 4.1f, 2, 1.9f, 0, 360), arcOf(1.9f, 3, 1.9f, 3, 15, -115)};
+    case 'A': return {L({{0, 0}, {2, 6}, {4, 0}}), L({{0.75f, 2}, {3.25f, 2}})};
+    case 'B': return {L({{0, 0}, {0, 6}}), join(L({{0, 6}, {2.4f, 6}}), join(arcOf(2.4f, 4.6f, 1.4f, 1.4f, 90, -90), L({{0, 3.2f}}))),
+                      join(L({{0, 3.2f}, {2.6f, 3.2f}}), join(arcOf(2.6f, 1.6f, 1.4f, 1.6f, 90, -90), L({{0, 0}})))};
+    case 'C': return {arcOf(2.2f, 3, 2.1f, 3, 48, 312)};
+    case 'D': return {L({{0, 0}, {0, 6}}), join(L({{0, 6}, {1.5f, 6}}), join(arcOf(1.5f, 3, 2.5f, 3, 90, -90), L({{0, 0}})))};
+    case 'E': return {L({{0, 0}, {0, 6}}), L({{0, 6}, {3.6f, 6}}), L({{0, 3.1f}, {2.7f, 3.1f}}), L({{0, 0}, {3.8f, 0}}), L({{3.6f, 6}, {3.6f, 5.2f}}),
+                      L({{3.8f, 0}, {3.8f, 0.8f}}), L({{2.7f, 2.6f}, {2.7f, 3.6f}})};
+    case 'F': return {L({{0, 0}, {0, 6}}), L({{0, 6}, {3.7f, 6}}), L({{0, 3.1f}, {2.7f, 3.1f}}), L({{3.7f, 6}, {3.7f, 5.2f}}), L({{2.7f, 2.6f}, {2.7f, 3.6f}})};
+    case 'G': return {join(arcOf(2.2f, 3, 2.1f, 3, 48, 330), L({{4.1f, 2.7f}, {2.5f, 2.7f}}))};
+    case 'H': return {L({{0, 0}, {0, 6}}), L({{4, 0}, {4, 6}}), L({{0, 3}, {4, 3}})};
+    case 'I': return {L({{2, 0}, {2, 6}})};
+    case 'J': return {join(L({{3, 6}, {3, 1.6f}}), arcOf(1.6f, 1.6f, 1.4f, 1.6f, 0, -180))};
+    case 'K': return {L({{0, 0}, {0, 6}}), L({{4, 6}, {0, 2.2f}}), L({{1.4f, 3.4f}, {4, 0}})};
+    case 'L': return {L({{0, 6}, {0, 0}, {3.8f, 0}}), L({{3.8f, 0}, {3.8f, 0.8f}})};
+    case 'M': return {L({{0, 0}, {0, 6}, {2, 1.2f}, {4, 6}, {4, 0}})};
+    case 'N': return {L({{0, 0}, {0, 6}, {4, 0}, {4, 6}})};
+    case 'O': return {arcOf(2, 3, 2.1f, 3, 0, 360)};
+    case 'P': return {L({{0, 0}, {0, 6}}), join(L({{0, 6}, {2.5f, 6}}), join(arcOf(2.5f, 4.5f, 1.5f, 1.5f, 90, -90), L({{0, 3}})))};
+    case 'Q': return {arcOf(2, 3, 2.1f, 3, 0, 360), L({{2.4f, 1.2f}, {4.2f, -0.6f}})};
+    case 'R': return {L({{0, 0}, {0, 6}}), join(L({{0, 6}, {2.5f, 6}}), join(arcOf(2.5f, 4.5f, 1.5f, 1.5f, 90, -90), L({{0, 3}}))), L({{1.8f, 3}, {4, 0}})};
+    case 'S': return {join(arcOf(2, 4.5f, 1.9f, 1.5f, 25, 270), arcOf(2, 1.5f, 2, 1.5f, 90, -155))};
+    case 'T': return {L({{0, 6}, {4, 6}}), L({{2, 6}, {2, 0}}), L({{0, 6}, {0, 5.2f}}), L({{4, 6}, {4, 5.2f}})};
+    case 'U': return {join(L({{0, 6}, {0, 1.8f}}), join(arcOf(2, 1.8f, 2, 1.8f, 180, 360), L({{4, 6}})))};
+    case 'V': return {L({{0, 6}, {2, 0}, {4, 6}})};
+    case 'W': return {L({{0, 6}, {1, 0}, {2, 4.2f}, {3, 0}, {4, 6}})};
+    case 'X': return {L({{0, 6}, {4, 0}}), L({{4, 6}, {0, 0}})};
+    case 'Y': return {L({{0, 6}, {2, 3}, {4, 6}}), L({{2, 3}, {2, 0}})};
+    case 'Z': return {L({{0, 6}, {4, 6}, {0, 0}, {4, 0}}), L({{0, 6}, {0, 5.2f}}), L({{4, 0}, {4, 0.8f}})};
+    case '-': return {L({{0.8f, 3}, {3.2f, 3}})};
+    case ':': return {dot(2, 0.5f), dot(2, 3.6f)};
+    case '!': return {L({{2, 6}, {2, 2}}), dot(2, 0.4f)};
+    case '/': return {L({{0.5f, -0.2f}, {3.5f, 6.2f}})};
+    case '.': return {dot(2, 0.4f)};
+    case ',': return {dot(2.1f, 0.5f), L({{2.2f, 0.4f}, {1.6f, -0.9f}})};
+    case '\'': return {L({{2, 6.2f}, {1.8f, 4.8f}})};
+    case 'x': return {L({{0.6f, 4}, {3.4f, 0}}), L({{3.4f, 4}, {0.6f, 0}})};
+    default: return {};
+    }
+}
+
+struct Pen {
+    Vec2 a, b;
+    float width;
+};
+
+std::vector<Pen> pens(const std::vector<Stroke> &strokes, Vec2 origin, Vec2 unit, float thick, float thin) {
+    std::vector<Pen> out;
+    auto place = [&](Vec2 g) { return v2(origin.x + g.x * unit.x, origin.y + g.y * unit.y); };
+    auto width = [&](Vec2 a, Vec2 b) {
+        Vec2 d = b - a;
+        float l = numen::length(d);
+        if (l < 1e-5f) return thick * 1.35f;
+        float vertical = std::fabs(d.y) / l;
+        return thin + (thick - thin) * std::pow(vertical, 1.4f);
+    };
+    for (const Stroke &s : strokes) {
+        for (std::size_t i = 0; i + 1 < s.size(); ++i) {
+            Vec2 a = place(s[i]), b = place(s[i + 1]);
+            out.push_back({a, b, width(a, b)});
+        }
+        if (s.size() < 2) continue;
+        for (int end = 0; end < 2; ++end) {
+            Vec2 g = end == 0 ? s.front() : s.back(), h = end == 0 ? s[1] : s[s.size() - 2];
+            Vec2 d = g - h;
+            float l = numen::length(d);
+            if (l < 1e-5f || std::fabs(d.y) / l < 0.6f) continue;
+            if (g.y > 0.05f && g.y < 5.95f) continue;
+            Vec2 p = place(g);
+            float half = thick * 0.9f;
+            out.push_back({v2(p.x - half, p.y), v2(p.x + half, p.y), thin * 1.1f});
+        }
+    }
+    return out;
+}
+
+float inkDistance(const std::vector<Pen> &list, Vec2 p) {
+    float best = 1e9f;
+    for (const Pen &s : list) {
+        Vec2 ab = s.b - s.a;
+        float l2 = numen::dot(ab, ab);
+        float t = l2 > 1e-10f ? std::clamp(numen::dot(p - s.a, ab) / l2, 0.0f, 1.0f) : 0.0f;
+        float d = numen::length(p - (s.a + ab * t)) - s.width * 0.5f;
+        best = std::min(best, d);
+    }
+    return best;
+}
+
+void ink(Pixels &px, const std::vector<Pen> &list, float outline, const std::function<Rgba(Vec2, float)> &fill, Rgba edge, Vec2 shadow) {
+    float e = 1.0f / px.scale();
+    for (int y = 0; y < px.height(); ++y)
+        for (int x = 0; x < px.width(); ++x) {
+            Vec2 p = px.point(x, y);
+            float d = inkDistance(list, p);
+            float back = inkDistance(list, p - shadow);
+            float shade = clamp01(0.5f - (back - outline) * px.scale()) * 0.6f;
+            float rim = clamp01(0.5f - (d - outline) * px.scale());
+            float body = clamp01(0.5f - d * px.scale());
+            if (shade <= 0 && rim <= 0) continue;
+            float gx = inkDistance(list, p + v2(e, 0)) - d, gy = inkDistance(list, p + v2(0, e)) - d;
+            Vec3 n = numen::normalize(v3(-gx / e * 0.6f, -gy / e * 0.6f, 1));
+            if (d > -0.004f) n = v3(0, 0, 1);
+            Rgba under = Rgba{edge.r, edge.g, edge.b, std::max(rim * edge.a, shade * edge.a)};
+            Rgba top = fill(p, d);
+            float a = body;
+            Rgba c{top.r * a + under.r * (1 - a), top.g * a + under.g * (1 - a), top.b * a + under.b * (1 - a), a + under.a * (1 - a)};
+            if (c.a <= 0) continue;
+            c.r /= c.a;
+            c.g /= c.a;
+            c.b /= c.a;
+            px.normalNext(a > 0.5f ? n : v3(0, 0, 1));
+            px.over(x, y, c);
+        }
+}
+
 void paintType(numen::render::Atlas &atlas, Frames &frames) {
     const char *letters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-:!/.,'x";
-    const float density = 96;
+    const float density = 112;
     for (const char *c = letters; *c; ++c) {
-        int index = frameOf(atlas, 0.5f, 0.75f, density);
+        Pixels px(int(0.5f * density), int(0.75f * density), density);
+        bool small = *c == 'x';
+        Vec2 origin = small ? v2(0.11f, 0.1f) : v2(0.075f, 0.1f);
+        Vec2 unit = small ? v2(0.07f, 0.085f) : v2(0.0875f, 0.0933f);
+        std::vector<Pen> list = pens(letterform(*c), origin, unit, 0.088f, 0.03f);
+        ink(px, list, 0.026f, [](Vec2 p, float d) {
+            float k = 0.86f + 0.14f * clamp01((p.y - 0.1f) / 0.56f);
+            float bevel = d < -0.012f ? 1.0f : 0.92f;
+            return Rgba{k * bevel, k * bevel, k * bevel, 1};
+        }, Rgba{0.04f, 0.03f, 0.03f, 0.85f}, v2(0.012f, -0.016f));
+        int index = store(atlas, px, 0.5f, 0.75f, density);
         if (index == atlas.white()) continue;
-        numen::procedural::Drawing d;
-        d.origin = v2(0, 0.75f);
-        char text[2] = {*c, 0};
-        d.text(text, v2(0.08f, 0.08f), 0.58f, 0.075f, numen::procedural::Paint(Rgba{0.05f, 0.04f, 0.03f, 0.85f}));
-        d.text(text, v2(0.08f, 0.08f), 0.58f, 0.04f, numen::procedural::Paint(Rgba{1, 1, 1, 1}));
-        atlas.paint(index, density, d);
         frames.font[std::size_t(*c)] = index;
     }
     {
         const float W = 8.0f, H = 1.6f, density2 = 128;
-        int index = frameOf(atlas, W, H, density2);
-        if (index != atlas.white()) {
-            numen::procedural::Drawing d;
-            d.origin = v2(0, H);
-            const char *word = "TIDEWICK";
-            float height = 1.15f, advance = height * 0.8f;
-            float x = (W - advance * float(std::strlen(word))) * 0.5f + 0.06f;
-            d.text(word, v2(x + 0.04f, 0.2f), height, 0.2f, numen::procedural::Paint(Rgba{0.02f, 0.02f, 0.03f, 0.8f}));
-            numen::procedural::Paint brass = d.gradient(Rgba{1.0f, 0.86f, 0.55f, 1}, Rgba{0.55f, 0.36f, 0.14f, 1}, v2(0, 1.35f), v2(0, 0.25f));
-            d.text(word, v2(x, 0.26f), height, 0.12f, brass);
-            atlas.paint(index, density2, d);
+        Pixels px(int(W * density2), int(H * density2), density2);
+        const char *word = "TIDEWICK";
+        float height = 1.05f, unitY = height / 6, unitX = unitY * 0.92f, advance = unitX * 4 + 0.3f;
+        float total = advance * float(std::strlen(word)) - 0.3f;
+        std::vector<Pen> list;
+        for (std::size_t i = 0; i < std::strlen(word); ++i) {
+            std::vector<Pen> one = pens(letterform(word[i]), v2((W - total) * 0.5f + advance * float(i), 0.3f), v2(unitX, unitY), 0.17f, 0.055f);
+            list.insert(list.end(), one.begin(), one.end());
         }
-        frames.logo = index;
+        ink(px, list, 0.05f, [](Vec2 p, float d) {
+            float t = clamp01((p.y - 0.3f) / 1.05f);
+            Rgba low{0.55f, 0.36f, 0.14f, 1}, high{1.0f, 0.88f, 0.58f, 1};
+            Rgba c = mix(low, high, t);
+            float edge = clamp01(-d / 0.03f);
+            float shine = std::exp(-std::pow((t - 0.62f) / 0.08f, 2.0f)) * 0.35f;
+            return Rgba{c.r * (0.8f + 0.2f * edge) + shine, c.g * (0.8f + 0.2f * edge) + shine * 0.9f, c.b * (0.8f + 0.2f * edge) + shine * 0.6f, 1};
+        }, Rgba{0.02f, 0.02f, 0.03f, 0.85f}, v2(0.05f, -0.06f));
+        frames.logo = store(atlas, px, W, H, density2);
     }
 }
+
 
 }
 

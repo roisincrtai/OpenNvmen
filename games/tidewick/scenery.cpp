@@ -196,15 +196,15 @@ void clouds(Pixels &px, std::uint32_t seed, Vec2 moon, float storm) {
     float period = px.unitsWide();
     px.fill([&](Vec2 p) {
         float t = p.y / px.unitsHigh();
-        Rgba top = hex(0x070a10), mid = hex(0x161c26), low = hex(0x2c303a);
+        Rgba top = hex(0x121a28), mid = hex(0x27324a), low = hex(0x46506a);
         Rgba c = t > 0.5f ? mix(mid, top, (t - 0.5f) * 2) : mix(low, mid, t * 2);
         c = mix(c, hex(0x4a3a32), smooth(0.25f, 0.0f, t) * 0.5f);
         float big = wrapped(v2(p.x * 0.09f, p.y * 0.16f), period * 0.09f, 6, seed);
         float detail = wrapped(v2(p.x * 0.35f, p.y * 0.6f), period * 0.35f, 5, seed + 3);
         float mass = smooth(0.42f - storm * 0.12f, 0.72f, big + (detail - 0.5f) * 0.35f);
         float toMoon = numen::length(v2((p.x - moon.x) * 0.6f, p.y - moon.y));
-        float moonLight = std::exp(-toMoon * toMoon * 0.025f);
-        Rgba cloudDark = hex(0x10141a), cloudLit = hex(0x5a6474);
+        float moonLight = std::exp(-toMoon * toMoon * 0.012f);
+        Rgba cloudDark = hex(0x1c2230), cloudLit = hex(0x9aa6ba);
         float edgeLight = smooth(0.55f, 0.2f, mass) * moonLight;
         Rgba cloud = mix(cloudDark, cloudLit, edgeLight * 0.9f + detail * 0.12f);
         c = mix(c, cloud, mass);
@@ -212,7 +212,9 @@ void clouds(Pixels &px, std::uint32_t seed, Vec2 moon, float storm) {
             float disc = smooth(0.9f, 0.8f, toMoon) * (1 - mass * 0.85f);
             c = mix(c, hex(0xd8dce0), disc);
         }
-        c = add(c, scale(hex(0x8a96aa), moonLight * 0.12f * (1 - mass * 0.6f)));
+        c = add(c, scale(hex(0x8a96aa), moonLight * 0.22f * (1 - mass * 0.5f)));
+        float silver = smooth(0.62f, 0.35f, mass) * smooth(0.05f, 0.4f, mass) * (0.35f + 0.65f * moonLight);
+        c = add(c, scale(hex(0xb4bccb), silver * 0.35f));
         float shafts = wrapped(v2(p.x * 1.6f, 0.3f), period * 1.6f, 3, seed + 9);
         c = mix(c, hex(0x2a2e36), smooth(0.55f, 0.8f, shafts) * smooth(0.6f, 0.1f, t) * storm * 0.5f);
         return c;
@@ -265,7 +267,7 @@ void paintStrips(numen::render::Atlas &atlas, Frames &frames, int level) {
         px.commit(atlas, frames.sky);
         atlas.extrude(frames.sky);
     }
-    Rgba fogFar = hex(0x2a303a), fogMid = hex(0x1e232c);
+    Rgba fogFar = hex(0x4a5466), fogMid = hex(0x363e4e);
     {
         const float density = 2048.0f / kFarWide;
         Pixels px(int(kFarWide * density), int(kFarHigh * density), density);

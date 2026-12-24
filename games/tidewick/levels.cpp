@@ -43,7 +43,7 @@ LevelPlan quay() {
     p.water = 2;
     p.power = Power::Coat;
     p.music = 1;
-    p.ambient = {0.27f, 0.31f, 0.41f, 1};
+    p.ambient = {0.4f, 0.45f, 0.58f, 1};
     p.rain = 0.7f;
     p.wind = 0.35f;
     p.storm = 0.45f;
@@ -123,7 +123,7 @@ LevelPlan rooftops() {
     p.water = 0;
     p.power = Power::Hook;
     p.music = 2;
-    p.ambient = {0.26f, 0.3f, 0.4f, 1};
+    p.ambient = {0.39f, 0.44f, 0.57f, 1};
     p.rain = 0.8f;
     p.wind = 0.6f;
     p.storm = 0.55f;
@@ -184,7 +184,7 @@ LevelPlan cannery() {
     p.water = 2;
     p.power = Power::Lantern;
     p.music = 3;
-    p.ambient = {0.17f, 0.2f, 0.27f, 1};
+    p.ambient = {0.28f, 0.31f, 0.39f, 1};
     p.rain = 0.55f;
     p.wind = 0.3f;
     p.storm = 0.6f;
@@ -255,7 +255,7 @@ LevelPlan cliffs() {
     p.water = 2;
     p.power = Power::None;
     p.music = 4;
-    p.ambient = {0.25f, 0.29f, 0.38f, 1};
+    p.ambient = {0.37f, 0.42f, 0.54f, 1};
     p.rain = 0.95f;
     p.wind = 0.85f;
     p.storm = 0.85f;
@@ -316,7 +316,7 @@ LevelPlan lighthouse() {
     p.water = 2;
     p.power = Power::None;
     p.music = 5;
-    p.ambient = {0.24f, 0.27f, 0.36f, 1};
+    p.ambient = {0.36f, 0.4f, 0.52f, 1};
     p.rain = 1.0f;
     p.wind = 0.9f;
     p.storm = 1.0f;

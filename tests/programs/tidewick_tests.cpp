@@ -253,6 +253,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(flat.status == 0 && has(p.world(), "\"lighting\":\"cpu\""), "lighting can fall back to lights worked out per corner on the CPU");
     check(p.ask({"lighting", "gpu"}).status == 0 && has(p.world(), "\"lighting\":\"gpu\""), "and back to per-pixel lighting");
     check(p.ask({"lighting", "sun"}).status == 1, "an unknown lighting is an error");
+    p.ask({"hero", "shield", "16"});
     p.warp(18.5, 7.05);
     p.ask({"step", "0.3"});
     p.ask({"strike"});
@@ -265,6 +266,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(has(rolled, "\"thunder."), "the thunder follows the lightning: " + rolled);
 
     p.warp(29.4, 5.05);
+    p.ask({"hero", "shield", "4"});
     p.ask({"step", "0.2"});
     long before = p.game().lives;
     p.ask({"key", "down", "right"});
@@ -446,6 +448,44 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(compare(first, replay).largest <= 1, "the same keys over the same steps replay the same night");
     p.ask({"step", "0.5"});
     check(compare(first, p.shot("later")).mean > 1, "the picture changes as the game steps on");
+
+    {
+        Hero h = p.hero();
+        std::vector<double> view = decimals(p.world(), "view");
+        p.ask({"step", "0.01"});
+        Image shown = p.shot("hero-shown");
+        check(p.ask({"hero", "hidden", "1"}).status == 0, "the lamplighter can be hidden for a comparison");
+        p.ask({"step", "0.01"});
+        Image hidden = p.shot("hero-hidden");
+        p.ask({"hero", "hidden", "0"});
+        p.ask({"step", "0.01"});
+        long changed = 0, count = 0;
+        double lumShown = 0, lumHidden = 0, lumApart = 0;
+        if (view.size() == 4 && !shown.empty() && shown.width == hidden.width && shown.height == hidden.height && view[2] > view[0] && view[3] > view[1]) {
+            auto column = [&](double x) { return long((x - view[0]) / (view[2] - view[0]) * double(shown.width)); };
+            auto row = [&](double y) { return long((view[3] - y) / (view[3] - view[1]) * double(shown.height)); };
+            long x0 = std::max(0L, column(h.x - 0.22)), x1 = std::min(shown.width - 1, column(h.x + 0.22));
+            long y0 = std::max(0L, row(h.y + 1.6)), y1 = std::min(shown.height - 1, row(h.y + 0.3));
+            for (long y = y0; y <= y1; ++y)
+                for (long x = x0; x <= x1; ++x) {
+                    const std::uint8_t *a = shown.at(x, y), *b = hidden.at(x, y);
+                    int most = 0;
+                    for (int c = 0; c < 3; ++c) most = std::max(most, std::abs(int(a[c]) - int(b[c])));
+                    double la = 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2], lb = 0.2126 * b[0] + 0.7152 * b[1] + 0.0722 * b[2];
+                    lumShown += la;
+                    lumHidden += lb;
+                    lumApart += std::fabs(la - lb);
+                    changed += most > 20 ? 1 : 0;
+                    ++count;
+                }
+        }
+        double cover = count ? double(changed) / double(count) : 0;
+        double apart = count ? lumApart / double(count) : 0;
+        std::printf("tidewick %s lamplighter: %.0f%% of his pixels differ from what is behind him, luminance %.1f against %.1f, mean change %.1f\n", graphics.c_str(), cover * 100,
+                    count ? lumShown / double(count) : 0, count ? lumHidden / double(count) : 0, apart);
+        check(count > 100 && cover > 0.5, "the lamplighter is drawn solid, not see-through, over what is behind him: " + std::to_string(cover));
+        check(apart > 12, "the lamplighter's brightness stands out from what is behind him: " + std::to_string(apart));
+    }
 
     check(p.ask({"level", "9"}).status == 1, "a missing level is an error");
     check(p.ask({"warp", "1"}).status == 1, "a warp needs two numbers");
