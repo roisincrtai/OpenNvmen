@@ -222,58 +222,9 @@ embers.brightness = 7
 embers.flicker = 0.6
 
 var particles = [fountain, bombs, embers]
-for (i, mouth) in mouths.enumerated() {
-    var steam = Emitter()
-    steam.seed = UInt32(40 + i)
-    steam.count = 900
-    steam.lifetime = 18
-    steam.shape = numen.effects.Shape.Disc
-    steam.origin = mouth
-    steam.extent = v3(70, 2, 70)
-    steam.spread = 0.4
-    steam.speed = 7
-    steam.gravity = v3(0, 1.2, 0)
-    steam.drag = 0.08
-    steam.wind = wind
-    steam.turbulence = 6
-    steam.turbulenceRate = 0.3
-    steam.sizeStart = 28
-    steam.sizeEnd = 170
-    steam.colourStart = v4(1.0, 0.95, 0.9, 0.35)
-    steam.colourEnd = v4(0.9, 0.9, 0.92, 0)
-    steam.brightness = 1.4
-    steam.fadeIn = 0.08
-    steam.lit = true
-    steam.blend = numen.effects.Blend.Alpha
-    particles.append(steam)
-}
 scene.features.append(Particles(particles))
 
-var plume = Volume()
-plume.form = numen.effects.Form.Plume
-plume.base = v3(0, craterFloor - 20, 0)
-plume.radius = 230
-plume.height = 6800
-plume.topRadius = 2600
-plume.curve = 0.75
-plume.density = 0.0045
-plume.noiseScale = 1.0 / 520
-plume.erosion = 0.55
-plume.octaves = 5
-plume.drift = wind
-plume.lean = v3(0.42, 0, 0.14)
-plume.billow = 14
-plume.swirl = 1.2
-plume.albedo = v3(0.16, 0.15, 0.15)
-plume.ambient = 0.8
-plume.glow = v3(4.0, 1.1, 0.25)
-plume.glowHeight = 650
-plume.flashColour = v3(0.7, 0.75, 1.0)
-plume.flashRadius = 900
-plume.sunlight = 1
-plume.forward = 0.45
-plume.steps = 56
-plume.lightSteps = 3
+let lean = v3(0.42, 0, 0.14)
 
 var recipes: [BoltRecipe] = []
 for k in 0..<6 {
@@ -281,7 +232,6 @@ for k in 0..<6 {
     r.seed = UInt32(60 + k)
     let h = craterFloor + 2400 + Float(k % 3) * 700
     let a = Float(k) * 1.1
-    let lean = plume.lean
     let centre = v3(lean.x * (h - craterFloor), h, lean.z * (h - craterFloor))
     r.start = v3(centre.x + cos(a) * 300, h, centre.z + sin(a) * 300)
     r.end = k % 2 == 0 ? v3(centre.x + cos(a + 1.4) * 1300, h - 900, centre.z + sin(a + 1.4) * 1300) : v3(cos(a) * 900, craterFloor + 200, sin(a) * 900)
@@ -300,14 +250,143 @@ let lightning = Lightning(recipes, schedule: schedule)
 scene.features.append(lightning)
 
 let bolts = lightning.bolts
-scene.features.append(Volumes([plume]) { time, volumes in
-    let s = lightning.strike(at: time)
-    guard s.index >= 0, s.brightness > 0.001 else { return }
-    let box = bolts[s.index].bounds
-    let mid = v3((box.lower.x + box.upper.x) / 2, (box.lower.y + box.upper.y) / 2, (box.lower.z + box.upper.z) / 2)
-    volumes[0].flash = mid
-    volumes[0].flashStrength = 30 * s.brightness
-})
+let top = craterFloor + 6800
+let drift = v3(lean.x * 6800, 0, lean.z * 6800)
+var vent = Emitter()
+vent.seed = 90
+vent.shape = numen.effects.Shape.Disc
+vent.origin = v3(0, craterFloor + 30, 0)
+vent.extent = v3(180, 10, 180)
+vent.direction = v3(0, 1, 0)
+vent.spread = 0.22
+vent.speed = 140
+vent.speedSpread = 0.35
+vent.gravity = v3(0, 4, 0)
+vent.drag = 0.035
+vent.wind = wind
+vent.lifetime = 110
+vent.lifetimeSpread = 0.25
+vent.fadeIn = 0.03
+vent.lit = true
+vent.blend = numen.effects.Blend.Alpha
+var ash = ParticleSystem(vent)
+ash.capacity = 16384
+ash.rate = 150
+ash.sprite = .Smoke
+ash.sorted = true
+ash.shadow = 1
+ash.soft = 80
+ash.cellSize = 700
+ash.rotation = 6.2832
+ash.spin = 0.05
+ash.spinSpread = 1
+ash.addSize(0, 140)
+ash.addSize(0.25, 650)
+ash.addSize(1, 2300)
+ash.addColour(0, v4(0.10, 0.09, 0.085, 0.95))
+ash.addColour(0.35, v4(0.20, 0.19, 0.18, 0.75))
+ash.addColour(0.8, v4(0.30, 0.29, 0.28, 0.35))
+ash.addColour(1, v4(0.34, 0.33, 0.32, 0))
+var lobes = numen.effects.ForceField()
+lobes.kind = .Noise
+lobes.strength = 35
+lobes.scale = 1.0 / 700
+lobes.rate = 0.04
+ash.addField(lobes)
+var umbrella = numen.effects.ForceField()
+umbrella.kind = .Attractor
+umbrella.position = v3(drift.x, top, drift.z)
+umbrella.strength = -2.0e4
+umbrella.falloff = 1
+umbrella.scale = 900
+umbrella.radius = 6000
+ash.addField(umbrella)
+var cap = numen.effects.ForceField()
+cap.kind = .Wind
+cap.position = v3(drift.x, top + 400, drift.z)
+cap.extent = v3(30000, 1400, 30000)
+cap.axis = numen.normalize(v3(wind.x, 0, wind.z))
+cap.strength = 18
+cap.scale = 0.25
+cap.radius = 600
+ash.addField(cap)
+var ceiling = numen.effects.ForceField()
+ceiling.kind = .Drag
+ceiling.position = v3(drift.x, top + 1500, drift.z)
+ceiling.extent = v3(30000, 1200, 30000)
+ceiling.strength = 0.6
+ceiling.radius = 400
+ash.addField(ceiling)
+var glow = numen.effects.PointLight()
+glow.position = v3(0, craterFloor + 60, 0)
+glow.colour = v3(1.0, 0.38, 0.09)
+glow.intensity = 5.0e6
+glow.range = 3500
+ash.addLight(glow)
+var flash = numen.effects.PointLight()
+flash.position = v3(0, top, 0)
+flash.colour = v3(0.75, 0.8, 1.0)
+flash.intensity = 0
+flash.range = 9000
+ash.addLight(flash)
+var columns = [ash]
+for (i, mouth) in mouths.enumerated() {
+    var source = Emitter()
+    source.seed = UInt32(40 + i)
+    source.shape = numen.effects.Shape.Disc
+    source.origin = mouth
+    source.extent = v3(60, 2, 60)
+    source.direction = v3(0, 1, 0)
+    source.spread = 0.5
+    source.speed = 6
+    source.speedSpread = 0.5
+    source.gravity = v3(0, 1.4, 0)
+    source.drag = 0.08
+    source.wind = wind
+    source.lifetime = 24
+    source.lifetimeSpread = 0.3
+    source.fadeIn = 0.1
+    source.lit = true
+    source.blend = numen.effects.Blend.Alpha
+    var steam = ParticleSystem(source)
+    steam.capacity = 2048
+    steam.rate = 60
+    steam.sprite = .Smoke
+    steam.sorted = true
+    steam.shadow = 0.4
+    steam.soft = 30
+    steam.rotation = 6.2832
+    steam.spin = 0.08
+    steam.spinSpread = 1
+    steam.addSize(0, 18)
+    steam.addSize(0.3, 90)
+    steam.addSize(1, 260)
+    steam.addColour(0, v4(0.92, 0.92, 0.93, 0.0))
+    steam.addColour(0.1, v4(0.92, 0.92, 0.93, 0.28))
+    steam.addColour(0.6, v4(0.88, 0.89, 0.91, 0.12))
+    steam.addColour(1, v4(0.86, 0.87, 0.9, 0))
+    var curl = numen.effects.ForceField()
+    curl.kind = .Noise
+    curl.strength = 3
+    curl.scale = 1.0 / 90
+    curl.rate = 0.1
+    steam.addField(curl)
+    columns.append(steam)
+}
+let ashColumn = ParticleSystems(columns, name: "ash")
+scene.features.append(ashColumn)
+let previousUpdate = scene.update
+scene.update = { scene in
+    previousUpdate?(scene)
+    let s = lightning.strike(at: scene.time)
+    if s.index >= 0, s.brightness > 0.001 {
+        let box = bolts[s.index].bounds
+        ashColumn.systems[0].lights[1].position = v3((box.lower.x + box.upper.x) / 2, (box.lower.y + box.upper.y) / 2, (box.lower.z + box.upper.z) / 2)
+        ashColumn.systems[0].lights[1].intensity = 4e7 * s.brightness
+    } else {
+        ashColumn.systems[0].lights[1].intensity = 0
+    }
+}
 
 var haze = [HazeRegion(centre: SIMD3(0, craterFloor + 120, 0), radius: 520)]
 for m in middles {
