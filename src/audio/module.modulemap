@@ -1,6 +1,7 @@
 module NumenAudio {
     header "engine.hpp"
     header "synth.hpp"
+    header "spectral.hpp"
     header "sounds.hpp"
     header "music.hpp"
     requires cplusplus
