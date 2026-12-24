@@ -39,7 +39,7 @@ FN float squared(float x) { return x * x; }
 
 FN float3 unpackTint(float w) {
     if (w < 0.5f) return float3(1.0f);
-    uint c = uint(w + 0.5f);
+    uint c = uint(w);
     float3 e = float3(float((c >> 16u) & 255u), float((c >> 8u) & 255u), float(c & 255u)) * (1.0f / 255.0f);
     return e * e;
 }

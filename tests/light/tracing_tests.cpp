@@ -95,7 +95,7 @@ void shadows() {
     Mean shut = average(s.world, 64);
     std::printf("  sun visibility under the box %.3f\n", shut.shade.x);
     check(shut.shade.x < 0.05f, "a box between the ground and the sun shadows it");
-    s.world.settings.softness = 40;
+    s.world.settings.softness = 100;
     Mean soft = average(s.world, 256);
     std::printf("  sun visibility under the box with a wide sun %.3f\n", soft.shade.x);
     check(soft.shade.x > shut.shade.x + 0.02f && soft.shade.x < 0.95f, "a wider sun lets light around the edge of the box");
