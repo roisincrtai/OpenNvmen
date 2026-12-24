@@ -8,6 +8,11 @@ target_link_libraries(numen_audio_synth_tests PRIVATE numen_audio)
 target_compile_options(numen_audio_synth_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME numen.audio.synth COMMAND numen_audio_synth_tests)
 
+add_executable(numen_audio_spectral_tests spectral_tests.cpp)
+target_link_libraries(numen_audio_spectral_tests PRIVATE numen_audio)
+target_compile_options(numen_audio_spectral_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME numen.audio.spectral COMMAND numen_audio_spectral_tests)
+
 add_executable(numen_audio_sounds_tests sounds_tests.cpp)
 target_link_libraries(numen_audio_sounds_tests PRIVATE numen_audio)
 target_compile_options(numen_audio_sounds_tests PRIVATE -Wall -Wextra -Wpedantic -O2)

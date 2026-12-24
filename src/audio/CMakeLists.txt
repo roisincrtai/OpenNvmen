@@ -15,6 +15,7 @@ add_library(numen_audio STATIC
     mixer.cpp
     engine.cpp
     synth.cpp
+    spectral.cpp
     sounds.cpp
     music.cpp)
 target_include_directories(numen_audio PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
