@@ -56,7 +56,7 @@ final class Flight {
     private var distant: [Mesh] = []
     private var looks: [Look: (palette: numen.render.TerrainPalette, textures: SurfaceTextures)] = [:]
     private enum Look: CaseIterable { case winter, green, gold, desert, night }
-    private var trees: [Mesh] = []
+    private var trees: [(meshes: [Mesh], season: resonance.Place?)] = []
     private var sky: NightSky
     private var lit: resonance.Place?
     private let flames = Flames()
@@ -186,7 +186,7 @@ final class Flight {
             for tile in near { (tile.material.palette, tile.textures) = (chosen.palette, chosen.textures) }
             for tile in distant { tile.material.palette = chosen.palette }
         }
-        for tree in trees { tree.visible = here == .Meadow || here == .Autumn }
+        for (meshes, season) in trees { for mesh in meshes { mesh.visible = (here == .Meadow || here == .Autumn) && (season == nil || season == here) } }
         scene.environment = e
         scene.features.removeAll()
         scene.features.append(here == .Night ? sky : flames)
@@ -243,25 +243,85 @@ final class Flight {
         }
     }
 
+    private static func unit(_ k: Int, _ salt: Int) -> Float {
+        var h = UInt32(truncatingIfNeeded: k) &* 2_654_435_761 &+ UInt32(truncatingIfNeeded: salt) &* 3_266_489_917
+        h ^= h >> 15
+        h = h &* 2_246_822_519
+        h ^= h >> 13
+        h = h &* 3_266_489_917
+        h ^= h >> 16
+        return Float(h & 0xFFFFFF) / Float(0x1000000)
+    }
+
+    private static func patches(_ x: Float, _ z: Float, _ size: Float, _ salt: Int) -> Float {
+        var sum: Float = 0, weight: Float = 0.62, scale = 1 / size
+        for octave in 0..<3 {
+            let u = x * scale, v = z * scale, i = floor(u), j = floor(v), a = eased(u - i), b = eased(v - j)
+            func at(_ m: Float, _ n: Float) -> Float { unit(Int(i + m) &* 73_856_093 ^ Int(j + n) &* 19_349_663, salt + octave) }
+            sum += weight * ((at(0, 0) * (1 - a) + at(1, 0) * a) * (1 - b) + (at(0, 1) * (1 - a) + at(1, 1) * a) * b)
+            weight *= 0.42
+            scale *= 2.7
+        }
+        return sum
+    }
+
     private func forest() {
-        var recipe = numen.effects.PineRecipe()
-        recipe.snow = 0
-        recipe.height = 19
-        recipe.radius = 4
-        recipe.needles = v3(0.03, 0.065, 0.028)
-        let made = numen.effects.pine(recipe)
-        func unit(_ k: Int, _ salt: Int) -> Float { let x = sin(Float(k) * 127.1 + Float(salt) * 311.7) * 43758.547; return x - floor(x) }
-        var stands: [Transform] = []
-        for k in 0..<16000 {
-            let d = 3300 * unit(k, 1), here = meadow.at(d), yaw = meadow.heading(d), side = (unit(k, 2) - 0.5) * 1700
-            let x = here.x + cos(yaw) * side, z = here.z + sin(yaw) * side, y = height(x, z)
+        typealias Kind = numen.effects.TreeKind
+        let grown: [(kind: Kind, seeds: Int)] = [(.Spruce, 5), (.Fir, 3), (.ScotsPine, 3), (.Birch, 3), (.Beech, 3), (.Larch, 2), (.Shrub, 3), (.Snag, 1)]
+        var stands = grown.map { [[Transform]](repeating: [], count: $0.seeds) }
+        var taken: [Int64: [SIMD3<Float>]] = [:]
+        func roomy(_ x: Float, _ z: Float, _ reach: Float) -> Bool {
+            let i = Int64(floor(x / 9)), j = Int64(floor(z / 9))
+            for a in i - 1...i + 1 { for b in j - 1...j + 1 {
+                for other in taken[(a << 32) ^ (b & 0xFFFF_FFFF)] ?? [] {
+                    let dx = other.x - x, dz = other.y - z, apart = (other.z + reach) * 0.62
+                    if dx * dx + dz * dz < apart * apart { return false }
+                }
+            } }
+            taken[(i << 32) ^ (j & 0xFFFF_FFFF), default: []].append(SIMD3(x, z, reach))
+            return true
+        }
+        for k in 0..<46000 {
+            let d = 3500 * Self.unit(k, 1), here = meadow.at(min(d, 2960)), yaw = meadow.heading(min(d, 2960)), across = Self.unit(k, 2) - 0.5
+            let side = across * 2100, past = max(d - 2960, 0)
+            let x = here.x + cos(yaw) * side + sin(yaw) * past, z = here.z + sin(yaw) * side - cos(yaw) * past, y = height(x, z)
             let steep = max(abs(height(x + 12, z) - y), abs(height(x, z + 12) - y)) / 12
-            guard steep < 0.62, y < 1500, abs(side) > 40 + 45 * unit(k, 4), unit(Int(x / 160) &* 31 &+ Int(z / 160), 5) > 0.35 else { continue }
-            stands.append(placed(v3(x, y - 0.6, z), turned(v3(0, 1, 0), unit(k, 6) * 6), scale: 0.65 + 0.8 * unit(k, 7)))
+            guard steep < 0.85, y < 1500 else { continue }
+            let clearing = 0.16 * (1 - eased((abs(side) - 25) / 120)), thick = Self.patches(x, z, 330, 5) - clearing - 0.12 * eased((steep - 0.45) / 0.3)
+            let inside = eased((thick - 0.4) / 0.2), dice = Self.unit(k, 8)
+            guard Self.unit(k, 3) < 0.015 + 0.95 * inside * inside else { continue }
+            let mix = Self.patches(x + 900, z - 400, 420, 15), lone = inside < 0.25
+            let kind: Int
+            if dice > 0.985 { kind = 7 }
+            else if lone { kind = dice < 0.42 ? 6 : dice < 0.62 ? 3 : dice < 0.76 ? 2 : dice < 0.88 ? 4 : 0 }
+            else if steep > 0.5 || y > 900 { kind = dice < 0.4 ? 0 : dice < 0.68 ? 2 : dice < 0.94 ? 5 : 6 }
+            else if mix > 0.56 { kind = dice < 0.4 ? 4 : dice < 0.68 ? 3 : dice < 0.8 ? 0 : dice < 0.88 ? 1 : 6 }
+            else if mix > 0.47 { kind = dice < 0.36 ? 0 : dice < 0.52 ? 1 : dice < 0.66 ? 3 : dice < 0.78 ? 4 : dice < 0.86 ? 5 : dice < 0.93 ? 2 : 6 }
+            else { kind = dice < 0.62 ? 0 : dice < 0.86 ? 1 : dice < 0.92 ? 2 : dice < 0.96 ? 5 : 6 }
+            let age = Self.unit(k, 7), scale = kind == 6 ? 0.7 + 0.8 * age : (0.3 + 0.85 * pow(age, 0.55)) * (0.72 + 0.28 * inside)
+            guard roomy(x, z, (kind == 6 ? 1.6 : kind == 4 ? 5.2 : 3.4) * scale) else { continue }
+            let width = scale * (0.86 + 0.3 * Self.unit(k, 9)), lean = 0.075 * Self.unit(k, 10) * Self.unit(k, 11), way = 6.283 * Self.unit(k, 12)
+            let stood = turned(v3(cos(way), 0, sin(way)), lean) * turned(v3(0, 1, 0), 6.283 * Self.unit(k, 6))
+            var tree = placed(v3(x, y - 0.35 - 1.5 * steep * scale, z), stood)
+            tree.scale = v3(width, scale, width)
+            stands[kind][Int(Self.unit(k, 13) * Float(grown[kind].seeds))].append(tree)
         }
         var bark = Material()
         bark.surface.roughness = 1
-        trees.append(scene.instances(made, transforms: stands, material: bark, fadeDistance: 4200, cellSize: 260))
+        for (kind, group) in grown.enumerated() {
+            let turns = [Kind.Birch, .Beech, .Larch, .Shrub].contains(group.kind)
+            for seed in 0..<group.seeds where !stands[kind][seed].isEmpty {
+                for autumn in turns ? [false, true] : [false] {
+                    var recipe = numen.effects.treeRecipe(group.kind, UInt32(seed + 1), autumn)
+                    let levels = [(Float(1), Float(240)), (0.4, 800), (0.1, 4600)].map { detail, until -> (data: numen.render.MeshData, until: Float) in
+                        recipe.detail = detail
+                        return (numen.effects.tree(recipe), group.kind == .Shrub ? min(until, 1500) : until)
+                    }
+                    let meshes = scene.instances(levels: levels, transforms: stands[kind][seed], material: bark, sway: group.kind == .Snag ? 0 : 0.18, cellSize: 90)
+                    trees.append((meshes, turns ? (autumn ? .Autumn : .Meadow) : nil))
+                }
+            }
+        }
     }
 
     private static func palette(_ look: Look, _ base: numen.render.TerrainPalette) -> numen.render.TerrainPalette {
@@ -270,6 +330,8 @@ final class Flight {
         case .winter: break
         case .green, .gold:
             p.snowLine = 1900
+            p.rockSlope = 0.71
+            p.rockBlend = 0.1
             p.macro = 0.9
             p.macroScale = 90
             p.rock = v3(0.27, 0.25, 0.22)

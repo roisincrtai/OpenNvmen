@@ -131,8 +131,8 @@ enum LightShading {
     };
 
     float2 atlasPoint(float2 uv, int tile) {
-        float inset = 0.004;
-        return (float2(float(tile % 2), float(tile / 2)) + float2(inset, inset) + fract(uv) * (1.0 - 2.0 * inset)) * 0.5;
+        float margin = 1.0 / 6.0;
+        return (float2(float(tile % 2), float(tile / 2)) + float2(margin, margin) + fract(uv) * (2.0 / 3.0)) * 0.5;
     }
 
     struct LayerSum {
@@ -146,9 +146,9 @@ enum LightShading {
         float g = max(length(gx), length(gy));
         float2 dx = gx;
         float2 dy = gy;
-        if (g > 0.0625) {
-            dx = gx * (0.0625 / g);
-            dy = gy * (0.0625 / g);
+        if (g > 0.03125) {
+            dx = gx * (0.03125 / g);
+            dy = gy * (0.03125 / g);
         }
         float2 at = atlasPoint(uv, tile);
         sum.albedo += SAMPLE_GRAD(albedoMap, at, dx, dy).xyz * weight;
@@ -180,7 +180,7 @@ enum LightShading {
         float ca = cos(angle);
         float sa = sin(angle);
         float2 shift = float2(0.37, 0.61) * level;
-        float halfScale = scale * 0.5;
+        float halfScale = scale / 3.0;
         if (w.x >= 0.02) {
             sum = layerTap(D_PASS sum, layerTurn(p.zy, ca, sa) * scale + shift, layerTurn(dpx.zy, ca, sa) * halfScale, layerTurn(dpy.zy, ca, sa) * halfScale, tile, 0, n, ca, sa, weight * w.x MAPS_PASS);
         }
@@ -219,7 +219,7 @@ enum LightShading {
         float snowLayer = blend.z;
         float3 w = pow(abs(n), float3(4.0, 4.0, 4.0));
         w = w / max(w.x + w.y + w.z, 0.0001);
-        float mottle = smoothstep(0.1, 0.6, noised(p.xz * 0.025).x) * 0.6;
+        float mottle = smoothstep(0.1, 0.6, noised(p.xz * 0.025).x) * 0.45 + 0.25;
         LayerSum sum;
         sum.albedo = float3(0.0, 0.0, 0.0);
         sum.orm = float3(0.0, 0.0, 0.0);

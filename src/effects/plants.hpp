@@ -23,4 +23,20 @@ struct PineRecipe {
 
 render::MeshData pine(const PineRecipe &recipe);
 
+enum class TreeKind { Spruce, Fir, ScotsPine, Birch, Beech, Larch, Shrub, Snag };
+
+struct TreeRecipe {
+    TreeKind kind = TreeKind::Spruce;
+    std::uint32_t seed = 1;
+    float height = 20;
+    float spread = 4;
+    float detail = 1;
+    Vec3 leaves{0.03f, 0.06f, 0.025f};
+    Vec3 young{0.07f, 0.11f, 0.035f};
+    Vec3 bark{0.1f, 0.07f, 0.05f};
+};
+
+TreeRecipe treeRecipe(TreeKind kind, std::uint32_t seed, bool autumn = false);
+render::MeshData tree(const TreeRecipe &recipe);
+
 }

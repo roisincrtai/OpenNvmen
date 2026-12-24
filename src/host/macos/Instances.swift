@@ -7,7 +7,9 @@ public final class Instances {
     public private(set) var transforms: [Transform]
     public var sway: Float
     public var fadeDistance: Float
+    public var nearDistance: Float = 0
     public let cellSize: Float
+    public var exact = false
     private let local: numen.Bounds3
     private(set) var bounds = numen.Bounds3()
     private var cells: [Int64: [Int]] = [:]
@@ -86,11 +88,12 @@ public final class Instances {
     }
 
     func select(from eye: SIMD3<Float>, offset: SIMD3<Float>) {
-        let reach = fadeDistance + cellSize * 0.75
+        let reach = nearDistance > 0 || exact ? fadeDistance : fadeDistance + cellSize * 0.75
         let near = cells.keys.filter { k in
             guard let c = centres[k] else { return false }
             let d = c + offset - eye
-            return d.x * d.x + d.z * d.z <= reach * reach
+            let far = d.x * d.x + d.z * d.z
+            return far <= reach * reach && far >= nearDistance * nearDistance
         }.sorted()
         guard near != shown || (visible.isEmpty && !near.isEmpty) else { return }
         shown = near
@@ -117,6 +120,18 @@ public extension Scene {
         let mesh = add(data, material: material)
         mesh.instances = Instances(transforms, local: data.bounds, sway: sway, fadeDistance: fadeDistance, cellSize: cellSize)
         return mesh
+    }
+
+    @discardableResult
+    func instances(levels: [(data: MeshData, until: Float)], transforms: [Transform], material: Material = Material(), sway: Float = 0, cellSize: Float = 24) -> [Mesh] {
+        var from: Float = 0
+        return levels.map { level in
+            let mesh = instances(level.data, transforms: transforms, material: material, sway: sway, fadeDistance: level.until, cellSize: cellSize)
+            mesh.instances?.nearDistance = from
+            mesh.instances?.exact = true
+            from = level.until.nextUp
+            return mesh
+        }
     }
 }
 

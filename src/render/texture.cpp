@@ -803,7 +803,8 @@ int levelOfWidth(const TextureData &t, int size) {
 }
 
 void placeTile(std::vector<std::uint8_t> &atlas, int size, int tile, const TextureData &source, std::array<std::uint8_t, 4> neutral, Vec3 colour) {
-    int ox = (tile % 2) * size, oy = (tile / 2) * size, stride = size * 2;
+    int margin = size / 4, cell = size + margin * 2;
+    int ox = (tile % 2) * cell, oy = (tile / 2) * cell, stride = cell * 2;
     int level = source.empty() ? -1 : levelOfWidth(source, size);
     bool recolour = colour.x >= 0 && level >= 0 && source.encoding == Encoding::Srgb;
     Vec3 scale{1, 1, 1};
@@ -816,9 +817,10 @@ void placeTile(std::vector<std::uint8_t> &atlas, int size, int tile, const Textu
         scale = {colour.x / static_cast<float>(std::max(sum[0] / count, 1e-4)), colour.y / static_cast<float>(std::max(sum[1] / count, 1e-4)),
                  colour.z / static_cast<float>(std::max(sum[2] / count, 1e-4))};
     }
-    for (int y = 0; y < size; ++y)
-        for (int x = 0; x < size; ++x) {
-            std::size_t to = (static_cast<std::size_t>(oy + y) * static_cast<std::size_t>(stride) + static_cast<std::size_t>(ox + x)) * 4;
+    for (int row = 0; row < cell; ++row)
+        for (int column = 0; column < cell; ++column) {
+            int x = (column + size - margin) % size, y = (row + size - margin) % size;
+            std::size_t to = (static_cast<std::size_t>(oy + row) * static_cast<std::size_t>(stride) + static_cast<std::size_t>(ox + column)) * 4;
             if (level < 0) {
                 for (int k = 0; k < 4; ++k) atlas[to + static_cast<std::size_t>(k)] = neutral[static_cast<std::size_t>(k)];
                 continue;
@@ -848,7 +850,8 @@ SurfaceMaps terrainAtlas(const SurfaceMaps &rock, const SurfaceMaps &ground, con
     int power = 8;
     while (power * 2 <= size) power *= 2;
     size = power;
-    std::size_t bytes = static_cast<std::size_t>(size) * static_cast<std::size_t>(size) * 16;
+    int width = (size + size / 4 * 2) * 2;
+    std::size_t bytes = static_cast<std::size_t>(width) * static_cast<std::size_t>(width) * 4;
     std::vector<std::uint8_t> albedo(bytes), normal(bytes), orm(bytes);
     for (int i = 0; i < 4; ++i) {
         Vec3 c = colours[i];
@@ -860,9 +863,9 @@ SurfaceMaps terrainAtlas(const SurfaceMaps &rock, const SurfaceMaps &ground, con
         placeTile(orm, size, i, layers[i]->orm, {255, 230, 0, 255}, Vec3{-1, -1, -1});
     }
     SurfaceMaps out;
-    out.albedo = makeTexture(size * 2, size * 2, Encoding::Srgb, albedo);
-    out.normal = makeTexture(size * 2, size * 2, Encoding::Normal, normal);
-    out.orm = makeTexture(size * 2, size * 2, Encoding::Linear, orm);
+    out.albedo = makeTexture(width, width, Encoding::Srgb, albedo);
+    out.normal = makeTexture(width, width, Encoding::Normal, normal);
+    out.orm = makeTexture(width, width, Encoding::Linear, orm);
     out.metresPerTile = 1;
     return out;
 }

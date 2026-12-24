@@ -464,6 +464,24 @@ void plants() {
     float snowy = 0;
     for (std::size_t i = 0; i < tree.vertexCount(); ++i) snowy = std::max(snowy, tree.vertex(i).albedo.x);
     check(whitest < 0.15f && snowy > 0.5f, "snow whitens the branches");
+    for (TreeKind kind : {TreeKind::Spruce, TreeKind::Fir, TreeKind::ScotsPine, TreeKind::Birch, TreeKind::Beech, TreeKind::Larch, TreeKind::Shrub, TreeKind::Snag}) {
+        const std::string name = "tree kind " + std::to_string(static_cast<int>(kind));
+        TreeRecipe recipe = treeRecipe(kind, 1);
+        const render::MeshData close = effects::tree(recipe), again = effects::tree(recipe), other = effects::tree(treeRecipe(kind, 2));
+        check(close.vertices == again.vertices, name + " depends only on its recipe");
+        check(close.vertices != other.vertices, name + " grows differently from another seed");
+        check(close.bounds.upper.y > recipe.height * 0.75f && close.bounds.upper.y < recipe.height * 1.35f, name + " reaches its height: " + std::to_string(close.bounds.upper.y / recipe.height));
+        check(close.bounds.upper.x < recipe.spread * 2.2f + 1, name + " keeps to its spread");
+        recipe.detail = 0.4f;
+        const std::size_t middle = effects::tree(recipe).triangleCount();
+        recipe.detail = 0.1f;
+        const std::size_t distant = effects::tree(recipe).triangleCount();
+        check(close.triangleCount() > middle && middle > distant && distant < 400, name + " grows simpler with distance");
+        bool sound = true;
+        for (std::size_t i = 0; i < close.vertexCount(); ++i) sound = sound && std::fabs(length(close.vertex(i).normal) - 1) < 1e-3f && std::isfinite(close.vertex(i).position.x);
+        check(sound, name + " has sound vertices");
+    }
+    check(treeRecipe(TreeKind::Birch, 1, true).leaves.x > treeRecipe(TreeKind::Birch, 1).leaves.x * 2, "a birch turns gold in autumn");
 }
 
 void inscriptions() {

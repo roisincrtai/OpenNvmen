@@ -84,18 +84,25 @@ void textures() {
     };
     Vec3 rockColour{0.2f, 0.18f, 0.16f}, keep{-1, -1, -1};
     SurfaceMaps atlas = terrainAtlas(layer(SurfaceKind::Rock), layer(SurfaceKind::Grass), layer(SurfaceKind::Sand), SurfaceMaps{}, rockColour, keep, keep, keep);
-    check(atlas.albedo.width == 64 && atlas.normal.width == 64 && atlas.orm.width == 64 && atlas.normal.encoding == Encoding::Normal,
+    check(atlas.albedo.width == 96 && atlas.normal.width == 96 && atlas.orm.width == 96 && atlas.normal.encoding == Encoding::Normal,
           "a terrain atlas puts four layers side by side");
     double sum[3] = {0, 0, 0};
     for (int y = 0; y < 32; ++y)
         for (int x = 0; x < 32; ++x) {
-            Vec4 t = atlas.albedo.texel(0, x, y);
+            Vec4 t = atlas.albedo.texel(0, x + 8, y + 8);
             sum[0] += t.x;
             sum[1] += t.y;
             sum[2] += t.z;
         }
     check(std::abs(sum[0] / 1024 - rockColour.x) < 0.02 && std::abs(sum[2] / 1024 - rockColour.z) < 0.02, "a terrain layer takes the palette's colour on average");
-    Vec4 missing = atlas.normal.texel(0, 40, 40);
+    bool wrapped = true;
+    for (int k = 0; k < 48; ++k)
+        for (int m = 0; m < 8; ++m) {
+            wrapped = wrapped && atlas.albedo.texel(0, m, k) == atlas.albedo.texel(0, m + 32, k) && atlas.albedo.texel(0, 40 + m, k) == atlas.albedo.texel(0, 8 + m, k);
+            wrapped = wrapped && atlas.albedo.texel(0, k, m) == atlas.albedo.texel(0, k, m + 32) && atlas.albedo.texel(0, k, 40 + m) == atlas.albedo.texel(0, k, 8 + m);
+        }
+    check(wrapped, "each layer continues into a margin of its own, so that no other layer shows at its edge");
+    Vec4 missing = atlas.normal.texel(0, 60, 60);
     check(missing.z > 0.99f, "a missing layer gets a flat normal");
 }
 
