@@ -33,7 +33,7 @@ Stage stage(Vec3 groundColour, Vec3 wallColour, float groundRoughness, float gro
     w.roughness = 0.9f;
     s.ground = s.world.addMaterial(g);
     s.wall = s.world.addMaterial(w);
-    int plane = s.world.addMesh(quadMesh({-20, 0, 20}, {40, 0, 0}, {0, 0, -40}, static_cast<std::uint32_t>(s.ground)));
+    int plane = s.world.addMesh(quadMesh({-20, 0, 23}, {40, 0, 0}, {0, 0, -40}, static_cast<std::uint32_t>(s.ground)));
     s.world.addInstance(plane, Mat4::translation({0, 0, 0}));
     int wall = s.world.addMesh(boxMesh({0.2f, 0, -4}, {0.6f, 4, 4}, static_cast<std::uint32_t>(s.wall)));
     s.wallInstance = s.world.addInstance(wall, Mat4::translation({0, 0, 0}));
@@ -207,7 +207,9 @@ void mirror() {
     const Packed &p = w.packed();
     check(p.localCount == 1, "scene lights become traced lights");
     int waterInstance = m.instanceOf(2);
-    const Vec4 &flags = p.instances[static_cast<std::size_t>(waterInstance * kInstanceTexels + 10)];
+    Vec4 flags{0, 0, 0, 0};
+    for (std::size_t k = 0; k < p.instanceCount; ++k)
+        if (static_cast<int>(p.instances[k * kInstanceTexels + 9].w) == waterInstance) flags = p.instances[k * kInstanceTexels + 10];
     check(flags.y == 2 && flags.z == 1, "water lets shadow rays through and stays out of the guide raster");
     check(std::fabs(w.transform(m.instanceOf(1)).at(1, 3) - 0.5f) < 1e-5f, "the scene transform moves the mirrored instance");
     check(std::fabs(w.sun.direction.y - std::sin(0.7f)) < 1e-4f, "the scene sun becomes the traced sun");
