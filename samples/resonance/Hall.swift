@@ -254,13 +254,13 @@ final class Hall {
         }, scale: 0.6)
         var recipe = numen.procedural.TerrainRecipe()
         recipe.seed = 71
-        recipe.resolution = 257
-        recipe.size = 15000
+        recipe.resolution = 385
+        recipe.size = 26000
         recipe.baseHeight = -70
         recipe.hillHeight = 130
         recipe.hillScale = 1500
-        recipe.mountainHeight = 2700
-        recipe.mountainScale = 3400
+        recipe.mountainHeight = 1900
+        recipe.mountainScale = 5200
         recipe.ridgeShare = 0.6
         recipe.mountainCover = 0.75
         recipe.octaves = 8
@@ -268,7 +268,7 @@ final class Hall {
         var field = numen.procedural.generate(recipe)
         for row in 0..<field.rows {
             for column in 0..<field.columns {
-                let p = field.position(column, row), far = max((hypot(p.x, p.z) - 1500) / 1500, 0), keep = min(far, 1) * min(far, 1) * (3 - 2 * min(far, 1))
+                let p = field.position(column, row), far = max((hypot(p.x, p.z) - 4200) / 3600, 0), keep = min(far, 1) * min(far, 1) * (3 - 2 * min(far, 1))
                 field.set(column, row, p.y * keep - (1 - keep) * 160)
             }
         }
@@ -601,6 +601,7 @@ final class Hall {
         let clock = show.time(), t = scene.time
         let now = Self.hour(clock / resonance.barAt(1))
         if now != hour { enter(now) }
+        if now == .night { exposure = 1.7 + 1.5 * min(max(Float(13 - clock / resonance.barAt(1)) / 5, 0), 1) }
         let fire = v3(1, 0.54, 0.24), flash = show.flash()
         var fires: [Flame] = []
         var lights: [SceneLight] = []

@@ -5,8 +5,6 @@ import NumenHost
 import NumenRender
 import ResonanceCore
 
-let latin = ["Fire": "IGNIS", "Drums": "TYMPANA", "Beacons": "PHARI", "Oath": "SACRAMENTVM", "Bells": "CAMPANAE", "Storm": "TEMPESTAS", "Dawn": "AVRORA", "Grace": "GRATIA",
-             "Paused": "MORA", "Headphones": "AVRICVLARIA", "Speakers": "MEGAPHONA"]
 let names = ["Fire", "Drums", "Beacons", "Oath", "Bells", "Storm", "Dawn", "Grace"]
 var readyFlight: Flight?
 var readySea: Sea?
@@ -105,6 +103,7 @@ let lettering = Lettering()
 
 func write() {
     let warm = gold(1, 0.86, 0.6)
+    func font(_ size: Double) -> NSFont { NSFont(name: "TimesNewRomanPSMT", size: size) ?? NSFont.systemFont(ofSize: size, weight: .light) }
     var slow = Lettering.Style(), quick = Lettering.Style()
     slow.forming = resonance.kHeraldHit
     slow.leaving = 1.8
@@ -124,18 +123,18 @@ func write() {
         let wide = symbol.size.width * fit, high = symbol.size.height * fit
         symbol.draw(in: NSRect(x: (size.width - wide) / 2, y: (size.height - high) / 2, width: wide, height: high))
     }
-    lettering.add("notice", inscription: "AVRICVLARIA SVME", height: 48, colour: warm, centre: SIMD2(0, -0.29), tracking: 0.3, depth: 0.4, spacing: 1.2)
+    lettering.add("notice", text: "Put on your headphones", font: font(62), colour: warm, centre: SIMD2(0, -0.29), tracking: 4, spacing: 1.3)
     quick.forming = 0.42
     quick.leaving = 0.55
     quick.swirl = 0.7
     quick.wind = SIMD2(0.3, 0.3)
-    for n in 1...3 { lettering.add("\(n)", inscription: String(repeating: "I", count: n), height: 190, colour: .white, centre: SIMD2(0, -0.1), tracking: 0.12, spacing: 1.7, style: quick) }
+    for n in 1...3 { lettering.add("\(n)", text: "\(n)", font: font(240), colour: .white, centre: SIMD2(0, -0.1), spacing: 1.7, style: quick) }
     var title = Lettering.Style()
     title.brightness = 1.5
-    for name in names { lettering.add(name, inscription: latin[name]!, height: 104, colour: warm, centre: SIMD2(0, -0.3), tracking: 0.32, spacing: 1.5, style: title) }
+    for name in names { lettering.add(name, text: name.uppercased(), font: font(136), colour: warm, centre: SIMD2(0, -0.3), tracking: 24, spacing: 1.5, style: title) }
     quick.forming = 0.7
     quick.brightness = 1.5
-    for name in ["Paused", "Headphones", "Speakers"] { lettering.add(name, inscription: latin[name]!, height: 66, colour: warm, centre: SIMD2(0, -0.3), tracking: 0.28, spacing: 1.4, style: quick) }
+    for name in ["Paused", "Headphones", "Speakers"] { lettering.add(name, text: name.uppercased(), font: font(88), colour: warm, centre: SIMD2(0, -0.3), tracking: 14, spacing: 1.4, style: quick) }
 }
 
 func say(_ title: String, _ small: String) {
@@ -202,8 +201,6 @@ func countdown(_ now: Date) {
             phase = .loading(since: now)
             lettering.show("headphones")
             lettering.show("notice")
-            hint.stringValue = "Put on your headphones"
-            captioned = Date()
         }
     case .loading(let since):
         if show.ready(), now.timeIntervalSince(since) > 2.6 { phase = .counting(since: now, said: 4) }
@@ -339,7 +336,7 @@ func step(_ scene: Scene) {
     let movement = Int(show.movement())
     if movement != shown, show.playing(), phase == .playing, names.indices.contains(movement) {
         shown = movement
-        say(names[movement], movement == 0 ? "Fire · \(mode()) · drag to turn your head · click a drum or bell · 1–8 movements · space pause · B headphones or speakers" + (note.isEmpty ? "" : " · " + note) : names[movement])
+        say(names[movement], movement == 0 ? "\(mode()) · drag to turn your head · click a drum or bell · 1–8 movements · space pause · B headphones or speakers" + (note.isEmpty ? "" : " · " + note) : "")
     }
     if let window = NSApplication.shared.windows.first(where: { $0.contentView != nil && $0.title == "Resonance" }), let content = window.contentView {
         layOut(window, content)
