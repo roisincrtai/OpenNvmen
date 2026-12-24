@@ -946,7 +946,7 @@ enum Shading {
         float3 w = finish(frame, hdr.read(uint2(clamp(p + int2(-1, 0), int2(0, 0), top))).xyz);
         return float4(smoothEdges(c, n, s, e, w), 1.0);
     }
-    """, LightShading.metalBake)
+    """, LightShading.metalBake, LightShading.metalTemporal)
 
     static let glslPrelude = """
     #version 410 core
@@ -1102,6 +1102,7 @@ enum Shading {
     static let glslBakeFragment = glslLighting(LightShading.glslBakeFragment)
     static let glslFilterFragment = glslLighting(LightShading.glslFilterFragment)
     static let glslIrradianceFragment = glslLighting(LightShading.glslIrradianceFragment)
+    static let glslTemporalFragment = glslLighting(LightShading.glslTemporalFragment)
 
     static let glslWaterFragment = join(glslPrelude, types, glslBlocks, functions, glslMeshInputs, """
     uniform sampler2D reflection;

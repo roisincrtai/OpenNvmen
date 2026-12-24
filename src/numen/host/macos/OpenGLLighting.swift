@@ -162,18 +162,26 @@ final class OpenGLLighting {
         return name
     }
 
+    private var boundMaps: [GLuint] = [0, 0, 0, 0]
+
     func bindMaterial(_ mesh: Mesh) {
         let t = mesh.textures
-        guard !t.isEmpty else { return }
-        let names = [texture(t.albedo), texture(t.normal), texture(t.orm), texture(t.emissive)]
-        for (i, name) in names.enumerated() {
+        let names = t.isEmpty ? [white, white, white, white] : [texture(t.albedo), texture(t.normal), texture(t.orm), texture(t.emissive)]
+        guard names != boundMaps else { return }
+        for (i, name) in names.enumerated() where boundMaps[i] != name {
             glActiveTexture(GLenum(GL_TEXTURE0 + Self.albedoUnit + Int32(i)))
             glBindTexture(GLenum(GL_TEXTURE_2D), name)
         }
+        boundMaps = names
         glActiveTexture(GLenum(GL_TEXTURE0))
     }
 
     func bindLighting() {
+        for i in 0..<4 {
+            glActiveTexture(GLenum(GL_TEXTURE0 + Self.albedoUnit + Int32(i)))
+            glBindTexture(GLenum(GL_TEXTURE_2D), white)
+        }
+        boundMaps = [white, white, white, white]
         glActiveTexture(GLenum(GL_TEXTURE0 + Self.environmentUnit))
         glBindTexture(GLenum(GL_TEXTURE_CUBE_MAP), environment != 0 ? environment : emptyCube)
         glActiveTexture(GLenum(GL_TEXTURE0 + Self.environmentUnit + 1))
@@ -226,7 +234,10 @@ final class OpenGLLighting {
         glBindVertexArray(0)
     }
 
-    func bakeSky(size requested: Int) {
+    func baked(_ requested: Int) -> Bool { sky != 0 && size == max(16, requested) }
+
+    func bakeSky(size requested: Int, stages: Range<Int>) {
+        guard !stages.isEmpty else { return }
         let edge = max(16, requested)
         if size != edge || sky == 0 {
             if sky != 0 { glDeleteTextures(1, &sky) }
@@ -243,17 +254,25 @@ final class OpenGLLighting {
         glDisable(GLenum(GL_BLEND))
         glDisable(GLenum(GL_SCISSOR_TEST))
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), framebuffer)
-        glViewport(0, 0, GLsizei(edge), GLsizei(edge))
-        for face in 0..<6 {
-            glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_CUBE_MAP_POSITIVE_X + Int32(face)), sky, 0)
-            glUseProgram(bake)
-            glUniform4f(bakeFace, Float(face), Float(edge), 0, 0)
-            screen(bake)
+        if stages.contains(0) {
+            glViewport(0, 0, GLsizei(edge), GLsizei(edge))
+            for face in 0..<6 {
+                glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_CUBE_MAP_POSITIVE_X + Int32(face)), sky, 0)
+                glUseProgram(bake)
+                glUniform4f(bakeFace, Float(face), Float(edge), 0, 0)
+                screen(bake)
+            }
+            glActiveTexture(GLenum(GL_TEXTURE0))
+            glBindTexture(GLenum(GL_TEXTURE_CUBE_MAP), sky)
+            glGenerateMipmap(GLenum(GL_TEXTURE_CUBE_MAP))
         }
         glActiveTexture(GLenum(GL_TEXTURE0))
         glBindTexture(GLenum(GL_TEXTURE_CUBE_MAP), sky)
-        glGenerateMipmap(GLenum(GL_TEXTURE_CUBE_MAP))
-        for level in 0..<levels {
+        let split = min(2, levels)
+        var filtered: [Int] = []
+        if stages.contains(1) { filtered += Array(0..<split) }
+        if stages.contains(2) { filtered += Array(split..<levels) }
+        for level in filtered {
             let e = max(edge >> level, 1)
             let roughness = levels > 1 ? Float(level) / Float(levels - 1) : 0
             glViewport(0, 0, GLsizei(e), GLsizei(e))
@@ -264,13 +283,15 @@ final class OpenGLLighting {
                 screen(filter)
             }
         }
-        glViewport(0, 0, 32, 32)
-        let lod = max(log2(Float(edge) / 8), 0)
-        for face in 0..<6 {
-            glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_CUBE_MAP_POSITIVE_X + Int32(face)), irradianceMap, 0)
-            glUseProgram(irradiance)
-            glUniform4f(irradianceFace, Float(face), 32, lod, Float(edge))
-            screen(irradiance)
+        if stages.contains(3) {
+            glViewport(0, 0, 32, 32)
+            let lod = max(log2(Float(edge) / 8), 0)
+            for face in 0..<6 {
+                glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_CUBE_MAP_POSITIVE_X + Int32(face)), irradianceMap, 0)
+                glUseProgram(irradiance)
+                glUniform4f(irradianceFace, Float(face), 32, lod, Float(edge))
+                screen(irradiance)
+            }
         }
         glBindTexture(GLenum(GL_TEXTURE_CUBE_MAP), 0)
         glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D), 0, 0)
@@ -278,60 +299,63 @@ final class OpenGLLighting {
         glUseProgram(0)
     }
 
-    private func beginAtlas(_ framebuffer: GLuint, _ texture: inout GLuint, _ current: inout Int, _ edge: Int) {
+    private func atlas(_ framebuffer: GLuint, _ texture: inout GLuint, _ current: inout Int, _ edge: Int) -> Bool {
+        var made = false
         if current != edge || texture == 0 {
             if texture != 0 { glDeleteTextures(1, &texture) }
             texture = depthTexture(edge)
             current = edge
+            made = true
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), framebuffer)
             glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_DEPTH_ATTACHMENT), GLenum(GL_TEXTURE_2D), texture, 0)
             glDrawBuffer(GLenum(GL_NONE))
             glReadBuffer(GLenum(GL_NONE))
         }
+        return made
+    }
+
+    private func tiles(_ framebuffer: GLuint, _ work: [(x: Int, y: Int, w: Int, item: ShadowWork)], draw: ([Mesh]) -> Void) {
+        guard !work.isEmpty, caster != 0 else { return }
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), framebuffer)
-        glDisable(GLenum(GL_SCISSOR_TEST))
-        glViewport(0, 0, GLsizei(edge), GLsizei(edge))
         glEnable(GLenum(GL_DEPTH_TEST))
         glDepthFunc(GLenum(GL_LESS))
         glDepthMask(GLboolean(GL_TRUE))
-        glClear(GLbitfield(GL_DEPTH_BUFFER_BIT))
         glEnable(GLenum(GL_SCISSOR_TEST))
         glUseProgram(caster)
-    }
-
-    private func tile(_ x: Int, _ y: Int, _ w: Int, _ matrix: numen.Mat4) {
-        glViewport(GLint(x), GLint(y), GLsizei(w), GLsizei(w))
-        glScissor(GLint(x), GLint(y), GLsizei(w), GLsizei(w))
-        var m = matrix
-        withUnsafeBytes(of: &m) { glUniformMatrix4fv(casterMatrix, 1, GLboolean(GL_FALSE), $0.baseAddress!.assumingMemoryBound(to: GLfloat.self)) }
-    }
-
-    func renderCascades(_ scene: Scene, _ cascades: numen.render.Cascades, draw: ([Mesh]) -> Void) -> GLuint {
-        let count = Int(cascades.count)
-        guard count > 0, caster != 0 else { return 0 }
-        let edge = Int(cascades.tileSize)
-        beginAtlas(cascadeFramebuffer, &cascadeAtlas, &cascadeSize, edge * 2)
-        let matrices = [cascades.matrices.0, cascades.matrices.1, cascades.matrices.2, cascades.matrices.3]
-        for i in 0..<count {
-            tile((i % 2) * edge, (i / 2) * edge, edge, matrices[i])
-            draw(scene.casters(matrices[i]))
+        for (x, y, w, item) in work {
+            glViewport(GLint(x), GLint(y), GLsizei(w), GLsizei(w))
+            glScissor(GLint(x), GLint(y), GLsizei(w), GLsizei(w))
+            glClear(GLbitfield(GL_DEPTH_BUFFER_BIT))
+            var m = item.matrix
+            withUnsafeBytes(of: &m) { glUniformMatrix4fv(casterMatrix, 1, GLboolean(GL_FALSE), $0.baseAddress!.assumingMemoryBound(to: GLfloat.self)) }
+            glUseProgram(caster)
+            draw(item.casters)
         }
         glDisable(GLenum(GL_SCISSOR_TEST))
+    }
+
+    func renderCascades(_ lighting: SceneLighting, draw: ([Mesh]) -> Void) -> GLuint {
+        let cascades = lighting.cascades
+        guard cascades.count > 0, caster != 0 else { return 0 }
+        let edge = Int(cascades.tileSize)
+        _ = atlas(cascadeFramebuffer, &cascadeAtlas, &cascadeSize, edge * 2)
+        tiles(cascadeFramebuffer, lighting.dueCascades.map { ((($0.index % 2) * edge), (($0.index / 2) * edge), edge, $0) }, draw: draw)
         return cascadeAtlas
     }
 
-    func renderLocalShadows(_ scene: Scene, _ lights: numen.render.LightList, draw: ([Mesh]) -> Void) {
-        let tiles = Int(lights.shadowTileCount())
-        hasLocal = tiles > 0 && caster != 0
-        guard hasLocal else { return }
-        let edge = Int(lights.shadowAtlasSize())
-        beginAtlas(localFramebuffer, &localAtlas, &localSize, edge)
-        for i in 0..<tiles {
-            let t = numen.render.shadowTileOf(lights, Int32(i))
-            let x = Int((t.rect.x * Float(edge)).rounded()), y = Int((t.rect.y * Float(edge)).rounded()), w = Int((t.rect.z * Float(edge)).rounded())
-            tile(x, y, w, t.matrix)
-            draw(scene.casters(t.matrix))
+    func renderLocalShadows(_ lighting: SceneLighting, _ scene: Scene, draw: ([Mesh]) -> Void) {
+        let lights = lighting.lights
+        hasLocal = lights.shadowTileCount() > 0 && caster != 0
+        guard hasLocal else {
+            lighting.forgetTiles()
+            return
         }
-        glDisable(GLenum(GL_SCISSOR_TEST))
+        let edge = Int(lights.shadowAtlasSize())
+        let made = atlas(localFramebuffer, &localAtlas, &localSize, edge)
+        let work = lighting.dueTiles(scene, recreated: made).map { item -> (x: Int, y: Int, w: Int, item: ShadowWork) in
+            let t = numen.render.shadowTileOf(lights, Int32(item.index))
+            return (Int((t.rect.x * Float(edge)).rounded()), Int((t.rect.y * Float(edge)).rounded()), Int((t.rect.z * Float(edge)).rounded()), item)
+        }
+        tiles(localFramebuffer, work, draw: draw)
     }
 }

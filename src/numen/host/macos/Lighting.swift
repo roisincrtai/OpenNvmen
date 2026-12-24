@@ -60,26 +60,109 @@ public struct SceneLight {
     }
 }
 
+struct ShadowWork {
+    var index: Int
+    var matrix: numen.Mat4
+    var casters: [Mesh]
+}
+
 final class SceneLighting {
     var lights = numen.render.LightList()
     var cascades = numen.render.Cascades()
     var history = numen.render.FrameHistory()
+    private(set) var dueCascades: [ShadowWork] = []
+    private var cascadeSignatures: [[Float]] = Array(repeating: [], count: 4)
+    private var tileSignatures: [[Float]] = []
+    private var frameIndex = 0
     private var skySignature: [Float] = []
     private var skyFrames = 0
+    private var skyStage: Int?
+    static let skyStages = 4
 
-    func prepare(_ scene: Scene, width: Int, height: Int, depth: numen.ClipDepth) {
+    func temporal(_ scene: Scene, multisamples: Int) -> Bool {
+        scene.rendering.post.antiAliasing == .Taa && multisamples == 1 && !scene.space.enabled
+    }
+
+    var temporalView: [Float] {
+        var m = numen.render.inverseViewProjection(history)
+        var out: [Float] = []
+        withUnsafeBytes(of: &m) { out.append(contentsOf: $0.bindMemory(to: Float.self)) }
+        return out
+    }
+
+    func prepare(_ scene: Scene, width: Int, height: Int, depth: numen.ClipDepth, exact: Bool, temporal: Bool = false) {
         let camera = scene.view
         let aspect = Float(width) / Float(max(height, 1))
+        frameIndex += 1
+        numen.render.advanceHistory(&history, camera, Int32(width), Int32(height), depth, temporal, exact)
         lights.clear()
         for item in scene.lights where item.enabled {
             _ = lights.add(item.light, item.position, item.direction, item.right)
         }
         lights.build(camera, aspect, scene.rendering.clusters, scene.rendering.localShadows, depth)
-        if scene.shadows {
-            cascades = numen.render.cascadesFor(scene.environment, scene.rendering.cascades, camera, aspect, depth)
-        } else {
+        dueCascades = []
+        guard scene.shadows else {
             cascades = numen.render.Cascades()
+            cascadeSignatures = Array(repeating: [], count: 4)
+            return
         }
+        let fresh = numen.render.cascadesFor(scene.environment, scene.rendering.cascades, camera, aspect, depth)
+        let reset = fresh.count != cascades.count || fresh.tileSize != cascades.tileSize
+        if reset { cascadeSignatures = Array(repeating: [], count: 4) }
+        let periods = [1, 2, 4, 4], offsets = [0, 1, 2, 0]
+        for i in 0..<Int(fresh.count) {
+            let periodic = frameIndex % periods[i] == offsets[i]
+            let drift = reset ? Float.infinity : numen.render.cascadeDrift(cascades, fresh, Int32(i))
+            guard exact || reset || periodic || drift > 0.04 else { continue }
+            let matrix = numen.render.cascadeMatrix(fresh, Int32(i))
+            let casters = scene.casters(matrix)
+            let signature = Self.signature(matrix, casters, scene)
+            guard signature != cascadeSignatures[i] else { continue }
+            cascadeSignatures[i] = signature
+            if reset {
+                cascades = fresh
+            } else {
+                numen.render.adoptCascade(&cascades, fresh, Int32(i))
+            }
+            dueCascades.append(ShadowWork(index: i, matrix: matrix, casters: casters))
+        }
+        if reset { cascades = fresh }
+    }
+
+    func dueTiles(_ scene: Scene, recreated: Bool) -> [ShadowWork] {
+        let count = Int(lights.shadowTileCount())
+        if recreated || tileSignatures.count != count { tileSignatures = Array(repeating: [], count: count) }
+        var work: [ShadowWork] = []
+        for i in 0..<count {
+            let tile = numen.render.shadowTileOf(lights, Int32(i))
+            let casters = scene.casters(tile.matrix)
+            var signature = Self.signature(tile.matrix, casters, scene)
+            signature += [tile.rect.x, tile.rect.y, tile.rect.z]
+            guard signature != tileSignatures[i] else { continue }
+            tileSignatures[i] = signature
+            work.append(ShadowWork(index: i, matrix: tile.matrix, casters: casters))
+        }
+        return work
+    }
+
+    func forgetTiles() { tileSignatures = [] }
+
+    private static func signature(_ matrix: numen.Mat4, _ casters: [Mesh], _ scene: Scene) -> [Float] {
+        var out: [Float] = []
+        out.reserveCapacity(16 + casters.count * 13)
+        var m = matrix
+        withUnsafeBytes(of: &m) { out.append(contentsOf: $0.bindMemory(to: Float.self)) }
+        let eye = scene.view.position
+        for item in casters {
+            let id = UInt(bitPattern: ObjectIdentifier(item).hashValue)
+            out.append(Float(bitPattern: UInt32(truncatingIfNeeded: id)))
+            out.append(Float(bitPattern: UInt32(truncatingIfNeeded: id >> 32)))
+            out.append(Float(item.revision))
+            let t = item.transform
+            out += [t.position.x, t.position.y, t.position.z, t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w, t.scale.x, t.scale.y, t.scale.z]
+            if item.material.followsCamera { out += [eye.x, eye.y, eye.z] }
+        }
+        return out
     }
 
     func imageLit(_ scene: Scene) -> Bool { scene.rendering.image.enabled && !scene.space.enabled }
@@ -106,15 +189,23 @@ final class SceneLighting {
         return out
     }
 
-    func skyChanged(_ frame: [Float], force: Bool) -> Bool {
+    func skyStages(_ frame: [Float], baked: Bool, exact: Bool) -> Range<Int> {
         let picked = Array(frame[32..<52]) + Array(frame[84..<92])
         let moving = frame[84] > 0 && (frame[88] != 0 || frame[89] != 0)
         let differs = picked.count != skySignature.count || zip(picked, skySignature).contains { abs($0 - $1) > 2e-3 * max(0.05, abs($1)) }
         skyFrames += 1
-        guard force || differs || (moving && skyFrames >= 8) else { return false }
-        skySignature = picked
-        skyFrames = 0
-        return true
+        if differs || (moving && skyFrames >= 32) || exact {
+            skySignature = picked
+            skyFrames = 0
+            if !baked || exact {
+                skyStage = nil
+                return 0..<Self.skyStages
+            }
+            skyStage = 0
+        }
+        guard let stage = skyStage else { return 0..<0 }
+        skyStage = stage + 1 < Self.skyStages ? stage + 1 : nil
+        return stage..<(stage + 1)
     }
 }
 

@@ -72,6 +72,7 @@ final class OpenGLGraphics: Graphics {
     }
 
     var gpuMilliseconds: Double { timings.average }
+    var gpuPasses: [(name: String, milliseconds: Double)] { scenery?.clock?.totals.passes ?? [] }
 
     static func compile(_ stage: GLenum, _ source: String) -> GLuint? {
         let shader = glCreateShader(stage)
@@ -199,7 +200,9 @@ final class OpenGLGraphics: Graphics {
         guard let context = surface.openGLContext else { return nil }
         context.makeCurrentContext()
         scenery?.scale = 1
+        scenery?.exact = true
         render(stage)
+        scenery?.exact = false
         scenery?.scale = scale.value
         let (width, height) = pixelSize
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -245,6 +248,8 @@ final class OpenGLScenery {
     private var surfaces: [ObjectIdentifier: GLuint] = [:]
     private var lighting: OpenGLLighting?
     private let sceneLighting = SceneLighting()
+    private(set) var clock: OpenGLPassClock?
+    var exact = false
     private var spaceWork: OpenGLSpace?
     private var featureWork: OpenGLFeatures?
     var scale = 1.0
@@ -257,6 +262,12 @@ final class OpenGLScenery {
     private var behind = Target()
     private var hdr = Target()
     private var mirrored = Target()
+    private var histories = [Target(), Target()]
+    private var historyIndex = 0
+    private var temporalDepth = Target()
+    private var temporal: GLuint = 0
+    private var temporalInverse: GLint = -1
+    private var temporalState: GLint = -1
 
     init() {
         guard let sky = OpenGLGraphics.link(Shading.glslFarVertex, Shading.glslSkyFragment),
@@ -289,7 +300,20 @@ final class OpenGLScenery {
         glUseProgram(mesh)
         glUniform1i(glGetUniformLocation(mesh, "shadowMap"), 2)
         OpenGLLighting.setUnits(mesh)
+        if let made = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslTemporalFragment) {
+            temporal = made
+            let block = glGetUniformBlockIndex(made, "FrameBlock")
+            if block != GLuint(GL_INVALID_INDEX) { glUniformBlockBinding(made, block, 0) }
+            glUseProgram(made)
+            glUniform1i(glGetUniformLocation(made, "current"), 0)
+            glUniform1i(glGetUniformLocation(made, "history"), 1)
+            glUniform1i(glGetUniformLocation(made, "depthMap"), 3)
+            temporalInverse = glGetUniformLocation(made, "inverseView")
+            temporalState = glGetUniformLocation(made, "state")
+            glUseProgram(0)
+        }
         lighting = OpenGLLighting()
+        clock = OpenGLPassClock()
         glUseProgram(tone)
         glUniform1i(glGetUniformLocation(tone, "hdr"), 0)
         glUseProgram(0)
@@ -323,11 +347,13 @@ final class OpenGLScenery {
 
     private func renderShadows(_ scene: Scene, width: Int, height: Int) -> GLuint {
         if let lighting {
-            lighting.renderLocalShadows(scene, sceneLighting.lights) { items in items.forEach { self.drawItem(scene, $0) } }
+            lighting.renderLocalShadows(sceneLighting, scene) { items in items.forEach { self.drawItem(scene, $0) } }
+            clock?.mark("local shadows")
         }
         guard scene.shadows else { return noShadow }
         if sceneLighting.cascades.count > 0, let lighting {
-            let atlas = lighting.renderCascades(scene, sceneLighting.cascades) { items in items.forEach { self.drawItem(scene, $0) } }
+            let atlas = lighting.renderCascades(sceneLighting) { items in items.forEach { self.drawItem(scene, $0) } }
+            clock?.mark("cascades")
             if atlas != 0 { return atlas }
         }
         let size = scene.shadowSize
@@ -407,10 +433,28 @@ final class OpenGLScenery {
         release(&behind)
         release(&hdr)
         release(&mirrored)
+        release(&histories[0])
+        release(&histories[1])
+        if temporalDepth.framebuffer != 0 { glDeleteFramebuffers(1, &temporalDepth.framebuffer) }
+        if temporalDepth.depth != 0 { glDeleteTextures(1, &temporalDepth.depth) }
+        temporalDepth = Target()
         multisampled = makeMultisampled(width, height)
         behind = makeTextured(width, height, depth: false)
         hdr = makeTextured(width, height, depth: false)
         mirrored = makeTextured(max(width / 2, 1), max(height / 2, 1), depth: true)
+        histories = [makeTextured(width, height, depth: false), makeTextured(width, height, depth: false)]
+        glGenFramebuffers(1, &temporalDepth.framebuffer)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), temporalDepth.framebuffer)
+        glGenTextures(1, &temporalDepth.depth)
+        glBindTexture(GLenum(GL_TEXTURE_2D), temporalDepth.depth)
+        glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_DEPTH_COMPONENT32F, GLsizei(width), GLsizei(height), 0, GLenum(GL_DEPTH_COMPONENT), GLenum(GL_FLOAT), nil)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MIN_FILTER), GL_NEAREST)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MAG_FILTER), GL_NEAREST)
+        glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_COMPARE_MODE), GL_NONE)
+        glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_DEPTH_ATTACHMENT), GLenum(GL_TEXTURE_2D), temporalDepth.depth, 0)
+        glDrawBuffer(GLenum(GL_NONE))
+        glReadBuffer(GLenum(GL_NONE))
+        glBindTexture(GLenum(GL_TEXTURE_2D), 0)
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
     }
 
@@ -568,16 +612,22 @@ final class OpenGLScenery {
         glDisable(GLenum(GL_CULL_FACE))
         glDisable(GLenum(GL_BLEND))
         glDepthFunc(GLenum(GL_LESS))
-        sceneLighting.prepare(scene, width: width, height: height, depth: .MinusOneToOne)
+        clock?.begin()
+        defer { clock?.finish() }
+        let antiAliased = temporal != 0 && sceneLighting.temporal(scene, multisamples: multisamples)
+        sceneLighting.prepare(scene, width: width, height: height, depth: .MinusOneToOne, exact: exact, temporal: antiAliased)
         let imageLit = sceneLighting.imageLit(scene)
         let levels = imageLit ? sceneLighting.environmentLevels(scene) : 0
         let frame = sceneLighting.constants(scene, width: width, height: height, depth: .MinusOneToOne, ySign: -1, reflection: false, levels: levels)
         upload(frame, to: frameBuffers[0])
         glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
         lighting?.upload(sceneLighting.lights)
-        if imageLit, sceneLighting.skyChanged(frame, force: false) {
-            lighting?.bakeSky(size: Int(scene.rendering.image.size))
+        if imageLit, let lighting {
+            let size = Int(scene.rendering.image.size)
+            lighting.bakeSky(size: size, stages: sceneLighting.skyStages(frame, baked: lighting.baked(size), exact: exact))
+            glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
         }
+        clock?.mark("sky")
         if spaceWork == nil && (scene.space.enabled || scene.hasLooks || scene.space.bloom.enabled) { spaceWork = OpenGLSpace() }
         spaceWork?.bind(scene, width: width, height: height)
         let features = scene.features
@@ -605,6 +655,7 @@ final class OpenGLScenery {
             context.flush()
         }
         let lightMap = renderShadows(scene, width: width, height: height)
+        clock?.mark("shadows")
         lighting?.bindLighting()
         glActiveTexture(GLenum(GL_TEXTURE2))
         glBindTexture(GLenum(GL_TEXTURE_2D), lightMap)
@@ -620,6 +671,7 @@ final class OpenGLScenery {
             glUseProgram(mesh)
             drawMeshes(scene, .reflection, width: width, height: height)
             drawFar(sky)
+            clock?.mark("reflection")
         }
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
         glViewport(0, 0, GLsizei(width), GLsizei(height))
@@ -640,6 +692,7 @@ final class OpenGLScenery {
         glDepthMask(GLboolean(GL_TRUE))
         glDepthFunc(GLenum(GL_LESS))
         run(.opaque, depth: true)
+        clock?.mark("opaque")
         if scene.hasWater {
             resolve(into: behind, width: width, height: height)
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
@@ -651,10 +704,12 @@ final class OpenGLScenery {
             drawMeshes(scene, .water, width: width, height: height)
             glActiveTexture(GLenum(GL_TEXTURE1))
             glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+            clock?.mark("water")
         }
         if scene.hasBlended {
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), multisampled.framebuffer)
             spaceWork?.drawBlended(scene, width: width, height: height) { self.drawItem(scene, $0) }
+            clock?.mark("blended")
         }
         if let context, let featureWork {
             let blended = features.using(.blended), post = features.using(.post)
@@ -694,7 +749,35 @@ final class OpenGLScenery {
         } else {
             resolve(into: hdr, width: width, height: height)
         }
+        clock?.mark("features")
         glDisable(GLenum(GL_DEPTH_TEST))
+        var shown = hdr.colour
+        if antiAliased {
+            let next = histories[1 - historyIndex], previous = histories[historyIndex]
+            glBindFramebuffer(GLenum(GL_READ_FRAMEBUFFER), multisampled.framebuffer)
+            glBindFramebuffer(GLenum(GL_DRAW_FRAMEBUFFER), temporalDepth.framebuffer)
+            glBlitFramebuffer(0, 0, GLint(width), GLint(height), 0, 0, GLint(width), GLint(height), GLbitfield(GL_DEPTH_BUFFER_BIT), GLenum(GL_NEAREST))
+            glBindFramebuffer(GLenum(GL_FRAMEBUFFER), next.framebuffer)
+            glViewport(0, 0, GLsizei(width), GLsizei(height))
+            glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
+            glUseProgram(temporal)
+            sceneLighting.temporalView.withUnsafeBufferPointer { glUniformMatrix4fv(temporalInverse, 1, GLboolean(GL_FALSE), $0.baseAddress) }
+            glUniform4f(temporalState, sceneLighting.history.valid ? 1 : 0, scene.rendering.post.taaBlend, 0, 0)
+            glActiveTexture(GLenum(GL_TEXTURE0))
+            glBindTexture(GLenum(GL_TEXTURE_2D), hdr.colour)
+            glActiveTexture(GLenum(GL_TEXTURE1))
+            glBindTexture(GLenum(GL_TEXTURE_2D), previous.colour)
+            glActiveTexture(GLenum(GL_TEXTURE3))
+            glBindTexture(GLenum(GL_TEXTURE_2D), temporalDepth.depth)
+            screen(temporal)
+            glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+            glActiveTexture(GLenum(GL_TEXTURE1))
+            glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+            glActiveTexture(GLenum(GL_TEXTURE0))
+            shown = next.colour
+            historyIndex = 1 - historyIndex
+            clock?.mark("temporal")
+        }
         if spaceWork?.finish(scene, hdr: hdr.colour, width: width, height: height, output: output) == true {
             glActiveTexture(GLenum(GL_TEXTURE2))
             glBindTexture(GLenum(GL_TEXTURE_2D), 0)
@@ -704,8 +787,9 @@ final class OpenGLScenery {
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), output)
         glViewport(0, 0, GLsizei(width), GLsizei(height))
         glActiveTexture(GLenum(GL_TEXTURE0))
-        glBindTexture(GLenum(GL_TEXTURE_2D), hdr.colour)
+        glBindTexture(GLenum(GL_TEXTURE_2D), shown)
         screen(tone)
+        clock?.mark("tone")
         glBindTexture(GLenum(GL_TEXTURE_2D), 0)
         glActiveTexture(GLenum(GL_TEXTURE2))
         glBindTexture(GLenum(GL_TEXTURE_2D), 0)

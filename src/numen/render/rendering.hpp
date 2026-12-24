@@ -131,15 +131,26 @@ struct Cascades {
 
 struct FrameHistory {
     Mat4 previousViewProjection;
+    Mat4 lastViewProjection;
     Vec2 jitter;
     Vec2 previousJitter;
     bool valid = false;
+    bool wasActive = false;
     int frame = 0;
+    int width = 0;
+    int height = 0;
 };
+
+void advanceHistory(FrameHistory &history, const Camera &camera, int width, int height, ClipDepth depth, bool active, bool exact);
+Mat4 inverseViewProjection(const FrameHistory &history);
 
 Vec2 jitterFor(int frame);
 float cascadeDistance(const Environment &environment, const CascadeSettings &settings, const Camera &camera);
 Cascades cascadesFor(const Environment &environment, const CascadeSettings &settings, const Camera &camera, float aspect, ClipDepth depth);
+Mat4 cascadeMatrix(const Cascades &cascades, int index);
+void adoptCascade(Cascades &shown, const Cascades &fresh, int index);
+float cascadeDrift(const Cascades &shown, const Cascades &fresh, int index);
+Vec3 taaResolve(Vec3 history, const Vec3 neighbourhood[9], float blend, bool valid);
 float exposureFor(float averageLuminance, const Exposure &exposure, float manual);
 Vec3 filmicCurve(Vec3 colour, const Filmic &filmic);
 

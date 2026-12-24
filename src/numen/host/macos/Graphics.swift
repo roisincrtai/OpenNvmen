@@ -10,6 +10,7 @@ protocol Graphics: AnyObject {
     var view: NSView { get }
     var retina: Bool { get }
     var gpuMilliseconds: Double { get }
+    var gpuPasses: [(name: String, milliseconds: Double)] { get }
     var frameBudget: Double { get set }
     var adaptiveScale: Bool { get set }
     var renderScale: Double { get }
@@ -18,6 +19,8 @@ protocol Graphics: AnyObject {
 }
 
 extension Graphics {
+    var gpuPasses: [(name: String, milliseconds: Double)] { [] }
+
     var pixelSize: (width: Int, height: Int) {
         let size = retina ? view.convertToBacking(view.bounds).size : view.bounds.size
         return (max(Int(size.width.rounded()), 1), max(Int(size.height.rounded()), 1))

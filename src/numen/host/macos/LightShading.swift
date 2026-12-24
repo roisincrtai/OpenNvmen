@@ -47,6 +47,40 @@ enum LightShading {
     """
 
     static let functions = """
+    float3 toYCoCg(float3 c) {
+        return float3(0.25 * c.x + 0.5 * c.y + 0.25 * c.z, 0.5 * c.x - 0.5 * c.z, -0.25 * c.x + 0.5 * c.y - 0.25 * c.z);
+    }
+
+    float3 fromYCoCg(float3 c) {
+        return float3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
+    }
+
+    float temporalWeight(float3 c) {
+        return 1.0 / (1.0 + 0.1 * max(c.x, max(c.y, c.z)));
+    }
+
+    float3 temporalBlend(float3 history, float3 mean, float3 square, float3 current, float blend) {
+        float3 extent = sqrt(max(square - mean * mean, float3(0.0, 0.0, 0.0))) * 1.25 + float3(0.00001, 0.00001, 0.00001);
+        float3 offset = toYCoCg(history) - mean;
+        float3 ratio = abs(offset) / extent;
+        float scale = max(ratio.x, max(ratio.y, ratio.z));
+        float3 clipped = fromYCoCg(scale > 1.0 ? mean + offset / scale : mean + offset);
+        float wh = (1.0 - blend) * temporalWeight(clipped);
+        float wc = blend * temporalWeight(current);
+        return (clipped * wh + current * wc) / (wh + wc);
+    }
+
+    float2 previousPixel(FRAME_ARGS float4x4 inverse, float2 uv, float depth) {
+        float ySign = F.tone.z;
+        float2 ndc = float2(uv.x * 2.0 - 1.0, (1.0 - uv.y * 2.0) * ySign) - F.jitter.xy;
+        float z = (depth - F.shadow.z) / F.shadow.y;
+        float4 world = inverse * float4(ndc, z, 1.0);
+        world /= world.w;
+        float4 previous = F.previousViewProjection * float4(world.xyz, 1.0);
+        float2 p = previous.xy / previous.w;
+        return float2(0.5 + 0.5 * p.x, 0.5 - 0.5 * p.y * ySign);
+    }
+
     struct SurfaceSample {
         float3 albedo;
         float3 normal;
@@ -397,6 +431,9 @@ enum LightShading {
         constexpr sampler smooth(filter::linear, mip_filter::linear);
         float3 n = cubeDirection(face.x, in.clip.xy / face.y);
         float roughness = face.z;
+        if (roughness <= 0.0) {
+            return float4(source.sample(smooth, n, level(0.0)).xyz, 1.0);
+        }
         float a = max(roughness * roughness, 0.002);
         float texelAngle = 4.0 * PI / (6.0 * face.w * face.w);
         float3 sum = float3(0.0, 0.0, 0.0);
@@ -439,6 +476,105 @@ enum LightShading {
     }
     """
 
+    static let metalTemporal = """
+    struct TemporalView {
+        float4x4 inverse;
+        float4 state;
+    };
+
+    fragment float4 temporal_fragment(Screen in [[stage_in]], constant Frame &frame [[buffer(1)]], constant TemporalView &view [[buffer(6)]],
+                                      texture2d<float> current [[texture(0)]], texture2d<float> history [[texture(1)]], depth2d<float> depth [[texture(2)]]) {
+        constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+        int2 p = int2(in.clip.xy);
+        int2 top = int2(frame.viewport.xy) - 1;
+        float3 mean = float3(0.0, 0.0, 0.0);
+        float3 square = float3(0.0, 0.0, 0.0);
+        float3 centre = float3(0.0, 0.0, 0.0);
+        float nearest = 2.0;
+        int2 closest = p;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                int2 q = clamp(p + int2(dx, dy), int2(0, 0), top);
+                float3 c = current.read(uint2(q)).xyz;
+                float3 y = toYCoCg(c);
+                mean += y;
+                square += y * y;
+                if (dx == 0 && dy == 0) {
+                    centre = c;
+                }
+                float d = depth.read(uint2(q));
+                if (d < nearest) {
+                    nearest = d;
+                    closest = q;
+                }
+            }
+        }
+        if (view.state.x < 0.5) {
+            return float4(centre, 1.0);
+        }
+        mean /= 9.0;
+        square /= 9.0;
+        float2 here = (float2(p) + 0.5) * frame.viewport.zw;
+        float2 nearUV = (float2(closest) + 0.5) * frame.viewport.zw;
+        float2 back = previousPixel(frame, view.inverse, nearUV, nearest) + (here - nearUV);
+        if (any(back < float2(0.0, 0.0)) || any(back > float2(1.0, 1.0))) {
+            return float4(centre, 1.0);
+        }
+        float3 old = history.sample(smooth, back).xyz;
+        return float4(temporalBlend(old, mean, square, centre, view.state.y), 1.0);
+    }
+    """
+
+    static let glslTemporalFragment = """
+    uniform mat4 inverseView;
+    uniform vec4 state;
+    uniform sampler2D current;
+    uniform sampler2D history;
+    uniform sampler2D depthMap;
+    out vec4 result;
+    void main() {
+        ivec2 p = ivec2(gl_FragCoord.xy);
+        ivec2 top = ivec2(frame.viewport.xy) - 1;
+        vec3 mean = vec3(0.0);
+        vec3 square = vec3(0.0);
+        vec3 centre = vec3(0.0);
+        float nearest = 2.0;
+        ivec2 closest = p;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                ivec2 q = clamp(p + ivec2(dx, dy), ivec2(0), top);
+                vec3 c = texelFetch(current, q, 0).xyz;
+                vec3 y = toYCoCg(c);
+                mean += y;
+                square += y * y;
+                if (dx == 0 && dy == 0) {
+                    centre = c;
+                }
+                float d = texelFetch(depthMap, q, 0).x;
+                if (d < nearest) {
+                    nearest = d;
+                    closest = q;
+                }
+            }
+        }
+        if (state.x < 0.5) {
+            result = vec4(centre, 1.0);
+            return;
+        }
+        mean /= 9.0;
+        square /= 9.0;
+        vec2 here = (vec2(p) + 0.5) * frame.viewport.zw;
+        vec2 nearUV = (vec2(closest) + 0.5) * frame.viewport.zw;
+        vec2 back = previousPixel(inverseView, nearUV, nearest) + (here - nearUV);
+        if (any(lessThan(back, vec2(0.0))) || any(greaterThan(back, vec2(1.0)))) {
+            result = vec4(centre, 1.0);
+            return;
+        }
+        vec3 old = texture(history, back).xyz;
+        result = vec4(temporalBlend(old, mean, square, centre, state.y), 1.0);
+    }
+    """
+
     static let glslBakeFragment = """
     uniform vec4 face;
     out vec4 result;
@@ -455,6 +591,10 @@ enum LightShading {
     void main() {
         vec3 n = cubeDirection(face.x, gl_FragCoord.xy / face.y);
         float roughness = face.z;
+        if (roughness <= 0.0) {
+            result = vec4(textureLod(source, n, 0.0).xyz, 1.0);
+            return;
+        }
         float a = max(roughness * roughness, 0.002);
         float texelAngle = 4.0 * PI / (6.0 * face.w * face.w);
         vec3 sum = vec3(0.0);

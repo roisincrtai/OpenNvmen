@@ -39,6 +39,23 @@ Vec2 jitterFor(int frame) {
     return {halton(i, 2) - 0.5f, halton(i, 3) - 0.5f};
 }
 
+void advanceHistory(FrameHistory &history, const Camera &camera, int width, int height, ClipDepth depth, bool active, bool exact) {
+    Mat4 viewProjection = camera.viewProjection(static_cast<float>(std::max(width, 1)) / static_cast<float>(std::max(height, 1)), depth);
+    bool same = history.frame > 0 && history.width == width && history.height == height;
+    bool running = active && !exact;
+    history.previousViewProjection = same ? history.lastViewProjection : viewProjection;
+    history.previousJitter = history.jitter;
+    history.frame += 1;
+    history.valid = running && same && history.wasActive;
+    history.jitter = running ? jitterFor(history.frame) : Vec2{0, 0};
+    history.lastViewProjection = viewProjection;
+    history.width = width;
+    history.height = height;
+    history.wasActive = running;
+}
+
+Mat4 inverseViewProjection(const FrameHistory &history) { return history.lastViewProjection.inverse().value_or(Mat4{}); }
+
 float cascadeDistance(const Environment &environment, const CascadeSettings &settings, const Camera &camera) {
     float d = settings.distance > 0 ? settings.distance : environment.shadows.radius * 1.6f;
     return std::clamp(d, camera.nearPlane * 4, camera.farPlane);
@@ -49,7 +66,7 @@ Cascades cascadesFor(const Environment &environment, const CascadeSettings &sett
     const Shadows &shadows = environment.shadows;
     if (!settings.enabled || !shadows.enabled || environment.sun.elevation <= 0) return c;
     c.count = std::clamp(settings.count, 1, kMaxCascades);
-    c.tileSize = std::max(shadows.size, 16);
+    c.tileSize = std::max(shadows.size / 2, 16);
     c.depthRange = shadows.depth - 1;
     c.fade = std::clamp(settings.blend, 0.0f, 0.5f);
     float n = std::max(camera.nearPlane, 0.05f), f = cascadeDistance(environment, settings, camera);
@@ -82,6 +99,61 @@ Cascades cascadesFor(const Environment &environment, const CascadeSettings &sett
         c.texelWorld[i] = texel;
     }
     return c;
+}
+
+Mat4 cascadeMatrix(const Cascades &cascades, int index) { return cascades.matrices[std::clamp(index, 0, kMaxCascades - 1)]; }
+
+void adoptCascade(Cascades &shown, const Cascades &fresh, int index) {
+    int i = std::clamp(index, 0, kMaxCascades - 1);
+    shown.count = fresh.count;
+    shown.tileSize = fresh.tileSize;
+    shown.depthRange = fresh.depthRange;
+    shown.fade = fresh.fade;
+    for (int k = 0; k < kMaxCascades; ++k) shown.splits[k] = fresh.splits[k];
+    shown.matrices[i] = fresh.matrices[i];
+    shown.texelWorld[i] = fresh.texelWorld[i];
+}
+
+float cascadeDrift(const Cascades &shown, const Cascades &fresh, int index) {
+    int i = std::clamp(index, 0, kMaxCascades - 1);
+    const Mat4 &a = shown.matrices[i];
+    const Mat4 &b = fresh.matrices[i];
+    float drift = 0;
+    for (int k = 0; k < 16; ++k) {
+        float x = a.m[static_cast<std::size_t>(k)], y = b.m[static_cast<std::size_t>(k)];
+        bool moves = k == 12 || k == 13 || k == 14;
+        float d = moves ? std::fabs(x - y) : 20 * std::fabs(x - y) / (std::max(std::fabs(x), std::fabs(y)) + 1e-6f);
+        drift = std::max(drift, d);
+    }
+    return drift;
+}
+
+namespace {
+
+Vec3 toYCoCg(Vec3 c) { return {0.25f * c.x + 0.5f * c.y + 0.25f * c.z, 0.5f * c.x - 0.5f * c.z, -0.25f * c.x + 0.5f * c.y - 0.25f * c.z}; }
+Vec3 fromYCoCg(Vec3 c) { return {c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z}; }
+float weightOf(Vec3 c) { return 1 / (1 + 0.1f * std::max(c.x, std::max(c.y, c.z))); }
+
+}
+
+Vec3 taaResolve(Vec3 history, const Vec3 neighbourhood[9], float blend, bool valid) {
+    Vec3 current = neighbourhood[4];
+    if (!valid) return current;
+    Vec3 mean{0, 0, 0}, square{0, 0, 0};
+    for (int i = 0; i < 9; ++i) {
+        Vec3 y = toYCoCg(neighbourhood[i]);
+        mean = mean + y;
+        square = square + Vec3{y.x * y.x, y.y * y.y, y.z * y.z};
+    }
+    mean = mean * (1.0f / 9);
+    square = square * (1.0f / 9);
+    Vec3 extent{std::sqrt(std::max(square.x - mean.x * mean.x, 0.0f)) * 1.25f + 1e-5f, std::sqrt(std::max(square.y - mean.y * mean.y, 0.0f)) * 1.25f + 1e-5f,
+                std::sqrt(std::max(square.z - mean.z * mean.z, 0.0f)) * 1.25f + 1e-5f};
+    Vec3 offset = toYCoCg(history) - mean;
+    float scale = std::max(std::fabs(offset.x) / extent.x, std::max(std::fabs(offset.y) / extent.y, std::fabs(offset.z) / extent.z));
+    Vec3 clipped = fromYCoCg(scale > 1 ? mean + offset * (1 / scale) : mean + offset);
+    float wh = (1 - blend) * weightOf(clipped), wc = blend * weightOf(current);
+    return (clipped * wh + current * wc) * (1 / (wh + wc));
 }
 
 float exposureFor(float averageLuminance, const Exposure &exposure, float manual) {
@@ -129,7 +201,7 @@ void packRendering(const RenderingView &view, const Environment &environment, co
     put(out, history.valid ? history.previousViewProjection : viewProjection);
     put(out, viewProjection);
     const Post &post = rendering.post;
-    put(out, view.exposure, post.curve == ToneCurve::Filmic ? 1.0f : 0.0f, static_cast<float>(history.frame), post.antiAliasing == AntiAliasing::Taa ? 1.0f : 0.0f);
+    put(out, view.exposure, post.curve == ToneCurve::Filmic ? 1.0f : 0.0f, history.wasActive ? static_cast<float>(history.frame % 64) : 0.0f, history.wasActive ? 1.0f : 0.0f);
     put(out, post.filmic.contrast, post.filmic.shoulder, post.filmic.toe, post.filmic.whitePoint);
     put(out, post.filmic.saturation, post.sharpen, post.taaBlend, post.antiAliasing == AntiAliasing::Fxaa ? 1.0f : 0.0f);
     const VolumetricFog &fog = rendering.volumetric;

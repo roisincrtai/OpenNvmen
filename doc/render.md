@@ -27,20 +27,36 @@ Normal maps follow the glTF convention: green points up the image, toward decrea
 
 Surfaces are lit with a GGX microfacet specular lobe (height-correlated Smith visibility, Schlick Fresnel) and a Lambertian diffuse lobe.
 
-- **Image-based light.** The sky, with its sun and clouds, is baked into a 128-pixel cube map whenever it changes, and every 8 frames while clouds drift. Six levels are prefiltered for GGX roughness by filtered importance sampling with 48 samples, and a 32-pixel irradiance cube is made with 96 cosine samples. Ambient light uses the split-sum approximation with specular occlusion and a horizon fade. `scene.rendering.image` sets its strength or turns it off. Space scenes keep their own ambient light.
+- **Image-based light.** The sky, with its sun and clouds, is baked into a 128-pixel cube map whenever it changes, and every 32 frames while clouds drift. A drifting-cloud bake is spread over 4 frames (faces, sharp levels, rough levels, irradiance), so no frame pays for all of it. Six levels are prefiltered for GGX roughness: the sharpest is copied, and the others are filtered by importance sampling with 48 samples, and a 32-pixel irradiance cube is made with 96 cosine samples. Ambient light uses the split-sum approximation with specular occlusion and a horizon fade. `scene.rendering.image` sets its strength or turns it off. Space scenes keep their own ambient light.
 - **Local lights.** `scene.lights` takes `SceneLight.point`, `.spot` and `.area` (rectangle or disc, one or two sided) lights, built on `numen.scene.Light`. Their colour may come from `SceneLight.colour(kelvin:)`, a blackbody computed from Planck's law and the CIE colour matching functions. Lights fall off with the inverse square of distance and are windowed to their range. Area lights use the representative-point method for both lobes, and spot lights have a smooth cone between their inner and outer angles.
 - **Clusters.** Each frame the view is divided into 16 x 9 x 24 clusters, with exponentially spaced depth slices, and every light is listed in the clusters its sphere reaches (up to 96 a cluster, 1024 in all). Pixels read only their own cluster's list: buffers on Metal, texture buffers on OpenGL.
 
 ## Shadows
 
-- **Sun.** Up to 4 cascades split the view between the near plane and the shadow distance with the practical split scheme (`lambda = 0.8`). Each cascade fits a bounding sphere of its slice, so it does not change size as the camera turns, and moves only in whole texels, so edges do not crawl. The cascades share one 2 x 2 atlas.
+- **Sun.** Up to 4 cascades split the view between the near plane and the shadow distance with the practical split scheme (`lambda = 0.8`). Each cascade fits a bounding sphere of its slice, so it does not change size as the camera turns, and moves only in whole texels, so edges do not crawl. The cascades share one 2 x 2 atlas, whose tiles are half the shadow size, so the atlas is as large as a single shadow map.
 - **Soft edges.** Percentage-closer soft shadows: a 12-tap blocker search estimates the penumbra from the sun's angular size, then a 16-tap Vogel disc, rotated per pixel, filters it. Contact edges stay sharp and distant ones grow soft. Neighbouring cascades blend across a band so there is no seam.
 - **Local lights.** Spot lights take one tile and point lights six cube faces in a 2048-pixel atlas of 512-pixel tiles. Tiles go to the lights that matter most on screen. Lookups use a normal offset and a 5-tap filter.
+- **Caching.** A cascade or a light's tile is drawn again only when its matrix or one of its casters (identity, revision or transform) changes, so a still view draws no shadows at all. Only the changed tiles are cleared and drawn. While the camera moves, the nearest cascade follows every frame, the second every other frame and the outer two every fourth frame, unless one drifts too far. Screenshots draw every cascade and tile at that exact instant.
 - `scene.rendering.cascades` and `scene.rendering.localShadows` hold the counts, sizes, distances and biases. The former single shadow map remains for scenes that turn cascades off.
+
+## Anti-aliasing
+
+Temporal anti-aliasing is on by default (`scene.rendering.post.antiAliasing = .Taa`) for scenes without a space backdrop.
+
+- **Jitter.** Each frame moves the projection by a sub-pixel offset from an 8-sample Halton (2, 3) sequence, so the frames together sample every pixel at many points.
+- **Reprojection.** For each pixel the resolve takes the nearest depth in its 3 x 3 neighbourhood, rebuilds the world position, and projects it with the previous frame's view, which gives the motion vector of the camera.
+- **History clipping.** The previous result is sampled there and clipped to the neighbourhood's colour box in YCoCg (mean plus or minus 1.25 standard deviations). So a moving object or a newly uncovered surface leaves no ghost.
+- **Blend.** The clipped history is blended with the new frame (`taaBlend`, 0.1 by default), each weighted by `1 / (1 + 0.1 * brightness)`. That keeps tiny bright highlights from flickering without darkening edges.
+- **Screenshots.** A still edge settles to its true coverage without shimmer, which `numen.render.surfaces` checks with the processor version of the same resolve. Screenshots are drawn without jitter or history, so they are exact and the same on both back ends.
+- **MSAA.** With more than one sample per pixel, temporal anti-aliasing is off.
+
+## Timing
+
+Each frame measures the GPU time of its passes: sky, cascades, local shadows, shadows, reflection, opaque, water, blended, features, temporal and tone. Metal uses stage-boundary timestamp counters and OpenGL uses timestamp queries. The averages over the last 60 frames are in the status as `gpu_passes_ms`, next to the whole frame's `gpu_ms`.
 
 ## Settings
 
-`scene.rendering` (`numen.render.Rendering`) gathers the render settings: `image`, `cascades`, `clusters`, `localShadows`, `post` and `volumetric`. Defaults suit an outdoor scene at full Retina resolution. Settings for features that are not yet drawn are already in place, and changing them has no effect until those features are drawn.
+`scene.rendering` (`numen.render.Rendering`) gathers the render settings: `image`, `cascades`, `clusters`, `localShadows`, `post` and `volumetric`. Defaults suit an outdoor scene at full Retina resolution. Settings for features that are not drawn yet (screen-space occlusion and reflections, depth of field, motion blur, auto-exposure, the filmic curve, volumetric fog) are already in place. Changing them has no effect until those features are drawn.
 
 ## Tests
 

@@ -458,6 +458,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("frame_ms", String(format: "%.3f", intervals.average)),
             ("cpu_ms", String(format: "%.3f", work.average)),
             ("gpu_ms", String(format: "%.3f", graphics.gpuMilliseconds)),
+            ("gpu_passes_ms", "{" + graphics.gpuPasses.map { "\"\($0.name)\":" + String(format: "%.3f", $0.milliseconds) }.joined(separator: ",") + "}"),
         ] + sceneFields())
     }
 

@@ -256,8 +256,60 @@ void rendering() {
     Cascades again = cascadesFor(environment, settings, moved, 16.0f / 9, ClipDepth::ZeroToOne);
     float shift = std::abs(again.matrices[0].m[12] - cascades.matrices[0].m[12]) * static_cast<float>(cascades.tileSize) * 0.5f;
     check(std::abs(shift - std::round(shift)) < 0.02f, "cascades move in whole texels");
+    check(cascades.tileSize == environment.shadows.size / 2, "a cascade tile is half the shadow size, so the atlas matches it");
+    check(cascadeDrift(cascades, cascades, 0) == 0, "an unmoved cascade has no drift");
+    Camera far = camera;
+    far.position = far.position + Vec3{30, 0, 0};
+    far.target = far.target + Vec3{30, 0, 0};
+    Cascades moved30 = cascadesFor(environment, settings, far, 16.0f / 9, ClipDepth::ZeroToOne);
+    check(cascadeDrift(cascades, moved30, 0) > 0.04f, "a cascade left behind by the camera drifts");
+    Cascades shown = cascades;
+    adoptCascade(shown, moved30, 0);
+    check(cascadeDrift(shown, moved30, 0) == 0 && cascadeDrift(shown, cascades, 1) == 0, "adopting one cascade leaves the others as they were drawn");
+    Environment turned = environment;
+    turned.sun.azimuth += 0.05f;
+    Cascades swung = cascadesFor(turned, settings, camera, 16.0f / 9, ClipDepth::ZeroToOne);
+    check(cascadeDrift(cascades, swung, 3) > 0.04f, "a turning sun makes every cascade drift");
     settings.enabled = false;
     check(cascadesFor(environment, settings, camera, 16.0f / 9, ClipDepth::ZeroToOne).count == 0, "cascades can be turned off");
+
+    auto edge = [](float x) { return x < 0.37f ? 0.0f : 1.0f; };
+    Vec3 settledColour{0, 0, 0};
+    std::vector<float> resolved, raw;
+    for (int frame = 0; frame < 96; ++frame) {
+        Vec2 j = jitterFor(frame);
+        Vec3 n[9];
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx) {
+                float v = edge(0.5f + j.x + static_cast<float>(dx));
+                n[(dy + 1) * 3 + dx + 1] = {v, v, v};
+            }
+        settledColour = taaResolve(settledColour, n, 0.1f, frame > 0);
+        if (frame >= 64) {
+            resolved.push_back(settledColour.x);
+            raw.push_back(n[4].x);
+        }
+    }
+    auto spread = [](const std::vector<float> &v) {
+        float mean = 0, square = 0;
+        for (float x : v) {
+            mean += x;
+            square += x * x;
+        }
+        mean /= static_cast<float>(v.size());
+        return std::pair<float, float>{mean, std::sqrt(std::max(square / static_cast<float>(v.size()) - mean * mean, 0.0f))};
+    };
+    auto [settled, shimmer] = spread(resolved);
+    auto [rawMean, rawShimmer] = spread(raw);
+    check(rawShimmer > 0.3f, "jittered samples of an edge flicker");
+    check(shimmer < 0.05f, "temporal anti-aliasing settles a still edge without shimmer");
+    check(std::abs(settled - 0.625f) < 0.05f && std::abs(rawMean - 0.625f) < 0.01f, "the settled edge pixel shows how much of it is covered");
+    Vec3 steady[9];
+    for (Vec3 &b : steady) b = {0.2f, 0.2f, 0.2f};
+    Vec3 kept = taaResolve({8, 8, 8}, steady, 0.1f, true);
+    check(kept.x < 0.3f, "history far outside the neighbourhood is clipped, so moving things leave no ghost");
+    Vec3 fresh = taaResolve({8, 8, 8}, steady, 0.1f, false);
+    check(std::abs(fresh.x - 0.2f) < 1e-5f, "without history the current picture is shown");
 
     Exposure exposure;
     exposure.automatic = true;

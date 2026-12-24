@@ -102,6 +102,8 @@ final class MetalGraphics: Graphics {
         self.view = surface
     }
 
+    var gpuPasses: [(name: String, milliseconds: Double)] { scenery?.clock?.totals.passes ?? [] }
+
     var gpuMilliseconds: Double {
         timing.lock()
         defer { timing.unlock() }
@@ -255,6 +257,9 @@ final class MetalScenery {
     private var meshReflected: MTLRenderPipelineState?
     private var water: MTLRenderPipelineState?
     private var tone: MTLRenderPipelineState?
+    private var temporal: MTLRenderPipelineState?
+    private var histories: [MTLTexture?] = [nil, nil]
+    private var historyIndex = 0
     private var shadow: MTLRenderPipelineState?
     private var shadowMap: MTLTexture?
     private var noShadow: MTLTexture?
@@ -279,6 +284,7 @@ final class MetalScenery {
     private var low: MTLTexture?
     private var lighting: MetalLighting?
     private let sceneLighting = SceneLighting()
+    private(set) var clock: MetalPassClock?
 
     init(device: MTLDevice) {
         self.device = device
@@ -308,6 +314,8 @@ final class MetalScenery {
             return
         }
         lighting = MetalLighting(device: device, library: library)
+        clock = MetalPassClock(device: device)
+        lighting?.clock = clock
         func make(_ vertex: String, _ fragment: String, _ format: MTLPixelFormat, samples: Int, depth: Bool) -> MTLRenderPipelineState? {
             let description = MTLRenderPipelineDescriptor()
             description.vertexFunction = library.makeFunction(name: vertex)
@@ -328,6 +336,7 @@ final class MetalScenery {
         meshReflected = make("mesh_vertex", "mesh_fragment", .rgba16Float, samples: 1, depth: true)
         water = make("mesh_vertex", "water_fragment", .rgba16Float, samples: multisamples, depth: true)
         tone = make("screen_vertex", "tone_fragment", .bgra8Unorm, samples: 1, depth: false)
+        temporal = make("screen_vertex", "temporal_fragment", .rgba16Float, samples: 1, depth: false)
         upscale = make("screen_vertex", "upscale_fragment", .bgra8Unorm, samples: 1, depth: false)
         let depthOnly = MTLRenderPipelineDescriptor()
         depthOnly.vertexFunction = library.makeFunction(name: "shadow_vertex")
@@ -366,6 +375,7 @@ final class MetalScenery {
         let half = (max(width / 2, 1), max(height / 2, 1))
         mirrored = texture(.rgba16Float, half.0, half.1, samples: 1, read: true)
         mirroredDepth = texture(.depth32Float, half.0, half.1, samples: 1, read: false)
+        histories = [texture(.rgba16Float, width, height, samples: 1, read: true), texture(.rgba16Float, width, height, samples: 1, read: true)]
     }
 
     private func buffers(for mesh: Mesh) -> (vertices: MTLBuffer, indices: MTLBuffer)? {
@@ -432,13 +442,18 @@ final class MetalScenery {
         prepare(width: width, height: height)
         guard let sky, let skyReflected, let mesh, let meshReflected, let water, let tone, let colour, let depth, let behind,
               let hdr, let mirrored, let mirroredDepth else { return }
-        sceneLighting.prepare(scene, width: width, height: height, depth: .ZeroToOne)
+        clock?.begin()
+        defer { clock?.finish(commands) }
+        let antiAliased = temporal != nil && sceneLighting.temporal(scene, multisamples: multisamples)
+        sceneLighting.prepare(scene, width: width, height: height, depth: .ZeroToOne, exact: waitForFeatures, temporal: antiAliased)
         let imageLit = sceneLighting.imageLit(scene)
         let levels = imageLit ? sceneLighting.environmentLevels(scene) : 0
         var frame = sceneLighting.constants(scene, width: width, height: height, depth: .ZeroToOne, ySign: 1, reflection: false, levels: levels)
         lighting?.upload(sceneLighting.lights)
-        if imageLit, sceneLighting.skyChanged(frame, force: waitForFeatures) {
-            lighting?.bakeSky(&frame, size: Int(scene.rendering.image.size), on: commands)
+        if imageLit, let lighting {
+            let size = Int(scene.rendering.image.size)
+            let stages = sceneLighting.skyStages(frame, baked: lighting.baked(size), exact: waitForFeatures)
+            lighting.bakeSky(&frame, size: size, stages: stages, on: commands)
         }
         let hasWater = scene.hasWater
         let features = scene.features
@@ -474,7 +489,7 @@ final class MetalScenery {
         var lightMap = noShadow
         let casters: (Mesh) -> (vertices: MTLBuffer, indices: MTLBuffer)? = { self.buffers(for: $0) }
         if scene.shadows, sceneLighting.cascades.count > 0,
-           let atlas = lighting?.renderCascades(scene, sceneLighting.cascades, &frame, on: commands, buffers: casters) {
+           let atlas = lighting?.renderCascades(sceneLighting, scene, &frame, on: commands, buffers: casters) {
             lightMap = atlas
         } else if scene.shadows, let shadow, let map = shadowTexture(scene.shadowSize) {
             let pass = MTLRenderPassDescriptor()
@@ -482,6 +497,7 @@ final class MetalScenery {
             pass.depthAttachment.loadAction = .clear
             pass.depthAttachment.clearDepth = 1
             pass.depthAttachment.storeAction = .store
+            clock?.attach(pass, "shadows")
             if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                 bindFrame(&frame, encoder)
                 encoder.setRenderPipelineState(shadow)
@@ -491,7 +507,7 @@ final class MetalScenery {
             }
             lightMap = map
         }
-        lighting?.renderLocalShadows(scene, sceneLighting.lights, &frame, on: commands, buffers: casters)
+        lighting?.renderLocalShadows(sceneLighting, scene, &frame, on: commands, buffers: casters)
         if scene.reflects {
             var reflected = sceneLighting.constants(scene, width: width, height: height, depth: .ZeroToOne, ySign: 1, reflection: true, levels: levels)
             let pass = MTLRenderPassDescriptor()
@@ -502,6 +518,7 @@ final class MetalScenery {
             pass.depthAttachment.loadAction = .clear
             pass.depthAttachment.clearDepth = 1
             pass.depthAttachment.storeAction = .dontCare
+            clock?.attach(pass, "reflection")
             if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                 bindFrame(&reflected, encoder)
                 lighting?.bindLighting(encoder)
@@ -529,7 +546,8 @@ final class MetalScenery {
         opaque.depthAttachment.texture = depth
         opaque.depthAttachment.loadAction = .clear
         opaque.depthAttachment.clearDepth = 1
-        opaque.depthAttachment.storeAction = hasWater || hasBlended || context != nil ? .store : .dontCare
+        opaque.depthAttachment.storeAction = hasWater || hasBlended || context != nil || antiAliased ? .store : .dontCare
+        clock?.attach(opaque, "opaque")
         if let encoder = commands.makeRenderCommandEncoder(descriptor: opaque) {
             bindFrame(&frame, encoder)
             lighting?.bindLighting(encoder)
@@ -568,7 +586,8 @@ final class MetalScenery {
             }
             pass.depthAttachment.texture = depth
             pass.depthAttachment.loadAction = .load
-            pass.depthAttachment.storeAction = .dontCare
+            pass.depthAttachment.storeAction = antiAliased ? .store : .dontCare
+            clock?.attach(pass, "water")
             if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                 bindFrame(&frame, encoder)
                 encoder.setRenderPipelineState(water)
@@ -587,7 +606,8 @@ final class MetalScenery {
             pass.colorAttachments[0].storeAction = .store
             pass.depthAttachment.texture = depth
             pass.depthAttachment.loadAction = .load
-            pass.depthAttachment.storeAction = .dontCare
+            pass.depthAttachment.storeAction = antiAliased ? .store : .dontCare
+            clock?.attach(pass, "blended")
             if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                 bindFrame(&frame, encoder)
                 spaceWork.drawBlended(scene, encoder, &space, width: width, height: height) { self.buffers(for: $0) }
@@ -615,7 +635,8 @@ final class MetalScenery {
                 pass.colorAttachments[0].storeAction = .store
                 pass.depthAttachment.texture = depth
                 pass.depthAttachment.loadAction = .load
-                pass.depthAttachment.storeAction = .dontCare
+                pass.depthAttachment.storeAction = antiAliased ? .store : .dontCare
+                clock?.attach(pass, "features")
                 if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                     run(.blended, encoder, depth: true)
                     encoder.endEncoding()
@@ -631,6 +652,7 @@ final class MetalScenery {
                 pass.colorAttachments[0].texture = hdr
                 pass.colorAttachments[0].loadAction = .load
                 pass.colorAttachments[0].storeAction = .store
+                clock?.attach(pass, "features")
                 if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                     context.encoder = encoder
                     context.hasDepth = false
@@ -642,15 +664,37 @@ final class MetalScenery {
                 }
             }
         }
+        var shown = hdr
+        if antiAliased, let temporal, let next = histories[1 - historyIndex], let previous = histories[historyIndex] {
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = next
+            pass.colorAttachments[0].loadAction = .dontCare
+            pass.colorAttachments[0].storeAction = .store
+            clock?.attach(pass, "temporal")
+            if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
+                bindFrame(&frame, encoder)
+                var view = sceneLighting.temporalView + [sceneLighting.history.valid ? 1 : 0, scene.rendering.post.taaBlend, 0, 0]
+                encoder.setRenderPipelineState(temporal)
+                encoder.setFragmentBytes(&view, length: view.count * 4, index: 6)
+                encoder.setFragmentTexture(hdr, index: 0)
+                encoder.setFragmentTexture(previous, index: 1)
+                encoder.setFragmentTexture(depth, index: 2)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                encoder.endEncoding()
+                shown = next
+                historyIndex = 1 - historyIndex
+            }
+        }
         if spaceWork?.finish(scene, commands, hdr: hdr, into: target, &frame, &space) == true { return }
         let final = MTLRenderPassDescriptor()
         final.colorAttachments[0].texture = target
         final.colorAttachments[0].loadAction = .dontCare
         final.colorAttachments[0].storeAction = .store
+        clock?.attach(final, "tone")
         if let encoder = commands.makeRenderCommandEncoder(descriptor: final) {
             bindFrame(&frame, encoder)
             encoder.setRenderPipelineState(tone)
-            encoder.setFragmentTexture(hdr, index: 0)
+            encoder.setFragmentTexture(shown, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }
