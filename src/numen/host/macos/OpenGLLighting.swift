@@ -8,6 +8,7 @@ final class OpenGLLighting {
     static let bufferUnit: Int32 = 22
     static let localUnit: Int32 = 25
     static let shadowDataUnit: Int32 = 26
+    static let tracedUnit: Int32 = 27
 
     private var bake: GLuint = 0
     private var filter: GLuint = 0
@@ -32,6 +33,7 @@ final class OpenGLLighting {
     private var localSize = 0
     private var hasLocal = false
     private var white: GLuint = 0
+    var traced: TracedFrame<GLuint>?
     private var emptyCube: GLuint = 0
     private var emptyDepth: GLuint = 0
     private var buffers: [GLuint] = [0, 0, 0, 0]
@@ -83,7 +85,7 @@ final class OpenGLLighting {
 
     static func setUnits(_ program: GLuint) {
         glUseProgram(program)
-        let names = ["albedoMap", "normalMap", "ormMap", "emissiveMap", "environmentMap", "irradianceMap", "lightData", "clusterData", "lightIndex", "localShadows", "shadowData"]
+        let names = ["albedoMap", "normalMap", "ormMap", "emissiveMap", "environmentMap", "irradianceMap", "lightData", "clusterData", "lightIndex", "localShadows", "shadowData", "tracedShadeMap", "tracedIndirectMap", "tracedReflectionMap"]
         for (i, name) in names.enumerated() {
             let location = glGetUniformLocation(program, name)
             if location >= 0 { glUniform1i(location, albedoUnit + Int32(i)) }
@@ -193,11 +195,16 @@ final class OpenGLLighting {
         }
         glActiveTexture(GLenum(GL_TEXTURE0 + Self.localUnit))
         glBindTexture(GLenum(GL_TEXTURE_2D), hasLocal ? localAtlas : emptyDepth)
+        let tracedMaps = traced.map { [$0.shade, $0.indirect, $0.reflection] } ?? [white, white, white]
+        for (i, name) in tracedMaps.enumerated() {
+            glActiveTexture(GLenum(GL_TEXTURE0 + Self.tracedUnit + Int32(i)))
+            glBindTexture(GLenum(GL_TEXTURE_2D), name)
+        }
         glActiveTexture(GLenum(GL_TEXTURE0))
     }
 
     func unbind() {
-        for unit in Self.albedoUnit...Self.shadowDataUnit {
+        for unit in Self.albedoUnit...(Self.tracedUnit + 2) {
             glActiveTexture(GLenum(GL_TEXTURE0 + unit))
             glBindTexture(GLenum(GL_TEXTURE_2D), 0)
             glBindTexture(GLenum(GL_TEXTURE_CUBE_MAP), 0)

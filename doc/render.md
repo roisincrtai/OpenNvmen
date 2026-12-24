@@ -39,6 +39,17 @@ Surfaces are lit with a GGX microfacet specular lobe (height-correlated Smith vi
 - **Caching.** A cascade or a light's tile is drawn again only when its matrix or one of its casters (identity, revision or transform) changes, so a still view draws no shadows at all. Only the changed tiles are cleared and drawn. While the camera moves, the nearest cascade follows every frame, the second every other frame and the outer two every fourth frame, unless one drifts too far. Screenshots draw every cascade and tile at that exact instant.
 - `scene.rendering.cascades` and `scene.rendering.localShadows` hold the counts, sizes, distances and biases. The former single shadow map remains for scenes that turn cascades off.
 
+## Traced light
+
+With `scene.tracing` on (see [light.md](light.md)), the traced passes run before the opaque pass at the picture's size, and surfaces take what was traced:
+
+- **Shadows.** Sun visibility replaces the sun's shadow cascades, and local-light visibility scales the local lights.
+- **Occlusion.** Traced occlusion multiplies the surface's own occlusion for diffuse and specular image light.
+- **Bounce.** Indirect light replaces the irradiance map.
+- **Reflections.** Traced reflections are blended over the prefiltered environment by their weight.
+
+Each signal comes in only when its pass is on, so the raster result is unchanged otherwise. In path mode the path tracer draws the picture before tone mapping, in place of the scene passes. The textures are on Metal fragment textures 16 to 18 and OpenGL units 27 to 29, and the pass shows as `trace` in `gpu_passes_ms` on OpenGL.
+
 ## Anti-aliasing
 
 Temporal anti-aliasing is on by default (`scene.rendering.post.antiAliasing = .Taa`) for scenes without a space backdrop.
@@ -62,6 +73,12 @@ Each frame measures the GPU time of its passes: sky, cascades, local shadows, sh
 ## Settings
 
 `scene.rendering` (`numen.render.Rendering`) gathers the render settings: `image`, `cascades`, `clusters`, `localShadows`, `post` and `volumetric`. Defaults suit an outdoor scene at full Retina resolution. Settings for features that are not drawn yet (screen-space occlusion and reflections, depth of field, motion blur, auto-exposure, volumetric fog) are already in place. Changing them has no effect until those features are drawn.
+
+## Lit sprites
+
+A canvas layer can be lit per pixel on both back ends. Set `layer.normals` to a texture whose atlas has the same frame layout as the layer's colour texture, holding each pixel's normal as `n * 0.5 + 0.5` with +z toward the viewer, premultiplied by alpha like any atlas. Set `layer.ambient` to the light every pixel gets, and `layer.lights` to up to 24 `CanvasLight`s, each with `x`, `y` in the layer's own coordinates, a `height` toward the viewer, a linear `colour`, an `intensity`, a `radius` and a source `size`. A pixel at `P` takes `colour * intensity * (1 - d²/r²)² * max(0, n · normalize(L - P))` from each light, on top of the ambient, and keeps its alpha. A layer without normals but with lights is lit as if flat.
+
+`layer.shadows` is a `CanvasShadows`: a `mask` texture laid over a rectangle (`x`, `y`, `width`, `height`) of the layer's coordinates, whose alpha marks what blocks light. Each light then marches 16 steps from the pixel to the light through the mask, three taps wide, with the penumbra growing with the light's `size` toward it, so shadows are soft. A pixel inside a solid part of the mask is lit until the march leaves it, so the faces of walls toward a light stay lit. Layers that set none of this draw exactly as before.
 
 ## Tests
 

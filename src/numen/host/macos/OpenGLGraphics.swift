@@ -261,6 +261,8 @@ final class OpenGLScenery {
     private var size = (width: 0, height: 0)
     private var multisampled = Target()
     private var multisamples = 1
+    private var trace: OpenGLSceneTrace?
+    private var traceTried = false
     private var behind = Target()
     private var hdr = Target()
     private var mirrored = Target()
@@ -629,7 +631,7 @@ final class OpenGLScenery {
         sceneLighting.prepare(scene, width: width, height: height, depth: .MinusOneToOne, exact: exact, temporal: antiAliased)
         let imageLit = sceneLighting.imageLit(scene)
         let levels = imageLit ? sceneLighting.environmentLevels(scene) : 0
-        let frame = sceneLighting.constants(scene, width: width, height: height, depth: .MinusOneToOne, ySign: -1, reflection: false, levels: levels)
+        var frame = sceneLighting.constants(scene, width: width, height: height, depth: .MinusOneToOne, ySign: -1, reflection: false, levels: levels)
         upload(frame, to: frameBuffers[0])
         glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
         lighting?.upload(sceneLighting.lights)
@@ -639,6 +641,31 @@ final class OpenGLScenery {
             glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
         }
         clock?.mark("sky")
+        if scene.tracing.path || scene.tracing.inFrame, !traceTried {
+            traceTried = true
+            trace = OpenGLSceneTrace()
+        }
+        if scene.tracing.path, let trace {
+            lighting?.traced = nil
+            trace.path(scene, width: width, height: height, into: hdr.framebuffer, environment: lighting?.environment ?? 0)
+            clock?.mark("trace")
+            restoreAfterTrace()
+            toneOut(hdr.colour, output: output, width: width, height: height)
+            return
+        }
+        lighting?.traced = scene.tracing.inFrame ? trace?.render(scene, width: width, height: height, environment: lighting?.environment ?? 0) : nil
+        if let traced = lighting?.traced {
+            let at = Int(numen.render.kFrameFloats) - 4
+            frame[at] = traced.flags.x
+            frame[at + 1] = traced.flags.y
+            frame[at + 2] = traced.flags.z
+            frame[at + 3] = traced.flags.w
+            upload(frame, to: frameBuffers[0])
+        }
+        if scene.tracing.inFrame {
+            clock?.mark("trace")
+            restoreAfterTrace()
+        }
         if spaceWork == nil && (scene.space.enabled || scene.hasLooks || scene.space.bloom.enabled) { spaceWork = OpenGLSpace() }
         spaceWork?.bind(scene, width: width, height: height)
         let features = scene.features
@@ -795,8 +822,28 @@ final class OpenGLScenery {
             glActiveTexture(GLenum(GL_TEXTURE0))
             return
         }
+        toneOut(shown, output: output, width: width, height: height)
+    }
+
+    private func restoreAfterTrace() {
+        glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
+        glDisable(GLenum(GL_BLEND))
+        glDisable(GLenum(GL_CULL_FACE))
+        glDisable(GLenum(GL_SCISSOR_TEST))
+        glDepthFunc(GLenum(GL_LESS))
+        glDepthMask(GLboolean(GL_TRUE))
+        glBindVertexArray(0)
+        for unit in 0..<16 {
+            glActiveTexture(GLenum(GL_TEXTURE0 + Int32(unit)))
+            glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+        }
+        glActiveTexture(GLenum(GL_TEXTURE0))
+    }
+
+    private func toneOut(_ shown: GLuint, output: GLuint, width: Int, height: Int) {
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), output)
         glViewport(0, 0, GLsizei(width), GLsizei(height))
+        glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
         glActiveTexture(GLenum(GL_TEXTURE0))
         glBindTexture(GLenum(GL_TEXTURE_2D), shown)
         screen(tone)

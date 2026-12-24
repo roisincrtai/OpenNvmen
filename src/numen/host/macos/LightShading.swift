@@ -44,6 +44,9 @@ enum LightShading {
     uniform usamplerBuffer lightIndex;
     uniform sampler2D localShadows;
     uniform samplerBuffer shadowData;
+    uniform sampler2D tracedShadeMap;
+    uniform sampler2D tracedIndirectMap;
+    uniform sampler2D tracedReflectionMap;
     """
 
     static let functions = """
@@ -180,15 +183,30 @@ enum LightShading {
         return f0 * ab.x + float3(ab.y, ab.y, ab.y);
     }
 
-    float3 imageAmbient(FRAME_ARGS float3 p, float3 n, float3 geometric, float3 albedo, float roughness, float metalness, float occlusion ENV_PARAM) {
+    struct TracedSample {
+        float4 shade;
+        float4 indirect;
+        float4 reflection;
+    };
+
+    TracedSample tracedInputs(FRAME_ARGS float4 shade, float4 indirect, float4 reflection) {
+        TracedSample t;
+        t.shade = float4(F.traced.x > 0.5 ? shade.x : 1.0, F.traced.x > 0.5 ? shade.y : 1.0, F.traced.y > 0.5 ? shade.z : 1.0, 1.0);
+        t.indirect = float4(indirect.xyz, F.traced.z > 0.5 ? 1.0 : 0.0);
+        t.reflection = float4(reflection.xyz, F.traced.w > 0.5 ? clamp(reflection.w, 0.0, 1.0) : 0.0);
+        return t;
+    }
+
+    float3 imageAmbient(FRAME_ARGS float3 p, float3 n, float3 geometric, float3 albedo, float roughness, float metalness, float occlusion,
+                        float4 tracedIndirect, float4 tracedReflection ENV_PARAM) {
         float3 v = normalize(F.eye.xyz - p);
         float nv = max(dot(n, v), 0.0001);
         float3 f0 = mix(float3(0.04, 0.04, 0.04), albedo, float3(metalness, metalness, metalness));
-        float3 irradiance = SAMPLE_CUBE(irradianceMap, n, 0.0).xyz;
-        float3 diffuse = albedo * (1.0 - metalness) * irradiance * (F.tone.y * F.ibl.y) * occlusion;
+        float3 irradiance = tracedIndirect.w > 0.5 ? tracedIndirect.xyz : SAMPLE_CUBE(irradianceMap, n, 0.0).xyz * (F.tone.y * F.ibl.y);
+        float3 diffuse = albedo * (1.0 - metalness) * irradiance * occlusion;
         float3 r = reflect(-v, n);
         float lod = roughness * (F.ibl.w - 1.0);
-        float3 prefiltered = SAMPLE_CUBE(environmentMap, r, lod).xyz;
+        float3 prefiltered = mix(SAMPLE_CUBE(environmentMap, r, lod).xyz, tracedReflection.xyz, tracedReflection.w);
         float horizon = clamp(1.0 + dot(r, geometric), 0.0, 1.0);
         float specularOcclusion = clamp(pow(nv + occlusion, exp2(-16.0 * roughness - 1.0)) - 1.0 + occlusion, 0.0, 1.0);
         float3 specular = prefiltered * environmentBRDF(f0, roughness, nv) * (specularOcclusion * horizon * horizon * F.ibl.z * F.tone.y);

@@ -209,6 +209,7 @@ void packRendering(const RenderingView &view, const Environment &environment, co
     put(out, fog.anisotropy, fog.distance, fog.noise, static_cast<float>(fog.slices));
     put(out, fog.albedo.x, fog.albedo.y, fog.albedo.z, 0);
     put(out, fog.wind.x, fog.wind.y, 0, 0);
+    put(out, 0, 0, 0, 0);
     if (!view.reflection && (jitterNdc.x != 0 || jitterNdc.y != 0)) {
         Mat4 jittered = Mat4::translation({jitterNdc.x, jitterNdc.y, 0}) * viewProjection;
         for (int i = 0; i < 16; ++i) frame[i] = jittered.m[static_cast<std::size_t>(i)];

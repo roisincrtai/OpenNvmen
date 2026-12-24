@@ -291,6 +291,8 @@ final class MetalScenery {
     private let sceneLighting = SceneLighting()
     private var multisamples = 1
     private var library: MTLLibrary?
+    private var trace: MetalSceneTrace?
+    private var traceTried = false
     private(set) var clock: MetalPassClock?
 
     init(device: MTLDevice) {
@@ -371,6 +373,29 @@ final class MetalScenery {
         water = madeWater
         multisamples = samples
         size = (0, 0)
+    }
+
+    private func sceneTrace() -> MetalSceneTrace? {
+        if !traceTried {
+            traceTried = true
+            trace = MetalSceneTrace(device: device)
+        }
+        return trace
+    }
+
+    private func toneInto(_ target: MTLTexture, from shown: MTLTexture, _ frame: inout [Float], _ tone: MTLRenderPipelineState, on commands: MTLCommandBuffer) {
+        let final = MTLRenderPassDescriptor()
+        final.colorAttachments[0].texture = target
+        final.colorAttachments[0].loadAction = .dontCare
+        final.colorAttachments[0].storeAction = .store
+        clock?.attach(final, "tone")
+        if let encoder = commands.makeRenderCommandEncoder(descriptor: final) {
+            bindFrame(&frame, encoder)
+            encoder.setRenderPipelineState(tone)
+            encoder.setFragmentTexture(shown, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
     }
 
     private func shadowTexture(_ size: Int) -> MTLTexture? {
@@ -483,6 +508,21 @@ final class MetalScenery {
             let size = Int(scene.rendering.image.size)
             let stages = sceneLighting.skyStages(frame, baked: lighting.baked(size), exact: waitForFeatures)
             lighting.bakeSky(&frame, size: size, stages: stages, on: commands)
+        }
+        if scene.tracing.path, let trace = sceneTrace() {
+            lighting?.traced = nil
+            trace.path(scene, commands: commands, into: hdr, environment: lighting?.environment)
+            toneInto(target, from: hdr, &frame, tone, on: commands)
+            return
+        }
+        lighting?.traced = scene.tracing.inFrame
+            ? sceneTrace()?.encode(scene, commands: commands, width: width, height: height, environment: lighting?.environment) : nil
+        if let traced = lighting?.traced {
+            let at = Int(numen.render.kFrameFloats) - 4
+            frame[at] = traced.flags.x
+            frame[at + 1] = traced.flags.y
+            frame[at + 2] = traced.flags.z
+            frame[at + 3] = traced.flags.w
         }
         let hasWater = scene.hasWater
         let features = scene.features
@@ -726,17 +766,6 @@ final class MetalScenery {
             }
         }
         if spaceWork?.finish(scene, commands, hdr: hdr, into: target, &frame, &space) == true { return }
-        let final = MTLRenderPassDescriptor()
-        final.colorAttachments[0].texture = target
-        final.colorAttachments[0].loadAction = .dontCare
-        final.colorAttachments[0].storeAction = .store
-        clock?.attach(final, "tone")
-        if let encoder = commands.makeRenderCommandEncoder(descriptor: final) {
-            bindFrame(&frame, encoder)
-            encoder.setRenderPipelineState(tone)
-            encoder.setFragmentTexture(shown, index: 0)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-            encoder.endEncoding()
-        }
+        toneInto(target, from: shown, &frame, tone, on: commands)
     }
 }

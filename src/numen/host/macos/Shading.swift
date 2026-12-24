@@ -56,6 +56,7 @@ enum Shading {
         float4 volumeShape;
         float4 volumeAlbedo;
         float4 volumeWind;
+        float4 traced;
     };
 
     struct Draw {
@@ -742,7 +743,8 @@ enum Shading {
     """
 
     static let surface = """
-    float3 shadeSurface(FRAME_ARGS DRAW_ARGS float3 p, float3 n, float3 albedo, float4 material, float2 uv, float4 tangent, float3 local, float3 localNormal MAPS_PARAM ENV_PARAM LIGHTS_PARAM) {
+    float3 shadeSurface(FRAME_ARGS DRAW_ARGS float3 p, float3 n, float3 albedo, float4 material, float2 uv, float4 tangent, float3 local, float3 localNormal,
+                        float4 tracedShade, float4 tracedIndirect, float4 tracedReflection MAPS_PARAM ENV_PARAM LIGHTS_PARAM) {
         float textured = D.maps.x + D.maps.y + D.maps.z + D.maps.w + dot(D.emission.xyz, float3(1.0, 1.0, 1.0));
         if (F.ibl.x < 0.5 && F.lighting.x < 0.5 && textured <= 0.0) {
             return shadeMesh(F_PASS D_PASS p, n, albedo, material);
@@ -770,13 +772,14 @@ enum Shading {
             occlusion = s.occlusion;
             emission = s.emission;
         }
+        occlusion *= tracedShade.z;
         float3 colour;
         if (F.ibl.x > 0.5) {
-            colour = sunDirect(F_PASS p, shading, base, rough, metal, material.z) + imageAmbient(F_PASS p, shading, normal, base, rough, metal, occlusion ENV_PASS);
+            colour = sunDirect(F_PASS p, shading, base, rough, metal, material.z) + imageAmbient(F_PASS p, shading, normal, base, rough, metal, occlusion, tracedIndirect, tracedReflection ENV_PASS);
         } else {
             colour = lightSurface(F_PASS p, shading, base, rough, metal, material.z, occlusion);
         }
-        colour += localLights(F_PASS p, shading, base, rough, metal LIGHTS_PASS);
+        colour += localLights(F_PASS p, shading, base, rough, metal LIGHTS_PASS) * tracedShade.y;
         colour += emission;
         return applyFog(F_PASS colour, p);
     }
@@ -909,6 +912,8 @@ enum Shading {
                                   texture2d<float> ormMap [[texture(11)]], texture2d<float> emissiveMap [[texture(12)]],
                                   texturecube<float> environmentMap [[texture(13)]], texturecube<float> irradianceMap [[texture(14)]],
                                   depth2d<float> localShadows [[texture(15)]],
+                                  texture2d<float> tracedShadeMap [[texture(16)]], texture2d<float> tracedIndirectMap [[texture(17)]],
+                                  texture2d<float> tracedReflectionMap [[texture(18)]],
                                   const device float4 *lightData [[buffer(10)]], const device uint2 *clusterData [[buffer(11)]],
                                   const device uint *lightIndex [[buffer(12)]], const device float4 *shadowData [[buffer(13)]]) {
         if (clipped(frame, in.world)) {
@@ -916,8 +921,23 @@ enum Shading {
         }
         float4 material = in.material;
         float3 facing = normalize(in.normal);
-        material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shadowFactor(frame, in.world, facing SHADOW_PASS);
-        float3 colour = shadeSurface(frame, draw, in.world, in.normal, in.albedo, material, in.uv, in.tangent, in.local, in.localNormal MAPS_PASS ENV_PASS LIGHTS_PASS);
+        float4 shade = float4(1.0, 1.0, 1.0, 1.0);
+        float4 indirect = float4(0.0, 0.0, 0.0, 0.0);
+        float4 reflected = float4(0.0, 0.0, 0.0, 0.0);
+        if (dot(frame.traced, float4(1.0, 1.0, 1.0, 1.0)) > 0.5) {
+            uint2 at = uint2(in.clip.xy);
+            TracedSample t = tracedInputs(frame, tracedShadeMap.read(at), tracedIndirectMap.read(at), tracedReflectionMap.read(at));
+            shade = t.shade;
+            indirect = t.indirect;
+            reflected = t.reflection;
+        }
+        if (frame.traced.x > 0.5) {
+            material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shade.x;
+        } else {
+            material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shadowFactor(frame, in.world, facing SHADOW_PASS);
+        }
+        float3 colour = shadeSurface(frame, draw, in.world, in.normal, in.albedo, material, in.uv, in.tangent, in.local, in.localNormal,
+                                     shade, indirect, reflected MAPS_PASS ENV_PASS LIGHTS_PASS);
         return float4(colour, 1.0);
     }
 
@@ -1101,8 +1121,22 @@ enum Shading {
         }
         vec4 material = vMaterial;
         vec3 facing = normalize(vNormal);
-        material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shadowFactor(vWorld, facing);
-        result = vec4(shadeSurface(vWorld, vNormal, vAlbedo, material, vUV, vTangent, vLocal, vLocalNormal), 1.0);
+        vec4 shade = vec4(1.0);
+        vec4 indirect = vec4(0.0);
+        vec4 reflected = vec4(0.0);
+        if (dot(frame.traced, vec4(1.0)) > 0.5) {
+            ivec2 at = ivec2(gl_FragCoord.xy);
+            TracedSample t = tracedInputs(texelFetch(tracedShadeMap, at, 0), texelFetch(tracedIndirectMap, at, 0), texelFetch(tracedReflectionMap, at, 0));
+            shade = t.shade;
+            indirect = t.indirect;
+            reflected = t.reflection;
+        }
+        if (frame.traced.x > 0.5) {
+            material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shade.x;
+        } else {
+            material.z *= dot(facing, frame.sun.xyz) < -0.1 ? 0.0 : shadowFactor(vWorld, facing);
+        }
+        result = vec4(shadeSurface(vWorld, vNormal, vAlbedo, material, vUV, vTangent, vLocal, vLocalNormal, shade, indirect, reflected), 1.0);
     }
     """)
 
