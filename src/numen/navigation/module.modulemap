@@ -17,3 +17,9 @@ module NumenGrid {
     requires cplusplus
     export *
 }
+
+module NumenBehaviour {
+    header "behaviour.hpp"
+    requires cplusplus
+    export *
+}

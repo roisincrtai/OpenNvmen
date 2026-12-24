@@ -22,3 +22,8 @@ add_executable(numen_grid_tests grid_tests.cpp)
 target_link_libraries(numen_grid_tests PRIVATE numen_navigation)
 target_compile_options(numen_grid_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME numen.navigation.grid COMMAND numen_grid_tests)
+
+add_executable(numen_behaviour_tests behaviour_tests.cpp)
+target_link_libraries(numen_behaviour_tests PRIVATE numen_navigation)
+target_compile_options(numen_behaviour_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME numen.navigation.behaviour COMMAND numen_behaviour_tests)
