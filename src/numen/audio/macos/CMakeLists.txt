@@ -1,4 +1,4 @@
-add_library(NumenSound STATIC Soundtrack.swift)
+add_library(NumenSound STATIC Soundtrack.swift SoundSpace.swift)
 set_target_properties(NumenSound PROPERTIES XCODE_ATTRIBUTE_SWIFT_VERSION "5.0" XCODE_ATTRIBUTE_LM_SKIP_METADATA_EXTRACTION YES)
 set_target_properties(NumenSound PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
