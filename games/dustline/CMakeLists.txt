@@ -1,4 +1,4 @@
-add_library(dustline_core STATIC course.cpp car.cpp sound.cpp dustline.cpp)
+add_library(dustline_core STATIC course.cpp car.cpp motor.cpp sound.cpp dustline.cpp)
 target_include_directories(dustline_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(dustline_core PUBLIC numen_games_kit numen_physics numen_audio numen_effects numen_render numen_procedural)
 target_compile_features(dustline_core PUBLIC cxx_std_20)

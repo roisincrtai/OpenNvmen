@@ -14,7 +14,6 @@ namespace audio = numen::audio;
 namespace {
 
 constexpr float kTwoPi = 6.28318530718f;
-constexpr float kLowRpm = 1600, kMidRpm = 3600, kHighRpm = 6200;
 
 struct Dice {
     std::uint32_t state;
@@ -42,52 +41,6 @@ struct Band {
 float smooth(float a, float b, float x) {
     float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
     return t * t * (3 - 2 * t);
-}
-
-audio::Samples engineLoop(int rate, float rpm, float load, std::uint32_t seed) {
-    Dice dice(seed);
-    float r = float(rate);
-    const float seconds = 3;
-    audio::Samples out(std::size_t(seconds * r), 0.0f);
-    float f0 = rpm / 30;
-    float period = 1 / f0;
-    const float imbalance[4] = {0.0f, 0.22f, -0.15f, 0.08f};
-    int firings = int(std::lround(seconds * f0));
-    std::vector<float> amplitude(std::size_t(firings) + 1);
-    for (int k = 0; k <= firings; ++k)
-        amplitude[std::size_t(k)] = load * (1 + 0.14f * imbalance[k % 4] + 0.04f * dice.white()) *
-                                    (load < 0.5f && dice.unit() < 0.04f ? 2.6f : 1.0f);
-    float res1 = 300 + rpm * 0.025f, res2 = 1150 + rpm * 0.05f;
-    float tau1 = std::min(period * 0.5f, 0.0045f), tau2 = 0.0012f;
-    Band hiss(r, 2200, 7000);
-    Band shape(r, 32, 7500);
-    for (std::size_t i = 0; i < out.size(); ++i) {
-        float t = float(i) / r;
-        int k = int(t / period);
-        float u = t - float(k) * period;
-        float a = amplitude[std::size_t(std::min(k, firings))];
-        float pulse = std::exp(-u / tau1) * (std::sin(kTwoPi * res1 * u) + 0.5f * std::sin(kTwoPi * res2 * u) * std::exp(-u / tau2));
-        float thump = std::exp(-u / (period * 0.28f)) - 0.28f;
-        float burst = dice.white() * std::exp(-u / 0.0014f) * 0.35f;
-        float mech = hiss(dice.white()) * (0.04f + 0.03f * (rpm / 7000));
-        float v = a * (0.8f * pulse + 0.55f * thump + burst) + mech;
-        out[i] = shape(v);
-    }
-    return audio::seamless(audio::normalised(out, 0.5f), rate, 0.2f);
-}
-
-audio::Samples whine(int rate) {
-    float r = float(rate);
-    audio::Samples out(std::size_t(2 * r), 0.0f);
-    Dice dice(77);
-    Band air(r, 600, 3000);
-    for (std::size_t i = 0; i < out.size(); ++i) {
-        float t = float(i) / r;
-        float am = 1 + 0.15f * std::sin(kTwoPi * 7 * t);
-        float v = std::sin(kTwoPi * 900 * t) + 0.35f * std::sin(kTwoPi * 1800 * t + 0.4f) + 0.12f * std::sin(kTwoPi * 2700 * t);
-        out[i] = v * am * 0.3f + air(dice.white()) * 0.04f;
-    }
-    return audio::seamless(audio::normalised(out, 0.3f), rate, 0.2f);
 }
 
 audio::Samples gravel(int rate, float density, float seconds, std::uint32_t seed) {
@@ -212,11 +165,6 @@ bool Soundscape::start() {
     if (!engine_.start("", 0, 256)) return false;
     started_ = true;
     int rate = engine_.sampleRate();
-    engine_.store("engine.low", engineLoop(rate, kLowRpm, 1, 3), 1);
-    engine_.store("engine.mid", engineLoop(rate, kMidRpm, 1, 5), 1);
-    engine_.store("engine.high", engineLoop(rate, kHighRpm, 1, 7), 1);
-    engine_.store("engine.overrun", engineLoop(rate, kMidRpm, 0.32f, 9), 1);
-    engine_.store("whine", whine(rate), 1);
     engine_.store("gravel", gravel(rate, 700, 4, 11), 1);
     engine_.store("scrub", gravel(rate, 2600, 3, 13), 1);
     engine_.store("wind", audio::wind(rate, 10, 0.8f, 15), 1);
@@ -243,11 +191,8 @@ bool Soundscape::start() {
     engine_.setBusVolume("music", 0.3f);
     engine_.setBusVolume("ambience", 0.6f);
     engine_.setBusVolume("effects", 0.95f);
-    low_ = engine_.emit("engine.low", "effects", 0, 0, 0, 0, true, 3, 400);
-    mid_ = engine_.emit("engine.mid", "effects", 0, 0, 0, 0, true, 3, 400);
-    high_ = engine_.emit("engine.high", "effects", 0, 0, 0, 0, true, 3, 400);
-    overrun_ = engine_.emit("engine.overrun", "effects", 0, 0, 0, 0, true, 3, 300);
-    whine_ = engine_.emit("whine", "effects", 0, 0, 0, 0, true, 2, 120);
+    motor_ = std::make_shared<Motor>();
+    engineVoice_ = engine_.generate(motor_, "effects", 0, 0, 0, 0, 3, 400);
     roll_ = engine_.emit("gravel", "effects", 0, 0, 0, 0, true, 2, 150);
     scrub_ = engine_.emit("scrub", "effects", 0, 0, 0, 0, true, 2, 200);
     wind_ = engine_.loop("wind", "ambience", 0, 1);
@@ -261,22 +206,17 @@ bool Soundscape::start() {
 void Soundscape::update(const Hearing &h, float dt) {
     if (!started_) return;
     engine_.setListener(h.listener.x, h.listener.y, h.listener.z, h.forward.x, h.forward.y, h.forward.z);
-    for (std::uint32_t v : {low_, mid_, high_, overrun_, whine_, roll_, scrub_})
+    for (std::uint32_t v : {engineVoice_, roll_, scrub_})
         engine_.move(v, h.car.x, h.car.y + 0.3f, h.car.z, h.velocity.x, h.velocity.y, h.velocity.z);
     float rpm = std::clamp(h.rpm, 700.0f, 7600.0f);
-    float wLow = smooth(kMidRpm, kLowRpm, rpm);
-    float wHigh = smooth(kMidRpm, kHighRpm, rpm);
-    float wMid = 1 - std::max(wLow, wHigh);
-    float on = 0.35f + 0.65f * h.throttle;
-    float off = (1 - h.throttle) * smooth(1200, 2600, rpm);
-    float loud = 0.55f + 0.45f * smooth(900, 7000, rpm);
+    float loud = 0.6f + 0.4f * smooth(900, 7000, rpm);
     bool live = !h.title;
     float wanted[10] = {
-        live ? wLow * on * loud : 0.0f,
-        live ? wMid * on * loud : 0.0f,
-        live ? wHigh * on * loud : 0.0f,
-        live ? off * 0.7f * loud : 0.0f,
-        live ? 0.22f * smooth(2, 30, h.gearSpeed) : 0.0f,
+        live ? loud * (0.55f + 0.45f * h.throttle) : 0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        live ? smooth(2, 30, h.gearSpeed) : 0.0f,
         live ? std::min(1.0f, h.rolling * smooth(0.5f, 14, h.speed)) * 0.8f : 0.0f,
         live ? std::min(1.0f, h.slip * 1.4f) * smooth(1, 6, h.speed) : 0.0f,
         live ? 0.6f * smooth(8, 40, h.speed) : 0.0f,
@@ -285,16 +225,8 @@ void Soundscape::update(const Hearing &h, float dt) {
     };
     float follow = 1 - std::exp(-dt * 14);
     for (int k = 0; k < 10; ++k) level_[k] += (wanted[k] - level_[k]) * (k < 7 ? follow : 1 - std::exp(-dt * 2));
-    engine_.setVolume(low_, level_[0]);
-    engine_.setVolume(mid_, level_[1]);
-    engine_.setVolume(high_, level_[2]);
-    engine_.setVolume(overrun_, level_[3]);
-    engine_.setPitch(low_, rpm / kLowRpm);
-    engine_.setPitch(mid_, rpm / kMidRpm);
-    engine_.setPitch(high_, rpm / kHighRpm);
-    engine_.setPitch(overrun_, rpm / kMidRpm);
-    engine_.setVolume(whine_, level_[4]);
-    engine_.setPitch(whine_, std::clamp(0.4f + h.gearSpeed / 28, 0.3f, 2.2f));
+    engine_.setVolume(engineVoice_, level_[0]);
+    motor_->set(rpm, h.throttle, 380 + h.gearSpeed * 32, level_[4]);
     engine_.setVolume(roll_, level_[5]);
     engine_.setPitch(roll_, 0.8f + 0.5f * smooth(0, 30, h.speed));
     engine_.setVolume(scrub_, level_[6]);

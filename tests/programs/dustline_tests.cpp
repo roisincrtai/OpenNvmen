@@ -155,15 +155,19 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(decimal(driving.out, "progress").value_or(0) > before + 15, "the car drives along the stage: " + driving.out);
     check(decimal(driving.out, "dust").value_or(0) > 1, "the tyres raise dust: " + driving.out);
     check(decimal(driving.out, "dirt").value_or(0) > 0, "dust starts to settle on the car: " + driving.out);
+    long firedBefore = number(driving.out, "firings").value_or(0);
+    std::this_thread::sleep_for(500ms);
+    long firedAfter = number(p.ask({"game"}).out, "firings").value_or(0);
+    check(firedAfter - firedBefore > 20, "the engine sound is made live, one pulse per cylinder firing: " + std::to_string(firedAfter - firedBefore));
 
     Ran audio = p.ask({"audio", "status"});
-    check(number(audio.out, "started").value_or(0) >= 8, "the engine, gearbox, gravel and wind sounds are started: " + audio.out);
+    check(number(audio.out, "started").value_or(0) >= 8, "the live engine, gravel and wind sounds are started: " + audio.out);
     check(audio.out.find("\"output\":0") != std::string::npos, "the tests run silent: " + audio.out);
     check(number(audio.out, "voices").value_or(0) >= 6, "the car's sounds play: " + audio.out);
     check(peak(audio.out, "effects") > 0.001, "the engine reaches the effects bus: " + audio.out);
     check(peak(audio.out, "music") > 0.001, "the stage music plays: " + audio.out);
     Ran sounds = p.ask({"audio", "sounds"});
-    for (const char *name : {"engine.low", "engine.mid", "engine.high", "engine.overrun", "whine", "gravel", "scrub", "steel.0", "straw.0", "snap"})
+    for (const char *name : {"gravel", "scrub", "steel.0", "straw.0", "snap"})
         check(sounds.out.find(name) != std::string::npos, std::string("the synthesised sound is stored: ") + name);
 
     long effectsBefore = number(p.ask({"game"}).out, "effects").value_or(0);

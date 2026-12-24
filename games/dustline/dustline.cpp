@@ -820,6 +820,7 @@ std::string Game::status() const {
     out += ",\"resets\":" + std::to_string(s.resets);
     out += ",\"score\":" + std::to_string(s.score);
     out += ",\"effects\":" + std::to_string(s.sound.effects());
+    out += ",\"firings\":" + std::to_string(s.sound.firings());
     out += ",\"dust\":" + number(dustRate(), 1);
     out += ",\"dirt\":" + number(s.dirt);
     out += ",\"bodies\":" + std::to_string(s.world.bodyCount());

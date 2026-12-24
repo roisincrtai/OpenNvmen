@@ -1,9 +1,11 @@
 #pragma once
 
 #include "audio/engine.hpp"
+#include "motor.hpp"
 #include "math.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -41,11 +43,13 @@ public:
     std::string answer(const std::vector<std::string> &words);
     int effects() const { return effects_; }
     bool running() const { return started_; }
+    long firings() const { return motor_ ? motor_->firings() : 0; }
 
 private:
     numen::audio::Engine engine_;
     bool started_ = false;
-    std::uint32_t low_ = 0, mid_ = 0, high_ = 0, overrun_ = 0, whine_ = 0, roll_ = 0, scrub_ = 0, wind_ = 0, birds_ = 0, breeze_ = 0;
+    std::shared_ptr<Motor> motor_;
+    std::uint32_t engineVoice_ = 0, roll_ = 0, scrub_ = 0, wind_ = 0, birds_ = 0, breeze_ = 0;
     std::uint32_t stage_ = 0, theme_ = 0;
     bool fanfare_ = false, sting_ = false;
     float level_[10] = {};
