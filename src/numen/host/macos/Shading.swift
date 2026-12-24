@@ -318,7 +318,7 @@ enum Shading {
     }
 
     float3 fogInscatter(FRAME_ARGS float3 v) {
-        float mu = dot(normalize(float3(v.x, 0.02, v.z)), F.sun.xyz);
+        float mu = dot(v, F.sun.xyz);
         float g = F.ground.w;
         float x = max(1.0 + g * g - 2.0 * g * mu, 0.0001);
         float hg = (1.0 - g * g) / (4.0 * PI * x * sqrt(x));
@@ -795,6 +795,8 @@ enum Shading {
     #define SHADOW_PARAM , depth2d<float> shadowMap
     #define SHADOW_PASS , shadowMap
     #define FETCH_SHADOW(c) shadowMap.read(uint2(c))
+    #define TONE_IMAGE texture2d<float> image, sampler smooth
+    #define TONE_AT(q) image.sample(smooth, (q) * F.viewport.zw).xyz
     """
 
     static let metalFeaturePrelude = join(metalHeader, types, functions)
@@ -803,7 +805,7 @@ enum Shading {
         join(glslPrelude, "#define \(stage)", types, glslBlocks, functions, source, main)
     }
 
-    static let metal = join(metalHeader, types, functions, LightShading.metalHeader, LightShading.functions, surface, """
+    static let metal = join(metalHeader, types, functions, LightShading.metalHeader, LightShading.functions, LightShading.grading, surface, """
 
     struct VertexIn {
         packed_float3 position;
@@ -939,11 +941,18 @@ enum Shading {
     fragment float4 tone_fragment(Screen in [[stage_in]], constant Frame &frame [[buffer(1)]], texture2d<float> hdr [[texture(0)]]) {
         int2 p = int2(in.clip.xy);
         int2 top = int2(frame.viewport.xy) - 1;
-        float3 c = finish(frame, hdr.read(uint2(p)).xyz);
-        float3 n = finish(frame, hdr.read(uint2(clamp(p + int2(0, -1), int2(0, 0), top))).xyz);
-        float3 s = finish(frame, hdr.read(uint2(clamp(p + int2(0, 1), int2(0, 0), top))).xyz);
-        float3 e = finish(frame, hdr.read(uint2(clamp(p + int2(1, 0), int2(0, 0), top))).xyz);
-        float3 w = finish(frame, hdr.read(uint2(clamp(p + int2(-1, 0), int2(0, 0), top))).xyz);
+        float3 c = grade(frame, hdr.read(uint2(p)).xyz);
+        if (frame.post.w > 0.5) {
+            return float4(c, 1.0);
+        }
+        float3 n = grade(frame, hdr.read(uint2(clamp(p + int2(0, -1), int2(0, 0), top))).xyz);
+        float3 s = grade(frame, hdr.read(uint2(clamp(p + int2(0, 1), int2(0, 0), top))).xyz);
+        float3 e = grade(frame, hdr.read(uint2(clamp(p + int2(1, 0), int2(0, 0), top))).xyz);
+        if (frame.filmicExtra.w > 0.5) {
+            constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+            return float4(fxaa(hdr, smooth, frame, in.clip.xy, c), 1.0);
+        }
+        float3 w = grade(frame, hdr.read(uint2(clamp(p + int2(-1, 0), int2(0, 0), top))).xyz);
         return float4(smoothEdges(c, n, s, e, w), 1.0);
     }
     """, LightShading.metalBake, LightShading.metalTemporal)
@@ -968,6 +977,8 @@ enum Shading {
     #define SHADOW_PARAM
     #define SHADOW_PASS
     #define FETCH_SHADOW(c) texelFetch(shadowMap, ivec2(c), 0).x
+    #define TONE_IMAGE sampler2D image
+    #define TONE_AT(q) texture(image, (q) * F.viewport.zw).xyz
     uniform sampler2D shadowMap;
     """
 
@@ -1126,17 +1137,25 @@ enum Shading {
     }
     """
 
-    static let glslToneFragment = join(glslPrelude, types, glslBlocks, functions, """
+    static let glslToneFragment = join(glslPrelude, types, glslBlocks, functions, LightShading.grading, """
     uniform sampler2D hdr;
     out vec4 result;
     void main() {
         ivec2 p = ivec2(gl_FragCoord.xy);
         ivec2 top = ivec2(frame.viewport.xy) - 1;
-        vec3 c = finish(texelFetch(hdr, p, 0).xyz);
-        vec3 n = finish(texelFetch(hdr, clamp(p + ivec2(0, -1), ivec2(0), top), 0).xyz);
-        vec3 s = finish(texelFetch(hdr, clamp(p + ivec2(0, 1), ivec2(0), top), 0).xyz);
-        vec3 e = finish(texelFetch(hdr, clamp(p + ivec2(1, 0), ivec2(0), top), 0).xyz);
-        vec3 w = finish(texelFetch(hdr, clamp(p + ivec2(-1, 0), ivec2(0), top), 0).xyz);
+        vec3 c = grade(texelFetch(hdr, p, 0).xyz);
+        if (frame.post.w > 0.5) {
+            result = vec4(c, 1.0);
+            return;
+        }
+        vec3 n = grade(texelFetch(hdr, clamp(p + ivec2(0, -1), ivec2(0), top), 0).xyz);
+        vec3 s = grade(texelFetch(hdr, clamp(p + ivec2(0, 1), ivec2(0), top), 0).xyz);
+        vec3 e = grade(texelFetch(hdr, clamp(p + ivec2(1, 0), ivec2(0), top), 0).xyz);
+        if (frame.filmicExtra.w > 0.5) {
+            result = vec4(fxaa(hdr, gl_FragCoord.xy, c), 1.0);
+            return;
+        }
+        vec3 w = grade(texelFetch(hdr, clamp(p + ivec2(-1, 0), ivec2(0), top), 0).xyz);
         result = vec4(smoothEdges(c, n, s, e, w), 1.0);
     }
     """)

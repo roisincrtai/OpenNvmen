@@ -476,6 +476,105 @@ enum LightShading {
     }
     """
 
+    static let grading = """
+    float filmicPart(float x, float a, float b, float c, float d, float e, float f) {
+        return ((x * (a * x + c * b) + d * e) / (x * (a * x + b) + d * f)) - e / f;
+    }
+
+    float3 grade(FRAME_ARGS float3 hdr) {
+        if (F.post.y < 0.5) {
+            return finish(F_PASS hdr);
+        }
+        float3 c = max(hdr, float3(0.0, 0.0, 0.0)) * F.tone.x * 2.0;
+        float a = 0.275 * F.filmic.y;
+        float b = 0.3 * F.filmic.x;
+        float d = 0.9 * F.filmic.z;
+        float white = filmicPart(max(F.filmic.w, 1.0), a, b, 0.1, d, 0.01, 0.3);
+        float3 mapped = clamp(float3(filmicPart(c.x, a, b, 0.1, d, 0.01, 0.3), filmicPart(c.y, a, b, 0.1, d, 0.01, 0.3), filmicPart(c.z, a, b, 0.1, d, 0.01, 0.3)) / white,
+                              float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+        float l = dot(mapped, float3(0.2126, 0.7152, 0.0722));
+        float3 graded = clamp(float3(l, l, l) + (mapped - float3(l, l, l)) * F.filmicExtra.x, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0));
+        return encodeSrgb(graded);
+    }
+
+    float gradedLuma(FRAME_ARGS float3 hdr) {
+        return dot(grade(F_PASS hdr), float3(0.299, 0.587, 0.114));
+    }
+
+    float3 fxaa(TONE_IMAGE, FRAME_ARGS float2 pixel, float3 centre) {
+        float lc = dot(centre, float3(0.299, 0.587, 0.114));
+        float ld = gradedLuma(F_PASS TONE_AT(pixel + float2(0.0, -1.0)));
+        float lu = gradedLuma(F_PASS TONE_AT(pixel + float2(0.0, 1.0)));
+        float ll = gradedLuma(F_PASS TONE_AT(pixel + float2(-1.0, 0.0)));
+        float lr = gradedLuma(F_PASS TONE_AT(pixel + float2(1.0, 0.0)));
+        float hi = max(lc, max(max(ld, lu), max(ll, lr)));
+        float lo = min(lc, min(min(ld, lu), min(ll, lr)));
+        float range = hi - lo;
+        if (range < max(0.0312, hi * 0.125)) {
+            return centre;
+        }
+        float ldl = gradedLuma(F_PASS TONE_AT(pixel + float2(-1.0, -1.0)));
+        float lur = gradedLuma(F_PASS TONE_AT(pixel + float2(1.0, 1.0)));
+        float lul = gradedLuma(F_PASS TONE_AT(pixel + float2(-1.0, 1.0)));
+        float ldr = gradedLuma(F_PASS TONE_AT(pixel + float2(1.0, -1.0)));
+        float downUp = ld + lu;
+        float leftRight = ll + lr;
+        float leftCorners = ldl + lul;
+        float downCorners = ldl + ldr;
+        float rightCorners = ldr + lur;
+        float upCorners = lur + lul;
+        float edgeH = abs(-2.0 * ll + leftCorners) + abs(-2.0 * lc + downUp) * 2.0 + abs(-2.0 * lr + rightCorners);
+        float edgeV = abs(-2.0 * lu + upCorners) + abs(-2.0 * lc + leftRight) * 2.0 + abs(-2.0 * ld + downCorners);
+        bool horizontal = edgeH >= edgeV;
+        float l1 = horizontal ? ld : ll;
+        float l2 = horizontal ? lu : lr;
+        float g1 = l1 - lc;
+        float g2 = l2 - lc;
+        bool firstSteeper = abs(g1) >= abs(g2);
+        float scaled = 0.25 * max(abs(g1), abs(g2));
+        float stepSize = firstSteeper ? -1.0 : 1.0;
+        float local = 0.5 * ((firstSteeper ? l1 : l2) + lc);
+        float2 normalStep = horizontal ? float2(0.0, stepSize) : float2(stepSize, 0.0);
+        float2 along = horizontal ? float2(1.0, 0.0) : float2(0.0, 1.0);
+        float2 start = pixel + normalStep * 0.5;
+        float2 p1 = start - along;
+        float2 p2 = start + along;
+        float end1 = gradedLuma(F_PASS TONE_AT(p1)) - local;
+        float end2 = gradedLuma(F_PASS TONE_AT(p2)) - local;
+        bool done1 = abs(end1) >= scaled;
+        bool done2 = abs(end2) >= scaled;
+        for (int i = 0; i < 10; i++) {
+            if (done1 && done2) {
+                break;
+            }
+            float stride = i < 4 ? 1.0 : (i < 5 ? 1.5 : (i < 9 ? 2.0 : 4.0));
+            if (!done1) {
+                p1 -= along * stride;
+                end1 = gradedLuma(F_PASS TONE_AT(p1)) - local;
+                done1 = abs(end1) >= scaled;
+            }
+            if (!done2) {
+                p2 += along * stride;
+                end2 = gradedLuma(F_PASS TONE_AT(p2)) - local;
+                done2 = abs(end2) >= scaled;
+            }
+        }
+        float d1 = horizontal ? pixel.x - p1.x : pixel.y - p1.y;
+        float d2 = horizontal ? p2.x - pixel.x : p2.y - pixel.y;
+        bool towardFirst = d1 < d2;
+        float nearest = min(d1, d2);
+        float edgeOffset = 0.5 - nearest / max(d1 + d2, 1e-4);
+        bool centreDarker = lc < local;
+        bool fits = ((towardFirst ? end1 : end2) < 0.0) != centreDarker;
+        float offset = fits ? edgeOffset : 0.0;
+        float average = (2.0 * (downUp + leftRight) + leftCorners + rightCorners) / 12.0;
+        float sub = clamp(abs(average - lc) / range, 0.0, 1.0);
+        float smoothed = (-2.0 * sub + 3.0) * sub * sub;
+        offset = max(offset, smoothed * smoothed * 0.75);
+        return grade(F_PASS TONE_AT(pixel + normalStep * offset));
+    }
+    """
+
     static let metalTemporal = """
     struct TemporalView {
         float4x4 inverse;

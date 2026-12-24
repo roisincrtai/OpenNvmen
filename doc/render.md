@@ -49,6 +49,11 @@ Temporal anti-aliasing is on by default (`scene.rendering.post.antiAliasing = .T
 - **Blend.** The clipped history is blended with the new frame (`taaBlend`, 0.1 by default), each weighted by `1 / (1 + 0.1 * brightness)`. That keeps tiny bright highlights from flickering without darkening edges.
 - **Screenshots.** A still edge settles to its true coverage without shimmer, which `numen.render.surfaces` checks with the processor version of the same resolve. Screenshots are drawn without jitter or history, so they are exact and the same on both back ends.
 - **MSAA.** With more than one sample per pixel, temporal anti-aliasing is off.
+- **FXAA.** `antiAliasing = .Fxaa` smooths edges in the tone pass instead: it finds each edge's direction and ends from the graded brightness, then samples the picture across the edge by the pixel's distance along it. With `.None`, the tone pass only softens single-pixel steps.
+
+## Tone curve
+
+`post.curve = .Aces` (the default) uses the ACES fitted curve. `.Filmic` uses a filmic curve shaped by `post.filmic`: `contrast` is the linear section, `shoulder` and `toe` are the highlight and shadow roll-off, `whitePoint` is the brightness that maps to white, and `saturation` follows. `filmicCurve` is the processor version.
 
 ## Timing
 
@@ -56,7 +61,7 @@ Each frame measures the GPU time of its passes: sky, cascades, local shadows, sh
 
 ## Settings
 
-`scene.rendering` (`numen.render.Rendering`) gathers the render settings: `image`, `cascades`, `clusters`, `localShadows`, `post` and `volumetric`. Defaults suit an outdoor scene at full Retina resolution. Settings for features that are not drawn yet (screen-space occlusion and reflections, depth of field, motion blur, auto-exposure, the filmic curve, volumetric fog) are already in place. Changing them has no effect until those features are drawn.
+`scene.rendering` (`numen.render.Rendering`) gathers the render settings: `image`, `cascades`, `clusters`, `localShadows`, `post` and `volumetric`. Defaults suit an outdoor scene at full Retina resolution. Settings for features that are not drawn yet (screen-space occlusion and reflections, depth of field, motion blur, auto-exposure, volumetric fog) are already in place. Changing them has no effect until those features are drawn.
 
 ## Tests
 
