@@ -171,7 +171,7 @@ void frames() {
     water.setBody(9, {3, 4}, 2, 0.5f);
     std::vector<float> f(kFrameFloats, -1);
     packFrame(view, env, water, 7.5f, false, f.data());
-    check(kFrameFloats == 140 + kMaxWaves * 8 && kFrameFloats % 4 == 0, "frame constants are whole vectors");
+    check(kBaseFrameFloats == 140 + kMaxWaves * 8 && kFrameFloats % 4 == 0 && kRenderingFloats % 4 == 0, "frame constants are whole vectors");
     check(f[16] == 1 && f[17] == 20 && f[18] == 3 && f[19] == 7.5f, "the eye and the time follow the matrix");
     check(f[60] == 1280 && f[61] == 720 && near(f[62], 1.0f / 1280), "the viewport is packed");
     check(f[64] == 5 && f[65] == 1 && f[66] == kMaxWaves && f[67] == kMaxWaves, "at most the supported number of waves is packed");

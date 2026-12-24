@@ -192,7 +192,7 @@ void lights() {
     check(list.clusterCount() == static_cast<std::size_t>(16 * 9 * 24), "the cluster grid is 16 by 9 by 24");
 
     float tanY = std::tan(camera.verticalFov * 0.5f), tanX = tanY * 16.0f / 9;
-    Vec3 there{0, 0, -5};
+    Vec3 there{0, 0, 5};
     int cluster = list.clusterAt(there, tanX, tanY);
     std::vector<int> in = list.lightsIn(cluster);
     check(std::find(in.begin(), in.end(), near) != in.end(), "a light is listed in the clusters it reaches");
