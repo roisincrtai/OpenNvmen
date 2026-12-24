@@ -335,7 +335,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         label.sizeToFit()
     }
 
-    private func tick() {
+    private func tick(again: Bool = false) {
         guard let graphics, !ending else { return }
         let now = Date()
         advanceClock(now)
@@ -359,7 +359,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 work.add(spent)
                 frames += 1
             } else {
-                skipped += 1
+                if !again { skipped += 1 }
                 missed = true
             }
             showRate(now)
@@ -370,7 +370,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func retry() {
         guard missed, drawing, !ending else { return }
         missed = false
-        tick()
+        tick(again: true)
     }
 
     private func serve() {

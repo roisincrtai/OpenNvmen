@@ -11,7 +11,7 @@ using namespace numen::testing::programs;
 namespace {
 
 const std::vector<std::string> kTimes = {"12", "25", "38", "51"};
-constexpr double kChanged = 0.0005;
+constexpr double kChanged = 0.0001;
 
 struct Program {
     std::string numen, session;
