@@ -37,6 +37,7 @@ Block materialsOf(const World &world) { return world.materialBlock(); }
 Block lightsOf(const World &world) { return world.lightBlock(); }
 Block frameOf(const World &world) { return world.frameBlock(); }
 Block localsOf(const World &world) { return world.localBlock(); }
+Block opennessOf(const World &world) { return world.opennessBlock(); }
 
 double referenceMilliseconds() { return lastMilliseconds; }
 std::uint64_t referenceRays() { return lastRays; }

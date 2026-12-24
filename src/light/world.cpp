@@ -27,6 +27,7 @@ struct MeshEntry {
     std::uint64_t cachedMaterials = 0;
     int mask = 0;
     std::vector<std::uint32_t> emissive;
+    std::vector<float> openness;
 };
 
 struct InstanceEntry {
@@ -107,6 +108,7 @@ void World::replaceMesh(int mesh, const Mesh &replacement) {
         replacement.normals.size() != replacement.positions.size() || (!replacement.colours.empty() && replacement.colours.size() != replacement.positions.size()))
         throw std::invalid_argument("a mesh needs whole triangles, one material per triangle and one normal per position");
     auto &entry = state_->meshes.at(mesh);
+    if (replacement.positions.size() != entry.mesh.positions.size()) entry.openness.clear();
     entry.mesh = replacement;
     entry.rebuild = true;
     entry.refit = false;
@@ -208,6 +210,15 @@ Block World::instanceBlock() const { return blockOf(state_->packed.instances); }
 Block World::materialBlock() const { return blockOf(state_->packed.materials); }
 Block World::lightBlock() const { return blockOf(state_->packed.lights); }
 Block World::localBlock() const { return blockOf(state_->packed.locals); }
+Block World::opennessBlock() const { return blockOf(state_->packed.openness); }
+
+void World::setOpenness(int mesh, const std::vector<float> &values) {
+    auto &entry = state_->meshes.at(mesh);
+    if (!values.empty() && values.size() != entry.mesh.positions.size()) throw std::invalid_argument("openness needs one value per position");
+    entry.openness = values;
+    entry.refit = true;
+    state_->geometry = true;
+}
 Block World::frameBlock() const { return blockOf(state_->packed.frame); }
 std::uint64_t World::geometryVersion() const { return state_->packed.geometryVersion; }
 std::uint64_t World::topologyVersion() const { return state_->packed.topologyVersion; }
@@ -251,6 +262,7 @@ void World::commit() {
         p.nodes.clear();
         p.triangles.clear();
         p.normals.clear();
+        p.openness.clear();
         s.ranges.clear();
         for (auto &entry : s.meshes) {
             MeshRange range;
@@ -261,6 +273,7 @@ void World::commit() {
             p.nodes.resize(p.nodes.size() + entry.bvh.nodes.size() * NODE_TEXELS);
             p.triangles.resize(p.triangles.size() + range.triangleCount * TRIANGLE_TEXELS);
             p.normals.resize(p.normals.size() + range.triangleCount * TRIANGLE_TEXELS);
+            p.openness.resize(p.openness.size() + range.triangleCount);
             entry.refit = true;
         }
     }
@@ -273,9 +286,12 @@ void World::commit() {
         if (!s.topology) entry.bvh.refit(entry.bounds);
         const Mesh &m = entry.mesh;
         bool tinted = !m.colours.empty();
+        bool open = entry.openness.size() == m.positions.size();
         for (std::size_t k = 0; k < entry.bvh.order.size(); ++k) {
             std::uint32_t t = entry.bvh.order[k];
             std::size_t at = (range.firstTriangle + k) * TRIANGLE_TEXELS;
+            p.openness[range.firstTriangle + k] = open ? Vec4{entry.openness[m.indices[3 * t]], entry.openness[m.indices[3 * t + 1]], entry.openness[m.indices[3 * t + 2]], 0}
+                                                       : Vec4{1, 1, 1, 0};
             for (int c = 0; c < 3; ++c) {
                 std::uint32_t vertex = m.indices[3 * t + c];
                 p.triangles[at + c] = v4(m.positions[vertex], c == 0 ? static_cast<float>(m.materials[t]) : 0.0f);
@@ -434,6 +450,28 @@ void World::commit() {
     scene[F_TRACE_SHAPE] = {std::max(settings.occlusionRadius, 1e-3f), settings.roughnessCutoff, std::max(settings.softness, 0.0f), settings.environmentScale};
     auto every = [](int n) { return n >= 4 ? 4.0f : (n >= 2 ? 2.0f : 1.0f); };
     scene[F_TRACE_EVERY] = {every(settings.indirectEvery), every(settings.reflectionEvery), every(settings.occlusionEvery), 0};
+    if (sunOn && !s.top.empty()) {
+        Bounds3 all = s.top.nodes[0].bounds();
+        Vec3 extent = all.upper - all.lower;
+        float half = std::clamp(0.5f * std::max(extent.x, extent.z), 4.0f, kSunMapReach);
+        Vec3 z = normalize(sun.direction);
+        Vec3 x = normalize(cross(std::fabs(z.y) < 0.99f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, z));
+        Vec3 y = cross(z, x);
+        Vec3 centre = camera.position + forward * (half * 0.8f);
+        float texel = 2 * half / static_cast<float>(kSunMapSize);
+        float cx = std::floor(dot(x, centre) / texel) * texel, cy = std::floor(dot(y, centre) / texel) * texel;
+        float depth = 0;
+        for (int c = 0; c < 8; ++c) {
+            Vec3 corner{(c & 1) ? all.upper.x : all.lower.x, (c & 2) ? all.upper.y : all.lower.y, (c & 4) ? all.upper.z : all.lower.z};
+            depth = std::max(depth, std::fabs(dot(z, corner - centre)));
+        }
+        depth += 1;
+        float cz = dot(z, centre);
+        scene[F_SUN_SHADOW] = v4(x * (1 / half), -cx / half);
+        scene[F_SUN_SHADOW + 1] = v4(y * (1 / half), -cy / half);
+        scene[F_SUN_SHADOW + 2] = v4(z * (-0.5f / depth), (cz + depth) * (0.5f / depth));
+        scene[F_SUN_SHADOW + 3] = {texel, static_cast<float>(kSunMapSize), 1, 0};
+    }
     scene[F_LOCALS] = {static_cast<float>(localCount), settings.environment ? 1.0f : 0.0f, std::max(settings.environmentLevels, 1.0f), 0};
     float spacing = settings.probeSpacing;
     if (spacing <= 0) {

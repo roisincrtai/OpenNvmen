@@ -4,15 +4,15 @@
         const device float4 *normals [[buffer(2)]], const device float4 *instances [[buffer(3)]],                         \
         const device float4 *materials [[buffer(4)]], const device float4 *lights [[buffer(5)]],                          \
         constant float4 *frame [[buffer(6)]], instance_acceleration_structure accel [[buffer(7)]],                         \
-        const device float4 *locals [[buffer(12)]]
-#define MAKE_SCENE Scene s = {nodes, triangles, normals, instances, materials, lights, frame, locals, accel}
+        const device float4 *locals [[buffer(12)]], const device float4 *openness [[buffer(13)]]
+#define MAKE_SCENE Scene s = {nodes, triangles, normals, instances, materials, lights, frame, locals, openness, accel}
 #else
 #define SCENE_ARGUMENTS                                                                                                    \
     const device float4 *nodes [[buffer(0)]], const device float4 *triangles [[buffer(1)]],                               \
         const device float4 *normals [[buffer(2)]], const device float4 *instances [[buffer(3)]],                         \
         const device float4 *materials [[buffer(4)]], const device float4 *lights [[buffer(5)]],                          \
-        constant float4 *frame [[buffer(6)]], const device float4 *locals [[buffer(12)]]
-#define MAKE_SCENE Scene s = {nodes, triangles, normals, instances, materials, lights, frame, locals}
+        constant float4 *frame [[buffer(6)]], const device float4 *locals [[buffer(12)]], const device float4 *openness [[buffer(13)]]
+#define MAKE_SCENE Scene s = {nodes, triangles, normals, instances, materials, lights, frame, locals, openness}
 #endif
 
 FN int2 sizeOf(constant float4 *frame) { return int2(int(frame[F_CAMERA_RIGHT].w), int(frame[F_CAMERA_UP].w)); }
@@ -55,7 +55,8 @@ kernel void hybridKernel(SCENE_ARGUMENTS, texture2d<float, access::read> g0 [[te
 
 kernel void rasterKernel(SCENE_ARGUMENTS, texture2d<float, access::read> g0 [[texture(0)]], texture2d<float, access::read> g1 [[texture(1)]],
                          texture2d<float, access::read> g2 [[texture(2)]], texture2d<float, access::read> g3 [[texture(3)]],
-                         texture2d<float, access::write> beauty [[texture(4)]], uint2 gid [[thread_position_in_grid]]) {
+                         texture2d<float, access::write> beauty [[texture(4)]], texture2d<float, access::read> sunMap [[texture(5)]],
+                         uint2 gid [[thread_position_in_grid]]) {
     MAKE_SCENE;
     int2 size = sizeOf(frame);
     if (int(gid.x) >= size.x || int(gid.y) >= size.y) return;
@@ -64,7 +65,8 @@ kernel void rasterKernel(SCENE_ARGUMENTS, texture2d<float, access::read> g0 [[te
     g.normal = g1.read(gid);
     g.motion = g2.read(gid);
     g.modulation = g3.read(gid);
-    beauty.write(float4(rasterPixel(s, g, int2(gid)), 1.0f), gid);
+    float lit = g.position.w < 0.0f ? 1.0f : sunMapVisibility(sunMap, s, xyz(g.position), xyz(g.normal));
+    beauty.write(float4(rasterPixel(s, g, int2(gid), lit), 1.0f), gid);
 }
 
 kernel void guideKernel(SCENE_ARGUMENTS, texture2d<float, access::write> g0 [[texture(0)]], texture2d<float, access::write> g1 [[texture(1)]],
@@ -156,12 +158,13 @@ struct GVertex {
     float3 previous;
     float3 normal;
     float3 tint;
+    float open;
     float material [[flat]];
 };
 
 vertex GVertex gbufferVertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device float4 *triangles [[buffer(1)]],
                              const device float4 *normals [[buffer(2)]], const device float4 *instances [[buffer(3)]],
-                             constant float4 *frame [[buffer(6)]]) {
+                             constant float4 *frame [[buffer(6)]], const device float4 *openness [[buffer(13)]]) {
     int base = int(iid) * INSTANCE_TEXELS;
     int tri = int(vid) / 3;
     float4 p = triangles[vid];
@@ -175,6 +178,7 @@ vertex GVertex gbufferVertex(uint vid [[vertex_id]], uint iid [[instance_id]], c
     out_.normal = transformNormal(instances[base + 3], instances[base + 4], instances[base + 5], n);
     out_.material = triangles[tri * 3].w;
     out_.tint = unpackTint(n4.w);
+    out_.open = openness[tri][int(vid) % 3];
     float4 r0 = frame[F_VIEW_PROJECTION];
     float4 r1 = frame[F_VIEW_PROJECTION + 1];
     float4 r2 = frame[F_VIEW_PROJECTION + 2];
@@ -211,10 +215,28 @@ fragment GOut gbufferFragment(GVertex in [[stage_in]], const device float4 *mate
         float cy = (dot(xyz(r1), in.previous) + r1.w) / cw;
         prev = float2((cx * 0.5f + 0.5f) * frame[F_CAMERA_RIGHT].w, (0.5f - cy * 0.5f) * frame[F_CAMERA_UP].w);
     }
-    out_.g2 = float4(prev.x, prev.y, 0.0f, 0.0f);
+    out_.g2 = float4(prev.x, prev.y, in.open, 0.0f);
     out_.g3 = float4(albedoOf(surface) * in.tint, 1.0f);
     return out_;
 }
+
+struct SunVertex {
+    float4 position [[position]];
+};
+
+vertex SunVertex sunVertex(uint vid [[vertex_id]], uint iid [[instance_id]], const device float4 *triangles [[buffer(1)]],
+                           const device float4 *instances [[buffer(3)]], constant float4 *frame [[buffer(6)]]) {
+    int base = int(iid) * INSTANCE_TEXELS;
+    float3 w = transformPoint(instances[base], instances[base + 1], instances[base + 2], xyz(triangles[vid]));
+    float4 r0 = frame[F_SUN_SHADOW];
+    float4 r1 = frame[F_SUN_SHADOW + 1];
+    float4 r2 = frame[F_SUN_SHADOW + 2];
+    SunVertex out_;
+    out_.position = float4(dot(xyz(r0), w) + r0.w, dot(xyz(r1), w) + r1.w, dot(xyz(r2), w) + r2.w, 1.0f);
+    return out_;
+}
+
+fragment float4 sunFragment(SunVertex in [[stage_in]]) { return float4(in.position.z, 0.0f, 0.0f, 1.0f); }
 
 struct Blit {
     float4 position [[position]];

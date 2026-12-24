@@ -23,6 +23,7 @@
 #define F_PROBE_GRID 35
 #define F_PROBE_CONTROL 36
 #define F_TRACE_EVERY 37
+#define F_SUN_SHADOW 38
 #define MAX_POINT_LIGHTS 4
 #define NODE_TEXELS 2
 #define TRIANGLE_TEXELS 3

@@ -1,5 +1,7 @@
 #include "scenes.hpp"
 
+#include "processor.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -579,6 +581,7 @@ Palace buildPalace(World &world) {
     world.settings.exposure = 1.5f;
     world.settings.indirectLimit = 4.0f;
     animatePalace(world, scene, 0);
+    bakeOpenness(world);
     return scene;
 }
 

@@ -10,6 +10,7 @@ using namespace raytracing;
 #define LOAD(image, p) image.read(uint2(p))
 #define FETCH(image, p) image.read(uint2(p))
 #define LOADAT(image, p, h) image.read(uint2(p))
+#define UPWARD(y, h) ((h) - 1 - (y))
 
 FN uint reverseBits(uint x) { return reverse_bits(x); }
 
@@ -22,6 +23,7 @@ struct Scene {
     const device float4 *lights;
     constant float4 *frame;
     const device float4 *locals;
+    const device float4 *openness;
 #if TRACE_HARDWARE
     instance_acceleration_structure accel;
 #endif
@@ -35,3 +37,4 @@ FN float4 materialAt(Scene s, int i) { return s.materials[i]; }
 FN float4 lightAt(Scene s, int i) { return s.lights[i]; }
 FN float4 frameAt(Scene s, int i) { return s.frame[i]; }
 FN float4 localAt(Scene s, int i) { return s.locals[i]; }
+FN float4 opennessAt(Scene s, int i) { return s.openness[i]; }

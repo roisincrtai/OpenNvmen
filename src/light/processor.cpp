@@ -48,7 +48,7 @@ const float4 *cast(const std::vector<Vec4> &v) {
 }
 
 Scene sceneOf(const Packed &p) {
-    return {cast(p.nodes), cast(p.triangles), cast(p.normals), cast(p.instances), cast(p.materials), cast(p.lights), cast(p.frame), cast(p.locals)};
+    return {cast(p.nodes), cast(p.triangles), cast(p.normals), cast(p.instances), cast(p.materials), cast(p.lights), cast(p.frame), cast(p.locals), cast(p.openness)};
 }
 
 float3 f3(Vec3 v) { return {v.x, v.y, v.z}; }
@@ -228,7 +228,7 @@ void Processor::render(const World &world) {
             } else if (mode == MODE_HYBRID) {
                 beauty_[k] = v4(hybridPixel(s, g, pixel, frameIndex + static_cast<std::uint32_t>(packed.frame[F_PROGRESS].z)), 1);
             } else {
-                beauty_[k] = v4(rasterPixel(s, g, pixel), 1);
+                beauty_[k] = v4(rasterPixel(s, g, pixel, sunRayVisibility(s, g)), 1);
             }
         }
         counted += rayCount;
@@ -303,6 +303,44 @@ bool sampleBsdf(const Material &material, Vec3 view, float u0, float u1, float u
     return ok;
 }
 
+}
+
+
+std::vector<float> measureOpenness(const World &world, int m, int rays, int instances) {
+    Scene s = sceneOf(world.packed());
+    const Mesh &mesh = world.mesh(m);
+    std::vector<Mat4> transforms;
+    for (int i = 0; i < world.instanceCount() && static_cast<int>(transforms.size()) < instances; ++i)
+        if (world.meshOfInstance(i) == m) transforms.push_back(world.transform(i));
+    std::vector<float> open(mesh.positions.size(), 1.0f);
+    if (transforms.empty() || rays < 1) return open;
+    Workers::shared().run(mesh.positions.size(), 64, [&](std::size_t from, std::size_t to) {
+        for (std::size_t v = from; v < to; ++v) {
+            float escaped = 0;
+            for (const Mat4 &t : transforms) {
+                float3 n = normalizeOr(f3(t.transformDirection(mesh.normals[v])), float3(0.0f, 1.0f, 0.0f));
+                float3 tangent;
+                float3 bitangent;
+                basis(n, tangent, bitangent);
+                float3 origin = offsetRay(f3(t.transformPoint(mesh.positions[v])), n);
+                for (int r = 0; r < rays; ++r) {
+                    float2 u = float2((static_cast<float>(r) + 0.5f) / static_cast<float>(rays),
+                                      static_cast<float>(reverseBits(static_cast<uint>(r) + static_cast<uint>(v) * 7919u)) * 2.3283064e-10f);
+                    if (!walkAny(s, origin, toWorld(sampleCosine(u), tangent, bitangent, n), BIG, MASK_SOLID)) escaped += 1;
+                }
+            }
+            open[v] = escaped / static_cast<float>(rays * static_cast<int>(transforms.size()));
+        }
+    });
+    return open;
+}
+
+void bakeOpenness(World &world, int rays, int instances) {
+    world.commit();
+    std::vector<std::vector<float>> found;
+    for (int m = 0; m < world.meshCount(); ++m) found.push_back(measureOpenness(world, m, rays, instances));
+    for (int m = 0; m < world.meshCount(); ++m) world.setOpenness(m, found[static_cast<std::size_t>(m)]);
+    world.commit();
 }
 
 }

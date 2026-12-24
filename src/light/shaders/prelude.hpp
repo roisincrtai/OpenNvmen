@@ -108,6 +108,7 @@ struct Scene {
     const float4 *lights;
     const float4 *frame;
     const float4 *locals;
+    const float4 *openness;
 };
 
 inline float4 nodeAt(Scene s, int i) { return s.nodes[i]; }
@@ -118,6 +119,7 @@ inline float4 materialAt(Scene s, int i) { return s.materials[i]; }
 inline float4 lightAt(Scene s, int i) { return s.lights[i]; }
 inline float4 frameAt(Scene s, int i) { return s.frame[i]; }
 inline float4 localAt(Scene s, int i) { return s.locals[i]; }
+inline float4 opennessAt(Scene s, int i) { return s.openness[i]; }
 
 struct Image {
     const float4 *data;
@@ -138,4 +140,5 @@ extern thread_local std::uint64_t rayCount;
 #define LOAD(image, p) load(image, p)
 #define FETCH(image, p) load(image, p)
 #define LOADAT(image, p, h) load(image, p)
+#define UPWARD(y, h) ((h) - 1 - (y))
 #define ARRAY_INIT

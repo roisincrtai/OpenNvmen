@@ -121,6 +121,7 @@ struct Packed {
     std::vector<Vec4> materials;
     std::vector<Vec4> lights;
     std::vector<Vec4> locals;
+    std::vector<Vec4> openness;
     std::vector<Vec4> frame;
     std::vector<float> rasterVertices;
     std::uint32_t topNodes = 0;
@@ -133,6 +134,9 @@ struct Packed {
 };
 
 constexpr int kFrameSize = 48;
+constexpr int kSunMapSize = 2048;
+constexpr int kFrameSunShadow = 38;
+constexpr float kSunMapReach = 60.0f;
 constexpr int kMaxPointLights = 4;
 constexpr int kNodeTexels = 2;
 constexpr int kTriangleTexels = 3;
@@ -174,6 +178,7 @@ public:
     void replaceMesh(int mesh, const Mesh &replacement);
     void setMask(int instance, int mask);
     void setPrimary(int instance, bool seen);
+    void setOpenness(int mesh, const std::vector<float> &values);
 
     Material material(int index) const;
     const Mesh &mesh(int index) const;
@@ -212,6 +217,7 @@ public:
     Block materialBlock() const;
     Block lightBlock() const;
     Block localBlock() const;
+    Block opennessBlock() const;
     Block frameBlock() const;
     std::uint64_t geometryVersion() const;
     std::uint64_t topologyVersion() const;

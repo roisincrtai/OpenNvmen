@@ -47,6 +47,7 @@ public final class MetalLight {
     private var compute: [String: MTLComputePipelineState] = [:]
     private var libraries: [Bool: MTLLibrary] = [:]
     private var gbuffer: MTLRenderPipelineState?
+    private var sunState: MTLRenderPipelineState?
     private var depthState: MTLDepthStencilState?
     private var blits: [MTLPixelFormat.RawValue: MTLRenderPipelineState] = [:]
     private final class Slot {
@@ -215,6 +216,7 @@ public final class MetalLight {
             upload(2, numen.light.normalsOf(world))
             upload(3, numen.light.instancesOf(world))
             upload(5, numen.light.lightsOf(world))
+            upload(13, numen.light.opennessOf(world))
             slot.topology = world.topologyVersion()
             slot.geometry = world.geometryVersion()
         }
@@ -317,7 +319,7 @@ public final class MetalLight {
     }
 
     private func bindScene(_ encoder: MTLComputeCommandEncoder, hardware: Bool) {
-        for i in [0, 1, 2, 3, 4, 5, 6, 12] { encoder.setBuffer(slot.buffers[i], offset: 0, index: i) }
+        for i in [0, 1, 2, 3, 4, 5, 6, 12, 13] { encoder.setBuffer(slot.buffers[i], offset: 0, index: i) }
         if hardware, let top {
             encoder.setAccelerationStructure(top, bufferIndex: 7)
             for structure in bottom { encoder.useResource(structure, usage: .read) }
@@ -353,6 +355,48 @@ public final class MetalLight {
         return commands.makeComputeCommandEncoder(descriptor: pass)
     }
 
+    private func drawSun(_ world: World, _ commands: MTLCommandBuffer) -> MTLTexture? {
+        if sunState == nil, let lib = library(false) {
+            let description = MTLRenderPipelineDescriptor()
+            description.vertexFunction = lib.makeFunction(name: "sunVertex")
+            description.fragmentFunction = lib.makeFunction(name: "sunFragment")
+            description.colorAttachments[0].pixelFormat = .r32Float
+            description.depthAttachmentPixelFormat = .depth32Float
+            sunState = try? device.makeRenderPipelineState(descriptor: description)
+        }
+        guard let state = sunState, depthState != nil || gbufferPipeline() != nil else { return nil }
+        let size = Int(numen.light.kSunMapSize)
+        let map = sized("sun.map", size, size, .r32Float)
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = map
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1)
+        pass.depthAttachment.texture = sized("sun.depth", size, size, .depth32Float)
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.clearDepth = 1
+        pass.depthAttachment.storeAction = .dontCare
+        timeRender?(pass, stage)
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+        encoder.setRenderPipelineState(state)
+        encoder.setDepthStencilState(depthState)
+        encoder.setCullMode(.none)
+        for i in [1, 3, 6] { encoder.setVertexBuffer(slot.buffers[i], offset: 0, index: i) }
+        let frame = numen.light.frameOf(world)
+        let on = frame.data.map { $0[(Int(numen.light.kFrameSunShadow) + 3) * 4 + 2] > 0.5 } ?? false
+        let block = numen.light.instancesOf(world)
+        if on, let data = block.data {
+            for i in 0..<Int(world.packedInstanceCount()) {
+                let info = data + (i * Int(numen.light.kInstanceTexels) + 9) * 4
+                let first = Int(info[1]), count = Int(info[2])
+                if count == 0 || (Int(info[5]) & 1) == 0 { continue }
+                encoder.drawPrimitives(type: .triangle, vertexStart: first * 3, vertexCount: count * 3, instanceCount: 1, baseInstance: i)
+            }
+        }
+        encoder.endEncoding()
+        return map
+    }
+
     private func rasterize(_ world: World, _ commands: MTLCommandBuffer) {
         guard let state = gbufferPipeline() else { return }
         let pass = MTLRenderPassDescriptor()
@@ -373,7 +417,7 @@ public final class MetalLight {
         encoder.setRenderPipelineState(state)
         encoder.setDepthStencilState(depthState)
         encoder.setCullMode(.none)
-        for i in [1, 2, 3, 6] { encoder.setVertexBuffer(slot.buffers[i], offset: 0, index: i) }
+        for i in [1, 2, 3, 6, 13] { encoder.setVertexBuffer(slot.buffers[i], offset: 0, index: i) }
         for i in [4, 6] { encoder.setFragmentBuffer(slot.buffers[i], offset: 0, index: i) }
         let block = numen.light.instancesOf(world)
         if let data = block.data {
@@ -412,7 +456,8 @@ public final class MetalLight {
             run(commands, "hybridKernel", hardware: useHardware, scene: true, textures: ["g0", "g1", "g2", "g3", "beauty"])
         case .raster:
             rasterize(world, commands)
-            run(commands, "rasterKernel", scene: true, textures: ["g0", "g1", "g2", "g3", "beauty"])
+            let map = drawSun(world, commands)
+            run(commands, "rasterKernel", scene: true, textures: ["g0", "g1", "g2", "g3", "beauty"], extra: map.map { [(5, $0)] } ?? [])
         }
         let denoiseOn = data[30 * 4] > 0.5
         let denoise = denoiseOn && (mode == .hybrid || (mode == .path && Float(index + 1) < data[30 * 4 + 1]))
@@ -589,7 +634,7 @@ public final class MetalLight {
         encoder.setRenderPipelineState(state)
         encoder.setDepthStencilState(depthState)
         encoder.setCullMode(.none)
-        for i in [1, 2, 3, 6] { encoder.setVertexBuffer(slot.buffers[i], offset: 0, index: i) }
+        for i in [1, 2, 3, 6, 13] { encoder.setVertexBuffer(slot.buffers[i], offset: 0, index: i) }
         encoder.setFragmentBuffer(slot.buffers[6], offset: 0, index: 6)
         let block = numen.light.instancesOf(world)
         if let data = block.data {

@@ -37,5 +37,6 @@ Block materialsOf(const World &world);
 Block lightsOf(const World &world);
 Block frameOf(const World &world);
 Block localsOf(const World &world);
+Block opennessOf(const World &world);
 
 }

@@ -1,5 +1,7 @@
 #include "scenes.hpp"
 
+#include "processor.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -791,6 +793,7 @@ Pharaoh buildPharaoh(World &world) {
     world.camera.verticalFov = 0.95f;
     world.settings.exposure = 1.1f;
     animatePharaoh(world, scene, 0);
+    bakeOpenness(world);
     return scene;
 }
 

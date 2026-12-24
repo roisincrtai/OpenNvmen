@@ -81,6 +81,8 @@ struct TraceSample {
 };
 
 TraceSample traceSample(const World &world, int x, int y, std::uint32_t frame);
+std::vector<float> measureOpenness(const World &world, int mesh, int rays = 32, int instances = 4);
+void bakeOpenness(World &world, int rays = 32, int instances = 4);
 
 namespace sampling {
 Vec3 cosine(float u1, float u2);

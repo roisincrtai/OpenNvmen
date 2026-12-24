@@ -32,6 +32,8 @@ struct Look {
     Region colour;
     const char *colourName;
     Region shade;
+    double darkest;
+    double brightest;
 };
 
 struct Show {
@@ -41,11 +43,11 @@ struct Show {
 };
 
 Show showNamed(const std::string &name) {
-    if (name == "palace") return {"palace", 100000, {{"20", "atrium", {0.56, 0.30, 0.04, 0.08}, {0.29, 0.38, 0.03, 0.08}, "the red fresco panels", {0.32, 0.70, 0.3, 0.1}}}};
+    if (name == "palace") return {"palace", 100000, {{"20", "atrium", {0.56, 0.30, 0.04, 0.08}, {0.29, 0.38, 0.03, 0.08}, "the red fresco panels", {0.32, 0.70, 0.3, 0.1}, 40, 175}}};
     return {"pharaoh",
             200000,
-            {{"20", "outside", {0.30, 0.08, 0.1, 0.06}, {0.42, 0.50, 0.03, 0.04}, "the painted portico capitals", {0.10, 0.88, 0.3, 0.1}},
-             {"100", "hall", {0.0, 0.0, 0.0, 0.0}, {0.47, 0.55, 0.06, 0.08}, "the gilded throne", {0.30, 0.80, 0.4, 0.15}}}};
+            {{"20", "outside", {0.30, 0.08, 0.1, 0.06}, {0.42, 0.50, 0.03, 0.04}, "the painted portico capitals", {0.10, 0.88, 0.3, 0.1}, 40, 175},
+             {"100", "hall", {0.0, 0.0, 0.0, 0.0}, {0.47, 0.55, 0.06, 0.08}, "the gilded throne", {0.30, 0.80, 0.4, 0.15}, 10, 105}}};
 }
 
 struct Program {
@@ -113,6 +115,16 @@ std::string text(const Patch &p) {
 
 double brightness(const Image &image, double x, double y, double w, double h) { return average(image, x, y, w, h).brightness(); }
 
+double nearWhite(const Image &image) {
+    long n = 0;
+    for (long y = 0; y < image.height; ++y)
+        for (long x = 0; x < image.width; ++x) {
+            const std::uint8_t *c = image.at(x, y);
+            if (c[0] >= 245 && c[1] >= 245 && c[2] >= 245) ++n;
+        }
+    return image.empty() ? 1.0 : double(n) / double(image.width * image.height);
+}
+
 int play(const Show &show, const std::string &program, const std::string &numen, const std::string &graphics) {
     const std::string &name = show.name;
     Program p{numen, name + "-" + graphics + "-" + std::to_string(::getpid())};
@@ -166,6 +178,10 @@ int play(const Show &show, const std::string &program, const std::string &numen,
             Image image = p.shot(mode, keepAs);
             if (mode == "raster" && &look == &show.looks.front()) keepPicture(p.numen, p.session, name, graphics);
             check(image.width == 1280 && image.height == 720, "a " + mode + " screenshot is the whole 1280x720 picture");
+            double white = nearWhite(image), mean = brightness(image);
+            check(white < 0.03, mode + " is not blown out at the " + std::string(look.place) + ": near-white share " + std::to_string(white));
+            check(mean > look.darkest && mean < look.brightest, mode + " keeps the " + std::string(look.place) + " between " + std::to_string(look.darkest) + " and " +
+                                                                    std::to_string(look.brightest) + " in mean brightness: " + std::to_string(mean));
             if (look.sky.w > 0) {
                 Patch sky = average(image, look.sky.x, look.sky.y, look.sky.w, look.sky.h);
                 check(sky.blue > sky.red && sky.brightness() > 120, mode + " shows the sky over the " + look.place + ": " + text(sky));
@@ -182,8 +198,8 @@ int play(const Show &show, const std::string &program, const std::string &numen,
                                       std::to_string(shadows.mean));
         const Region &r = look.shade;
         double rasterShade = brightness(shots["raster"], r.x, r.y, r.w, r.h), hybridShade = brightness(shots["hybrid"], r.x, r.y, r.w, r.h);
-        check(hybridShade < rasterShade - 5, "traced shadows darken the ground in hybrid but not in raster: " + std::to_string(hybridShade) + " against " +
-                                                 std::to_string(rasterShade));
+        check(hybridShade < rasterShade + 3, "traced shadows and occlusion keep the shaded ground at least as dark as raster: " + std::to_string(hybridShade) +
+                                                 " against " + std::to_string(rasterShade));
         Difference indirect = compare(shots["hybrid"], shots["path"]);
         check(indirect.mean > 1.5, "path tracing adds bounced light that hybrid only approximates: mean difference " + std::to_string(indirect.mean));
     }

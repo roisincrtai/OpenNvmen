@@ -1,10 +1,22 @@
 #if VERTEX
-#if PASS == 10 || PASS == 11
+#if PASS == 17
+uniform int instanceIndex;
+void main() {
+    int base = instanceIndex * INSTANCE_TEXELS;
+    vec3 w = transformPoint(fetchTexel(instanceTexture, base), fetchTexel(instanceTexture, base + 1), fetchTexel(instanceTexture, base + 2),
+                            fetchTexel(triangleTexture, gl_VertexID).xyz);
+    vec4 r0 = frame[F_SUN_SHADOW];
+    vec4 r1 = frame[F_SUN_SHADOW + 1];
+    vec4 r2 = frame[F_SUN_SHADOW + 2];
+    gl_Position = vec4(dot(r0.xyz, w) + r0.w, dot(r1.xyz, w) + r1.w, 2.0 * (dot(r2.xyz, w) + r2.w) - 1.0, 1.0);
+}
+#elif PASS == 10 || PASS == 11
 uniform int instanceIndex;
 out vec3 worldPosition;
 out vec3 previousPosition;
 out vec3 worldNormal;
 out vec3 vertexTint;
+out float vertexOpen;
 flat out float materialIndex;
 void main() {
     int base = instanceIndex * INSTANCE_TEXELS;
@@ -13,6 +25,7 @@ void main() {
     vec4 n4 = fetchTexel(normalTexture, vid);
     vec3 n = n4.xyz;
     vertexTint = unpackTint(n4.w);
+    vertexOpen = fetchTexel(opennessTexture, vid / 3)[vid % 3];
     vec3 w = transformPoint(fetchTexel(instanceTexture, base), fetchTexel(instanceTexture, base + 1), fetchTexel(instanceTexture, base + 2), p.xyz);
     worldPosition = w;
     previousPosition = transformPoint(fetchTexel(instanceTexture, base + 6), fetchTexel(instanceTexture, base + 7), fetchTexel(instanceTexture, base + 8), p.xyz);
@@ -60,11 +73,19 @@ void main() {
 }
 #endif
 
+#if PASS == 17
+layout(location = 0) out vec4 depthOut;
+void main() { depthOut = vec4(gl_FragCoord.z, 0.0, 0.0, 1.0); }
+#endif
+
 #if PASS == 1 || PASS == 2
 uniform sampler2D g0;
 uniform sampler2D g1;
 uniform sampler2D g2;
 uniform sampler2D g3;
+#if PASS == 2
+uniform sampler2D sunMap;
+#endif
 layout(location = 0) out vec4 beautyOut;
 void main() {
     Scene s;
@@ -79,7 +100,8 @@ void main() {
     uint index = uint(frame[F_SAMPLING].x) + uint(frame[F_PROGRESS].z);
     beautyOut = vec4(hybridPixel(s, g, pixel, index), 1.0);
 #else
-    beautyOut = vec4(rasterPixel(s, g, pixel), 1.0);
+    float lit = g.position.w < 0.0 ? 1.0 : sunMapVisibility(sunMap, s, g.position.xyz, g.normal.xyz);
+    beautyOut = vec4(rasterPixel(s, g, pixel, lit), 1.0);
 #endif
 }
 #endif
@@ -201,6 +223,7 @@ in vec3 worldPosition;
 in vec3 previousPosition;
 in vec3 worldNormal;
 in vec3 vertexTint;
+in float vertexOpen;
 flat in float materialIndex;
 layout(location = 0) out vec4 g0Out;
 layout(location = 1) out vec4 g1Out;
@@ -226,7 +249,7 @@ void main() {
         float cy = (dot(r1.xyz, previousPosition) + r1.w) / cw;
         prev = vec2((cx * 0.5 + 0.5) * frame[F_CAMERA_RIGHT].w, (0.5 - cy * 0.5) * frame[F_CAMERA_UP].w);
     }
-    g2Out = vec4(prev, 0.0, 0.0);
+    g2Out = vec4(prev, vertexOpen, 0.0);
     g3Out = vec4(albedoOf(surface) * vertexTint, 1.0);
 }
 #endif

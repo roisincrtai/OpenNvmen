@@ -256,7 +256,8 @@ FN Guide primaryGuide(Scene s, int2 pixel, bool followSpecular) {
             g.position = float4(virtualPoint, travelled);
             g.normal = float4(n, float(sh.material));
             float2 prev = i == 0 ? projectPrevious(s, sh.previous, 1.0f) : projectPrevious(s, virtualPoint, 1.0f);
-            g.motion = float4(prev.x, prev.y, 0.0f, 0.0f);
+            float4 open = opennessAt(s, h.triangle);
+            g.motion = float4(prev.x, prev.y, open.x * (1.0f - h.u - h.v) + open.y * h.u + open.z * h.v, 0.0f);
             g.modulation = float4(through * albedoOf(m), 1.0f);
             return g;
         }
@@ -483,7 +484,44 @@ FN float3 hybridPixel(Scene s, Guide g, int2 pixel, uint frameIndex) {
     return result;
 }
 
-FN float3 rasterPixel(Scene s, Guide g, int2 pixel) {
+FN float sunRayVisibility(Scene s, Guide g) {
+    if (g.position.w < 0.0f || frameAt(s, F_SUN_RADIANCE).w <= 0.0f) return 1.0f;
+    float3 n = xyz(g.normal);
+    float3 sd = xyz(frameAt(s, F_SUN_DIRECTION));
+    if (dot(n, sd) <= 0.0f) return 1.0f;
+    return traceAnyMasked(s, offsetRay(xyz(g.position), n), sd, BIG, MASK_SOLID) ? 0.0f : 1.0f;
+}
+
+FN float sunMapVisibility(IMAGE map, Scene s, float3 p, float3 n) {
+    float4 info = frameAt(s, F_SUN_SHADOW + 3);
+    if (info.z < 0.5f) return 1.0f;
+    float3 sd = xyz(frameAt(s, F_SUN_DIRECTION));
+    if (dot(n, sd) <= 0.0f) return 1.0f;
+    float3 q = p + n * (info.x * 1.5f);
+    float4 r0 = frameAt(s, F_SUN_SHADOW);
+    float4 r1 = frameAt(s, F_SUN_SHADOW + 1);
+    float4 r2 = frameAt(s, F_SUN_SHADOW + 2);
+    float u = dot(xyz(r0), q) + r0.w;
+    float v = dot(xyz(r1), q) + r1.w;
+    float d = dot(xyz(r2), q) + r2.w;
+    if (abs(u) >= 1.0f || abs(v) >= 1.0f || d <= 0.0f || d >= 1.0f) return 1.0f;
+    int size = int(info.y + 0.5f);
+    int x0 = int(floor((u * 0.5f + 0.5f) * float(size)));
+    int y0 = int(floor((v * 0.5f + 0.5f) * float(size)));
+    float bias = 2.0f * info.x * length(xyz(r2));
+    float lit = 0.0f;
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            int tx = clamp(x0 + dx, 0, size - 1);
+            int ty = clamp(y0 + dy, 0, size - 1);
+            float stored = FETCH(map, int2(tx, UPWARD(ty, size))).x;
+            lit += d - bias <= stored ? 1.0f : 0.0f;
+        }
+    }
+    return lit / 9.0f;
+}
+
+FN float3 rasterPixel(Scene s, Guide g, int2 pixel, float sunLit) {
     float3 origin;
     float3 view;
     cameraRay(s, float2(float(pixel.x) + 0.5f, float(pixel.y) + 0.5f), origin, view);
@@ -491,9 +529,11 @@ FN float3 rasterPixel(Scene s, Guide g, int2 pixel) {
     float3 p = xyz(g.position);
     float3 n = xyz(g.normal);
     Surface m = materialOf(s, int(g.normal.w));
+    if (g.modulation.w > 0.0f) m.colour = xyz(g.modulation);
     float3 result = m.emission;
-    float3 ambient = skyAmbient(s, n);
-    float3 reflected = skyRadiance(s, reflectAbout(view, n));
+    float open = sat(g.motion.z);
+    float3 ambient = skyAmbient(s, n) * open;
+    float3 reflected = skyRadiance(s, reflectAbout(view, n)) * open;
     if (m.transmission > 0.0f) {
         float f = fresnelDielectric(sat(dot(-view, n)), m.ior);
         return result + reflected * f + ambient * m.colour * ((1.0f - f) * 0.5f);
@@ -506,7 +546,7 @@ FN float3 rasterPixel(Scene s, Guide g, int2 pixel) {
     float4 sun = frameAt(s, F_SUN_DIRECTION);
     float4 sunRad = frameAt(s, F_SUN_RADIANCE);
     float pdf = 0.0f;
-    if (sunRad.w > 0.0f) result += evalOpaque(m, v, toLocal(xyz(sun), t, b, n), pdf) * xyz(sunRad) / sunPdf(s);
+    if (sunRad.w > 0.0f && sunLit > 0.0f) result += evalOpaque(m, v, toLocal(xyz(sun), t, b, n), pdf) * xyz(sunRad) * (sunLit / sunPdf(s));
     int points = int(frameAt(s, F_COUNTS).z);
     for (int i = 0; i < MAX_POINT_LIGHTS; ++i) {
         if (i >= points) break;

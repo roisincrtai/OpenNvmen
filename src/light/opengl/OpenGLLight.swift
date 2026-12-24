@@ -18,9 +18,11 @@ public final class OpenGLLight {
     private var traceHistory = false
     private var probesValid = false
     private static let localUnit: Int32 = 14
+    private static let opennessUnit: Int32 = 16
     private static let cubeUnit: Int32 = 13
     private var framebuffer: GLuint = 0
     private var depth: GLuint = 0
+    private var sunDepth: GLuint = 0
     private var depthSize = (0, 0)
     private var vertexArray: GLuint = 0
     private var topology: UInt64 = .max
@@ -186,6 +188,12 @@ public final class OpenGLLight {
             glBindTexture(GLenum(GL_TEXTURE_2D), data[i]?.texture ?? 0)
             glUniform1i(location, GLint(i))
         }
+        let open = glGetUniformLocation(program, "opennessTexture")
+        if open >= 0 {
+            glActiveTexture(GLenum(GL_TEXTURE0 + Self.opennessUnit))
+            glBindTexture(GLenum(GL_TEXTURE_2D), data[13]?.texture ?? 0)
+            glUniform1i(open, GLint(Self.opennessUnit))
+        }
         let local = glGetUniformLocation(program, "localTexture")
         if local >= 0 {
             glActiveTexture(GLenum(GL_TEXTURE0 + Self.localUnit))
@@ -266,6 +274,55 @@ public final class OpenGLLight {
         glDrawBuffers(GLsizei(buffers.count), &buffers)
     }
 
+    private func drawSun(_ world: World) {
+        let size = Int(numen.light.kSunMapSize)
+        let map = sized("sun.map", size, size, GL_R32F)
+        guard let p = program(.SunShadow) else { return }
+        glUseProgram(p)
+        bindScene(p, world)
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), framebuffer)
+        glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D), map, 0)
+        for i in 1..<8 {
+            glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0 + Int32(i)), GLenum(GL_TEXTURE_2D), 0, 0)
+        }
+        if sunDepth == 0 {
+            glGenRenderbuffers(1, &sunDepth)
+            glBindRenderbuffer(GLenum(GL_RENDERBUFFER), sunDepth)
+            glRenderbufferStorage(GLenum(GL_RENDERBUFFER), GLenum(GL_DEPTH_COMPONENT32F), GLsizei(size), GLsizei(size))
+        }
+        glFramebufferRenderbuffer(GLenum(GL_FRAMEBUFFER), GLenum(GL_DEPTH_ATTACHMENT), GLenum(GL_RENDERBUFFER), sunDepth)
+        var buffers = [GLenum(GL_COLOR_ATTACHMENT0)]
+        glDrawBuffers(1, &buffers)
+        glViewport(0, 0, GLsizei(size), GLsizei(size))
+        var clear: [Float] = [1, 1, 1, 1]
+        glClearBufferfv(GLenum(GL_COLOR), 0, &clear)
+        var one: Float = 1
+        glClearBufferfv(GLenum(GL_DEPTH), 0, &one)
+        let frame = numen.light.frameOf(world)
+        let on = frame.data.map { $0[(Int(numen.light.kFrameSunShadow) + 3) * 4 + 2] > 0.5 } ?? false
+        if on {
+            glEnable(GLenum(GL_DEPTH_TEST))
+            glDepthFunc(GLenum(GL_LESS))
+            glDepthMask(GLboolean(GL_TRUE))
+            glDisable(GLenum(GL_CULL_FACE))
+            glDisable(GLenum(GL_BLEND))
+            glBindVertexArray(vertexArray)
+            let location = glGetUniformLocation(p, "instanceIndex")
+            let block = numen.light.instancesOf(world)
+            if let data = block.data {
+                for i in 0..<Int(world.packedInstanceCount()) {
+                    let info = data + (i * Int(numen.light.kInstanceTexels) + 9) * 4
+                    let first = Int(info[1]), count = Int(info[2])
+                    if count == 0 || (Int(info[5]) & 1) == 0 { continue }
+                    glUniform1i(location, GLint(i))
+                    glDrawArrays(GLenum(GL_TRIANGLES), GLint(first * 3), GLsizei(count * 3))
+                }
+            }
+            glDisable(GLenum(GL_DEPTH_TEST))
+        }
+        glViewport(0, 0, GLsizei(width), GLsizei(height))
+    }
+
     private func rasterize(_ world: World) {
         guard let p = program(.Gbuffer) else { return }
         glUseProgram(p)
@@ -306,6 +363,7 @@ public final class OpenGLLight {
             upload(2, numen.light.normalsOf(world))
             upload(3, numen.light.instancesOf(world))
             upload(5, numen.light.lightsOf(world))
+            upload(13, numen.light.opennessOf(world))
             topology = world.topologyVersion()
             geometry = world.geometryVersion()
         }
@@ -324,7 +382,8 @@ public final class OpenGLLight {
             pass(.Hybrid, world, inputs: [("g0", "g0"), ("g1", "g1"), ("g2", "g2"), ("g3", "g3")], outputs: ["beauty"], banded: true)
         case .raster:
             rasterize(world)
-            pass(.Raster, world, inputs: [("g0", "g0"), ("g1", "g1"), ("g2", "g2"), ("g3", "g3")], outputs: ["beauty"])
+            drawSun(world)
+            pass(.Raster, world, inputs: [("g0", "g0"), ("g1", "g1"), ("g2", "g2"), ("g3", "g3"), ("sunMap", "sun.map")], outputs: ["beauty"])
         }
         let denoise = values[30 * 4] > 0.5 && (mode == .hybrid || (mode == .path && Float(index + 1) < values[30 * 4 + 1]))
         if denoise {
@@ -395,6 +454,7 @@ public final class OpenGLLight {
             upload(2, numen.light.normalsOf(world))
             upload(3, numen.light.instancesOf(world))
             upload(5, numen.light.lightsOf(world))
+            upload(13, numen.light.opennessOf(world))
             upload(4, numen.light.materialsOf(world))
             topology = world.topologyVersion()
             geometry = world.geometryVersion()
@@ -535,6 +595,7 @@ public final class OpenGLLight {
             upload(2, numen.light.normalsOf(world))
             upload(3, numen.light.instancesOf(world))
             upload(5, numen.light.lightsOf(world))
+            upload(13, numen.light.opennessOf(world))
             topology = world.topologyVersion()
             geometry = world.geometryVersion()
         }
