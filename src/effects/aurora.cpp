@@ -37,12 +37,13 @@ struct Glow {
 
 Glow glowOf(const Aurora &a, int i, float along, float time) {
     float k = static_cast<float>(i);
-    float fine = 0.5f + 0.5f * noise3({along * a.rayScale, time * a.raySpeed, k * 3.7f});
-    float broad = 0.5f + 0.5f * noise3({along * a.rayScale * 0.23f, time * a.raySpeed * 0.4f, k * 3.7f + 9.1f});
-    float patch = 0.5f + 0.5f * noise3({along / 190000.0f + k * 2.9f, time * 0.035f, k * 7.3f});
+    float run = time * 5200 * (i % 2 == 0 ? 1.0f : -0.7f);
+    float fine = 0.5f + 0.5f * noise3({(along + run) * a.rayScale, time * a.raySpeed, k * 3.7f});
+    float broad = 0.5f + 0.5f * noise3({(along + run * 1.6f) * a.rayScale * 0.21f, time * a.raySpeed * 0.5f, k * 3.7f + 9.1f});
+    float patch = 0.5f + 0.5f * noise3({(along - run * 2.4f) / 170000.0f + k * 2.9f, time * 0.09f, k * 7.3f});
     float activity = 0.12f + 1.2f * smoothstep(0.32f, 0.72f, patch);
-    float rays = 0.3f + 1.5f * fine * fine * (0.35f + broad);
-    float surge = 1 + a.pulse * std::sin(time * 0.55f - along / 60000.0f + k * 0.9f);
+    float rays = 0.42f + 0.95f * fine * fine * (0.35f + broad) + 0.35f * broad;
+    float surge = 1 + a.pulse * std::sin(time * 1.3f - along / 42000.0f + k * 0.9f);
     float ends = smoothstep(a.reach, a.reach * 0.45f, std::fabs(along));
     return {rays * activity * surge * ends * a.brightness, 0.45f + 1.5f * broad * (0.4f + 0.6f * fine)};
 }
@@ -61,20 +62,25 @@ float amount(float s0, float s1, float length, float width) {
 float curtainAcross(const Aurora &a, int i, float along, float time) {
     float k = static_cast<float>(i);
     float base = (k - static_cast<float>(a.curtains - 1) * 0.5f) * a.spacing;
-    return base + a.sway * std::sin(along * a.waviness + time * a.drift + k * 1.7f) + a.fold * 0.4f * std::sin(along * a.waviness * 2.7f - time * a.drift * 2.3f + k * 2.3f);
+    return base + a.sway * std::sin(along * a.waviness + time * a.drift * 1.4f + k * 1.7f) + a.fold * 0.4f * std::sin(along * a.waviness * 2.7f - time * a.drift * 2.3f + k * 2.3f);
 }
 
-Vec2 folded(const Aurora &a, Vec2 q, float time) {
-    float u = q.x * a.foldScale, v = q.y * a.foldScale, t = time * a.drift * 1.6f;
-    float x = noise3({u, v, t}), y = noise3({u + 19.3f, v - 7.7f, t + 4.1f});
-    float z = noise3({u * 3.1f + x, v * 3.1f + y, t * 2.7f + 11.0f});
-    return {q.x + a.fold * (x * 1.5f + z * 0.3f), q.y + a.fold * (y * 1.5f - z * 0.34f)};
+Vec2 folded(const Aurora &a, Vec2 q, float h, float time) {
+    float t = time * a.drift, up = std::max(h, 0.0f), lift = a.bend * a.fold * up;
+    float u = q.x * a.foldScale, v = q.y * a.foldScale;
+    float bx = noise3({u * 0.8f + 5.2f, v * 0.8f, t * 1.3f + up * 1.9f}), by = noise3({u * 0.8f - 8.6f, v * 0.8f + 3.3f, t * 1.3f + up * 1.9f + 7.0f});
+    q = {q.x + lift * (0.8f + 1.7f * bx), q.y + lift * (1.2f * by - 0.5f)};
+    u = q.x * a.foldScale;
+    v = q.y * a.foldScale;
+    float x = noise3({u + t * 0.5f, v, t}), y = noise3({u + 19.3f + t * 0.5f, v - 7.7f, t + 4.1f});
+    float z = noise3({u * 2.7f + x * 1.4f - t * 0.9f, v * 2.7f + y * 1.4f, t * 1.9f + 11.0f});
+    return {q.x + a.fold * (x * 1.6f + z * 0.5f), q.y + a.fold * (y * 1.6f - z * 0.55f)};
 }
 
 float sheetDistance(const Aurora &a, int i, Vec3 p, float time) {
     Frame f = frameOf(a);
     Vec2 q{p.x - a.centre.x, p.z - a.centre.y};
-    Vec2 w = folded(a, {dot(q, f.along), dot(q, f.across)}, time);
+    Vec2 w = folded(a, {dot(q, f.along), dot(q, f.across)}, (p.y - a.bottom) / std::max(a.top - a.bottom, 1.0f), time);
     return std::fabs(w.y - curtainAcross(a, i, w.x, time));
 }
 
@@ -83,7 +89,7 @@ Vec3 emission(const Aurora &a, Vec3 p, float time) {
     if (h < 0 || h > 1) return {};
     Frame f = frameOf(a);
     Vec2 q{p.x - a.centre.x, p.z - a.centre.y};
-    Vec2 w = folded(a, {dot(q, f.along), dot(q, f.across)}, time);
+    Vec2 w = folded(a, {dot(q, f.along), dot(q, f.across)}, (p.y - a.bottom) / std::max(a.top - a.bottom, 1.0f), time);
     Vec3 total;
     for (int i = 0; i < std::min(a.curtains, kMaxCurtains); ++i) {
         float side = w.y - curtainAcross(a, i, w.x, time);
@@ -110,7 +116,7 @@ Vec3 radiance(const Aurora &a, const Ray &ray, float time) {
         float t = t0 + (t1 - t0) * u * (0.35f + 0.65f * u);
         Vec3 p = ray.at(t);
         Vec2 q{p.x - a.centre.x, p.z - a.centre.y};
-        Vec2 w = folded(a, {dot(q, f.along), dot(q, f.across)}, time);
+        Vec2 w = folded(a, {dot(q, f.along), dot(q, f.across)}, (p.y - a.bottom) / std::max(a.top - a.bottom, 1.0f), time);
         for (int i = 0; i < curtains; ++i) {
             float side = w.y - curtainAcross(a, i, w.x, time);
             if (s > 0) {
@@ -124,7 +130,7 @@ Vec3 radiance(const Aurora &a, const Ray &ray, float time) {
                         for (int k = 0; k < 3; ++k) {
                             Vec3 at = ray.at(beforeT + span * cut);
                             Vec2 r{at.x - a.centre.x, at.z - a.centre.y};
-                            Vec2 bent = folded(a, {dot(r, f.along), dot(r, f.across)}, time);
+                            Vec2 bent = folded(a, {dot(r, f.along), dot(r, f.across)}, (at.y - a.bottom) / std::max(a.top - a.bottom, 1.0f), time);
                             float here = bent.y - curtainAcross(a, i, bent.x, time);
                             if (k > 0 && std::fabs(cut - lastCut) > 1e-4f) slope = chord * std::clamp((here - last) / ((cut - lastCut) * change), 0.4f, 2.5f);
                             along = bent.x;
@@ -157,7 +163,7 @@ void pack(const Aurora &a, float *out) {
         a.low.x, a.low.y, a.low.z, 0,
         a.high.x, a.high.y, a.high.z, 0,
         a.fringe.x, a.fringe.y, a.fringe.z, static_cast<float>(a.seed & 0xFFFFFFu),
-        a.haze, 0, 0, 0,
+        a.haze, a.bend, 0, 0,
     };
     std::fill(out, out + kAuroraFloats, 0.0f);
     std::copy(values, values + 36, out);

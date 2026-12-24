@@ -516,17 +516,23 @@ enum EffectsShading {
         float base = (k - (A.v[0].w - 1.0) * 0.5) * A.v[1].w;
         float waviness = A.v[2].z;
         float drift = A.v[3].y;
-        return base + A.v[2].y * sin(along * waviness + time * drift + k * 1.7) + A.v[2].w * 0.4 * sin(along * waviness * 2.7 - time * drift * 2.3 + k * 2.3);
+        return base + A.v[2].y * sin(along * waviness + time * drift * 1.4 + k * 1.7) + A.v[2].w * 0.4 * sin(along * waviness * 2.7 - time * drift * 2.3 + k * 2.3);
     }
 
-    float2 fxAuroraFolded(AURORA_ARGS float2 q, float time) {
+    float2 fxAuroraFolded(AURORA_ARGS float2 place, float h, float time) {
         float fold = A.v[2].w;
-        float2 u = q * A.v[3].x;
-        float t = time * A.v[3].y * 1.6;
-        float x = fxNoise3(float3(u.x, u.y, t));
-        float y = fxNoise3(float3(u.x + 19.3, u.y - 7.7, t + 4.1));
-        float z = fxNoise3(float3(u.x * 3.1 + x, u.y * 3.1 + y, t * 2.7 + 11.0));
-        return q + float2(x * 1.5 + z * 0.3, y * 1.5 - z * 0.34) * fold;
+        float t = time * A.v[3].y;
+        float up = max(h, 0.0);
+        float lift = A.v[8].y * fold * up;
+        float2 u = place * A.v[3].x;
+        float bx = fxNoise3(float3(u.x * 0.8 + 5.2, u.y * 0.8, t * 1.3 + up * 1.9));
+        float by = fxNoise3(float3(u.x * 0.8 - 8.6, u.y * 0.8 + 3.3, t * 1.3 + up * 1.9 + 7.0));
+        float2 q = place + float2(0.8 + 1.7 * bx, 1.2 * by - 0.5) * lift;
+        u = q * A.v[3].x;
+        float x = fxNoise3(float3(u.x + t * 0.5, u.y, t));
+        float y = fxNoise3(float3(u.x + 19.3 + t * 0.5, u.y - 7.7, t + 4.1));
+        float z = fxNoise3(float3(u.x * 2.7 + x * 1.4 - t * 0.9, u.y * 2.7 + y * 1.4, t * 1.9 + 11.0));
+        return q + float2(x * 1.6 + z * 0.5, y * 1.6 - z * 0.55) * fold;
     }
 
     float3 fxAuroraColour(AURORA_ARGS float h, float tall, float power) {
@@ -539,12 +545,13 @@ enum EffectsShading {
 
     float2 fxAuroraGlow(AURORA_ARGS int i, float along, float time) {
         float k = float(i);
-        float fine = 0.5 + 0.5 * fxNoise3(float3(along * A.v[3].z, time * A.v[3].w, k * 3.7));
-        float broad = 0.5 + 0.5 * fxNoise3(float3(along * A.v[3].z * 0.23, time * A.v[3].w * 0.4, k * 3.7 + 9.1));
-        float region = 0.5 + 0.5 * fxNoise3(float3(along / 190000.0 + k * 2.9, time * 0.035, k * 7.3));
+        float run = time * 5200.0 * (i == 0 || i == 2 ? 1.0 : -0.7);
+        float fine = 0.5 + 0.5 * fxNoise3(float3((along + run) * A.v[3].z, time * A.v[3].w, k * 3.7));
+        float broad = 0.5 + 0.5 * fxNoise3(float3((along + run * 1.6) * A.v[3].z * 0.21, time * A.v[3].w * 0.5, k * 3.7 + 9.1));
+        float region = 0.5 + 0.5 * fxNoise3(float3((along - run * 2.4) / 170000.0 + k * 2.9, time * 0.09, k * 7.3));
         float activity = 0.12 + 1.2 * smoothstep(0.32, 0.72, region);
-        float rays = 0.3 + 1.5 * fine * fine * (0.35 + broad);
-        float surge = 1.0 + A.v[4].z * sin(time * 0.55 - along / 60000.0 + k * 0.9);
+        float rays = 0.42 + 0.95 * fine * fine * (0.35 + broad) + 0.35 * broad;
+        float surge = 1.0 + A.v[4].z * sin(time * 1.3 - along / 42000.0 + k * 0.9);
         float reach = A.v[1].z;
         float ends = 1.0 - smoothstep(reach * 0.45, reach, abs(along));
         return float2(rays * activity * surge * ends * A.v[4].y, 0.45 + 1.5 * broad * (0.4 + 0.6 * fine));
@@ -579,7 +586,7 @@ enum EffectsShading {
             float u = float(s) / float(steps);
             float t = t0 + (t1 - t0) * u * (0.35 + 0.65 * u);
             float2 q = origin.xz + direction.xz * t - A.v[0].xy;
-            float2 w = fxAuroraFolded(A_PASS float2(dot(q, alongAxis), dot(q, acrossAxis)), time);
+            float2 w = fxAuroraFolded(A_PASS float2(dot(q, alongAxis), dot(q, acrossAxis)), (origin.y + direction.y * t - bottom) / max(top - bottom, 1.0), time);
             for (int i = 0; i < curtains; i++) {
                 float side = w.y - fxAuroraAcross(A_PASS i, w.x, time);
                 if (s > 0) {
@@ -597,7 +604,7 @@ enum EffectsShading {
                             float lastCut = cut;
                             for (int k = 0; k < 3; k++) {
                                 float2 r = origin.xz + direction.xz * (beforeT + span * cut) - A.v[0].xy;
-                                float2 bent = fxAuroraFolded(A_PASS float2(dot(r, alongAxis), dot(r, acrossAxis)), time);
+                                float2 bent = fxAuroraFolded(A_PASS float2(dot(r, alongAxis), dot(r, acrossAxis)), (origin.y + direction.y * (beforeT + span * cut) - bottom) / max(top - bottom, 1.0), time);
                                 float here = bent.y - fxAuroraAcross(A_PASS i, bent.x, time);
                                 if (k > 0 && abs(cut - lastCut) > 0.0001) {
                                     slope = chord * clamp((here - last) / ((cut - lastCut) * change), 0.4, 2.5);
