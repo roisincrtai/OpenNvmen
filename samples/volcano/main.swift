@@ -45,7 +45,7 @@ func landform(_ x: Float, _ z: Float) -> Float {
     return floor + (island - floor) * land
 }
 
-let resolution: Int32 = 577
+let resolution: Int32 = 865
 let span: Float = 24000
 var field = numen.procedural.Heightfield(resolution, resolution, span / Float(resolution - 1), v2(-span / 2, -span / 2))
 for row in 0..<field.rows {
@@ -77,11 +77,11 @@ var ground = Material()
 ground.shading = .Terrain
 ground.detail = 1
 ground.detailScale = 0.05
-ground.palette.grass = v3(0.06, 0.08, 0.035)
-ground.palette.meadow = v3(0.09, 0.085, 0.06)
-ground.palette.rock = v3(0.075, 0.068, 0.064)
-ground.palette.snow = v3(0.16, 0.15, 0.145)
-ground.palette.sand = v3(0.05, 0.048, 0.047)
+ground.palette.grass = v3(0.055, 0.085, 0.03)
+ground.palette.meadow = v3(0.11, 0.095, 0.065)
+ground.palette.rock = v3(0.045, 0.04, 0.038)
+ground.palette.snow = v3(0.2, 0.185, 0.17)
+ground.palette.sand = v3(0.035, 0.033, 0.032)
 ground.palette.snowLine = 1150
 ground.palette.snowBlend = 260
 ground.palette.snowSlope = 0.2
@@ -91,6 +91,9 @@ ground.palette.sandHeight = 6
 ground.palette.waterLevel = 0
 ground.palette.detail = 1
 ground.palette.detailScale = 0.05
+ground.palette.layerFade = 12000
+ground.palette.macro = 0.6
+ground.palette.macroScale = 260
 for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 12) {
     scene.add(tile, material: ground).dressTerrain(rock: .computed(.Asphalt, seed: 11), ground: .computed(.Earth, seed: 12), shore: .computed(.Sand, seed: 13), snow: .computed(.Snow))
 }
@@ -139,9 +142,9 @@ for (angle, seed, size) in vents {
     recipe.stopBelow = -3
     let path = withUnsafePointer(to: field) { numen.effects.downhill($0.pointee, recipe) }
     var look = numen.effects.RibbonRecipe()
-    look.width = 36 * size
-    look.widthEnd = 120 * size
-    look.across = 6
+    look.width = 80 * size
+    look.widthEnd = 260 * size
+    look.across = 10
     look.lift = 1.2
     look.bulge = 3
     look.albedo = v3(0.035, 0.03, 0.028)
@@ -157,9 +160,9 @@ for (angle, seed, size) in vents {
 
 var lava = LavaLook()
 lava.creep = 7
-lava.cooling = 1400
+lava.cooling = 2600
 lava.pulse = 220
-lava.strength = 14
+lava.strength = 20
 lava.scale = 1.0 / 16
 scene.features.append(Lava(flows, look: lava))
 
@@ -270,19 +273,19 @@ vent.fadeIn = 0.03
 vent.lit = true
 vent.blend = numen.effects.Blend.Alpha
 var ash = ParticleSystem(vent)
-ash.capacity = 16384
-ash.rate = 150
+ash.capacity = 8192
+ash.rate = 75
 ash.sprite = .Smoke
 ash.sorted = true
-ash.shadow = 1
+ash.shadow = 0.6
 ash.soft = 80
 ash.cellSize = 700
 ash.rotation = 6.2832
 ash.spin = 0.05
 ash.spinSpread = 1
-ash.addSize(0, 140)
-ash.addSize(0.25, 650)
-ash.addSize(1, 2300)
+ash.addSize(0, 110)
+ash.addSize(0.25, 480)
+ash.addSize(1, 1500)
 ash.addColour(0, v4(0.10, 0.09, 0.085, 0.95))
 ash.addColour(0.35, v4(0.20, 0.19, 0.18, 0.75))
 ash.addColour(0.8, v4(0.30, 0.29, 0.28, 0.35))
@@ -349,8 +352,8 @@ for (i, mouth) in mouths.enumerated() {
     source.lit = true
     source.blend = numen.effects.Blend.Alpha
     var steam = ParticleSystem(source)
-    steam.capacity = 2048
-    steam.rate = 60
+    steam.capacity = 768
+    steam.rate = 24
     steam.sprite = .Smoke
     steam.sorted = true
     steam.shadow = 0.4
@@ -374,6 +377,7 @@ for (i, mouth) in mouths.enumerated() {
     columns.append(steam)
 }
 let ashColumn = ParticleSystems(columns, name: "ash")
+ashColumn.warmLimit = 60
 scene.features.append(ashColumn)
 let previousUpdate = scene.update
 scene.update = { scene in
@@ -387,6 +391,13 @@ scene.update = { scene in
         ashColumn.systems[0].lights[1].intensity = 0
     }
 }
+
+var glows: [SceneLight] = []
+for (k, m) in middles.enumerated() {
+    let lift = v3(m.x, m.y + 60, m.z)
+    glows.append(SceneLight.point(lift, colour: SceneLight.colour(kelvin: 1350), intensity: 2.5e4 * (k % 2 == 0 ? 1 : 0.8), range: 1100, shadows: false))
+}
+scene.lights = glows
 
 var haze = [HazeRegion(centre: SIMD3(0, craterFloor + 120, 0), radius: 520)]
 for m in middles {
@@ -428,6 +439,7 @@ for (index, m) in middles.prefix(6).enumerated() {
         numen.audio.crackle(sound.rate, 10, $0)
     }
 }
+let space = SoundSpace(sound, scene: scene)
 var lastStrike = -1.0
 var blasts = Cue(6, 16, seed: 17)
 sound.follow(scene) { scene in
@@ -435,16 +447,13 @@ sound.follow(scene) { scene in
     let s = lightning.strike(at: time)
     if s.index >= 0, s.brightness > 0.2, time - Double(s.since) > lastStrike + 0.5 {
         lastStrike = time - Double(s.since)
-        var points = Samples()
-        var last: numen.Vec3?
+        var points: [numen.Vec3] = []
         let segments = bolts[s.index].segments
         for k in 0..<Int(segments.size()) where segments[k].level == 0 {
-            let segment = segments[k]
-            points.push_back(segment.a.x); points.push_back(segment.a.y); points.push_back(segment.a.z)
-            last = segment.b
+            if points.isEmpty { points.append(segments[k].a) }
+            points.append(segments[k].b)
         }
-        if let last { points.push_back(last.x); points.push_back(last.y); points.push_back(last.z) }
-        _ = sound.engine.thunder(points, UInt32(s.index * 31) &+ UInt32(lastStrike), 1, 0)
+        if points.count >= 2 { space.thunder(points, seed: UInt32(s.index * 31) &+ UInt32(lastStrike), volume: 1) }
     }
     if blasts.due(time) {
         sound.call("blast", at: v3(0, craterFloor + 60, 0), volume: 0.9, near: 500, far: 25000)

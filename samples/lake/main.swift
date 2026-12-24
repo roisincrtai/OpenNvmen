@@ -82,10 +82,11 @@ ground.palette.snowBlend = 160
 ground.palette.snowSlope = 0.7
 ground.palette.rockSlope = 0.8
 ground.palette.rockBlend = 0.07
-ground.palette.sandHeight = 2.5
+ground.palette.sandHeight = 3.5
 ground.palette.waterLevel = 0
 ground.palette.detail = 1
 ground.palette.detailScale = 0.08
+ground.palette.macro = 0.4
 for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 8) {
     scene.add(tile, material: ground).dressTerrain(rock: .computed(.Rock, seed: 4), ground: .computed(.Grass, seed: 5), shore: .computed(.Sand, seed: 6), snow: .computed(.Snow))
 }
@@ -98,17 +99,17 @@ for tile in numen.render.terrainTiles(distant, v3(0, 1, 0), 4) {
 var sea = numen.procedural.Sea()
 sea.seed = 5
 sea.windAngle = 0.4
-sea.windSpeed = 3.2
-sea.count = 32
+sea.windSpeed = 2.6
+sea.count = 16
 sea.fetch = 1500
 sea.shortest = 0.08
-sea.spread = 1.4
+sea.spread = 2.0
 sea.choppiness = 0.5
 scene.water.waves = numen.procedural.windWaves(sea)
 scene.water.displacedWaves = 0
 scene.water.level = 0
 scene.water.planarReflection = true
-scene.water.ripple = 0.3
+scene.water.ripple = 0.6
 scene.water.rippleScale = 0.7
 scene.water.roughness = 0.03
 scene.water.refraction = 0.05
@@ -153,8 +154,12 @@ scene.sunPath = { time in
 
 scene.update = { scene in
     let t = Float(scene.time)
-    let shower = sin(2 * .pi * t / 120)
+    let shower = sin(2 * .pi * (t - 40) / 120)
     scene.water.rain = max(0, shower - 0.25) * 1.4
+    let overcast = max(0, shower + 0.1) / 1.1
+    scene.environment.clouds.coverage = 0.46 + 0.42 * overcast
+    scene.environment.clouds.density = 1 + 1.2 * overcast
+    scene.environment.clouds.brightness = 1 - 0.45 * overcast
     let drift = v2(mooring.x + 6 * sin(t * 0.03), mooring.y + 4 * sin(t * 0.021 + 1))
     let bob = 0.05 * sin(t * 1.7) + 0.03 * sin(t * 2.9 + 1)
     var transform = Transform()

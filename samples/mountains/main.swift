@@ -56,7 +56,7 @@ scene.environment.shadows.size = 2048
 scene.environment.shadows.normalOffset = 12
 scene.environment.shadows.bias = 0.0008
 scene.environment.tone.exposure = 1.15
-scene.environment.tone.ambient = 1.6
+scene.environment.tone.ambient = 1.15
 
 var ground = Material()
 ground.shading = .Terrain
@@ -69,7 +69,8 @@ ground.palette.rockSlope = 0.8
 ground.palette.rockBlend = 0.07
 ground.palette.detail = 1
 ground.palette.detailScale = 0.05
-ground.palette.layerFade = 2400
+ground.palette.layerFade = 12000
+ground.palette.macro = 0.5
 for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 10) {
     scene.add(tile, material: ground).dressTerrain(rock: .computed(.Rock, seed: 7), ground: .computed(.Grass, seed: 8), shore: .computed(.Earth, seed: 9), snow: .computed(.Snow, seed: 10), scale: 0.2)
 }
