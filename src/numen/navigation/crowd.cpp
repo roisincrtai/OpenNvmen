@@ -360,18 +360,28 @@ void Crowd::plan(int id, float seconds) {
     float reach = p.maxSpeed * p.wallHorizon + p.radius;
     auto walls = query_.walls(a.corridor.first(), a.position, reach, f);
     std::vector<std::pair<float, Vec2>> nearestWalls;
+    Vec2 here{a.position.x, a.position.z};
+    Vec2 ahead = scaled(preferred, p.wallHorizon);
     for (const auto &w : walls) {
-        float t = 0;
-        float d2 = segmentDistanceSquared(a.position, w.a, w.b, &t);
-        Vec3 q = lerp(w.a, w.b, t);
-        float d = std::sqrt(d2);
-        if (d < 1e-4f) {
-            Vec3 e = w.b - w.a;
-            Vec3 inward = normalize(Vec3{-e.z, 0, e.x});
-            nearestWalls.push_back({0, Vec2{-inward.x, -inward.z}});
-            continue;
+        Vec2 wa{w.a.x, w.a.z}, wb{w.b.x, w.b.z};
+        Vec2 e = wb - wa;
+        float span = length(e);
+        if (span < 1e-4f) continue;
+        Vec2 along = scaled(e, 1.0f / span);
+        Vec2 out{along.y, -along.x};
+        float d = std::max(0.0f, dot(wa - here, out));
+        float s = dot(here - wa, along);
+        constexpr float kEnd = 0.05f;
+        bool touching = d < kEnd && s > kEnd && s < span - kEnd;
+        bool facing = false;
+        float denominator = det(ahead, e);
+        if (std::fabs(denominator) > 1e-8f && dot(ahead, out) > 0) {
+            Vec2 diff = wa - here;
+            float t = det(diff, e) / denominator;
+            float u = det(diff, ahead) / denominator;
+            facing = t >= 0 && t <= 1 && u * span > kEnd && u * span < span - kEnd;
         }
-        nearestWalls.push_back({d, Vec2{(q.x - a.position.x) / d, (q.z - a.position.z) / d}});
+        if (touching || facing) nearestWalls.push_back({d, out});
     }
     std::sort(nearestWalls.begin(), nearestWalls.end(), [](const auto &x, const auto &y) { return x.first < y.first; });
     if (nearestWalls.size() > 8) nearestWalls.resize(8);
