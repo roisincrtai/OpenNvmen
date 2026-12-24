@@ -257,6 +257,10 @@ int play(const std::string &program, const std::string &numen, const std::string
     Image again = p.shot("again");
     check(p.ask({"overlay", "on"}).out.find("\"overlay\":true") != std::string::npos, "the frame rate overlay can be shown again");
     check(!first.empty() && first.width == 1280 * scale && first.height == 720 * scale, "a screenshot is the whole picture at full pixel density");
+    const double lit = brightness(first), grain = detail(first, 0.1, 0.8, 0.8, 0.18);
+    std::printf("%s %s picture at time %s: mean brightness %.1f, near detail %.2f\n", example.c_str(), graphics.c_str(), look.time.c_str(), lit, grain);
+    check(lit > 60 && lit < 190, "the picture is neither too dark nor washed out: mean brightness " + std::to_string(lit) + " of 255");
+    check(grain > 2.5, "the near part of the picture shows texture, not a smear: mean neighbour difference " + std::to_string(grain));
     check(compare(first, again).largest <= 1, "the same instant draws the same picture, and the frame rate overlay is not in it");
     p.ask({"time", look.later});
     Image later = p.shot("later");

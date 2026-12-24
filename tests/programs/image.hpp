@@ -112,4 +112,28 @@ inline Patch average(const Image &image, double fx, double fy, double fw, double
     return p;
 }
 
+
+inline double brightness(const Image &image) {
+    return average(image, 0, 0, 1, 1).brightness();
+}
+
+inline double detail(const Image &image, double fx, double fy, double fw, double fh, long step = 2) {
+    if (image.empty()) return 0;
+    long x0 = long(fx * double(image.width)), y0 = long(fy * double(image.height));
+    long x1 = std::min(long((fx + fw) * double(image.width)), image.width - step), y1 = std::min(long((fy + fh) * double(image.height)), image.height - step);
+    auto luma = [&](long x, long y) {
+        const std::uint8_t *c = image.at(x, y);
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    double sum = 0;
+    long n = 0;
+    for (long y = y0; y < y1; ++y)
+        for (long x = x0; x < x1; ++x) {
+            double l = luma(x, y);
+            sum += std::fabs(l - luma(x + step, y)) + std::fabs(l - luma(x, y + step));
+            ++n;
+        }
+    return n > 0 ? sum / double(n) : 0;
+}
+
 }

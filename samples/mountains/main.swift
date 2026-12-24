@@ -55,7 +55,8 @@ scene.environment.shadows.depth = 14000
 scene.environment.shadows.size = 2048
 scene.environment.shadows.normalOffset = 12
 scene.environment.shadows.bias = 0.0008
-scene.environment.tone.exposure = 1.0
+scene.environment.tone.exposure = 1.15
+scene.environment.tone.ambient = 1.6
 
 var ground = Material()
 ground.shading = .Terrain
@@ -68,8 +69,9 @@ ground.palette.rockSlope = 0.8
 ground.palette.rockBlend = 0.07
 ground.palette.detail = 1
 ground.palette.detailScale = 0.05
+ground.palette.layerFade = 2400
 for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 10) {
-    scene.add(tile, material: ground).dressTerrain(rock: .computed(.Rock, seed: 7), ground: .computed(.Grass, seed: 8), shore: .computed(.Earth, seed: 9), snow: .computed(.Snow, seed: 10))
+    scene.add(tile, material: ground).dressTerrain(rock: .computed(.Rock, seed: 7), ground: .computed(.Grass, seed: 8), shore: .computed(.Earth, seed: 9), snow: .computed(.Snow, seed: 10), scale: 0.2)
 }
 var far = ground
 far.detail = 0
@@ -80,7 +82,7 @@ for tile in numen.render.terrainTiles(distant, v3(0, 1, 0), 6) {
 let day: Float = 360
 scene.sunPath = { time in
     let phase = 2 * Float.pi * Float(time) / day
-    return Sun(azimuth: .pi * 0.62 + 0.75 * sin(phase), elevation: 0.36 - 0.26 * cos(phase))
+    return Sun(azimuth: 0.25 + 0.75 * sin(phase), elevation: 0.55 - 0.2 * cos(phase))
 }
 
 func clearance(_ at: numen.Vec2, _ reach: Float) -> Float {
@@ -126,9 +128,10 @@ for k in 0..<samples {
     let height = max(smooth, heights[k])
     let (at, _) = along(Float(k) / Float(samples))
     let (ahead, _) = along(Float(k) / Float(samples) + 0.06)
-    let look = max(field.sample(ahead), 0) + 120
+    let reach = numen.length(v3(ahead.x - at.x, 0, ahead.y - at.y))
+    let look = max(height - 0.05 * reach, max(field.sample(ahead), 0) + 120)
     let fov: Float = 0.8 + 0.08 * sin(Float(k) * 0.6)
-    scene.path.add(v3(at.x, height, at.y), v3(ahead.x, min(look, height - 40), ahead.y), fov)
+    scene.path.add(v3(at.x, height, at.y), v3(ahead.x, look, ahead.y), fov)
 }
 
 let sound = Soundtrack()
