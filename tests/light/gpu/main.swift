@@ -350,7 +350,7 @@ func means(_ image: [Float], _ mask: [Bool]) -> [Double] {
     return sum.map { $0 / max(n, 1) }
 }
 
-func sceneTraceTests(_ backends: [Backend], _ scene: String, _ seconds: Double) {
+func sceneTraceTests(_ backends: [Backend], _ scene: String, _ seconds: Double, sunlit: Bool) {
     let w = 160, h = 90
     func make(_ denoise: Bool) -> World {
         var world = showWorld(scene, w, h, seconds)
@@ -375,6 +375,7 @@ func sceneTraceTests(_ backends: [Backend], _ scene: String, _ seconds: Double) 
         }
     }
     let cpuShade = means(shade, mask), cpuIndirect = means(indirect, mask), cpuWeights = means(weights, mask)
+    check(sunlit == (cpuShade[0] > 0.05), "the processor finds the \(scene) view at \(Int(seconds)) s \(sunlit ? "in" : "out of") the sun")
     say(String(format: "%@ traced passes on the processor: sun %.3f, lamps %.3f, occlusion %.3f, indirect %.3f, reflection weight %.3f", scene,
                cpuShade[0], cpuShade[1], cpuShade[2], (cpuIndirect[0] + cpuIndirect[1] + cpuIndirect[2]) / 3, cpuWeights[0]))
     for backend in backends {
@@ -406,7 +407,7 @@ func sceneTraceTests(_ backends: [Backend], _ scene: String, _ seconds: Double) 
         for i in stride(from: 0, to: full.count, by: 4) { lit += Double(full[i]) }
         lit /= Double(max(full.count / 4, 1))
         say(String(format: "%@ resolved sun visibility on %@ after six frames: %.3f", scene, backend.name, lit))
-        if cpuShade[0] > 0.05 {
+        if sunlit {
             check(lit > 0.02, "\(backend.name) resolves a sunlit \(scene)")
         } else {
             check(lit < 0.1, "\(backend.name) resolves the \(scene) view the processor finds out of the sun without letting sunlight in")
@@ -504,8 +505,9 @@ if let preview = ProcessInfo.processInfo.environment["LIGHT_PREVIEW"], let folde
     }
     exit(0)
 }
-sceneTraceTests(backends, "palace", 3)
-sceneTraceTests(backends, "pharaoh", 90)
+sceneTraceTests(backends, "palace", 3, sunlit: true)
+sceneTraceTests(backends, "pharaoh", 26, sunlit: true)
+sceneTraceTests(backends, "pharaoh", 90, sunlit: false)
 showTests(backends, "palace", 3)
 showTests(backends, "pharaoh", 3)
 showTests(backends, "pharaoh", 90)
