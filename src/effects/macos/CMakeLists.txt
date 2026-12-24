@@ -1,4 +1,4 @@
-add_library(NumenEffects STATIC EffectsShading.swift EffectsSources.swift Particles.swift Features.swift Encounter.swift)
+add_library(NumenEffects STATIC EffectsShading.swift EffectsSources.swift Particles.swift Features.swift Flames.swift Rain.swift Encounter.swift)
 set_target_properties(NumenEffects PROPERTIES XCODE_ATTRIBUTE_SWIFT_VERSION "5.0" XCODE_ATTRIBUTE_LM_SKIP_METADATA_EXTRACTION YES)
 set_target_properties(NumenEffects PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)

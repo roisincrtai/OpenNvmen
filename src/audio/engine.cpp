@@ -85,6 +85,32 @@ struct Engine::State {
     std::unique_ptr<Mixer> mixer;
     std::atomic<Mixer *> live{nullptr};
     std::atomic<bool> silent{false};
+    struct Tape {
+        explicit Tape(std::size_t frames) : ring(frames * 2), frames(frames) {}
+        std::vector<float> ring;
+        std::size_t frames;
+        std::atomic<std::uint64_t> written{0}, taken{0};
+        std::atomic<std::int64_t> began{0};
+    };
+    std::vector<std::unique_ptr<Tape>> tapes;
+    std::atomic<Tape *> tape{nullptr};
+
+    static std::int64_t clock() {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+
+    void keep(const float *samples, int count, int channels) {
+        Tape *t = tape.load(std::memory_order_acquire);
+        if (t == nullptr || channels < 1) return;
+        const std::uint64_t at = t->written.load(std::memory_order_relaxed);
+        if (at == 0) t->began.store(clock(), std::memory_order_relaxed);
+        for (int i = 0; i < count; ++i) {
+            const std::size_t k = static_cast<std::size_t>((at + static_cast<std::uint64_t>(i)) % t->frames) * 2;
+            t->ring[k] = samples[i * channels];
+            t->ring[k + 1] = samples[i * channels + (channels > 1 ? 1 : 0)];
+        }
+        t->written.store(at + static_cast<std::uint64_t>(count), std::memory_order_release);
+    }
     std::unique_ptr<nx::DeviceContext> device;
     std::string deviceName;
     std::string error;
@@ -107,6 +133,7 @@ struct Engine::State {
     };
     std::vector<Thunder> thunders;
     std::uint32_t thunderCount = 0;
+    MixerSettings settings;
     std::chrono::steady_clock::time_point last;
     bool ticked = false;
 
@@ -119,6 +146,14 @@ struct Engine::State {
 };
 
 Engine::Engine() : state_(std::make_shared<State>()) {}
+
+void Engine::reserve(int voices, int delayLines, float maxDelay) {
+    State &s = *state_;
+    if (s.device) return;
+    s.settings.maxVoices = std::clamp(voices, 1, 1024);
+    s.settings.delayLines = std::clamp(delayLines, 0, 256);
+    s.settings.maxDelay = std::clamp(maxDelay, 0.05f, 30.0f);
+}
 
 bool Engine::start(const std::string &device, int sampleRate, int bufferFrames) {
     State &s = *state_;
@@ -139,6 +174,7 @@ bool Engine::start(const std::string &device, int sampleRate, int bufferFrames) 
             return;
         }
         m->render(samples, frames, channels);
+        raw->keep(samples, frames, channels);
         if (raw->silent.load(std::memory_order_relaxed)) std::fill(samples, samples + static_cast<std::ptrdiff_t>(frames) * channels, 0.0f);
     };
     std::vector<std::string> names;
@@ -161,7 +197,7 @@ bool Engine::start(const std::string &device, int sampleRate, int bufferFrames) 
     }
     if (!s.device) return false;
     const nx::DeviceStatus status = s.device->status();
-    MixerSettings settings;
+    MixerSettings settings = s.settings;
     settings.sampleRate = status.sample_rate > 0 ? status.sample_rate : 48000;
     settings.blockSize = std::max(64, std::min(bufferFrames > 0 ? bufferFrames : 256, 1024));
     s.mixer = std::make_unique<Mixer>(settings);
@@ -182,6 +218,38 @@ void Engine::stop() {
 
 void Engine::setSilent(bool silent) { state_->silent.store(silent); }
 bool Engine::silent() const { return state_->silent.load(); }
+
+void Engine::record(double seconds) {
+    State &s = *state_;
+    if (seconds <= 0) {
+        s.tape.store(nullptr);
+        return;
+    }
+    const double frames = std::clamp(seconds, 0.1, 60.0) * s.rate();
+    s.tapes.push_back(std::make_unique<State::Tape>(static_cast<std::size_t>(frames)));
+    s.tape.store(s.tapes.back().get(), std::memory_order_release);
+}
+
+int Engine::recorded(float *samples, int frames) {
+    State::Tape *t = state_->tape.load(std::memory_order_acquire);
+    if (t == nullptr || samples == nullptr || frames <= 0) return 0;
+    const std::uint64_t written = t->written.load(std::memory_order_acquire), taken = t->taken.load(std::memory_order_relaxed);
+    const int count = static_cast<int>(std::min<std::uint64_t>(written - taken, static_cast<std::uint64_t>(frames)));
+    const bool lost = written - taken > t->frames;
+    for (int i = 0; i < count; ++i) {
+        const std::size_t k = static_cast<std::size_t>((taken + static_cast<std::uint64_t>(i)) % t->frames) * 2;
+        samples[i * 2] = lost ? 0.0f : t->ring[k];
+        samples[i * 2 + 1] = lost ? 0.0f : t->ring[k + 1];
+    }
+    t->taken.store(taken + static_cast<std::uint64_t>(count), std::memory_order_relaxed);
+    return count;
+}
+
+double Engine::recordedFor() const {
+    const State::Tape *t = state_->tape.load(std::memory_order_acquire);
+    if (t == nullptr || t->written.load(std::memory_order_acquire) == 0) return -1;
+    return static_cast<double>(State::clock() - t->began.load(std::memory_order_relaxed)) * 1e-9;
+}
 
 bool Engine::running() const { return state_->device && state_->device->status().running; }
 std::string Engine::device() const { return state_->deviceName; }

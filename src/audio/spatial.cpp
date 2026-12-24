@@ -91,7 +91,7 @@ float zoneWeight(const ReverbZone &zone, Vec3 position) {
 
 ReverbSettings blendZones(std::span<const ReverbZone> zones, Vec3 position, const ReverbSettings &outside) {
     float total = 0.0f;
-    ReverbSettings sum{0, 0, 0, 0, 0, 0};
+    ReverbSettings sum{0, 0, 0, 0, 0, 0, 0, 0};
     for (const auto &zone : zones) {
         const float w = zoneWeight(zone, position);
         if (w <= 0.0f) continue;
@@ -102,10 +102,12 @@ ReverbSettings blendZones(std::span<const ReverbZone> zones, Vec3 position, cons
         sum.preDelay += zone.settings.preDelay * w;
         sum.wet += zone.settings.wet * w;
         sum.diffusion += zone.settings.diffusion * w;
+        sum.drift += zone.settings.drift * w;
+        sum.lowCut += zone.settings.lowCut * w;
     }
     if (total <= 0.0f) return outside;
     const ReverbSettings mean{sum.size / total, sum.decay / total, sum.damping / total, sum.preDelay / total, sum.wet / total,
-                              sum.diffusion / total};
+                              sum.diffusion / total, sum.drift / total, sum.lowCut / total};
     return ReverbSettings::lerp(outside, mean, std::min(total, 1.0f));
 }
 

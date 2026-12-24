@@ -31,6 +31,7 @@ constexpr std::array<float, Reverb::kLines> kLeftSigns{1, -1, 1, -1, 1, -1, 1, -
 constexpr std::array<float, Reverb::kLines> kRightSigns{1, 1, -1, -1, 1, 1, -1, -1};
 constexpr double kMaxSize = 3.0;
 constexpr double kMaxPreDelay = 0.25;
+constexpr std::array<double, Reverb::kLines> kDriftHertz{0.31, 0.43, 0.53, 0.61, 0.71, 0.83, 0.97, 1.09};
 
 void hadamard(std::array<float, Reverb::kLines> &v) {
     for (int span = 1; span < Reverb::kLines; span *= 2) {
@@ -166,7 +167,7 @@ void Compressor::process(float *left, float *right, int count) {
 ReverbSettings ReverbSettings::lerp(const ReverbSettings &a, const ReverbSettings &b, float t) {
     auto mix = [t](float x, float y) { return x + (y - x) * t; };
     return {mix(a.size, b.size), mix(a.decay, b.decay), mix(a.damping, b.damping), mix(a.preDelay, b.preDelay),
-            mix(a.wet, b.wet), mix(a.diffusion, b.diffusion)};
+            mix(a.wet, b.wet), mix(a.diffusion, b.diffusion), mix(a.drift, b.drift), mix(a.lowCut, b.lowCut)};
 }
 
 Reverb::Reverb(double sampleRate) : rate_(sampleRate) {
@@ -190,6 +191,8 @@ void Reverb::configure(const ReverbSettings &settings) {
     settings_.preDelay = std::clamp(settings.preDelay, 0.0f, static_cast<float>(kMaxPreDelay));
     settings_.wet = std::max(settings.wet, 0.0f);
     settings_.diffusion = std::clamp(settings.diffusion, 0.0f, 0.85f);
+    settings_.drift = std::clamp(settings.drift, 0.0f, 0.004f);
+    settings_.lowCut = std::clamp(settings.lowCut, 0.0f, 2000.0f);
     for (std::size_t i = 0; i < kLines; ++i) {
         Line &line = lines_[i];
         line.target = kLineMilliseconds[i] * 0.001 * settings_.size * rate_;
@@ -209,17 +212,37 @@ void Reverb::reset() {
     }
     for (auto &d : diffusers_) std::fill(d.buffer.begin(), d.buffer.end(), 0.0f);
     std::fill(preDelay_.begin(), preDelay_.end(), 0.0f);
+    cutState_.fill(0.0f);
 }
 
 void Reverb::process(const float *inLeft, const float *inRight, float *outLeft, float *outRight, int count) {
     const float g = settings_.diffusion;
     const float wet = settings_.wet;
+    const float cut = settings_.lowCut > 0.0f ? static_cast<float>(1.0 - std::exp(-6.283185307179586 * settings_.lowCut / rate_)) : 0.0f;
     const std::size_t preSize = preDelay_.size();
     std::array<double, kLines> step{};
     for (std::size_t l = 0; l < kLines; ++l) step[l] = (lines_[l].target - lines_[l].length) / std::max(count, 1);
+    std::array<double, kLines> swing{}, swingStep{};
+    if (settings_.drift > 0.0f) {
+        constexpr double turn = 6.283185307179586;
+        for (std::size_t l = 0; l < kLines; ++l) {
+            const double before = std::sin(phase_[l] + static_cast<double>(l) * 0.7853981633974483);
+            phase_[l] = std::fmod(phase_[l] + turn * kDriftHertz[l] * count / rate_, turn);
+            const double after = std::sin(phase_[l] + static_cast<double>(l) * 0.7853981633974483);
+            swing[l] = before * settings_.drift * rate_;
+            swingStep[l] = (after - before) * settings_.drift * rate_ / std::max(count, 1);
+        }
+    }
     std::array<float, kLines> taps{};
     for (int i = 0; i < count; ++i) {
-        preDelay_[preCursor_] = 0.5f * (inLeft[i] + inRight[i]);
+        float in = 0.5f * (inLeft[i] + inRight[i]);
+        if (cut > 0.0f) {
+            for (float &state : cutState_) {
+                state += (in - state) * cut;
+                in -= state;
+            }
+        }
+        preDelay_[preCursor_] = in;
         float x = preDelay_[(preCursor_ + preSize - preLength_) % preSize];
         preCursor_ = (preCursor_ + 1) % preSize;
         for (auto &d : diffusers_) {
@@ -233,7 +256,8 @@ void Reverb::process(const float *inLeft, const float *inRight, float *outLeft, 
             Line &line = lines_[l];
             line.length += step[l];
             const std::size_t size = line.buffer.size();
-            const double back = std::clamp(line.length, 1.0, static_cast<double>(size - 2));
+            swing[l] += swingStep[l];
+            const double back = std::clamp(line.length + swing[l], 1.0, static_cast<double>(size - 2));
             const auto whole = static_cast<std::size_t>(back);
             const float frac = static_cast<float>(back - static_cast<double>(whole));
             const float a = line.buffer[(line.cursor + size - whole) % size];

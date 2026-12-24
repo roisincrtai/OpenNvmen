@@ -7,7 +7,7 @@ enum LightShading {
     #define LIGHTS_PARAM , const device float4 *lightData, const device uint2 *clusterData, const device uint *lightIndex, depth2d<float> localShadows, const device float4 *shadowData
     #define LIGHTS_PASS , lightData, clusterData, lightIndex, localShadows, shadowData
     #define SAMPLE_MAP(t, uv) t.sample(materialSampler, uv)
-    #define SAMPLE_GRAD(t, uv, dx, dy) t.sample(materialSampler, uv, gradient2d(dx, dy))
+    #define SAMPLE_GRAD(t, uv, dx, dy) t.sample(layerSampler, uv, gradient2d(dx, dy))
     #define DERIV_X(v) dfdx(v)
     #define DERIV_Y(v) dfdy(v)
     #define SAMPLE_CUBE(t, d, lod) t.sample(cubeSampler, d, level(lod))
@@ -18,6 +18,7 @@ enum LightShading {
     #define FETCH_LOCAL(c) localShadows.read(uint2(c))
     #define REVERSE_BITS(x) reverse_bits(x)
     constexpr sampler materialSampler(filter::linear, mip_filter::linear, address::repeat, max_anisotropy(16));
+    constexpr sampler layerSampler(filter::linear, mip_filter::linear, address::repeat, max_anisotropy(4));
     constexpr sampler cubeSampler(filter::linear, mip_filter::linear);
     """
 

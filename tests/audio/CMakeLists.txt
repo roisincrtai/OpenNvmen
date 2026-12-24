@@ -24,6 +24,10 @@ target_compile_options(numen_audio_budget_tests PRIVATE -Wall -Wextra -Wpedantic
 add_test(NAME numen.audio.budget COMMAND numen_audio_budget_tests)
 
 if(APPLE)
+    add_executable(numen_resonance_sound_tests resonance_tests.cpp)
+    target_link_libraries(numen_resonance_sound_tests PRIVATE resonance_core)
+    target_compile_options(numen_resonance_sound_tests PRIVATE -Wall -Wextra -Wpedantic -O2)
+    add_test(NAME numen.sample.resonance.sound COMMAND numen_resonance_sound_tests)
     add_executable(numen_soundscape_tests soundscape_tests.cpp)
     target_compile_options(numen_soundscape_tests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME numen.sample.soundscape COMMAND numen_soundscape_tests $<TARGET_FILE:numen_soundscape> $<TARGET_FILE:numen>)

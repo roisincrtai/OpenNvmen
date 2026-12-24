@@ -218,7 +218,7 @@ final class SceneLighting {
 extension Scene {
     func casters(_ matrix: numen.Mat4) -> [Mesh] {
         meshes.filter { item in
-            guard item.indexCount > 0, item.visible, !item.water, item.castsShadow, !item.blended else { return false }
+            guard item.indexCount > 0, item.visible, !item.water, item.castsShadow, !item.blended, !item.onlyReflected else { return false }
             return item.material.followsCamera || numen.render.overlaps(item.cullBounds, item.transform, matrix)
         }
     }

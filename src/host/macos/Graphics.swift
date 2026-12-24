@@ -15,11 +15,17 @@ protocol Graphics: AnyObject {
     var adaptiveScale: Bool { get set }
     var renderScale: Double { get }
     var ready: (() -> Void)? { get set }
+    var recorder: Recorder? { get set }
     func draw(_ stage: Stage) -> Bool
     func read(_ stage: Stage) -> Pixels?
 }
 
 extension Graphics {
+    var recorder: Recorder? {
+        get { nil }
+        set {}
+    }
+
     var gpuPasses: [(name: String, milliseconds: Double)] { [] }
 
     var pixelSize: (width: Int, height: Int) {

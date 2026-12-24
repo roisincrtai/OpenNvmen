@@ -610,7 +610,8 @@ enum Shading {
         return clamp((0.8 - j) * 3.2, 0.0, 1.0);
     }
 
-    float2 rainRings(FRAME_ARGS float2 p) {
+    float2 rainRings(FRAME_ARGS float2 at) {
+        float2 p = at * F.motion[0].w;
         float cell = 1.5;
         float2 g = floor(p / cell);
         float period = 1.0 / max(F.rain.x, 0.01);
@@ -630,7 +631,8 @@ enum Shading {
                 slope += (d / max(r, 0.001)) * (sin(x * 34.0) * envelope);
             }
         }
-        return slope * F.rain.y;
+        float inside = F.motion[1].w > 0.0 ? 1.0 - smoothstep(F.motion[1].w - 0.5, F.motion[1].w + 0.5, length(at - float2(F.motion[2].w, F.motion[3].w))) : 1.0;
+        return slope * (F.rain.y * inside);
     }
 
     float2 bodyRipples(FRAME_ARGS float2 p) {
@@ -721,7 +723,7 @@ enum Shading {
             float distant = (1.0 - clamp(1.0 - dist / 400.0, 0.0, 1.0)) * F.waterSurface.y * gust * 0.02;
             variance += distant * distant;
         }
-        float closeBy = clamp(1.0 - dist / 90.0, 0.0, 1.0);
+        float closeBy = clamp(1.0 - dist * F.motion[0].w / 90.0, 0.0, 1.0);
         if (F.rain.x > 0.0 && closeBy > 0.0) {
             slope += rainRings(F_PASS base) * closeBy;
         }

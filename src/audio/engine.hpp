@@ -18,11 +18,15 @@ class Engine {
 public:
     Engine();
 
+    void reserve(int voices, int delayLines, float maxDelay);
     bool start(const std::string &device, int sampleRate, int bufferFrames);
     void stop();
     bool running() const;
     void setSilent(bool silent);
     bool silent() const;
+    void record(double seconds);
+    int recorded(float *samples, int frames);
+    double recordedFor() const;
     std::string device() const;
     std::string error() const;
     int sampleRate() const;

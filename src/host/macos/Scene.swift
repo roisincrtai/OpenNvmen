@@ -18,6 +18,7 @@ public final class Mesh {
     public var transform = Transform()
     public var visible = true
     public var castsShadow = true
+    public var onlyReflected = false
     public var textures = SurfaceTextures()
     private(set) var vertexCount: Int
     private(set) var indexCount: Int
@@ -103,7 +104,7 @@ public final class Scene {
             matrix = matrix * numen.render.mirror(water.level)
         }
         let found = meshes.filter { item in
-            guard item.indexCount > 0, item.visible, item.water == (pass == .water) else { return false }
+            guard item.indexCount > 0, item.visible, item.water == (pass == .water), !item.onlyReflected || pass == .reflection else { return false }
             switch pass {
             case .shadow: if !item.castsShadow || item.blended { return false }
             case .looks: if !item.looked || item.blended { return false }

@@ -230,7 +230,7 @@ private:
         std::int64_t drain = -1;
         Ears ears;
         int taps = 0;
-        std::array<float, kReflections> tapDelay{}, tapLeft{}, tapRight{};
+        std::array<float, kReflections> tapDelay{}, tapLag{}, tapLeft{}, tapRight{};
         float levelLeft = 0, levelRight = 0;
         Time startedAt = -1, arrivedAt = -1;
         Placement placement;

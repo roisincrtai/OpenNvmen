@@ -39,6 +39,9 @@ struct WaterLook {
     float flow = 0.35f;
     float rain = 0;
     float rainStrength = 0.6f;
+    float rainScale = 1;
+    float rainRadius = 0;
+    Vec2 rainCentre;
     float gusts = 0;
     float gustScale = 0.012f;
     Vec2 wind{3, 1};

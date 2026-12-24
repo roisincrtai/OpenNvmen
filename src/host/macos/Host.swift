@@ -16,8 +16,9 @@ public struct Options {
     public var adaptiveScale = false
     public var width = 960
     public var height = 540
+    public var record: String?
 
-    static let usage = "usage: PROGRAM [--session NAME] [--graphics metal|opengl] [--size WIDTHxHEIGHT] [--resolution points|retina] [--render-scale full|adaptive]\n"
+    static let usage = "usage: PROGRAM [--session NAME] [--graphics metal|opengl] [--size WIDTHxHEIGHT] [--resolution points|retina] [--render-scale full|adaptive] [--record off|PATH]\n"
 
     public static func parse(_ arguments: [String]) -> Options? {
         var options = Options()
@@ -37,6 +38,8 @@ public struct Options {
             case "--render-scale":
                 guard value == "full" || value == "adaptive" else { return nil }
                 options.adaptiveScale = value == "adaptive"
+            case "--record":
+                options.record = value
             case "--size":
                 let parts = value.split(separator: "x").compactMap { Int($0) }
                 guard parts.count == 2, (64...16384).contains(parts[0]), (64...16384).contains(parts[1]) else { return nil }
@@ -113,6 +116,11 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var link: CADisplayLink?
     private var label: NSTextField?
     private var overlay = true
+    private var recorder: Recorder?
+    private var saving: [DispatchSemaphore] = []
+    public var sound: SoundTap?
+    public private(set) var recorded: URL?
+    public var onRecorded: ((URL, Bool) -> Void)?
     private var lastLabel = Date.distantPast
 
     public init(title: String, stage: Stage, arguments: [String] = Array(CommandLine.arguments.dropFirst())) {
@@ -291,6 +299,8 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        stopRecording()
+        for wait in saving { _ = wait.wait(timeout: .now() + 20) }
         timer?.invalidate()
         link?.invalidate()
         input.stop()
@@ -433,6 +443,8 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case "features":
             guard let scene else { return failure("this program shows no scene") }
             return featureCommand(arguments, scene)
+        case "record":
+            return recordCommand(arguments)
         case "quit":
             ending = true
             return success()
@@ -633,6 +645,67 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let pixels = graphics?.read(stage) else { return failure("the picture could not be read") }
         guard writePNG(pixels, to: path) else { return failure("cannot write \(path)") }
         return success([("path", json(path)), ("pixels", "[\(pixels.width),\(pixels.height)]")])
+    }
+
+    public var recording: Bool { recorder != nil }
+
+    public static func recordingPath(_ title: String, in folder: FileManager.SearchPathDirectory = .downloadsDirectory) -> URL? {
+        guard let place = FileManager.default.urls(for: folder, in: .userDomainMask).first else { return nil }
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        return place.appendingPathComponent("\(title) \(stamp.string(from: Date())).mp4")
+    }
+
+    @discardableResult
+    public func startRecording(_ url: URL) -> String? {
+        guard recorder == nil else { return "already recording" }
+        guard let graphics, graphics.kind == .metal else { return "recording needs Metal graphics" }
+        guard !FileManager.default.fileExists(atPath: url.path) else { return "\(url.path) is already there" }
+        let size = graphics.pixelSize
+        do {
+            let made = try Recorder(url: url, width: size.width, height: size.height, rate: 60, sound: sound)
+            recorder = made
+            graphics.recorder = made
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    public func stopRecording() {
+        guard let done = recorder else { return }
+        recorder = nil
+        graphics?.recorder = nil
+        let wait = DispatchSemaphore(value: 0)
+        saving.append(wait)
+        done.finish { ok in
+            wait.signal()
+            DispatchQueue.main.async {
+                self.recorded = done.url
+                self.onRecorded?(done.url, ok)
+            }
+        }
+    }
+
+    private func recordCommand(_ arguments: [String]) -> String {
+        switch arguments.first {
+        case nil:
+            break
+        case "start":
+            guard arguments.count <= 2, let url = arguments.count == 2 ? URL(fileURLWithPath: (arguments[1] as NSString).expandingTildeInPath) : Self.recordingPath(title) else {
+                return failure("usage: record [start [PATH] | stop]")
+            }
+            if let problem = startRecording(url) { return failure(problem) }
+        case "stop":
+            stopRecording()
+        default:
+            return failure("usage: record [start [PATH] | stop]")
+        }
+        let counts = recorder?.counts ?? (written: 0, dropped: 0)
+        return success([("recording", recording ? "true" : "false"), ("path", json(recorder?.url.path ?? recorded?.path ?? "")),
+                        ("seconds", String(format: "%.2f", recorder?.seconds ?? 0)), ("frames", String(counts.written)), ("dropped", String(counts.dropped)),
+                        ("pixels", "[\(recorder?.width ?? 0),\(recorder?.height ?? 0)]")])
     }
 
     private func resize(_ arguments: [String]) -> String {

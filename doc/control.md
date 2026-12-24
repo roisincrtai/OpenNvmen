@@ -146,3 +146,7 @@ numen sessions
 ```
 
 It prints the answer. Its exit status is 0 when the answer is ok, 1 when the answer is an error, 2 when no program runs as the session, and 3 when the program gave no answer. `numen sessions` lists the sessions that answer.
+
+## Recording
+
+`numen record start [PATH]` films the window to an MP4 (HEVC picture at the window's own pixels, AAC sound), `numen record stop` finishes the file, and `numen record` reports its path, length and dropped frames. A program started with `--record PATH` films from the start, and `--record off` keeps a program that records by itself from doing so. Film is written in fragments of five seconds, so a program that ends early leaves a playable file.

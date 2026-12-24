@@ -802,12 +802,20 @@ void Mixer::renderSpatial(Voice &v, int count) {
         for (int k = 0; k < n; ++k) {
             const Reflection &r = found[static_cast<std::size_t>(k)];
             const float d = r.delay * rate - static_cast<float>(v.base);
-            if (d < 2.0f || d > longest) continue;
-            const PanGains pan = equalPower(panOf(listener_, r.image));
+            if (d < 2.0f || d > longest - 64.0f) continue;
             const auto t = static_cast<std::size_t>(v.taps++);
             v.tapDelay[t] = d;
-            v.tapLeft[t] = gain * r.gain * pan.left;
-            v.tapRight[t] = gain * r.gain * pan.right;
+            v.tapLag[t] = 0.0f;
+            if (binauralMode) {
+                const BinauralCues cues = binaural(settings_.head, directionOf(listener_, r.image), 0.0f);
+                v.tapLag[t] = (cues.right.delay - cues.left.delay) * rate;
+                v.tapLeft[t] = gain * r.gain * kCentre * std::sqrt(0.5f * cues.left.shadow);
+                v.tapRight[t] = gain * r.gain * kCentre * std::sqrt(0.5f * cues.right.shadow);
+            } else {
+                const PanGains pan = equalPower(panOf(listener_, r.image));
+                v.tapLeft[t] = gain * r.gain * pan.left;
+                v.tapRight[t] = gain * r.gain * pan.right;
+            }
         }
     }
     if (v.generator) {
@@ -835,7 +843,11 @@ void Mixer::renderSpatial(Voice &v, int count) {
         const double whole = std::floor(position);
         const auto i = static_cast<std::int64_t>(whole);
         const float f = static_cast<float>(position - whole);
-        auto at = [&](std::int64_t k) { return buffer[static_cast<std::size_t>(((k % size) + size) % size)]; };
+        auto at = [&](std::int64_t k) {
+            if (k < 0) k += size;
+            if (k >= size) k -= size;
+            return buffer[static_cast<std::size_t>(k)];
+        };
         return cubic(at(i - 1), at(i), at(i + 1), at(i + 2), f);
     };
     const std::size_t b = static_cast<std::size_t>(v.bus) * 2;
@@ -883,9 +895,15 @@ void Mixer::renderSpatial(Voice &v, int count) {
                 x = tap(v.lineDelay);
                 for (int k = 0; k < v.taps; ++k) {
                     const auto t = static_cast<std::size_t>(k);
-                    const float r = tap(v.tapDelay[t]);
-                    extraLeft += r * v.tapLeft[t];
-                    extraRight += r * v.tapRight[t];
+                    const float lag = v.tapLag[t];
+                    if (lag == 0.0f) {
+                        const float r = tap(v.tapDelay[t]);
+                        extraLeft += r * v.tapLeft[t];
+                        extraRight += r * v.tapRight[t];
+                    } else {
+                        extraLeft += tap(v.tapDelay[t] + std::max(-lag, 0.0f)) * v.tapLeft[t];
+                        extraRight += tap(v.tapDelay[t] + std::max(lag, 0.0f)) * v.tapRight[t];
+                    }
                 }
                 v.lineCursor = (v.lineCursor + 1) % static_cast<std::size_t>(lineFrames_);
                 v.lineDelay += delayStep;

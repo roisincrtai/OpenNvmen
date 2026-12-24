@@ -1,0 +1,6 @@
+module ResonanceCore {
+    header "show.hpp"
+    header "hall.hpp"
+    requires cplusplus
+    export *
+}

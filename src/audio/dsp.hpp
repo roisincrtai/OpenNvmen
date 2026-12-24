@@ -81,6 +81,8 @@ struct ReverbSettings {
     float preDelay = 0.02f;
     float wet = 0.3f;
     float diffusion = 0.6f;
+    float drift = 0.0f;
+    float lowCut = 0.0f;
 
     static ReverbSettings lerp(const ReverbSettings &a, const ReverbSettings &b, float t);
 };
@@ -120,6 +122,8 @@ private:
     std::vector<float> preDelay_;
     std::size_t preCursor_ = 0;
     std::size_t preLength_ = 0;
+    std::array<double, kLines> phase_{};
+    std::array<float, 2> cutState_{};
     bool configured_ = false;
 };
 

@@ -200,6 +200,12 @@ host.handle("audio") { arguments in
 }
 ```
 
+### Tape
+
+`Engine::record(seconds)` keeps the last seconds of the finished mix in a ring that the device's callback fills, after the limiter and before silent mode mutes the output. `Engine::recorded(samples, frames)` reads the stereo frames written since the last read, and `Engine::recordedFor()` says how long the tape has run. The host's recorder reads it, so a recorded film carries the same samples that were heard.
+
+`Engine::reserve(voices, delayLines, maxDelay)`, called before the engine starts, sets how many voices and delay lines the mixer allocates, and how far away in time a delayed source may be.
+
 ### Silent mode
 
 `Engine::setSilent(true)`, or the environment variable `NUMEN_AUDIO_SILENT=1` when the engine starts, keeps the device running and the mixer, its meters and its clock going, but sends zeros to the device from its first buffer, whatever volumes are set later. `audio status` then reports `"silent":true,"output":0`. Every test runs silent: CTest sets the variable for the audio tests, and the soundscape test starts the example with it and checks it. A person running the example hears it.
@@ -214,6 +220,10 @@ build/unsigned/numen --session sound audio status
 build/unsigned/numen --session sound audio play chime voice
 build/unsigned/numen --session sound scene
 ```
+
+## The resonance example
+
+`samples/resonance` plays a written score of 234 bars, about 12,000 cues, through the spatial engine. `plan.hpp` holds the timeline in bars, `piece.cpp` the score, `instruments.cpp` the synthesized instruments, and `show.cpp` schedules each cue early enough for its sound to travel and still land on the beat. `numen.sample.resonance.sound` renders the whole piece without a device and checks its peak and loudness, that each movement builds to a climax, ends on its home note and rings down before the next, that nothing is cut off, that the sound carries across each change of scene, and that turning the head moves a drum to the other ear.
 
 ## The storm example
 

@@ -35,6 +35,9 @@ final class MetalGraphics: Graphics {
     private var scale = RenderScale()
     var renderScale: Double { scale.value }
     var ready: (() -> Void)?
+    var recorder: Recorder? {
+        didSet { surface.framebufferOnly = recorder == nil }
+    }
     private var sprites: MetalCanvas?
     private let sceneryReady = DispatchSemaphore(value: 0)
     private var madeScenery: MetalScenery?
@@ -218,6 +221,7 @@ final class MetalGraphics: Graphics {
             scenery?.scale = scale.value
         }
         _ = encode(stage, into: drawable.texture, on: commands)
+        if let recorder, !drawable.texture.isFramebufferOnly { recorder.take(drawable.texture, on: commands) }
         let inFlight = self.inFlight
         commands.addCompletedHandler { [weak self] buffer in
             inFlight.signal()

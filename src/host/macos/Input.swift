@@ -11,7 +11,8 @@ public final class Input {
 
     static let names: [UInt16: String] = [
         123: "left", 124: "right", 125: "down", 126: "up", 49: "space", 36: "return", 53: "escape",
-        0: "a", 1: "s", 2: "d", 13: "w", 6: "z", 7: "x", 8: "c", 15: "r", 35: "p", 18: "1", 19: "2",
+        0: "a", 1: "s", 2: "d", 13: "w", 6: "z", 7: "x", 8: "c", 15: "r", 35: "p", 11: "b", 18: "1", 19: "2",
+        20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8",
     ]
 
     public static let keyNames: [String] = (Array(Set(names.values)) + ["shift"]).sorted()
