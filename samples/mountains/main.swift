@@ -69,7 +69,7 @@ ground.palette.rockBlend = 0.07
 ground.palette.detail = 1
 ground.palette.detailScale = 0.05
 for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 10) {
-    scene.add(tile, material: ground)
+    scene.add(tile, material: ground).dressTerrain(rock: .computed(.Rock, seed: 7), ground: .computed(.Grass, seed: 8), shore: .computed(.Earth, seed: 9), snow: .computed(.Snow, seed: 10))
 }
 var far = ground
 far.detail = 0

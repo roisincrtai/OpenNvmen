@@ -92,7 +92,7 @@ ground.palette.waterLevel = 0
 ground.palette.detail = 1
 ground.palette.detailScale = 0.05
 for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 12) {
-    scene.add(tile, material: ground)
+    scene.add(tile, material: ground).dressTerrain(rock: .computed(.Asphalt, seed: 11), ground: .computed(.Earth, seed: 12), shore: .computed(.Sand, seed: 13), snow: .computed(.Snow))
 }
 
 var sea = numen.procedural.Sea()

@@ -87,7 +87,7 @@ ground.palette.waterLevel = 0
 ground.palette.detail = 1
 ground.palette.detailScale = 0.08
 for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 8) {
-    scene.add(tile, material: ground)
+    scene.add(tile, material: ground).dressTerrain(rock: .computed(.Rock, seed: 4), ground: .computed(.Grass, seed: 5), shore: .computed(.Sand, seed: 6), snow: .computed(.Snow))
 }
 var far = ground
 far.detail = 0
@@ -99,9 +99,10 @@ var sea = numen.procedural.Sea()
 sea.seed = 5
 sea.windAngle = 0.4
 sea.windSpeed = 3.2
-sea.count = 16
+sea.count = 32
+sea.fetch = 1500
 sea.shortest = 0.08
-sea.spread = 1.3
+sea.spread = 1.4
 sea.choppiness = 0.5
 scene.water.waves = numen.procedural.windWaves(sea)
 scene.water.displacedWaves = 0
