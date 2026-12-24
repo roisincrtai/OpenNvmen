@@ -44,10 +44,13 @@ struct Sea {
     float spread = 0.9f;
     float choppiness = 0.85f;
     float roughness = 1;
+    float fetch = 0;
 };
 
 float peakWavelength(float windSpeed);
 float significantHeight(float windSpeed);
+float peakWavelength(float windSpeed, float fetch);
+float significantHeight(float windSpeed, float fetch);
 std::vector<Wave> windWaves(const Sea &sea);
 
 }

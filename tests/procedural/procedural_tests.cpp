@@ -182,6 +182,11 @@ void waves() {
     float hs = 4 * std::sqrt(height * 0.5f);
     check(hs > significantHeight(10) * 0.5f && hs < significantHeight(10) * 2, "the sea's wave height fits its wind: " + std::to_string(hs));
     check(near(peakWavelength(10), 2 * kPi * 100 / (0.877f * 0.877f * kGravity), 0.1f), "the peak wavelength of a full sea grows with the wind squared");
+    check(peakWavelength(3.2f, 2000) < peakWavelength(3.2f) * 0.5f && peakWavelength(3.2f, 2000) > 1 && significantHeight(3.2f, 2000) < significantHeight(3.2f),
+          "a lake's short fetch gives shorter and lower waves than the open sea");
+    int left = 0, right = 0;
+    for (std::size_t i = 0; i < 4; ++i) (set[i].direction.y * std::cos(sea.windAngle) - set[i].direction.x * std::sin(sea.windAngle) > 0 ? left : right)++;
+    check(left == 2 && right == 2, "the longest waves come from both sides of the wind");
 
     float worst = 0, lowest = 10;
     for (int i = 0; i < 300; ++i) {

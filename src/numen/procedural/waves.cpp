@@ -58,13 +58,27 @@ float peakWavelength(float windSpeed) {
 
 float significantHeight(float windSpeed) { return 0.21f * windSpeed * windSpeed / kGravity; }
 
+float peakWavelength(float windSpeed, float fetch) {
+    float full = peakWavelength(windSpeed);
+    if (fetch <= 0) return full;
+    float u = std::max(windSpeed, 0.1f);
+    float omega = 22 * std::cbrt(kGravity * kGravity / (u * fetch));
+    return std::min(full, 2 * kPi * kGravity / (omega * omega));
+}
+
+float significantHeight(float windSpeed, float fetch) {
+    float full = significantHeight(windSpeed);
+    if (fetch <= 0) return full;
+    return std::min(full, 0.0016f * std::max(windSpeed, 0.0f) * std::sqrt(fetch / kGravity));
+}
+
 std::vector<Wave> windWaves(const Sea &sea) {
     std::vector<Wave> waves;
     int count = std::max(sea.count, 1);
-    float peak = peakWavelength(sea.windSpeed);
+    float peak = peakWavelength(sea.windSpeed, sea.fetch);
     float longest = sea.longest > 0 ? sea.longest : peak * 1.6f;
     float shortest = std::min(sea.shortest, longest);
-    float crest = significantHeight(sea.windSpeed) * 0.35f;
+    float crest = significantHeight(sea.windSpeed, sea.fetch) * 0.35f;
     float tail = 0.045f * sea.roughness;
     for (int i = 0; i < count; ++i) {
         float t = count > 1 ? static_cast<float>(i) / static_cast<float>(count - 1) : 0;
@@ -76,8 +90,8 @@ std::vector<Wave> windWaves(const Sea &sea) {
         float amplitude = crest * shape;
         if (wavelength < peak) amplitude = std::max(amplitude, tail / k);
         amplitude = std::min(amplitude, 0.12f / k);
-        float side = unit(hash(sea.seed * 131u + static_cast<std::uint32_t>(i) * 7u + 1u)) * 2 - 1;
-        float angle = sea.windAngle + side * sea.spread * (0.3f + 0.7f * t);
+        float side = (i % 2 == 0 ? 1.0f : -1.0f) * (0.3f + 0.7f * unit(hash(sea.seed * 131u + static_cast<std::uint32_t>(i) * 7u + 1u)));
+        float angle = sea.windAngle + side * sea.spread * (0.5f + 0.5f * t);
         Wave w;
         w.direction = {std::cos(angle), std::sin(angle)};
         w.wavelength = wavelength;
