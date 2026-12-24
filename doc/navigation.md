@@ -127,3 +127,27 @@ crowd.setSteering(id, wander(crowd.steeringAgent(id), seed, time, 0.5f, 0.3f) * 
 crowd.update(dt);
 Vec3 at = crowd.agent(id)->position;
 ```
+
+## Grids and graphs
+
+`grid.hpp` (Swift module `NumenGrid`) is for worlds made of tiles, such as strategy maps, dungeons and puzzle boards, and for waypoint graphs.
+
+A `Grid` holds a cost per cell: a positive cost is the price of stepping onto it, and zero or infinity blocks it (`setBlocked`, `setCost`, `fill`). `diagonal` chooses the moves: `Never` (four ways), `NoCornerCutting` (eight ways, a diagonal only when both cells beside it are open, the default) or `Always`. A straight step costs the cost of the cell entered, a diagonal step √2 times that.
+
+- **`findPath(grid, start, goal)`** is A* with the octile distance (the Manhattan distance without diagonals) times the cheapest cell cost as its heuristic, so the path it finds is always a cheapest one. `GridPath` gives the cells from start to goal, the cost and how many cells were expanded.
+- **`jumpPointSearch(grid, start, goal)`** finds a path of the same cost on grids whose open cells all cost the same, far faster on open maps: instead of adding every neighbour, it runs in straight and diagonal lines and stops only at jump points, the cells where a wall ends and a new shortest way could turn; only those reach the open list. The jumps are filled back in, so the cells are a chain of single steps as from A*. On weighted grids, or with other diagonal rules, it is A*.
+- **`lineOfSight(grid, a, b)`** checks every cell the straight line between two cell centres passes through, both cells at a corner the line passes exactly through, unless corners may be cut.
+- **`smoothPath(grid, path)`** keeps only the cells where the path must turn: from each kept cell it jumps to the farthest later cell in sight.
+- **`FlowField::build(grid, goals)`** runs Dijkstra backwards from one or more goals over the whole grid, so every cell knows its cost to the nearest goal (`distance`) and its next step (`next`, `direction`). Any number of units can then find their way with a lookup; `sample(position)` blends the four nearest directions for units moving smoothly in cell units. Rebuild it when the goal or the walls change.
+- **`Graph`** is a waypoint graph: nodes with positions, edges one way or both ways with their own costs (by default the distance), nodes that can be switched off (a bridge that has fallen). `findPath` is A* with the straight distance as heuristic, scaled by `heuristicScale` (keep it at or below the cheapest cost per metre for a cheapest path), and `distances` is Dijkstra from one node to all.
+
+```cpp
+Grid map(64, 64);
+map.fill(10, 0, 10, 50, INFINITY);
+map.fill(20, 20, 40, 30, 4);
+GridPath route = findPath(map, {2, 2}, {60, 60});
+auto turns = smoothPath(map, route.cells);
+FlowField toBase;
+toBase.build(map, {{60, 60}});
+Vec2 heading = toBase.sample(unitPosition);
+```

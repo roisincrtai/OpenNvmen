@@ -11,3 +11,9 @@ module NumenNavMesh {
     requires cplusplus
     export *
 }
+
+module NumenGrid {
+    header "grid.hpp"
+    requires cplusplus
+    export *
+}
