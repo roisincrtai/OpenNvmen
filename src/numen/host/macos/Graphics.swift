@@ -14,6 +14,7 @@ protocol Graphics: AnyObject {
     var frameBudget: Double { get set }
     var adaptiveScale: Bool { get set }
     var renderScale: Double { get }
+    var ready: (() -> Void)? { get set }
     func draw(_ stage: Stage) -> Bool
     func read(_ stage: Stage) -> Pixels?
 }

@@ -15,6 +15,7 @@ final class OpenGLGraphics: Graphics {
     var adaptiveScale = false
     private var scale = RenderScale()
     var renderScale: Double { scale.value }
+    var ready: (() -> Void)?
     private var sprites: OpenGLCanvas?
     private var queries: [GLuint] = [0, 0]
     private var queryUsed = [false, false]

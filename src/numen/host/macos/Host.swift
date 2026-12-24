@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import IOKit.pwr_mgt
 import NumenControl
 import NumenRender
 
@@ -93,6 +94,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var timer: Timer?
     private var frames = 0
     private var skipped = 0
+    private var missed = false
     private let started = Date()
     private var ending = false
     private var lastClock: Date?
@@ -190,7 +192,9 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         Self.takeLock()
         let application = NSApplication.shared
         application.setActivationPolicy(.regular)
-        awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated], reason: "drawing a window")
+        var woken: IOPMAssertionID = 0
+        if IOPMAssertionDeclareUserActivity("showing a window" as CFString, kIOPMUserActiveLocal, &woken) == kIOReturnSuccess { IOPMAssertionRelease(woken) }
+        awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "drawing a window")
         application.delegate = self
         application.run()
         exit(0)
@@ -231,6 +235,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate()
+        graphics.ready = { [weak self] in self?.retry() }
         self.graphics = graphics
         self.window = window
         input.start()
@@ -355,10 +360,17 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 frames += 1
             } else {
                 skipped += 1
+                missed = true
             }
             showRate(now)
         }
         serve()
+    }
+
+    private func retry() {
+        guard missed, drawing, !ending else { return }
+        missed = false
+        tick()
     }
 
     private func serve() {

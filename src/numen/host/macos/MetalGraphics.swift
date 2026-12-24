@@ -34,6 +34,7 @@ final class MetalGraphics: Graphics {
     var adaptiveScale = false
     private var scale = RenderScale()
     var renderScale: Double { scale.value }
+    var ready: (() -> Void)?
     private var sprites: MetalCanvas?
     private let sceneryReady = DispatchSemaphore(value: 0)
     private var madeScenery: MetalScenery?
@@ -207,8 +208,11 @@ final class MetalGraphics: Graphics {
             ahead.signal()
             return false
         }
-        let ahead = self.ahead
-        drawable.addPresentedHandler { _ in ahead.signal() }
+        let ahead = self.ahead, ready = self.ready
+        drawable.addPresentedHandler { _ in
+            ahead.signal()
+            if let ready { DispatchQueue.main.async(execute: ready) }
+        }
         if case .scene = stage {
             scale.adapt(gpu: gpuMilliseconds, budget: frameBudget, enabled: adaptiveScale)
             scenery?.scale = scale.value
@@ -217,6 +221,7 @@ final class MetalGraphics: Graphics {
         let inFlight = self.inFlight
         commands.addCompletedHandler { [weak self] buffer in
             inFlight.signal()
+            if let ready { DispatchQueue.main.async(execute: ready) }
             let milliseconds = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
             guard let self, milliseconds > 0 else { return }
             self.timing.lock()

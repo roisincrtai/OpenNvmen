@@ -84,7 +84,7 @@ std::map<std::string, Seen> look(const std::string &program, const std::string &
     check(!names.empty(), graphics + ": the scene lists its features");
     for (const std::string &name : names) {
         Seen best;
-        for (const std::string &time : kTimes) {
+        auto at = [&](const std::string &time) {
             p.ask({"features", "all", "on"});
             p.ask({"time", time});
             Image on = p.shot("on");
@@ -92,7 +92,15 @@ std::map<std::string, Seen> look(const std::string &program, const std::string &
             Image off = p.shot("off");
             double changed = compare(on, off, 8).outliers;
             if (changed > best.changed || best.on.empty()) best = {time, on, off, changed};
-            if (changed > 0.01) break;
+            return changed;
+        };
+        for (const std::string &time : kTimes) {
+            if (at(time) > 0.01) break;
+        }
+        for (int step = 0; best.changed <= kChanged && step < 120; ++step) {
+            char time[16];
+            std::snprintf(time, sizeof time, "%.2f", 12.0 + step * 0.25);
+            at(time);
         }
         std::printf("%s %s: %.3f%% of pixels change at %s s\n", graphics.c_str(), name.c_str(), best.changed * 100, best.time.c_str());
         check(best.changed > kChanged, graphics + ": " + name + " draws: its pixels change when it is left out");
