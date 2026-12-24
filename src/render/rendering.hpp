@@ -8,7 +8,7 @@
 
 namespace numen::render {
 
-inline constexpr int kBaseFrameFloats = 140 + 32 * 8;
+inline constexpr int kBaseFrameFloats = 188 + 32 * 8;
 inline constexpr int kRenderingFloats = 168;
 inline constexpr int kMaxCascades = 4;
 

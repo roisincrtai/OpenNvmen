@@ -29,6 +29,7 @@ public final class Rain: Feature {
     public var near: Float = 0.7
     public var exposure: Float = 1.0 / 32
     public var brightness: Float = 1
+    public var splash: Float = 1
     public var ambient = SIMD3<Float>(0, 0, 0)
     public var lights: [RainLight] = []
     public var seed: UInt32 = 1
@@ -55,7 +56,7 @@ public final class Rain: Feature {
         put(1, floor, exposure, hollow, Float(seed % 4096))
         put(2, wind.x, wind.y, rim, near)
         put(3, ambient.x, ambient.y, ambient.z, brightness)
-        put(4, Float(stepped.count), Float(lit.count), 0, 0)
+        put(4, Float(stepped.count), Float(lit.count), splash, 0)
         for (k, step) in stepped.enumerated() { put(5 + k, step.radius, step.height, 0, 0) }
         for (k, light) in lit.enumerated() {
             put(16 + k * 2, light.position.x, light.position.y, light.position.z, 0)
@@ -154,16 +155,16 @@ public final class Rain: Feature {
             float age = (ground - y) / speed;
             float landed = (ENC(0).y - ground) / speed;
             float away = 2.0 * FX_PI * fxDropRandom(seed + 5u + uint(quad));
-            float lift = (0.7 + 1.5 * fxDropRandom(seed + 9u + uint(quad))) * (0.55 + 0.17 * size);
+            float lift = sqrt(ENC(4).z) * (0.7 + 1.5 * fxDropRandom(seed + 9u + uint(quad))) * (0.55 + 0.17 * size);
             float outward = 0.25 + 0.75 * fxDropRandom(seed + 13u + uint(quad));
             velocity = float3(outward * cos(away), lift - 9.81 * age, outward * sin(away));
             float height = lift * age - 4.905 * age * age;
-            if (height < 0.0 || age > 0.3) {
+            if (height < 0.0 || age > 0.3 * ENC(4).z) {
                 return o;
             }
             head = float3(place.x + ENC(2).x * landed + velocity.x * age, ground + height, place.z + ENC(2).y * landed + velocity.z * age);
-            size *= 0.32;
-            strength = 1.4;
+            size *= 0.32 * ENC(4).z;
+            strength = 1.4 * sqrt(ENC(4).z);
         }
         float3 toEye = F.eye.xyz - head;
         float dist = length(toEye);

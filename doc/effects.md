@@ -51,7 +51,11 @@ A step (`step(state, function:, bytes:, reads:, items:)`) sees the frame constan
 
 ## Flames and rain
 
-`Flames` draws fires as camera-facing columns whose shape comes from rising noise: each `Flame` has a place, height, width, strength, seed and lean. `Rain` draws streaks of falling drops in a cylinder round `centre`, between `floor` and `top`; `strength` is the share of drops that fall, `hollow` an inner radius kept dry (rain seen from under a roof), and `ambient` the light they carry, which a lightning flash can raise.
+`Flames` draws fires as camera-facing columns whose shape comes from rising noise: each `Flame` has a place, height, width, strength, seed and lean. `Rain` draws streaks of falling drops in a cylinder round `centre`, between `floor` and `top`; `strength` is the share of drops that fall, `hollow` an inner radius kept dry (rain seen from under a roof), `splash` the size of the droplets thrown up where a drop lands, and `ambient` the light they carry, which a lightning flash can raise.
+
+On the water itself, `scene.water.rain` covers the surface in small rings, `rainHeavy` adds the wide rings of heavy drops, and `setImpact(index, place, age, strength)` sends out the waves of a single strike, up to sixteen at a time.
+
+In `Lettering`, `Style.flame` sets words on fire: tongues of that height (in screen heights) rise from the letters and flicker.
 
 `Lightning` follows a repeatable schedule; set `forced` to a bolt's index and brightness to strike on a cue instead.
 

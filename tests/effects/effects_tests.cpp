@@ -3,6 +3,7 @@
 #include "collision.hpp"
 #include "flow.hpp"
 #include "galaxy.hpp"
+#include "inscription.hpp"
 #include "lightning.hpp"
 #include "meadow.hpp"
 #include "particles.hpp"
@@ -440,6 +441,32 @@ void plants() {
     check(whitest < 0.15f && snowy > 0.5f, "snow whitens the branches");
 }
 
+void inscriptions() {
+    check(romanised("Open Numen \xC2\xA9") == "OPEN NVMEN @", "a Roman spells with V for U, in capitals");
+    check(romanised("juwel") == "IVVVEL", "J becomes I and W becomes VV");
+    InscriptionRecipe recipe;
+    recipe.height = 100;
+    int drawn = 0;
+    bool inside = true, lit = true;
+    for (char c = 'A'; c <= 'Z'; ++c) {
+        const std::string text(1, c);
+        const std::vector<Facet> facets = inscribe(text, recipe);
+        const float width = inscribedWidth(text, recipe);
+        drawn += !facets.empty();
+        for (const Facet &f : facets) {
+            lit &= f.light > 0 && f.light <= 1.001f;
+            for (Vec2 p : f.outline) inside &= p.x > -12 && p.x < width + (c == 'Q' ? 40 : 12) && p.y > (c == 'Q' ? -30 : -8) && p.y < 108;
+        }
+    }
+    check(drawn == 26, "every letter has a shape");
+    check(inside, "letters stay on their line");
+    check(lit, "every face of a cut has light between none and full");
+    const float one = inscribedWidth("NVMEN", recipe);
+    recipe.height = 200;
+    check(near(inscribedWidth("NVMEN", recipe), one * 2, 0.01f), "an inscription scales with its height");
+    check(inscribe(" ", recipe).empty() && inscribedWidth("", recipe) == 0, "a space cuts nothing");
+}
+
 void galaxies() {
     Galaxy g;
     g.seed = 8;
@@ -591,6 +618,7 @@ int main() {
     collisions();
     meadows();
     galaxies();
+    inscriptions();
     plants();
     auroras();
     motion();

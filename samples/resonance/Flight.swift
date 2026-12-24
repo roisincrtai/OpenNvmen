@@ -192,7 +192,7 @@ final class Flight {
         scene.features.append(here == .Night ? sky : flames)
     }
 
-    var exposure: Float { lit == .Night ? 1.7 : lit == .Meadow ? 1.35 : lit == .Desert ? 1.15 : lit == .Autumn ? 1.5 : lit == .Day ? 0.95 : lit == .Ridge ? 1.15 : lit == .Valley ? 2 : 1.5 }
+    var exposure: Float { lit == .Night ? 1.7 : lit == .Meadow ? 1.35 : lit == .Desert ? 1.15 : lit == .Autumn ? 1.5 : lit == .Day ? 0.95 : lit == .Ridge ? 1.5 : lit == .Valley ? 2 : 1.5 }
 
     private func height(_ x: Float, _ z: Float) -> Float { max(field.sample(v2(x, z)), 0) }
 
@@ -252,7 +252,7 @@ final class Flight {
         let made = numen.effects.pine(recipe)
         func unit(_ k: Int, _ salt: Int) -> Float { let x = sin(Float(k) * 127.1 + Float(salt) * 311.7) * 43758.547; return x - floor(x) }
         var stands: [Transform] = []
-        for k in 0..<9000 {
+        for k in 0..<16000 {
             let d = 3300 * unit(k, 1), here = meadow.at(d), yaw = meadow.heading(d), side = (unit(k, 2) - 0.5) * 1700
             let x = here.x + cos(yaw) * side, z = here.z + sin(yaw) * side, y = height(x, z)
             let steep = max(abs(height(x + 12, z) - y), abs(height(x, z + 12) - y)) / 12
@@ -270,9 +270,11 @@ final class Flight {
         case .winter: break
         case .green, .gold:
             p.snowLine = 1900
+            p.macro = 0.9
+            p.macroScale = 90
             p.rock = v3(0.27, 0.25, 0.22)
-            p.grass = look == .green ? v3(0.09, 0.17, 0.035) : v3(0.24, 0.15, 0.035)
-            p.meadow = look == .green ? v3(0.19, 0.27, 0.065) : v3(0.4, 0.25, 0.06)
+            p.grass = look == .green ? v3(0.05, 0.08, 0.022) : v3(0.15, 0.095, 0.028)
+            p.meadow = look == .green ? v3(0.115, 0.135, 0.045) : v3(0.27, 0.17, 0.05)
         case .desert:
             p.snowLine = 9000
             p.grass = v3(0.56, 0.33, 0.16)

@@ -83,8 +83,10 @@ final class Hall {
     private var bodies: [Mesh] = []
     private var studs: [Mesh] = []
     private var mallets: [Mesh] = []
-    private var bellMeshes: [Mesh] = []
-    private var bellChains: [Mesh] = []
+    private var lampMeshes: [Mesh] = []
+    private var lampChains: [Mesh] = []
+    private var lampCoals: [Mesh] = []
+    private var impacts: [(place: numen.Vec2, at: Double, strength: Float)] = []
     private var censerMeshes: [Mesh] = []
     private var censerChains: [Mesh] = []
     private var censerCoals: [Mesh] = []
@@ -122,7 +124,7 @@ final class Hall {
     private static let bowlCount = Int(resonance.bowls())
     private static let tongueCount = Int(resonance.tongues())
     private static let crownLights = 8
-    private static let bellScale: [Float] = [1.75, 1.5, 1.32, 1.18, 1.05]
+    private static let bellScale: [Float] = [1.5, 1.35, 1.25, 1.15, 1.05]
 
     private static func tongue(_ k: Int) -> Float { Float(k) / Float(tongueCount) * 2 * .pi }
     private static func facing(_ p: numen.Vec3) -> numen.Quat { turned(v3(0, 1, 0), -atan2(p.x, -p.z)) }
@@ -254,13 +256,13 @@ final class Hall {
         }, scale: 0.6)
         var recipe = numen.procedural.TerrainRecipe()
         recipe.seed = 71
-        recipe.resolution = 257
-        recipe.size = 15000
+        recipe.resolution = 385
+        recipe.size = 26000
         recipe.baseHeight = -70
         recipe.hillHeight = 130
         recipe.hillScale = 1500
-        recipe.mountainHeight = 2700
-        recipe.mountainScale = 3400
+        recipe.mountainHeight = 1900
+        recipe.mountainScale = 5200
         recipe.ridgeShare = 0.6
         recipe.mountainCover = 0.75
         recipe.octaves = 8
@@ -268,7 +270,7 @@ final class Hall {
         var field = numen.procedural.generate(recipe)
         for row in 0..<field.rows {
             for column in 0..<field.columns {
-                let p = field.position(column, row), far = max((hypot(p.x, p.z) - 1500) / 1500, 0), keep = min(far, 1) * min(far, 1) * (3 - 2 * min(far, 1))
+                let p = field.position(column, row), far = max((hypot(p.x, p.z) - 4200) / 3600, 0), keep = min(far, 1) * min(far, 1) * (3 - 2 * min(far, 1))
                 field.set(column, row, p.y * keep - (1 - keep) * 160)
             }
         }
@@ -300,9 +302,12 @@ final class Hall {
     private func metalwork(_ f: Finishes) {
         for k in 0..<Self.bellCount {
             let p = resonance.bellAt(Int32(k)), scale = Self.bellScale[k]
-            bellMeshes.append(add(resonance.bell(), f.bronze, placed(p, Self.facing(p), scale: scale)))
-            let reach = resonance.domeHeight(hypot(p.x, p.z)) - p.y - 0.6 * scale
-            bellChains.append(add(resonance.chain(reach), f.iron, placed(v3(p.x, p.y + 0.6 * scale + reach, p.z)), shadow: false))
+            let reach = resonance.domeHeight(hypot(p.x, p.z)) - p.y - 2.2 * scale
+            lampMeshes.append(add(resonance.censer(), f.bronze, placed(p, scale: scale), shadow: false))
+            lampCoals.append(add(resonance.coals(0.55), f.coal, placed(p, scale: scale), shadow: false))
+            lampChains.append(add(resonance.chain(reach), f.iron, placed(v3(p.x, p.y + 2.2 * scale + reach, p.z)), shadow: false))
+            let held = !resonance.broken(atan2(p.x, -p.z), 1.2)
+            for mesh in [lampMeshes[k], lampCoals[k], lampChains[k]] { mesh.visible = held }
         }
         let rope = resonance.pivotHeight() - resonance.censerAt(0, 0).y
         _ = rope
@@ -324,7 +329,7 @@ final class Hall {
             let a = Float(k) / 144 * 2 * .pi
             return placed(polar(16.5, 0.6, a), turned(v3(0, 1, 0), Float(k) * 2.4))
         }, shadow: false)
-        for list in [bowlCoals, censerCoals] {
+        for list in [bowlCoals, censerCoals, lampCoals] {
             for mesh in list { mesh.material.surface.emissive = v3(1, 0.22, 0.03) }
         }
     }
@@ -601,6 +606,7 @@ final class Hall {
         let clock = show.time(), t = scene.time
         let now = Self.hour(clock / resonance.barAt(1))
         if now != hour { enter(now) }
+        if now == .night { exposure = 1.7 + 1.5 * min(max(Float(13 - clock / resonance.barAt(1)) / 5, 0), 1) }
         let fire = v3(1, 0.54, 0.24), flash = show.flash()
         var fires: [Flame] = []
         var lights: [SceneLight] = []
@@ -618,6 +624,7 @@ final class Hall {
             mallets[k].transform = placed(pivot, q * turned(v3(1, 0, 0), -(0.06 + 0.95 * arm)))
             if glow > lastGlow[k] + 0.15 {
                 spray.burst(k, Int(90 + 260 * glow))
+                impacts.append((v2(p.x - outward.x * 2.4, p.z - outward.z * 2.4), t, 0.35 + 0.55 * min(glow, 1.5)))
                 bursts += 1
             }
             lastGlow[k] = glow
@@ -697,8 +704,23 @@ final class Hall {
         }
 
         for k in 0..<Self.bellCount {
-            let p = resonance.bellAt(Int32(k)), swing = show.bellMotion(Int32(k)), q = Self.facing(p)
-            bellMeshes[k].transform = placed(p, q * turned(v3(1, 0, 0), swing * 0.3), scale: Self.bellScale[k])
+            guard lampMeshes[k].visible else { continue }
+            let p = resonance.bellAt(Int32(k)), swing = show.bellMotion(Int32(k)), scale = Self.bellScale[k]
+            let long = resonance.domeHeight(hypot(p.x, p.z)) - p.y, sway = 0.012 * sin(Float(t) * 0.7 + Float(k) * 2)
+            let q = Self.facing(p) * turned(v3(1, 0, 0), swing * 0.11 + sway), top = v3(p.x, p.y + long, p.z)
+            let hang = q.rotate(v3(0, -long, 0)), at = v3(top.x + hang.x, top.y + hang.y, top.z + hang.z)
+            lampMeshes[k].transform = placed(at, q, scale: scale)
+            lampCoals[k].transform = placed(at, q, scale: scale)
+            lampChains[k].transform = placed(top, q)
+            let level = min(average(bowls, 0, Self.bowlCount) * 1.3, 0.8) + 0.8 * min(abs(swing), 1)
+            lampCoals[k].material.surface.emissiveIntensity = 5 * level
+            guard level > 0.02 else { continue }
+            for j in 0..<3 {
+                let a = Float(j) * 2.1 + Float(k)
+                fires.append(Flame(position: SIMD3(at.x + 0.25 * scale * cos(a), at.y + 0.1, at.z + 0.25 * scale * sin(a)), height: (j == 0 ? 2.2 : 1.5) * scale * (0.4 + 0.6 * level), width: scale,
+                                   strength: min(level * 1.2, 1), seed: 260 + Float(k * 5 + j) * 2.3))
+            }
+            lights.append(.point(v3(at.x, at.y + 1, at.z), colour: fire, intensity: 130 * level * flicker(t, Float(k) + 120), range: 24, shadows: false))
         }
 
         if show.flashCount() != Int32(strikes) {
@@ -737,7 +759,12 @@ final class Hall {
         rain.lights = lights.filter { $0.light.kind == .Point && $0.light.intensity > 1 }.prefix(Rain.maximumLights).map {
             RainLight(position: simd($0.position), colour: simd($0.light.colour) * $0.light.intensity)
         }
+        rain.splash = wide ? 2.4 : 1.6
         scene.water.rain = pour * 1.7
+        scene.water.rainRadius = wide ? 0 : 7
+        scene.water.rainHeavy = wide ? min(pour * 1.3, 1) : min(pour, 1) * 0.7
+        scene.water.rainStrength = wide ? 0.85 : 0.6
+        scene.water.ripple = wide ? 0.55 + 0.7 * pour : 0.55
         drops(show, clock)
     }
 
@@ -762,11 +789,13 @@ final class Hall {
                 next += 1
             }
         }
-        rings.sort { $0.0 < $1.0 }
-        for slot in 0..<4 {
-            if slot < rings.count {
-                let since = Float(rings[slot].0), p = rings[slot].1
-                scene.water.setBody(Int32(slot), v2(p.x, p.z), 0.16, 0.6 * exp(-since * 0.9) * min(since * 8, 1))
+        impacts.removeAll { scene.time - $0.at > 5 || scene.time < $0.at }
+        var struck = rings.map { (place: v2($0.1.x, $0.1.z), age: Float($0.0), strength: Float(1.1)) }
+        struck += impacts.map { (place: $0.place, age: Float(scene.time - $0.at), strength: $0.strength) }
+        struck.sort { $0.age < $1.age }
+        for slot in 0..<16 {
+            if slot < struck.count {
+                scene.water.setImpact(Int32(slot), struck[slot].place, struck[slot].age, struck[slot].strength)
             } else {
                 scene.water.setBody(Int32(slot), v2(0, 0), 0.16, 0)
             }
