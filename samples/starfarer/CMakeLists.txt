@@ -1,6 +1,6 @@
 add_library(starfarer_core STATIC craft.cpp score.cpp ../resonance/instruments.cpp)
 target_include_directories(starfarer_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(starfarer_core PUBLIC nvmen_render nvmen_effects)
+target_link_libraries(starfarer_core PUBLIC nvmen_audio nvmen_render nvmen_effects)
 target_compile_features(starfarer_core PUBLIC cxx_std_20)
 target_compile_options(starfarer_core PRIVATE -Wall -Wextra -Wpedantic -O3)
 

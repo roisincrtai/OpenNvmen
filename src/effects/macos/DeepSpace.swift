@@ -44,8 +44,9 @@ public final class DeepSpace: Feature {
     public var glowing: [NebulaStar] = []
     public var drift = SIMD3<Float>(0, 0, 0)
     public var seed: Float = 0
-    public var steps = 60
-    public var resolution: Float = 0.4
+    public var clearing: Float = 0
+    public var steps = 54
+    public var resolution: Float = 0.36
     public var flash = SIMD4<Float>(0, 0, 0, 0)
     public var motes: Int = 0
     public var moteBox: Float = 260
@@ -67,7 +68,7 @@ public final class DeepSpace: Feature {
         let l = light / max((light * light).sum().squareRoot(), 1e-6), b = band / max((band * band).sum().squareRoot(), 1e-6)
         var r: [SIMD4<Float>] = [
             SIMD4(l, disc), SIMD4(lightColour, stars), SIMD4(b, bandStrength), SIMD4(density, scale, coverage, floor),
-            SIMD4(thickness, brightness, reach, Float(steps)), SIMD4(inner, seed), SIMD4(outer, Float(min(glowing.count, Self.maximumStars))), SIMD4(dust, 0),
+            SIMD4(thickness, brightness, reach, Float(steps)), SIMD4(inner, seed), SIMD4(outer, Float(min(glowing.count, Self.maximumStars))), SIMD4(dust, clearing),
             SIMD4(drift, 0), flash, SIMD4(travel, moteBox), SIMD4(moteSize, moteBrightness, 0, 0),
         ]
         for k in 0..<Self.maximumStars { r.append(k < glowing.count ? SIMD4(glowing[k].position, glowing[k].radius) : .zero) }
@@ -144,11 +145,14 @@ public final class DeepSpace: Feature {
     float fxGasCoarse(ENC_ARGS float3 p) {
         float3 q = (p + ENC(8).xyz) * ENC(3).y + float3(ENC(5).w, 0.0, -ENC(5).w * 0.7);
         q += 0.34 * sin(q.zxy * 1.9 + float3(1.3, 4.1, 2.2)) + 0.13 * sin(q.yzx * 4.7 + float3(0.4, 2.0, 5.1));
-        float n = 0.5 + 0.5 * fxFbm3(q, 3);
         float h = (p.y - ENC(3).w) / ENC(4).x;
         float tall = fxNoise3(float3(q.x * 0.9, 0.35 * q.y, q.z * 0.9) + float3(9.0, 3.0, 5.0));
         float deep = 1.0 - smoothstep(-1.0, 0.75 + 1.1 * tall, h);
         float cover = ENC(3).z * (0.35 + 0.65 * smoothstep(-0.25, 0.4, tall)) + 0.5 * deep;
+        if (cover < 0.13) {
+            return 0.0;
+        }
+        float n = 0.5 + 0.5 * fxFbm3(q, 3);
         return clamp((n - (1.0 - cover)) / 0.32, 0.0, 1.0);
     }
 
@@ -160,7 +164,13 @@ public final class DeepSpace: Feature {
         float3 q = (p + ENC(8).xyz) * (ENC(3).y * 6.3);
         q += 0.4 * sin(q.yzx * 1.3 + float3(2.0, 0.7, 4.4));
         float wisp = 1.0 - abs(fxFbm3(q, away < 26000.0 ? 4 : 2)) * 2.0;
-        return clamp(d - (1.0 - d) * (0.08 + 0.62 * clamp(wisp, 0.0, 1.0)), 0.0, 1.0);
+        float ragged = 0.62 * (1.0 - 0.8 * smoothstep(16000.0, 60000.0, away));
+        return clamp(d - (1.0 - d) * (0.08 + ragged * clamp(wisp, 0.0, 1.0)), 0.0, 1.0);
+    }
+
+    float fxWoven(float2 pixel, float time) {
+        float2 at = pixel + 5.588238 * float(int(time * 60.0) % 64);
+        return fract(52.9829189 * fract(dot(at, float2(0.06711056, 0.00583715))));
     }
 
     float4 fxDeepMarch(FRAME_ARGS ENC_ARGS float3 direction, float limit, float jitter) {
@@ -186,8 +196,14 @@ public final class DeepSpace: Feature {
             float t = near + span * jitter;
             float3 p = F.eye.xyz + direction * t;
             float d = fxGas(ENC_PASS p, t);
+            if (ENC(7).w > 0.0) {
+                d *= smoothstep(0.25 * ENC(7).w, ENC(7).w, t);
+            }
             if (d > 0.002) {
-                float veil = fxGasCoarse(ENC_PASS p + toLight * tap) + 0.7 * fxGasCoarse(ENC_PASS p + toLight * (tap * 2.6));
+                float veil = fxGasCoarse(ENC_PASS p + toLight * tap) * (keepAll > 0.35 ? 1.0 : 1.7);
+                if (keepAll > 0.35) {
+                    veil += 0.7 * fxGasCoarse(ENC_PASS p + toLight * (tap * 2.6));
+                }
                 float open = exp(-2.3 * veil);
                 float thin = 1.0 - smoothstep(0.0, 0.42, d);
                 float3 gas = mix(ENC(5).xyz, ENC(6).xyz, thin);
@@ -200,13 +216,13 @@ public final class DeepSpace: Feature {
                 }
                 if (ENC(9).w > 0.0) {
                     float3 to = ENC(9).xyz - p;
-                    glow += float3(0.62, 0.72, 1.0) * (ENC(9).w / (1.0 + dot(to, to) * 1.6e-7));
+                    glow += float3(0.62, 0.72, 1.0) * (ENC(9).w * open * 0.5 / (0.5 + dot(to, to) * 1.6e-6));
                 }
                 float keep = exp(-d * ENC(3).x * span);
                 float fade = 1.0 - smoothstep(0.55, 1.0, t / reach);
                 light += glow * (keepAll * (1.0 - keep) * ENC(4).y * fade);
                 keepAll *= mix(1.0, keep, fade);
-                if (keepAll < 0.012) {
+                if (keepAll < 0.02) {
                     break;
                 }
             }
@@ -269,7 +285,7 @@ public final class DeepSpace: Feature {
         float2 size = float2(float(sceneDepth.get_width()), float(sceneDepth.get_height()));
         uint2 at = uint2(float2(in.ndc.x * 0.5 + 0.5, 0.5 - in.ndc.y * 0.5) * size);
         float limit = fxSceneDistance(F, direction, sceneDepth.read(at));
-        return fxDeepMarch(F, P, direction, limit, fxPixelNoise(in.clip.xy, F.eye.w));
+        return fxDeepMarch(F, P, direction, limit, fxWoven(in.clip.xy, F.eye.w));
     }
 
     fragment float4 fx_deep_over(FxScreen in [[stage_in]], constant Frame &F [[buffer(1)]], constant float4 *P [[buffer(3)]], depth2d<float> sceneDepth [[texture(5)]],
@@ -290,7 +306,7 @@ public final class DeepSpace: Feature {
                 float2 middle = (c + 0.5) / half_;
                 float other = fxSceneDistance(F, direction, sceneDepth.read(uint2(min(middle * full, full - 1.0))));
                 float2 away = float2(float(i), float(j)) - f;
-                float w = exp(-dot(away, away) * 0.9) * (abs(min(other, 60000.0) - min(mine, 60000.0)) < 0.18 * min(mine, 60000.0) + 1.0 ? 1.0 : 0.0005);
+                float w = exp(-dot(away, away) * 0.5) * (abs(min(other, 60000.0) - min(mine, 60000.0)) < 0.18 * min(mine, 60000.0) + 1.0 ? 1.0 : 0.0005);
                 sum += small.read(uint2(c)) * w;
                 total += w;
             }
@@ -339,7 +355,7 @@ public final class DeepSpace: Feature {
         vec3 direction = viewRay(fxNdc);
         ivec2 at = ivec2((fxNdc * 0.5 + 0.5) * vec2(textureSize(featureDepth, 0)));
         float limit = fxSceneDistance(direction, texelFetch(featureDepth, at, 0).x);
-        result = fxDeepMarch(direction, limit, fxPixelNoise(gl_FragCoord.xy, F.eye.w));
+        result = fxDeepMarch(direction, limit, fxWoven(gl_FragCoord.xy, F.eye.w));
     }
 
     void fx_deep_over() {
@@ -359,7 +375,7 @@ public final class DeepSpace: Feature {
                 vec2 middle = (c + 0.5) / small;
                 float other = fxSceneDistance(direction, texelFetch(featureDepth, ivec2(min(middle * full, full - 1.0)), 0).x);
                 vec2 away = vec2(float(i), float(j)) - f;
-                float w = exp(-dot(away, away) * 0.9) * (abs(min(other, 60000.0) - min(mine, 60000.0)) < 0.18 * min(mine, 60000.0) + 1.0 ? 1.0 : 0.0005);
+                float w = exp(-dot(away, away) * 0.5) * (abs(min(other, 60000.0) - min(mine, 60000.0)) < 0.18 * min(mine, 60000.0) + 1.0 ? 1.0 : 0.0005);
                 sum += texelFetch(featureTexture0, ivec2(c), 0) * w;
                 total += w;
             }

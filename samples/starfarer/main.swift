@@ -204,7 +204,7 @@ do {
     style.wind = SIMD2(0.24, 0.05)
     style.brightness = 1.4
     let font = NSFont.systemFont(ofSize: 118, weight: .ultraLight)
-    lettering.add("title", text: "STARFARER", font: font, colour: NSColor(srgbRed: 1, green: 0.93, blue: 0.84, alpha: 1), centre: SIMD2(0, 0.02), tracking: 64, spacing: 1.4, style: style)
+    lettering.add("title", text: "STARFARER", font: font, colour: NSColor(srgbRed: 1, green: 0.93, blue: 0.84, alpha: 1), centre: SIMD2(0, 0.7), tracking: 64, spacing: 1.4, style: style)
 }
 
 struct Strike {
@@ -225,7 +225,7 @@ func flash(_ time: Double) -> SIMD4<Float> {
         let t = Float(time - strike.time)
         guard t >= 0, t < 1.6 else { continue }
         let beat = exp(-t * 9) + 0.8 * exp(-abs(t - 0.13) * 34) + 0.5 * exp(-abs(t - 0.31) * 22) + 0.18 * exp(-t * 3)
-        let power = beat * strike.power * 7
+        let power = beat * strike.power * 2.2
         if power > out.w {
             let ship = voyage.frame(strike.time), p = ship.place + ship.right * strike.offset.x + ship.up * strike.offset.y - ship.forward * strike.offset.z
             out = SIMD4(p, power)
@@ -261,6 +261,7 @@ func arrange(_ time: Double) {
     space.dust = act.dust
     space.stars = act.stars
     space.disc = act.storm > 0 ? 0.35 : 1
+    space.clearing = act.storm > 0 ? 3200 : 0
     let velocity = frame.forward * act.speed
     if case .stand = cuts[view.cut].shot { space.travel = Point(0, 0, 0) } else { space.travel = velocity * 0.011 }
     space.moteBrightness = act.storm > 0 ? 0.5 : 1.1
@@ -273,7 +274,7 @@ func arrange(_ time: Double) {
     ]
     scene.environment.atmosphere.tint = v3(act.fill)
     scene.environment.atmosphere.sunIntensity = act.sun
-    scene.environment.atmosphere.brightness = (0.11 + 0.5 * lift) * 7 / act.sun
+    scene.environment.atmosphere.brightness = (0.18 + 0.16 * min(lift, 1)) * 7 / act.sun
     scene.environment.tone.ambient = 1.2
 
     let throttle = 0.9 + 0.1 * sin(t * 3.1) * sin(t * 1.7)
@@ -290,7 +291,7 @@ func arrange(_ time: Double) {
     }
     if burst.w > 0.05 {
         let toward = simd_normalize(Point(burst.x, burst.y, burst.z) - frame.place)
-        lights.append(.point(v3(frame.place + toward * 420), colour: v3(0.66, 0.76, 1), intensity: 900000 * lift, range: 2400, shadows: false))
+        lights.append(.point(v3(frame.place + toward * 420), colour: v3(0.66, 0.76, 1), intensity: 260000 * min(lift, 1.5), range: 2400, shadows: false))
     }
     scene.lights = lights
     for (k, item) in tumbling.enumerated() {

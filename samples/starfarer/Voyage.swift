@@ -53,7 +53,7 @@ let acts: [Act] = [
         fill: Point(0.5, 0.4, 0.38), sun: 8, exposure: 1.05, stars: 1),
     Act(name: "Silence", speed: 150, coverage: 0.05, floor: -5200, thickness: 2600, density: 1 / 2600, glow: 0.55, inner: Point(0.8, 0.36, 0.3), outer: Point(0.14, 0.46, 0.58), dust: Point(0.55, 0.42, 0.32),
         fill: Point(0.36, 0.46, 0.6), sun: 7.5, exposure: 1.0, stars: 1.3),
-    Act(name: "The storm", speed: 330, coverage: 0.52, floor: 500, thickness: 3000, density: 1 / 700, glow: 0.42, inner: Point(0.42, 0.2, 0.75), outer: Point(0.14, 0.34, 0.62), dust: Point(0.36, 0.34, 0.46),
+    Act(name: "The storm", speed: 330, coverage: 0.42, floor: -900, thickness: 2300, density: 1 / 900, glow: 0.85, inner: Point(0.5, 0.22, 0.8), outer: Point(0.14, 0.42, 0.78), dust: Point(0.46, 0.4, 0.56),
         fill: Point(0.42, 0.42, 0.85), sun: 3.6, exposure: 1.2, stars: 0.5, storm: 1),
     Act(name: "Open heavens", speed: 520, coverage: 0.30, floor: -1300, thickness: 1900, density: 1 / 1250, glow: 0.95, inner: Point(1.0, 0.34, 0.26), outer: Point(0.12, 0.6, 0.66), dust: Point(0.8, 0.52, 0.3),
         fill: Point(0.72, 0.6, 0.6), sun: 8.5, exposure: 1.0, stars: 1.2),
@@ -129,7 +129,7 @@ let cuts: [Cut] = [
     Cut(bar: 50.5, bars: 3, shot: .ride(from: Point(-420, 130, 420), to: Point(-300, 70, 520), look: Point(0, 0, -160), lookTo: Point(0, 0, -200), lens: 0.72)),
     Cut(bar: 53.5, bars: 2.5, shot: .ride(from: Point(60, 420, -150), to: Point(150, 300, -260), look: Point(0, 0, 0), lookTo: Point(0, 0, 0), lens: 0.7)),
     Cut(bar: 56, bars: 3.5, shot: .ride(from: Point(200, 14, -170), to: Point(250, 40, 60), look: Point(0, 0, -20), lookTo: Point(0, 0, 10), lens: 0.56)),
-    Cut(bar: 59.5, bars: 4.5, shot: .ride(from: Point(24, 60, 330), to: Point(60, 190, 1500), look: Point(0, 0, -300), lookTo: Point(0, 40, -900), lens: 0.7)),
+    Cut(bar: 59.5, bars: 4.5, shot: .ride(from: Point(24, 60, 330), to: Point(50, 130, 880), look: Point(0, 0, -300), lookTo: Point(0, 30, -700), lens: 0.7)),
 ]
 
 struct View {
