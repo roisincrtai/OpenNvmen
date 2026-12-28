@@ -7,7 +7,7 @@
 #include <mutex>
 #include <thread>
 
-namespace numen {
+namespace nvmen {
 
 MemoryBudget::MemoryBudget(std::string name, std::size_t limit) : name_(std::move(name)), limit_(limit) {}
 

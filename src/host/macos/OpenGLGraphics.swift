@@ -1,5 +1,5 @@
 import AppKit
-import NumenRender
+import NvmenRender
 import OpenGL.GL3
 
 final class OpenGLGraphics: Graphics {
@@ -384,7 +384,7 @@ final class OpenGLScenery {
         glGenBuffers(1, &drawArena)
         for buffer in frameBuffers + [drawBuffer] {
             glBindBuffer(GLenum(GL_UNIFORM_BUFFER), buffer)
-            glBufferData(GLenum(GL_UNIFORM_BUFFER), Int(numen.render.kFrameFloats) * 4, nil, GLenum(GL_DYNAMIC_DRAW))
+            glBufferData(GLenum(GL_UNIFORM_BUFFER), Int(nvmen.render.kFrameFloats) * 4, nil, GLenum(GL_DYNAMIC_DRAW))
         }
         glBindBuffer(GLenum(GL_UNIFORM_BUFFER), 0)
         noShadow = depthTexture(1)
@@ -547,7 +547,7 @@ final class OpenGLScenery {
         glBindVertexArray(array)
         glGenBuffers(1, &vertices)
         glBindBuffer(GLenum(GL_ARRAY_BUFFER), vertices)
-        let floats = Int(numen.render.kVertexFloats)
+        let floats = Int(nvmen.render.kVertexFloats)
         var vertexData = [Float](repeating: 0, count: item.vertexCount * floats)
         vertexData.withUnsafeMutableBufferPointer { item.copyVertices(into: $0.baseAddress!) }
         vertexData.withUnsafeBytes { glBufferData(GLenum(GL_ARRAY_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STATIC_DRAW)) }
@@ -561,7 +561,7 @@ final class OpenGLScenery {
             var surface: GLuint = 0
             glGenBuffers(1, &surface)
             glBindBuffer(GLenum(GL_ARRAY_BUFFER), surface)
-            let surfaceFloats = Int(numen.render.kSurfaceFloats)
+            let surfaceFloats = Int(nvmen.render.kSurfaceFloats)
             var surfaceData = [Float](repeating: 0, count: item.vertexCount * surfaceFloats)
             surfaceData.withUnsafeMutableBufferPointer { item.copySurface(into: $0.baseAddress!) }
             surfaceData.withUnsafeBytes { glBufferData(GLenum(GL_ARRAY_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STATIC_DRAW)) }
@@ -798,7 +798,7 @@ final class OpenGLScenery {
         }
         lighting?.traced = scene.tracing.inFrame ? trace?.render(scene, width: width, height: height, environment: lighting?.environment ?? 0) : nil
         if let traced = lighting?.traced {
-            let at = Int(numen.render.kFrameFloats) - 4
+            let at = Int(nvmen.render.kFrameFloats) - 4
             frame[at] = traced.flags.x
             frame[at + 1] = traced.flags.y
             frame[at + 2] = traced.flags.z
@@ -808,7 +808,7 @@ final class OpenGLScenery {
         if scene.tracing.inFrame {
             restoreAfterTrace()
         }
-        let occlusionAt = Int(numen.render.kFrameFloats) - 8
+        let occlusionAt = Int(nvmen.render.kFrameFloats) - 8
         let occluded = frame[occlusionAt] > 0.5 && (lighting?.traced?.flags.y ?? 0) < 0.5
             && encodeOcclusion(scene, frame, width: width, height: height)
         if !occluded && frame[occlusionAt] != 0 {

@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace numen::animation {
+namespace nvmen::animation {
 
 BoneMask BoneMask::uniform(std::size_t joints, float weight) { return {std::vector<float>(joints, weight)}; }
 

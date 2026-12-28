@@ -9,9 +9,9 @@
 
 namespace saltmere {
 
-using numen::Quat;
-using numen::Vec2;
-using numen::Vec3;
+using nvmen::Quat;
+using nvmen::Vec2;
+using nvmen::Vec3;
 
 struct Boulder {
     Vec3 centre;
@@ -28,8 +28,8 @@ struct Pine {
 };
 
 struct Island {
-    numen::procedural::Heightfield field;
-    numen::procedural::Heightfield seabed;
+    nvmen::procedural::Heightfield field;
+    nvmen::procedural::Heightfield seabed;
     std::vector<Boulder> boulders;
     std::vector<Boulder> stacks;
     std::vector<Pine> pines;
@@ -48,18 +48,18 @@ struct Island {
 
 float shape(float x, float z);
 
-std::vector<numen::render::MeshData> terrainMeshes(const Island &island);
-std::vector<numen::render::MeshData> groundMeshes(const Island &island, int layer);
-numen::render::MeshData tuftMesh(int variant, int variants);
-std::vector<numen::Transform> tuftPlaces(const Island &island, int variant, int variants);
-numen::render::MeshData pebbleShape(int variant);
-std::vector<numen::Transform> pebblePlaces(const Island &island, int variant);
-numen::render::MeshData seabedMesh(const Island &island);
-numen::render::MeshData boulderMesh(const Island &island);
-numen::render::MeshData stackMesh(const Island &island);
-numen::render::MeshData pineMesh(const Island &island, int part, int parts);
-numen::render::MeshData floatMesh();
-numen::render::MeshData beaconMesh();
-numen::render::MeshData firewoodMesh();
+std::vector<nvmen::render::MeshData> terrainMeshes(const Island &island);
+std::vector<nvmen::render::MeshData> groundMeshes(const Island &island, int layer);
+nvmen::render::MeshData tuftMesh(int variant, int variants);
+std::vector<nvmen::Transform> tuftPlaces(const Island &island, int variant, int variants);
+nvmen::render::MeshData pebbleShape(int variant);
+std::vector<nvmen::Transform> pebblePlaces(const Island &island, int variant);
+nvmen::render::MeshData seabedMesh(const Island &island);
+nvmen::render::MeshData boulderMesh(const Island &island);
+nvmen::render::MeshData stackMesh(const Island &island);
+nvmen::render::MeshData pineMesh(const Island &island, int part, int parts);
+nvmen::render::MeshData floatMesh();
+nvmen::render::MeshData beaconMesh();
+nvmen::render::MeshData firewoodMesh();
 
 }

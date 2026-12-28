@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <span>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 enum class Attenuation { None, Inverse, Linear, Exponential, Curve };
 enum class Shape : std::uint8_t { Point, Line, Area };

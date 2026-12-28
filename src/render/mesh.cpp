@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::render {
+namespace nvmen::render {
 
 void MeshData::add(const Vertex &v) {
     const float values[kVertexFloats] = {v.position.x, v.position.y, v.position.z, v.normal.x, v.normal.y, v.normal.z,

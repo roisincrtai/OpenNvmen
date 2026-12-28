@@ -9,7 +9,7 @@
 
 namespace dustline {
 
-namespace audio = numen::audio;
+namespace audio = nvmen::audio;
 
 namespace {
 

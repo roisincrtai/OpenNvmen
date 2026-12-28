@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 enum class Steal { Oldest, Quietest, None };
 

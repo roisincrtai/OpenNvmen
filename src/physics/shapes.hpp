@@ -9,7 +9,7 @@
 #include <span>
 #include <vector>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 enum class ShapeType : std::uint8_t { Sphere, Box, Capsule, Hull, Mesh, Heightfield, Compound };
 

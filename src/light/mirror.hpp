@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace numen::light {
+namespace nvmen::light {
 
 Vec3 terrainColour(const render::TerrainPalette &palette, Vec3 position, Vec3 normal, float &roughness);
 Vec3 sampleColour(const render::TextureData &texture, float u, float v);

@@ -1,6 +1,6 @@
 #include "scene/registry.hpp"
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 std::size_t detail::nextComponentId() {
     static std::size_t next = 0;

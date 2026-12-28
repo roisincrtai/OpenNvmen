@@ -1,11 +1,11 @@
 import AppKit
 import Foundation
-import NumenHost
-import NumenRender
-import NumenSound
+import NvmenHost
+import NvmenRender
+import NvmenSound
 import TidewickCore
 
-func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
+func v3(_ x: Float, _ y: Float, _ z: Float) -> nvmen.Vec3 { nvmen.Vec3(x: x, y: y, z: z) }
 
 var game = tidewick.Game()
 
@@ -69,7 +69,7 @@ for (name, placed) in beds {
     }
 }
 
-let making = DispatchQueue(label: "org.opennumen.games.tidewick.making", qos: .utility)
+let making = DispatchQueue(label: "org.opennvmen.games.tidewick.making", qos: .utility)
 let effectList: [String] = tidewick.effectNames().map { String($0) }
 making.async {
     for name in effectList {

@@ -1,6 +1,6 @@
 import Foundation
-import NumenProcedural
-import NumenRender
+import NvmenProcedural
+import NvmenRender
 
 enum Species: Int, CaseIterable {
     case hedgehog, toad, salamander, cricket, bat, crayfish, frog, rat

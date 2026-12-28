@@ -6,7 +6,7 @@
 #include <type_traits>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 template <typename Item>
 class Queue {

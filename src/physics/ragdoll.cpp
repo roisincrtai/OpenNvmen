@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 namespace {
 

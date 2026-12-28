@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 float area2(Vec3 a, Vec3 b, Vec3 c) { return (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); }
 

@@ -5,9 +5,9 @@
 #include <numbers>
 #include <stdexcept>
 
-using numen::audio::SpectralResynthesis;
-using numen::testing::check;
-using numen::testing::finish;
+using nvmen::audio::SpectralResynthesis;
+using nvmen::testing::check;
+using nvmen::testing::finish;
 
 int main() {
     using Transform = SpectralResynthesis;

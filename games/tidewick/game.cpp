@@ -232,7 +232,7 @@ Game::Game() : state_(std::make_shared<State>()) {}
 
 int Game::atlasCount() const { return 5; }
 
-numen::render::Atlas Game::atlas(int index) const {
+nvmen::render::Atlas Game::atlas(int index) const {
     switch (index) {
     case 0: return state_->tiles;
     case 1: return state_->actors;
@@ -242,15 +242,15 @@ numen::render::Atlas Game::atlas(int index) const {
     }
 }
 
-numen::render::Atlas Game::normalAtlas(int index) const {
-    numen::render::Atlas out = atlas(index);
+nvmen::render::Atlas Game::normalAtlas(int index) const {
+    nvmen::render::Atlas out = atlas(index);
     const std::vector<std::uint8_t> &bytes = state_->normals[std::size_t(std::clamp(index, 0, 4))];
-    numen::procedural::Image &image = out.image();
+    nvmen::procedural::Image &image = out.image();
     if (bytes.size() != std::size_t(image.width()) * std::size_t(image.height()) * 4) return out;
     for (int y = 0; y < image.height(); ++y)
         for (int x = 0; x < image.width(); ++x) {
             std::size_t k = (std::size_t(y) * std::size_t(image.width()) + std::size_t(x)) * 4;
-            image.set(x, y, numen::procedural::Rgba{float(bytes[k]) / 255, float(bytes[k + 1]) / 255, float(bytes[k + 2]) / 255, float(bytes[k + 3]) / 255});
+            image.set(x, y, nvmen::procedural::Rgba{float(bytes[k]) / 255, float(bytes[k + 1]) / 255, float(bytes[k + 2]) / 255, float(bytes[k + 3]) / 255});
         }
     return out;
 }
@@ -314,7 +314,7 @@ std::vector<LampLight> Game::lamps() const {
     Vec2 centre = w.camera.centre;
     std::stable_sort(list.begin(), list.end(), [centre](const Light &a, const Light &b) {
         Vec2 da = a.position - centre, db = b.position - centre;
-        return numen::dot(da, da) - a.radius * a.radius < numen::dot(db, db) - b.radius * b.radius;
+        return nvmen::dot(da, da) - a.radius * a.radius < nvmen::dot(db, db) - b.radius * b.radius;
     });
     std::vector<LampLight> out;
     for (const Light &l : list) {
@@ -351,9 +351,9 @@ ShadowArea Game::shadowArea() const {
 
 int Game::maskVersion() const { return state_->maskVersion; }
 
-numen::render::Atlas Game::mask() const { return state_->mask; }
+nvmen::render::Atlas Game::mask() const { return state_->mask; }
 
-void Game::draw(int layer, float aspect, numen::render::SpriteBatch &batch) { state_->draw(layer, aspect, batch); }
+void Game::draw(int layer, float aspect, nvmen::render::SpriteBatch &batch) { state_->draw(layer, aspect, batch); }
 
 std::array<float, 6> Game::view(int layer, float aspect) const { return state_->view(layer, aspect); }
 

@@ -7,7 +7,7 @@
 
 #include <vector>
 
-namespace numen::asset {
+namespace nvmen::asset {
 
 struct MeshInstance {
     int mesh = -1;

@@ -1,6 +1,6 @@
 #include "physics/collide.hpp"
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 void closestOnSegments(Vec3 p1, Vec3 q1, Vec3 p2, Vec3 q2, Vec3 &c1, Vec3 &c2) {
     Vec3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;

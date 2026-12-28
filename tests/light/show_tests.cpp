@@ -8,8 +8,8 @@
 #include <algorithm>
 #include <map>
 
-using numen::testing::check;
-using namespace numen::testing::programs;
+using nvmen::testing::check;
+using namespace nvmen::testing::programs;
 
 namespace {
 
@@ -51,11 +51,11 @@ Show showNamed(const std::string &name) {
 }
 
 struct Program {
-    std::string numen, session;
+    std::string nvmen, session;
     pid_t pid = 0;
 
     Ran ask(std::vector<std::string> words) const {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words);
     }
 
@@ -125,14 +125,14 @@ double nearWhite(const Image &image) {
     return image.empty() ? 1.0 : double(n) / double(image.width * image.height);
 }
 
-int play(const Show &show, const std::string &program, const std::string &numen, const std::string &graphics) {
+int play(const Show &show, const std::string &program, const std::string &nvmen, const std::string &graphics) {
     const std::string &name = show.name;
-    Program p{numen, name + "-" + graphics + "-" + std::to_string(::getpid())};
-    const char *keep = std::getenv("NUMEN_SCREENSHOTS");
+    Program p{nvmen, name + "-" + graphics + "-" + std::to_string(::getpid())};
+    const char *keep = std::getenv("NVMEN_SCREENSHOTS");
     check(p.ask({"ping"}).status == 2, "no program runs as the session before the start");
     bool up = p.start(program, graphics);
     check(up, "the " + name + " starts and answers ping through its socket");
-    if (!up) return numen::testing::finish((name + " " + graphics).c_str());
+    if (!up) return nvmen::testing::finish((name + " " + graphics).c_str());
 
     p.waitFrames(20);
     Ran status = p.ask({"status"});
@@ -176,7 +176,7 @@ int play(const Show &show, const std::string &program, const std::string &numen,
             if (mode == "path") p.waitAccumulated(256);
             std::string keepAs = keep ? std::string(keep) + "/" + name + "-" + look.place + "-" + mode + "-" + graphics + ".png" : "";
             Image image = p.shot(mode, keepAs);
-            if (mode == "raster" && &look == &show.looks.front()) keepPicture(p.numen, p.session, name, graphics);
+            if (mode == "raster" && &look == &show.looks.front()) keepPicture(p.nvmen, p.session, name, graphics);
             check(image.width == 1280 && image.height == 720, "a " + mode + " screenshot is the whole 1280x720 picture");
             double white = nearWhite(image), mean = brightness(image);
             check(white < 0.03, mode + " is not blown out at the " + std::string(look.place) + ": near-white share " + std::to_string(white));
@@ -234,14 +234,14 @@ int play(const Show &show, const std::string &program, const std::string &numen,
     auto code = p.stop();
     check(code.has_value() && *code == 0, "the " + name + " ends by itself after quit");
     check(p.ask({"ping"}).status == 2, "the session is gone after the program ends");
-    return numen::testing::finish((name + " " + graphics).c_str());
+    return nvmen::testing::finish((name + " " + graphics).c_str());
 }
 
 }
 
 int main(int argc, char **argv) {
     if (argc != 5) {
-        std::fprintf(stderr, "usage: numen_light_show_tests palace|pharaoh PROGRAM NUMEN metal|opengl\n");
+        std::fprintf(stderr, "usage: nvmen_light_show_tests palace|pharaoh PROGRAM NVMEN metal|opengl\n");
         return 2;
     }
     return play(showNamed(argv[1]), argv[2], argv[3], argv[4]);

@@ -2,7 +2,7 @@
 
 #include "physics/shapes.hpp"
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 struct Convex {
     enum class Kind : std::uint8_t { Point, Segment, Box, Hull, Triangle };

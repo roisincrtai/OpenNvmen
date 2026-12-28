@@ -10,7 +10,7 @@
 #include <functional>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 Follow follow(const scene::Scene &scene, scene::Entity entity);
 scene::Entity activeCamera(const scene::Scene &scene);

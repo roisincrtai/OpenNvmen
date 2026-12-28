@@ -28,8 +28,8 @@ void check(bool ok, const char *what, double value) {
 using Stereo = std::vector<float>;
 constexpr int kRate = resonance::kRate;
 
-numen::audio::BiquadCoefficients shelf() {
-    numen::audio::BiquadCoefficients c;
+nvmen::audio::BiquadCoefficients shelf() {
+    nvmen::audio::BiquadCoefficients c;
     c.b0 = 1.53512485958697;
     c.b1 = -2.69169618940638;
     c.b2 = 1.19839281085285;
@@ -38,8 +38,8 @@ numen::audio::BiquadCoefficients shelf() {
     return c;
 }
 
-numen::audio::BiquadCoefficients pass() {
-    numen::audio::BiquadCoefficients c;
+nvmen::audio::BiquadCoefficients pass() {
+    nvmen::audio::BiquadCoefficients c;
     c.b0 = 1.0;
     c.b1 = -2.0;
     c.b2 = 1.0;
@@ -49,7 +49,7 @@ numen::audio::BiquadCoefficients pass() {
 }
 
 double loudness(const Stereo &x, std::size_t from, std::size_t to) {
-    std::array<std::array<numen::audio::Biquad, 2>, 2> f;
+    std::array<std::array<nvmen::audio::Biquad, 2>, 2> f;
     for (auto &side : f) {
         side[0].set(shelf());
         side[1].set(pass());
@@ -182,8 +182,8 @@ struct Ears {
 
 Ears ears(const Stereo &x, std::size_t from, std::size_t count) {
     Ears e;
-    std::array<numen::audio::Biquad, 2> high;
-    for (auto &h : high) h.set(numen::audio::BiquadCoefficients::highPass(kRate, 1800, 0.7071));
+    std::array<nvmen::audio::Biquad, 2> high;
+    for (auto &h : high) h.set(nvmen::audio::BiquadCoefficients::highPass(kRate, 1800, 0.7071));
     for (std::size_t i = from; i < from + count; ++i) {
         const double l = high[0].process(x[i * 2]), r = high[1].process(x[i * 2 + 1]);
         e.left += l * l;
@@ -247,8 +247,8 @@ int main(int argc, char **argv) {
     std::printf("bar: loudness / share of blocks at the limit / share of energy under 60, 200, 2000 Hz\n");
     for (int b = 0; b < resonance::kBarsInAll; b += 2) {
         const auto from = static_cast<std::size_t>(barAt(b) * kRate), to = std::min(static_cast<std::size_t>(barAt(b + 2) * kRate), whole.size() / 2);
-        std::array<numen::audio::Biquad, 3> low;
-        for (std::size_t k = 0; k < 3; ++k) low[k].set(numen::audio::BiquadCoefficients::lowPass(kRate, std::array<double, 3>{60, 200, 2000}[k], 0.7071));
+        std::array<nvmen::audio::Biquad, 3> low;
+        for (std::size_t k = 0; k < 3; ++k) low[k].set(nvmen::audio::BiquadCoefficients::lowPass(kRate, std::array<double, 3>{60, 200, 2000}[k], 0.7071));
         std::array<double, 4> energy{};
         int limited = 0, blocks = 0;
         for (std::size_t i = from; i < to;) {
@@ -379,8 +379,8 @@ int main(int argc, char **argv) {
     check(side.lag < front.lag, "the right ear hears it first, in samples", side.lag - front.lag);
 
     if (!folder.empty()) {
-        numen::audio::writeWave(folder + "/resonance.wav", kRate, 2, whole, 16);
-        numen::audio::writeWave(folder + "/opening.wav", kRate, 2, herald, 16);
+        nvmen::audio::writeWave(folder + "/resonance.wav", kRate, 2, whole, 16);
+        nvmen::audio::writeWave(folder + "/opening.wav", kRate, 2, herald, 16);
         picture(folder + "/opening.bmp", herald, 1200);
         picture(folder + "/whole.bmp", whole, 1800);
         for (int m = 0; m < kMovements; ++m) {

@@ -1,8 +1,8 @@
-add_executable(numen_palace MACOSX_BUNDLE main.swift)
-set_target_properties(numen_palace PROPERTIES OUTPUT_NAME Palace
+add_executable(nvmen_palace MACOSX_BUNDLE main.swift)
+set_target_properties(nvmen_palace PROPERTIES OUTPUT_NAME Palace
     MACOSX_BUNDLE_BUNDLE_NAME "Palace"
-    MACOSX_BUNDLE_GUI_IDENTIFIER "org.opennumen.samples.palace"
-    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.opennumen.samples.palace")
-target_link_libraries(numen_palace PRIVATE NumenSound NumenHost NumenLight)
-numen_runnable(numen_palace)
-numen_app_icon(numen_palace "${PROJECT_SOURCE_DIR}/doc/icon.svg")
+    MACOSX_BUNDLE_GUI_IDENTIFIER "org.opennvmen.samples.palace"
+    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.opennvmen.samples.palace")
+target_link_libraries(nvmen_palace PRIVATE NvmenSound NvmenHost NvmenLight)
+nvmen_runnable(nvmen_palace)
+nvmen_app_icon(nvmen_palace "${PROJECT_SOURCE_DIR}/doc/icon.svg")

@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-using namespace numen;
-using namespace numen::effects;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::effects;
+using nvmen::testing::check;
 
 namespace {
 
@@ -601,5 +601,5 @@ int main() {
     fluid();
     gravity();
     flocking();
-    return numen::testing::finish("numen.effects.particles");
+    return nvmen::testing::finish("nvmen.effects.particles");
 }

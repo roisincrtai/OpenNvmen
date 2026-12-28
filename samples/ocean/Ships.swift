@@ -1,10 +1,10 @@
 import Foundation
-import NumenHost
-import NumenProcedural
-import NumenRender
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
 
-func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
-func v2(_ x: Float, _ y: Float) -> numen.Vec2 { numen.Vec2(x: x, y: y) }
+func v3(_ x: Float, _ y: Float, _ z: Float) -> nvmen.Vec3 { nvmen.Vec3(x: x, y: y, z: z) }
+func v2(_ x: Float, _ y: Float) -> nvmen.Vec2 { nvmen.Vec2(x: x, y: y) }
 
 struct Design {
     var name: String
@@ -16,10 +16,10 @@ struct Design {
     var forecastle: Float
     var sterncastle: Float
     var masts: [(at: Float, height: Float, courses: Int, lateen: Bool)]
-    var hull: numen.Vec3
-    var trim: numen.Vec3
-    var canvas: numen.Vec3
-    var flag: numen.Vec3
+    var hull: nvmen.Vec3
+    var trim: nvmen.Vec3
+    var canvas: nvmen.Vec3
+    var flag: nvmen.Vec3
 }
 
 let designs: [Design] = [
@@ -37,8 +37,8 @@ let designs: [Design] = [
            hull: v3(0.3, 0.18, 0.09), trim: v3(0.35, 0.2, 0.08), canvas: v3(0.84, 0.8, 0.7), flag: v3(0.8, 0.1, 0.1)),
 ]
 
-func vertex(_ p: numen.Vec3, _ n: numen.Vec3, _ colour: numen.Vec3, _ roughness: Float) -> numen.render.Vertex {
-    var v = numen.render.Vertex()
+func vertex(_ p: nvmen.Vec3, _ n: nvmen.Vec3, _ colour: nvmen.Vec3, _ roughness: Float) -> nvmen.render.Vertex {
+    var v = nvmen.render.Vertex()
     v.position = p
     v.normal = n
     v.albedo = colour
@@ -46,18 +46,18 @@ func vertex(_ p: numen.Vec3, _ n: numen.Vec3, _ colour: numen.Vec3, _ roughness:
     return v
 }
 
-func smoothNormals(_ positions: [numen.Vec3], _ triangles: [(Int, Int, Int)]) -> [numen.Vec3] {
+func smoothNormals(_ positions: [nvmen.Vec3], _ triangles: [(Int, Int, Int)]) -> [nvmen.Vec3] {
     var normals = Array(repeating: v3(0, 0, 0), count: positions.count)
     for (a, b, c) in triangles {
-        let n = numen.cross(positions[b] - positions[a], positions[c] - positions[a])
+        let n = nvmen.cross(positions[b] - positions[a], positions[c] - positions[a])
         normals[a] = normals[a] + n
         normals[b] = normals[b] + n
         normals[c] = normals[c] + n
     }
-    return normals.map { numen.length($0) > 1e-8 ? numen.normalize($0) : v3(0, 1, 0) }
+    return normals.map { nvmen.length($0) > 1e-8 ? nvmen.normalize($0) : v3(0, 1, 0) }
 }
 
-func addSurface(_ mesh: inout MeshData, _ positions: [numen.Vec3], _ triangles: [(Int, Int, Int)], _ colours: [numen.Vec3], _ roughness: Float) {
+func addSurface(_ mesh: inout MeshData, _ positions: [nvmen.Vec3], _ triangles: [(Int, Int, Int)], _ colours: [nvmen.Vec3], _ roughness: Float) {
     let base = UInt32(mesh.vertexCount())
     let normals = smoothNormals(positions, triangles)
     for i in 0..<positions.count {
@@ -87,29 +87,29 @@ func hullShape(_ d: Design, _ u: Float, _ v: Float) -> (Float, Float) {
     return (x, y)
 }
 
-func line(_ mesh: inout MeshData, _ a: numen.Vec3, _ b: numen.Vec3, _ radius: Float, _ colour: numen.Vec3) {
+func line(_ mesh: inout MeshData, _ a: nvmen.Vec3, _ b: nvmen.Vec3, _ radius: Float, _ colour: nvmen.Vec3) {
     let d = b - a
-    let length = numen.length(d)
+    let length = nvmen.length(d)
     guard length > 1e-4 else { return }
     let dir = d * (1 / length)
     let up = v3(0, 1, 0)
-    let axis = numen.cross(up, dir)
+    let axis = nvmen.cross(up, dir)
     var place = Transform()
     place.position = a
-    let s = numen.length(axis)
+    let s = nvmen.length(axis)
     if s > 1e-5 {
-        place.rotation = numen.Quat.axisAngle(axis * (1 / s), atan2(s, numen.dot(up, dir)))
+        place.rotation = nvmen.Quat.axisAngle(axis * (1 / s), atan2(s, nvmen.dot(up, dir)))
     } else if dir.y < 0 {
-        place.rotation = numen.Quat.axisAngle(v3(1, 0, 0), .pi)
+        place.rotation = nvmen.Quat.axisAngle(v3(1, 0, 0), .pi)
     }
-    numen.render.append(&mesh, numen.render.cylinder(radius, length, 5, colour, 0.8), place)
+    nvmen.render.append(&mesh, nvmen.render.cylinder(radius, length, 5, colour, 0.8), place)
 }
 
 func hull(_ d: Design) -> MeshData {
     var mesh = MeshData()
     let stations = 36, levels = 12
-    var positions: [numen.Vec3] = []
-    var colours: [numen.Vec3] = []
+    var positions: [nvmen.Vec3] = []
+    var colours: [nvmen.Vec3] = []
     var triangles: [(Int, Int, Int)] = []
     for side in [Float(1), -1] {
         let base = positions.count
@@ -139,8 +139,8 @@ func hull(_ d: Design) -> MeshData {
     }
     addSurface(&mesh, positions, triangles, colours, 0.75)
 
-    var transom: [numen.Vec3] = []
-    var transomColours: [numen.Vec3] = []
+    var transom: [nvmen.Vec3] = []
+    var transomColours: [nvmen.Vec3] = []
     var transomTriangles: [(Int, Int, Int)] = []
     for j in 0...levels {
         let v = Float(j) / Float(levels)
@@ -164,8 +164,8 @@ func hull(_ d: Design) -> MeshData {
         mesh.triangle(transomBase + UInt32(a), transomBase + UInt32(b), transomBase + UInt32(c))
     }
 
-    var deck: [numen.Vec3] = []
-    var deckColours: [numen.Vec3] = []
+    var deck: [nvmen.Vec3] = []
+    var deckColours: [nvmen.Vec3] = []
     var deckTriangles: [(Int, Int, Int)] = []
     let planks = v3(0.42, 0.33, 0.22)
     for i in 0...stations {
@@ -189,15 +189,15 @@ func hull(_ d: Design) -> MeshData {
         var place = Transform()
         place.position = v3(0, y - 0.2, (mid - 0.5) * d.length)
         let width = x * 1.75
-        numen.render.append(&mesh, numen.render.box(v3(width, height, (to - from) * d.length), d.hull, 0.75), place)
+        nvmen.render.append(&mesh, nvmen.render.box(v3(width, height, (to - from) * d.length), d.hull, 0.75), place)
         place.position = v3(0, y - 0.2 + height * 0.5 + 0.05, (mid - 0.5) * d.length)
-        numen.render.append(&mesh, numen.render.box(v3(width + 0.12, 0.25, (to - from) * d.length + 0.12), d.trim, 0.6), place)
+        nvmen.render.append(&mesh, nvmen.render.box(v3(width + 0.12, 0.25, (to - from) * d.length + 0.12), d.trim, 0.6), place)
         for k in 0..<4 {
             let t = (Float(k) + 0.5) / 4
             let z = ((from + (to - from) * t) - 0.5) * d.length
             for s in [Float(-1), 1] {
                 place.position = v3(s * (width * 0.5 + 0.02), y - 0.2 + height * 0.05, z)
-                numen.render.append(&mesh, numen.render.box(v3(0.06, height * 0.35, 0.5), v3(0.05, 0.04, 0.03), 0.9), place)
+                nvmen.render.append(&mesh, nvmen.render.box(v3(0.06, height * 0.35, 0.5), v3(0.05, 0.04, 0.03), 0.9), place)
             }
         }
     }
@@ -210,7 +210,7 @@ func hull(_ d: Design) -> MeshData {
         for s in [Float(-1), 1] {
             var place = Transform()
             place.position = v3(s * (x + 0.02), y, (u - 0.5) * d.length)
-            numen.render.append(&mesh, numen.render.box(v3(0.05, 0.55, 0.6), v3(0.04, 0.03, 0.02), 0.9), place)
+            nvmen.render.append(&mesh, nvmen.render.box(v3(0.05, 0.55, 0.6), v3(0.04, 0.03, 0.02), 0.9), place)
         }
     }
 
@@ -218,13 +218,13 @@ func hull(_ d: Design) -> MeshData {
     line(&mesh, v3(0, bowTop - 0.4, d.length * 0.5), v3(0, bowTop + 2.4, d.length * 0.5 + d.length * 0.28), 0.22, v3(0.3, 0.2, 0.1))
     let rope = v3(0.12, 0.1, 0.08)
     let mastWood = v3(0.36, 0.26, 0.15)
-    var tops: [numen.Vec3] = []
+    var tops: [nvmen.Vec3] = []
     for m in d.masts {
         let (_, y) = hullShape(d, m.at, 1)
         let z = (m.at - 0.5) * d.length
         var place = Transform()
         place.position = v3(0, y - 0.5, z)
-        numen.render.append(&mesh, numen.render.cylinder(0.32 * m.height / 25, m.height, 8, mastWood, 0.7), place)
+        nvmen.render.append(&mesh, nvmen.render.cylinder(0.32 * m.height / 25, m.height, 8, mastWood, 0.7), place)
         let top = v3(0, y - 0.5 + m.height, z)
         tops.append(top)
         let (x, _) = hullShape(d, m.at, 0.95)
@@ -236,7 +236,7 @@ func hull(_ d: Design) -> MeshData {
         }
         if !m.lateen {
             place.position = v3(0, y - 0.5 + m.height * 0.62, z)
-            numen.render.append(&mesh, numen.render.cylinder(1.1 * m.height / 25, 0.5, 10, mastWood, 0.7), place)
+            nvmen.render.append(&mesh, nvmen.render.cylinder(1.1 * m.height / 25, 0.5, 10, mastWood, 0.7), place)
         }
     }
     for k in 0..<(tops.count - 1) {
@@ -254,11 +254,11 @@ struct Sail {
     var billow: Float
 }
 
-func sailCloth(_ width: Float, _ height: Float, _ top: Float, _ triangle: Bool, _ colour: numen.Vec3) -> MeshData {
+func sailCloth(_ width: Float, _ height: Float, _ top: Float, _ triangle: Bool, _ colour: nvmen.Vec3) -> MeshData {
     var mesh = MeshData()
     let columns = 8, rows = 8
-    var positions: [numen.Vec3] = []
-    var colours: [numen.Vec3] = []
+    var positions: [nvmen.Vec3] = []
+    var colours: [nvmen.Vec3] = []
     var triangles: [(Int, Int, Int)] = []
     for r in 0...rows {
         let v = Float(r) / Float(rows)
@@ -286,7 +286,7 @@ func sailCloth(_ width: Float, _ height: Float, _ top: Float, _ triangle: Bool, 
     return mesh
 }
 
-func pennant(_ colour: numen.Vec3) -> MeshData {
+func pennant(_ colour: nvmen.Vec3) -> MeshData {
     var mesh = MeshData()
     let positions = [v3(0, 0, 0), v3(0, -0.9, 0), v3(0, -0.45, -3.2)]
     addSurface(&mesh, positions, [(0, 1, 2)], [colour, colour, colour], 0.8)
@@ -298,8 +298,8 @@ final class Ship {
     let design: Design
     let body: Mesh
     var sails: [Sail] = []
-    var pennants: [(Mesh, numen.Vec3)] = []
-    let centre: numen.Vec2
+    var pennants: [(Mesh, nvmen.Vec3)] = []
+    let centre: nvmen.Vec2
     let radius: Float
     let speed: Float
     let phase: Float
@@ -307,7 +307,7 @@ final class Ship {
     var surface: Float = 0
     var waveNormal = v3(0, 1, 0)
 
-    init(_ design: Design, scene: Scene, centre: numen.Vec2, radius: Float, speed: Float, phase: Float) {
+    init(_ design: Design, scene: Scene, centre: nvmen.Vec2, radius: Float, speed: Float, phase: Float) {
         self.design = design
         self.centre = centre
         self.radius = radius
@@ -321,7 +321,7 @@ final class Ship {
             if m.lateen {
                 var local = Transform()
                 local.position = v3(0, foot + m.height * 0.92, z)
-                local.rotation = numen.Quat.axisAngle(v3(0, 1, 0), .pi / 2) * numen.Quat.axisAngle(v3(0, 0, 1), 0.5)
+                local.rotation = nvmen.Quat.axisAngle(v3(0, 1, 0), .pi / 2) * nvmen.Quat.axisAngle(v3(0, 0, 1), 0.5)
                 let cloth = sailCloth(m.height * 0.75, m.height * 0.78, 0, true, design.canvas)
                 sails.append(Sail(mesh: scene.add(cloth), local: local, billow: 0.7))
             } else {

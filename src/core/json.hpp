@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace numen::json {
+namespace nvmen::json {
 
 struct ParseOptions {
     std::size_t maxDepth = 256;

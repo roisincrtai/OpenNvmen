@@ -1,5 +1,5 @@
 import Foundation
-import NumenRender
+import NvmenRender
 import OpenGL.GL3
 
 final class OpenGLLighting {
@@ -234,11 +234,11 @@ final class OpenGLLighting {
         glBindBuffer(GLenum(GL_TEXTURE_BUFFER), 0)
     }
 
-    func upload(_ lights: numen.render.LightList) {
-        fill(0, numen.render.lightDataOf(lights), Int(lights.lightFloats()) * 4, GL_RGBA32F)
-        fill(1, numen.render.clusterDataOf(lights), Int(lights.clusterCount()) * 8, GL_RG32UI)
-        fill(2, numen.render.indexDataOf(lights), Int(lights.indexCount()) * 4, GL_R32UI)
-        fill(3, numen.render.shadowDataOf(lights), Int(lights.shadowFloats()) * 4, GL_RGBA32F)
+    func upload(_ lights: nvmen.render.LightList) {
+        fill(0, nvmen.render.lightDataOf(lights), Int(lights.lightFloats()) * 4, GL_RGBA32F)
+        fill(1, nvmen.render.clusterDataOf(lights), Int(lights.clusterCount()) * 8, GL_RG32UI)
+        fill(2, nvmen.render.indexDataOf(lights), Int(lights.indexCount()) * 4, GL_R32UI)
+        fill(3, nvmen.render.shadowDataOf(lights), Int(lights.shadowFloats()) * 4, GL_RGBA32F)
     }
 
     private func screen(_ program: GLuint) {
@@ -258,8 +258,8 @@ final class OpenGLLighting {
             if environment != 0 { glDeleteTextures(1, &environment) }
             if irradianceMap != 0 { glDeleteTextures(1, &irradianceMap) }
             size = edge
-            levels = min(6, Int(numen.render.mipCount(Int32(edge), Int32(edge))))
-            sky = cubeTexture(edge, levels: Int(numen.render.mipCount(Int32(edge), Int32(edge))))
+            levels = min(6, Int(nvmen.render.mipCount(Int32(edge), Int32(edge))))
+            sky = cubeTexture(edge, levels: Int(nvmen.render.mipCount(Int32(edge), Int32(edge))))
             environment = cubeTexture(edge, levels: levels)
             irradianceMap = cubeTexture(32, levels: 1)
         }
@@ -367,7 +367,7 @@ final class OpenGLLighting {
         let edge = Int(lights.shadowAtlasSize())
         let made = atlas(localFramebuffer, &localAtlas, &localSize, edge)
         let work = lighting.dueTiles(scene, recreated: made).map { item -> (x: Int, y: Int, w: Int, item: ShadowWork) in
-            let t = numen.render.shadowTileOf(lights, Int32(item.index))
+            let t = nvmen.render.shadowTileOf(lights, Int32(item.index))
             return (Int((t.rect.x * Float(edge)).rounded()), Int((t.rect.y * Float(edge)).rounded()), Int((t.rect.z * Float(edge)).rounded()), item)
         }
         tiles(localFramebuffer, work, draw: draw)

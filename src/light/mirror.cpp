@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::light {
+namespace nvmen::light {
 
 namespace {
 
@@ -226,7 +226,7 @@ void Mirror::place(std::uint64_t key, const Transform &transform, bool visible, 
     Entry &entry = found->second;
     entry.seen = true;
     Mat4 matrix = transform.matrix();
-    numen::Vec2 offset = render::anchor(entry.material, camera_);
+    nvmen::Vec2 offset = render::anchor(entry.material, camera_);
     if (offset.x != 0 || offset.y != 0) matrix = Mat4::translation({offset.x, 0, offset.y}) * matrix;
     world_.setTransform(entry.instance, matrix);
     bool blended = entry.material.look.kind != render::LookKind::None && render::blendOf(entry.material.look.kind) != render::Blend::Opaque;

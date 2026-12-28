@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace numen {
+namespace nvmen {
 
 class Blob {
 public:

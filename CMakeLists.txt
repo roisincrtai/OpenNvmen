@@ -8,30 +8,30 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version")
 endif()
 
-project(OpenNumen VERSION 0.1.0 LANGUAGES CXX)
+project(OpenNvmen VERSION 0.1.0 LANGUAGES CXX)
 
 if(APPLE)
     if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
-        message(FATAL_ERROR "Open Numen builds with its cmake presets: cmake --preset default")
+        message(FATAL_ERROR "Open Nvmen builds with its cmake presets: cmake --preset default")
     endif()
     enable_language(Swift)
     list(APPEND CMAKE_Swift_IMPLICIT_LINK_LIBRARIES c++)
 endif()
 
-set(NUMEN_RUNNABLE_DIRECTORY "${CMAKE_SOURCE_DIR}/build/unsigned" CACHE PATH "Where the samples and tools are put")
+set(NVMEN_RUNNABLE_DIRECTORY "${CMAKE_SOURCE_DIR}/build/unsigned" CACHE PATH "Where the samples and tools are put")
 
-function(numen_runnable target)
+function(nvmen_runnable target)
     set_target_properties(${target} PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${NUMEN_RUNNABLE_DIRECTORY}"
-        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${NUMEN_RUNNABLE_DIRECTORY}"
-        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${NUMEN_RUNNABLE_DIRECTORY}/Debug"
-        RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${NUMEN_RUNNABLE_DIRECTORY}/RelWithDebInfo"
-        RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${NUMEN_RUNNABLE_DIRECTORY}/MinSizeRel"
+        RUNTIME_OUTPUT_DIRECTORY "${NVMEN_RUNNABLE_DIRECTORY}"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${NVMEN_RUNNABLE_DIRECTORY}"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${NVMEN_RUNNABLE_DIRECTORY}/Debug"
+        RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${NVMEN_RUNNABLE_DIRECTORY}/RelWithDebInfo"
+        RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${NVMEN_RUNNABLE_DIRECTORY}/MinSizeRel"
         XCODE_ATTRIBUTE_SWIFT_VERSION "5.0"
         XCODE_ATTRIBUTE_LM_SKIP_METADATA_EXTRACTION YES)
 endfunction()
 
-function(numen_app_icon target svg)
+function(nvmen_app_icon target svg)
     cmake_path(ABSOLUTE_PATH svg BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     set(icon "${CMAKE_CURRENT_BINARY_DIR}/${target}/AppIcon.icon")
     configure_file("${svg}" "${icon}/Assets/icon.svg" COPYONLY)
@@ -107,39 +107,39 @@ if(BUILD_TESTING)
 endif()
 
 if(APPLE)
-    set(NUMEN_DIST_DIRECTORY "${CMAKE_SOURCE_DIR}/build/dist" CACHE PATH "Where numen_deploy and numen_sign put the signed apps")
-    function(numen_apps directory output)
+    set(NVMEN_DIST_DIRECTORY "${CMAKE_SOURCE_DIR}/build/dist" CACHE PATH "Where nvmen_deploy and nvmen_sign put the signed apps")
+    function(nvmen_apps directory output)
         set(apps ${${output}})
         get_property(targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
         foreach(target IN LISTS targets)
             get_target_property(bundle ${target} MACOSX_BUNDLE)
             get_target_property(identifier ${target} XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER)
-            if(bundle AND identifier MATCHES "^org\\.opennumen\\.")
+            if(bundle AND identifier MATCHES "^org\\.opennvmen\\.")
                 list(APPEND apps ${target})
             endif()
         endforeach()
         get_property(children DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
         foreach(child IN LISTS children)
-            numen_apps("${child}" apps)
+            nvmen_apps("${child}" apps)
         endforeach()
         set(${output} ${apps} PARENT_SCOPE)
     endfunction()
-    set(numen_app_targets)
-    numen_apps("${CMAKE_CURRENT_SOURCE_DIR}" numen_app_targets)
-    add_custom_target(numen_deploy
+    set(nvmen_app_targets)
+    nvmen_apps("${CMAKE_CURRENT_SOURCE_DIR}" nvmen_app_targets)
+    add_custom_target(nvmen_deploy
         COMMAND "${PROJECT_SOURCE_DIR}/scripts/macos/deploy.sh"
-                "${NUMEN_RUNNABLE_DIRECTORY}$<$<NOT:$<CONFIG:Release>>:/$<CONFIG>>" "${NUMEN_DIST_DIRECTORY}" "${PROJECT_VERSION}" ""
+                "${NVMEN_RUNNABLE_DIRECTORY}$<$<NOT:$<CONFIG:Release>>:/$<CONFIG>>" "${NVMEN_DIST_DIRECTORY}" "${PROJECT_VERSION}" ""
         USES_TERMINAL
         VERBATIM
     )
-    add_custom_target(numen_sign
+    add_custom_target(nvmen_sign
         COMMAND "${PROJECT_SOURCE_DIR}/scripts/macos/deploy.sh"
-                "${NUMEN_RUNNABLE_DIRECTORY}$<$<NOT:$<CONFIG:Release>>:/$<CONFIG>>" "${NUMEN_DIST_DIRECTORY}" "${PROJECT_VERSION}" "" --apps-only
+                "${NVMEN_RUNNABLE_DIRECTORY}$<$<NOT:$<CONFIG:Release>>:/$<CONFIG>>" "${NVMEN_DIST_DIRECTORY}" "${PROJECT_VERSION}" "" --apps-only
         USES_TERMINAL
         VERBATIM
     )
-    if(numen_app_targets)
-        add_dependencies(numen_deploy ${numen_app_targets})
-        add_dependencies(numen_sign ${numen_app_targets})
+    if(nvmen_app_targets)
+        add_dependencies(nvmen_deploy ${nvmen_app_targets})
+        add_dependencies(nvmen_sign ${nvmen_app_targets})
     endif()
 endif()

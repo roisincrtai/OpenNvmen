@@ -1,6 +1,6 @@
 import Foundation
-import NumenEffectsCore
-import NumenHost
+import NvmenEffectsCore
+import NvmenHost
 
 public final class Skyfall: Feature {
     public var direction = SIMD3<Float>(0, 0.6, -0.8)

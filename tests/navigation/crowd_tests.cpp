@@ -5,9 +5,9 @@
 #include <cmath>
 #include <string>
 
-using namespace numen;
-using namespace numen::navigation;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::navigation;
+using nvmen::testing::check;
 
 namespace {
 
@@ -215,5 +215,5 @@ int main() {
     velocity();
     rebuild();
     determinism();
-    return numen::testing::finish("numen.navigation.crowd");
+    return nvmen::testing::finish("nvmen.navigation.crowd");
 }

@@ -1,11 +1,11 @@
 import Foundation
-import NumenHost
-import NumenRender
+import NvmenHost
+import NvmenRender
 
 final class Fireballs: Feature {
     struct Ball {
-        var origin: numen.Vec3
-        var velocity: numen.Vec3
+        var origin: nvmen.Vec3
+        var velocity: nvmen.Vec3
         var start: Double
         var radius: Float
         var expansion: Float
@@ -28,7 +28,7 @@ final class Fireballs: Feature {
     var metalSource: String { Fireballs.metal }
     var glslSource: String { Fireballs.glsl }
 
-    func spawn(at origin: numen.Vec3, velocity: numen.Vec3, radius: Float, time: Double, seed: UInt32) {
+    func spawn(at origin: nvmen.Vec3, velocity: nvmen.Vec3, radius: Float, time: Double, seed: UInt32) {
         lock.lock()
         if balls.count >= Fireballs.limit { balls.removeFirst() }
         balls.append(Ball(origin: origin, velocity: velocity, start: time, radius: radius, expansion: radius * 0.9,
@@ -53,7 +53,7 @@ final class Fireballs: Feature {
             let radius = b.radius * (0.3 + 0.7 * burst) + b.expansion * age
             let dilution = pow(b.radius / max(radius, 0.001), 3)
             let fade = 1 - smoothstep(Float(life) * 0.6, Float(life), age)
-            let centre = numen.Vec3(x: b.origin.x + b.velocity.x * age, y: b.origin.y + b.velocity.y * age, z: b.origin.z + b.velocity.z * age)
+            let centre = nvmen.Vec3(x: b.origin.x + b.velocity.x * age, y: b.origin.y + b.velocity.y * age, z: b.origin.z + b.velocity.z * age)
             var row = [Float](repeating: 0, count: Fireballs.rows * 4)
             row[0] = centre.x; row[1] = centre.y; row[2] = centre.z; row[3] = radius
             row[4] = age; row[5] = b.cooling; row[6] = b.seed; row[7] = min(dilution, 1) * fade

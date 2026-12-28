@@ -7,11 +7,11 @@
 #include <unordered_map>
 #include <vector>
 
-namespace numen {
+namespace nvmen {
 class JobSystem;
 }
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 enum class BodyType : std::uint8_t { Static, Kinematic, Dynamic };
 enum class PositionCorrection : std::uint8_t { Baumgarte, SplitImpulse };

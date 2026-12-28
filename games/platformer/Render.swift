@@ -1,7 +1,7 @@
 import Foundation
-import NumenHost
-import NumenProcedural
-import NumenRender
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
 
 struct Lamp {
     var position: V2
@@ -30,11 +30,11 @@ func digits(_ value: Int, _ count: Int) -> String {
 }
 
 let creditLines: [String] = [
-    "SORREL", "", "A SMALL GAME FOR OPEN NUMEN", "", "", "THE TRAIL", "DUSK FOREST", "CRYSTAL HOLLOW", "MOUNTAIN STREAM", "OLD RUIN", "", "",
+    "SORREL", "", "A SMALL GAME FOR OPEN NVMEN", "", "", "THE TRAIL", "DUSK FOREST", "CRYSTAL HOLLOW", "MOUNTAIN STREAM", "OLD RUIN", "", "",
     "THE FOLK OF THE VALLEY", "SORREL THE RED FOX", "HEDGEHOGS AND COMMON TOADS", "CAVE OLMS AND CAVE CRICKETS", "BATS, CRAYFISH AND FROGS",
     "RATS OF THE BROKEN KEEP", "OLD TUSK THE WILD BOAR", "", "",
     "EVERY PICTURE, EVERY NOTE AND EVERY SOUND", "IS COMPUTED BY THE GAME AS IT STARTS", "", "",
-    "MADE WITH NUMEN RENDER, NUMEN SOUND", "AND NUMEN PHYSICS", "", "", "", "THANK YOU FOR PLAYING",
+    "MADE WITH NVMEN RENDER, NVMEN SOUND", "AND NVMEN PHYSICS", "", "", "", "THANK YOU FOR PLAYING",
 ]
 
 final class Renderer {

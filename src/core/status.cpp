@@ -7,7 +7,7 @@
 
 #include <format>
 
-namespace numen {
+namespace nvmen {
 
 std::string coreStatus(const JobSystem *jobs) {
     std::string out = "{\"memory\":" + memoryReport();

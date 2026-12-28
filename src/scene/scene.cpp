@@ -2,7 +2,7 @@
 
 #include "scene/spatial.hpp"
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 namespace {
 

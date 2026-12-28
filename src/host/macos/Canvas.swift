@@ -1,9 +1,9 @@
 import Foundation
-import NumenRender
+import NvmenRender
 
-public typealias Atlas = numen.render.Atlas
-public typealias SpriteBatch = numen.render.SpriteBatch
-public typealias Camera2D = numen.render.Camera2D
+public typealias Atlas = nvmen.render.Atlas
+public typealias SpriteBatch = nvmen.render.SpriteBatch
+public typealias Camera2D = nvmen.render.Camera2D
 
 public enum Blend {
     case alpha
@@ -84,7 +84,7 @@ public final class CanvasLayer {
         self.blend = blend
     }
 
-    public func view(_ camera: Camera2D, aspect: Float, parallax: numen.Vec2 = numen.Vec2(x: 1, y: 1), anchor: numen.Vec2 = numen.Vec2()) {
+    public func view(_ camera: Camera2D, aspect: Float, parallax: nvmen.Vec2 = nvmen.Vec2(x: 1, y: 1), anchor: nvmen.Vec2 = nvmen.Vec2()) {
         let m = camera.transform(aspect, parallax, anchor)
         transform = [m[0], m[1], m[2], m[3], m[4], m[5]]
     }
@@ -151,7 +151,7 @@ public final class Canvas {
         return layer
     }
 
-    var quads: Int { layers.reduce(0) { $0 + ($1.visible ? $1.floats / Int(numen.render.kSpriteFloats * numen.render.kSpriteVertices) : 0) } }
+    var quads: Int { layers.reduce(0) { $0 + ($1.visible ? $1.floats / Int(nvmen.render.kSpriteFloats * nvmen.render.kSpriteVertices) : 0) } }
 
     func advance(by seconds: Double) {
         guard !paused else { return }

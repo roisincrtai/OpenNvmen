@@ -18,7 +18,7 @@
 #include <mach-o/dyld.h>
 #endif
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 namespace {
 
@@ -47,12 +47,12 @@ bool holdsPlugins(const std::filesystem::path &folder) {
 }
 
 std::string findPluginFolder() {
-    if (const char *chosen = std::getenv("NUMEN_NXMPEG_PLUGINS"); chosen != nullptr && holdsPlugins(chosen)) return chosen;
+    if (const char *chosen = std::getenv("NVMEN_NXMPEG_PLUGINS"); chosen != nullptr && holdsPlugins(chosen)) return chosen;
     const auto here = executableFolder();
     for (const auto &candidate : {here / ".." / "PlugIns" / "nxmpeg", here / "nxmpeg" / "plugins"}) {
         if (holdsPlugins(candidate)) return std::filesystem::weakly_canonical(candidate).string();
     }
-    return NUMEN_NXMPEG_PLUGIN_FOLDER;
+    return NVMEN_NXMPEG_PLUGIN_FOLDER;
 }
 
 void put16(std::ofstream &out, std::uint16_t v) {

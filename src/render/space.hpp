@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::render {
+namespace nvmen::render {
 
 inline constexpr int kSpaceFloats = 64;
 inline constexpr int kMaxBloomLevels = 6;

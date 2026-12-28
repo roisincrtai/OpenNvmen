@@ -11,8 +11,8 @@
 #include <set>
 #include <string>
 
-using namespace numen::audio;
-using numen::testing::check;
+using namespace nvmen::audio;
+using nvmen::testing::check;
 
 namespace {
 
@@ -191,5 +191,5 @@ int main() {
     songs();
     instruments();
     engine();
-    return numen::testing::finish("audio sounds");
+    return nvmen::testing::finish("audio sounds");
 }

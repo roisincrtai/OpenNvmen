@@ -9,7 +9,7 @@
 
 namespace farlight {
 
-using numen::Vec3;
+using nvmen::Vec3;
 
 struct Hearing {
     Vec3 listener;
@@ -42,7 +42,7 @@ public:
     bool running() const { return started_; }
 
 private:
-    numen::audio::Engine engine_;
+    nvmen::audio::Engine engine_;
     bool started_ = false;
     std::uint32_t thrust_ = 0, hum_ = 0, rcs_ = 0, tone_ = 0, lockTone_ = 0, alarm_ = 0, space_ = 0;
     std::uint32_t raiders_[4] = {};

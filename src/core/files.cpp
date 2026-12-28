@@ -10,7 +10,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-namespace numen {
+namespace nvmen {
 
 namespace {
 

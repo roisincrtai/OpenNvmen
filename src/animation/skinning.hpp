@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::animation {
+namespace nvmen::animation {
 
 using JointIndices = std::array<std::uint16_t, 4>;
 

@@ -7,7 +7,7 @@
 #include <map>
 #include <utility>
 
-namespace numen::render {
+namespace nvmen::render {
 
 namespace {
 

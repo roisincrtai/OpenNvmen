@@ -12,9 +12,9 @@
 
 namespace saltmere {
 
-using numen::Quat;
-using numen::Vec2;
-using numen::Vec3;
+using nvmen::Quat;
+using nvmen::Vec2;
+using nvmen::Vec3;
 
 enum Joint {
     Pelvis, Spine, Chest, Neck, Head,
@@ -37,9 +37,9 @@ public:
     Hiker();
 
     void animate(float dt, float speed, bool grounded, float climb);
-    void pose(const numen::Transform &place, const std::function<float(Vec2)> &ground, const std::function<Vec3(Vec2)> &normal,
+    void pose(const nvmen::Transform &place, const std::function<float(Vec2)> &ground, const std::function<Vec3(Vec2)> &normal,
               bool grounded, float dt);
-    const numen::render::MeshData &mesh(int group) const { return meshes_[std::size_t(group)]; }
+    const nvmen::render::MeshData &mesh(int group) const { return meshes_[std::size_t(group)]; }
     std::vector<std::string> takeSteps();
     std::string state() const;
     const FootIk &ik() const { return ik_; }
@@ -61,16 +61,16 @@ private:
     void buildSkeleton();
     void buildClips();
     void buildSkin();
-    void skin(const numen::Transform &place);
+    void skin(const nvmen::Transform &place);
 
-    numen::animation::Skeleton skeleton_;
-    numen::animation::StateMachine machine_;
-    numen::animation::Pose pose_;
-    std::vector<numen::Transform> model_;
-    std::vector<numen::Transform> world_;
+    nvmen::animation::Skeleton skeleton_;
+    nvmen::animation::StateMachine machine_;
+    nvmen::animation::Pose pose_;
+    std::vector<nvmen::Transform> model_;
+    std::vector<nvmen::Transform> world_;
     std::vector<Skin> skin_;
     std::vector<std::uint32_t> indices_;
-    std::array<numen::render::MeshData, 3> meshes_;
+    std::array<nvmen::render::MeshData, 3> meshes_;
     struct Group {
         std::uint32_t first;
         int group;

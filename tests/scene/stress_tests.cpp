@@ -5,9 +5,9 @@
 #include <cstdio>
 #include <string>
 
-using namespace numen;
-using namespace numen::scene;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::scene;
+using nvmen::testing::check;
 
 namespace {
 
@@ -121,5 +121,5 @@ int main() {
     report({"a chain 20000 deep, built and updated", 1000}, since(start));
     check(near(chain.worldPosition(tip).y, 20000, 1e-1f), "the deepest link sits at the end of the chain");
 
-    return numen::testing::finish("scene stress");
+    return nvmen::testing::finish("scene stress");
 }

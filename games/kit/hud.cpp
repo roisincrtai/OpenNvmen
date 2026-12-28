@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <map>
 
-namespace numen::games {
+namespace nvmen::games {
 
 namespace {
 

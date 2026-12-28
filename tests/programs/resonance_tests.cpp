@@ -2,18 +2,18 @@
 #include "driver.hpp"
 #include "image.hpp"
 
-using numen::testing::check;
-using namespace numen::testing::programs;
+using nvmen::testing::check;
+using namespace nvmen::testing::programs;
 
 int main(int argc, char **argv) {
     if (argc != 4) {
-        std::fprintf(stderr, "usage: resonance_tests PROGRAM NUMEN metal|opengl\n");
+        std::fprintf(stderr, "usage: resonance_tests PROGRAM NVMEN metal|opengl\n");
         return 2;
     }
-    const std::string program = argv[1], numen = argv[2], graphics = argv[3];
+    const std::string program = argv[1], nvmen = argv[2], graphics = argv[3];
     const std::string session = "resonance-" + graphics + "-" + std::to_string(::getpid());
     const auto ask = [&](std::vector<std::string> words) {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words).out;
     };
     const auto until = [&](std::chrono::seconds patience, auto &&reached) {
@@ -61,12 +61,12 @@ int main(int argc, char **argv) {
         check(status.find("\"place\":\"" + std::string(stop.place) + "\"") != std::string::npos, at + ": the scene is the one the plan names");
         check(brightness(picture) > stop.darkest && brightness(picture) < 215, at + ": the picture is lit, brightness " + std::to_string(brightness(picture)));
         check(detail(picture, 0.1, 0.1, 0.8, 0.8) > 0.25, at + ": the picture has detail");
-        keepPicture(numen, session, std::string("resonance-") + bar, graphics);
+        keepPicture(nvmen, session, std::string("resonance-") + bar, graphics);
     }
     const std::string status = ask({"show", "status"});
     check(number(status, "stolen").value_or(-1) == 0, "no voice was stolen");
     check(number(status, "rejected").value_or(-1) == 0, "no voice was refused");
     ask({"quit"});
     check(exited(*pid, 20s).value_or(-1) == 0, "it quits cleanly");
-    return numen::testing::finish("resonance");
+    return nvmen::testing::finish("resonance");
 }

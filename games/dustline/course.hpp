@@ -9,9 +9,9 @@
 
 namespace dustline {
 
-using numen::Quat;
-using numen::Vec2;
-using numen::Vec3;
+using nvmen::Quat;
+using nvmen::Vec2;
+using nvmen::Vec3;
 
 struct RoadSample {
     Vec3 position;
@@ -54,7 +54,7 @@ struct Nearest {
 };
 
 struct Course {
-    numen::procedural::Heightfield field;
+    nvmen::procedural::Heightfield field;
     std::vector<RoadSample> road;
     float length = 0;
     float width = 7.5f;
@@ -82,12 +82,12 @@ private:
     void bucket();
 };
 
-std::vector<numen::render::MeshData> terrainMeshes(const Course &course);
-numen::render::MeshData roadMesh(const Course &course);
-numen::render::MeshData gateMesh(const Course &course, int gate);
-numen::render::MeshData treeMesh(const Course &course, int part, int parts);
-numen::render::MeshData rockMesh(const Course &course);
-numen::render::MeshData propMesh(PropKind kind);
+std::vector<nvmen::render::MeshData> terrainMeshes(const Course &course);
+nvmen::render::MeshData roadMesh(const Course &course);
+nvmen::render::MeshData gateMesh(const Course &course, int gate);
+nvmen::render::MeshData treeMesh(const Course &course, int part, int parts);
+nvmen::render::MeshData rockMesh(const Course &course);
+nvmen::render::MeshData propMesh(PropKind kind);
 Vec3 propHalfExtents(PropKind kind);
 float propMass(PropKind kind);
 

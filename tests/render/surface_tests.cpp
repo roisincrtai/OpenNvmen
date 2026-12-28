@@ -10,9 +10,9 @@
 #include <cmath>
 #include <set>
 
-using namespace numen;
-using namespace numen::render;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::render;
+using nvmen::testing::check;
 
 namespace {
 
@@ -383,5 +383,5 @@ int main() {
     surfaces();
     lights();
     rendering();
-    return numen::testing::finish("render.surfaces");
+    return nvmen::testing::finish("render.surfaces");
 }

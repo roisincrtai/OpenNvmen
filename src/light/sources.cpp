@@ -1,6 +1,6 @@
 #include "sources.hpp"
 
-namespace numen::light::text {
+namespace nvmen::light::text {
 extern const char *const prelude_metal;
 extern const char *const hook_metal;
 extern const char *const kernels_metal;
@@ -17,7 +17,7 @@ extern const char *const tracekernels_metal;
 extern const char *const tracepasses_glsl;
 }
 
-namespace numen::light {
+namespace nvmen::light {
 
 namespace {
 

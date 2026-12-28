@@ -3,9 +3,9 @@
 
 #include <cmath>
 
-using namespace numen;
-using namespace numen::physics;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::physics;
+using nvmen::testing::check;
 
 namespace {
 
@@ -118,5 +118,5 @@ int main() {
     oneWay();
     solids();
     hazards();
-    return numen::testing::finish("physics tiles");
+    return nvmen::testing::finish("physics tiles");
 }

@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 inline constexpr int kEmitterFloats = 64;
 
@@ -77,7 +77,7 @@ void pack(const Emitter &emitter, float *out);
 
 #include <vector>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 inline constexpr int kSystemRows = 96;
 inline constexpr int kParticleFloats = 16;

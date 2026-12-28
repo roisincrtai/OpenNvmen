@@ -1,14 +1,14 @@
 import Foundation
-import NumenHost
-import NumenProcedural
-import NumenRender
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
 import PlatformerPixels
 
-typealias V2 = numen.Vec2
-typealias Rgba = numen.procedural.Rgba
-typealias Paint = numen.procedural.Paint
-typealias Drawing = numen.procedural.Drawing
-typealias Sprite = numen.render.Sprite
+typealias V2 = nvmen.Vec2
+typealias Rgba = nvmen.procedural.Rgba
+typealias Paint = nvmen.procedural.Paint
+typealias Drawing = nvmen.procedural.Drawing
+typealias Sprite = nvmen.render.Sprite
 
 func v(_ x: Float, _ y: Float) -> V2 { V2(x: x, y: y) }
 func hex(_ h: UInt32, _ a: Float = 1) -> Rgba {

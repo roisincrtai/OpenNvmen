@@ -245,7 +245,7 @@ Samples build(const std::string &name, int rate, std::uint32_t seed) {
         b.pluck(0.01f, n.range(85, 120), 0.18f, 0.6f, n);
         return b.done(0.7f);
     }
-    if (name == "creak") return numen::audio::creak(rate, seed);
+    if (name == "creak") return nvmen::audio::creak(rate, seed);
     if (name == "splash") {
         Buffer b(rate, 1.4f);
         std::size_t count = b.at(0.9f);
@@ -426,15 +426,15 @@ Samples build(const std::string &name, int rate, std::uint32_t seed) {
         return b.done(0.85f);
     }
     if (name == "sink") {
-        Samples r = numen::audio::rumble(rate, 3.5f, seed);
-        Samples bub = numen::audio::bubbling(rate, 3.5f, seed + 1);
-        Samples m = numen::audio::mixed(r, bub, 0.8f, 0.6f);
+        Samples r = nvmen::audio::rumble(rate, 3.5f, seed);
+        Samples bub = nvmen::audio::bubbling(rate, 3.5f, seed + 1);
+        Samples m = nvmen::audio::mixed(r, bub, 0.8f, 0.6f);
         std::size_t total = m.size();
         for (std::size_t i = 0; i < total; ++i) m[i] *= std::min(1.0f, float(i) / float(rate) * 4) * (1 - float(i) / float(total));
-        return numen::audio::normalised(m, 0.85f);
+        return nvmen::audio::normalised(m, 0.85f);
     }
     if (name == "thunder.near" || name == "thunder.far") {
-        numen::audio::ThunderRecipe recipe;
+        nvmen::audio::ThunderRecipe recipe;
         recipe.seed = seed;
         bool near = name == "thunder.near";
         recipe.distance = near ? n.range(350, 900) : n.range(2200, 5000);
@@ -442,10 +442,10 @@ Samples build(const std::string &name, int rate, std::uint32_t seed) {
         recipe.height = n.range(1200, 2400);
         recipe.crackle = near ? 1.2f : 0.5f;
         recipe.rumble = near ? 1.0f : 1.3f;
-        Samples s = numen::audio::thunder(recipe, rate);
-        return numen::audio::normalised(s, near ? 0.95f : 0.8f);
+        Samples s = nvmen::audio::thunder(recipe, rate);
+        return nvmen::audio::normalised(s, near ? 0.95f : 0.8f);
     }
-    if (name == "gull") return numen::audio::gull(rate, seed);
+    if (name == "gull") return nvmen::audio::gull(rate, seed);
     if (name == "bell") {
         Buffer b(rate, 5.0f);
         float f0 = n.range(200, 250);
@@ -539,10 +539,10 @@ Samples effect(const std::string &name, int rate, std::uint32_t seed) { return b
 
 namespace {
 
-using numen::audio::Instrument;
-using numen::audio::Note;
-using numen::audio::Song;
-using numen::audio::Track;
+using nvmen::audio::Instrument;
+using nvmen::audio::Note;
+using nvmen::audio::Song;
+using nvmen::audio::Track;
 
 struct Plan {
     float tempo;
@@ -666,20 +666,20 @@ int musicPieces() { return 7; }
 
 Samples music(int piece, int rate) {
     Song song = compose(std::clamp(piece, 0, 6));
-    return numen::audio::render(song, std::max(rate, 8000));
+    return nvmen::audio::render(song, std::max(rate, 8000));
 }
 
 Names bedNames() { return {"rain", "downpour", "wind", "gale", "sea", "surf", "gutter", "machines"}; }
 
 Samples bed(const std::string &name, int rate, std::uint32_t seed) {
-    if (name == "rain") return numen::audio::rain(rate, 12, 0.65f, seed);
-    if (name == "downpour") return numen::audio::rain(rate, 12, 1.0f, seed);
-    if (name == "wind") return numen::audio::wind(rate, 14, 0.45f, seed);
-    if (name == "gale") return numen::audio::wind(rate, 14, 1.0f, seed);
-    if (name == "sea") return numen::audio::lapping(rate, 12, seed);
-    if (name == "surf") return numen::audio::surf(rate, 16, seed);
-    if (name == "gutter") return numen::audio::stream(rate, 10, seed);
-    return numen::audio::hum(rate, 10, 52, seed);
+    if (name == "rain") return nvmen::audio::rain(rate, 12, 0.65f, seed);
+    if (name == "downpour") return nvmen::audio::rain(rate, 12, 1.0f, seed);
+    if (name == "wind") return nvmen::audio::wind(rate, 14, 0.45f, seed);
+    if (name == "gale") return nvmen::audio::wind(rate, 14, 1.0f, seed);
+    if (name == "sea") return nvmen::audio::lapping(rate, 12, seed);
+    if (name == "surf") return nvmen::audio::surf(rate, 16, seed);
+    if (name == "gutter") return nvmen::audio::stream(rate, 10, seed);
+    return nvmen::audio::hum(rate, 10, 52, seed);
 }
 
 }

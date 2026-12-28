@@ -1,4 +1,4 @@
-module NumenEffectsCore {
+module NvmenEffectsCore {
     header "particles.hpp"
     header "volume.hpp"
     header "lightning.hpp"

@@ -1,9 +1,9 @@
 import Foundation
 import Metal
-@_implementationOnly import NumenLight
-@_implementationOnly import NumenLightCore
-@_implementationOnly import NumenLightScene
-import NumenRender
+@_implementationOnly import NvmenLight
+@_implementationOnly import NvmenLightCore
+@_implementationOnly import NvmenLightScene
+import NvmenRender
 import OpenGL.GL3
 
 public struct Tracing {
@@ -41,7 +41,7 @@ final class SceneMirror {
         }
     }
 
-    var mirror = numen.light.Mirror()
+    var mirror = nvmen.light.Mirror()
     private var seen: [ObjectIdentifier: Seen] = [:]
     private var next: UInt64 = 1
     private(set) var milliseconds: Double = 0
@@ -55,19 +55,19 @@ final class SceneMirror {
         return made.id
     }
 
-    private static func pointer<R>(_ texture: Texture?, _ body: (UnsafePointer<numen.render.TextureData>?) -> R) -> R {
+    private static func pointer<R>(_ texture: Texture?, _ body: (UnsafePointer<nvmen.render.TextureData>?) -> R) -> R {
         guard let texture else { return body(nil) }
         return withUnsafePointer(to: texture.data) { body($0) }
     }
 
-    private static func local(_ light: SceneLight) -> numen.light.LocalLight? {
+    private static func local(_ light: SceneLight) -> nvmen.light.LocalLight? {
         guard light.enabled, light.light.intensity > 0 else { return nil }
         let source = light.light
-        var l = numen.light.LocalLight()
+        var l = nvmen.light.LocalLight()
         l.position = light.position
-        l.direction = numen.normalize(light.direction)
-        l.right = numen.normalize(light.right)
-        l.radiance = numen.Vec3(x: source.colour.x * source.intensity, y: source.colour.y * source.intensity, z: source.colour.z * source.intensity)
+        l.direction = nvmen.normalize(light.direction)
+        l.right = nvmen.normalize(light.right)
+        l.radiance = nvmen.Vec3(x: source.colour.x * source.intensity, y: source.colour.y * source.intensity, z: source.colour.z * source.intensity)
         l.range = source.range.isFinite && source.range > 0 ? source.range : 0
         l.shadows = source.castsShadows
         l.radius = 0.05

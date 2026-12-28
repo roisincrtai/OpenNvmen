@@ -5,8 +5,8 @@
 #include <cmath>
 #include <cstring>
 
-using numen::testing::check;
-using namespace numen::testing::programs;
+using nvmen::testing::check;
+using namespace nvmen::testing::programs;
 
 namespace {
 
@@ -49,11 +49,11 @@ double peak(const std::string &json, const std::string &bus) {
 }
 
 struct Program {
-    std::string numen, session;
+    std::string nvmen, session;
     pid_t pid = 0;
 
     Ran ask(std::vector<std::string> words) const {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words);
     }
 
@@ -101,13 +101,13 @@ struct Program {
     }
 };
 
-int play(const std::string &program, const std::string &numen, const std::string &graphics) {
-    Program p{numen, "farlight-" + graphics + "-" + std::to_string(::getpid())};
+int play(const std::string &program, const std::string &nvmen, const std::string &graphics) {
+    Program p{nvmen, "farlight-" + graphics + "-" + std::to_string(::getpid())};
     std::string suite = "farlight " + graphics;
     check(p.ask({"ping"}).status == 2, "no program runs as the session before the start");
     bool up = p.start(program, graphics);
     check(up, "Farlight starts and answers ping through its socket");
-    if (!up) return numen::testing::finish(suite.c_str());
+    if (!up) return nvmen::testing::finish(suite.c_str());
 
     Ran status = p.waitFrames(30);
     check(status.out.find("\"graphics\":\"" + graphics + "\"") != std::string::npos, "status names the graphics: " + status.out);
@@ -197,17 +197,17 @@ int play(const std::string &program, const std::string &numen, const std::string
     std::this_thread::sleep_for(400ms);
     Image moving2 = p.shot("demo2");
     check(compare(moving1, moving2).mean > 0.03, "the picture follows the fight");
-    keepPicture(numen, p.session, "farlight", graphics);
+    keepPicture(nvmen, p.session, "farlight", graphics);
 
     auto code = p.stop();
     check(code && *code == 0, "Farlight quits cleanly");
-    return numen::testing::finish(suite.c_str());
+    return nvmen::testing::finish(suite.c_str());
 }
 
 }
 
 int main(int argc, char **argv) {
     if (argc == 4) return play(argv[1], argv[2], argv[3]);
-    std::fprintf(stderr, "usage: farlight_tests PROGRAM NUMEN GRAPHICS\n");
+    std::fprintf(stderr, "usage: farlight_tests PROGRAM NVMEN GRAPHICS\n");
     return 2;
 }

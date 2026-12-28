@@ -1,5 +1,5 @@
 import Foundation
-import NumenLightCore
+import NvmenLightCore
 import OpenGL.GL3
 
 public final class OpenGLLight {
@@ -71,11 +71,11 @@ public final class OpenGLLight {
         return shader
     }
 
-    private func program(_ pass: numen.light.Pass) -> GLuint? {
+    private func program(_ pass: nvmen.light.Pass) -> GLuint? {
         let key = Int(pass.rawValue)
         if let found = programs[key] { return found }
-        guard let vertex = Self.compile(GLenum(GL_VERTEX_SHADER), String(numen.light.openglVertexSource(pass))),
-              let fragment = Self.compile(GLenum(GL_FRAGMENT_SHADER), String(numen.light.openglFragmentSource(pass))) else { return nil }
+        guard let vertex = Self.compile(GLenum(GL_VERTEX_SHADER), String(nvmen.light.openglVertexSource(pass))),
+              let fragment = Self.compile(GLenum(GL_FRAGMENT_SHADER), String(nvmen.light.openglFragmentSource(pass))) else { return nil }
         let made = glCreateProgram()
         glAttachShader(made, vertex)
         glAttachShader(made, fragment)
@@ -93,7 +93,7 @@ public final class OpenGLLight {
         return made
     }
 
-    private func upload(_ slot: Int, _ block: numen.light.Block) {
+    private func upload(_ slot: Int, _ block: nvmen.light.Block) {
         let texels = max(Int(block.count), 1)
         let rows = (texels + Self.textureWidth - 1) / Self.textureWidth
         var entry = data[slot] ?? (0, 0)
@@ -200,13 +200,13 @@ public final class OpenGLLight {
             glBindTexture(GLenum(GL_TEXTURE_2D), data[12]?.texture ?? 0)
             glUniform1i(local, GLint(Self.localUnit))
         }
-        let frame = numen.light.frameOf(world)
+        let frame = nvmen.light.frameOf(world)
         if let pointer = frame.data {
             glUniform4fv(glGetUniformLocation(program, "frame"), GLsizei(frame.count), pointer)
         }
     }
 
-    private func pass(_ which: numen.light.Pass, _ world: World, inputs: [(String, String)], outputs: [String],
+    private func pass(_ which: nvmen.light.Pass, _ world: World, inputs: [(String, String)], outputs: [String],
                       floats: [(String, [Float])] = [], integers: [(String, Int32)] = [], banded: Bool = false, size: (Int, Int)? = nil,
                       cube: GLuint? = nil) {
         guard let p = program(which) else { return }
@@ -275,7 +275,7 @@ public final class OpenGLLight {
     }
 
     private func drawSun(_ world: World) {
-        let size = Int(numen.light.kSunMapSize)
+        let size = Int(nvmen.light.kSunMapSize)
         let map = sized("sun.map", size, size, GL_R32F)
         guard let p = program(.SunShadow) else { return }
         glUseProgram(p)
@@ -298,8 +298,8 @@ public final class OpenGLLight {
         glClearBufferfv(GLenum(GL_COLOR), 0, &clear)
         var one: Float = 1
         glClearBufferfv(GLenum(GL_DEPTH), 0, &one)
-        let frame = numen.light.frameOf(world)
-        let on = frame.data.map { $0[(Int(numen.light.kFrameSunShadow) + 3) * 4 + 2] > 0.5 } ?? false
+        let frame = nvmen.light.frameOf(world)
+        let on = frame.data.map { $0[(Int(nvmen.light.kFrameSunShadow) + 3) * 4 + 2] > 0.5 } ?? false
         if on {
             glEnable(GLenum(GL_DEPTH_TEST))
             glDepthFunc(GLenum(GL_LESS))
@@ -308,10 +308,10 @@ public final class OpenGLLight {
             glDisable(GLenum(GL_BLEND))
             glBindVertexArray(vertexArray)
             let location = glGetUniformLocation(p, "instanceIndex")
-            let block = numen.light.instancesOf(world)
+            let block = nvmen.light.instancesOf(world)
             if let data = block.data {
                 for i in 0..<Int(world.packedInstanceCount()) {
-                    let info = data + (i * Int(numen.light.kInstanceTexels) + 9) * 4
+                    let info = data + (i * Int(nvmen.light.kInstanceTexels) + 9) * 4
                     let first = Int(info[1]), count = Int(info[2])
                     if count == 0 || (Int(info[5]) & 1) == 0 { continue }
                     glUniform1i(location, GLint(i))
@@ -339,10 +339,10 @@ public final class OpenGLLight {
         glDisable(GLenum(GL_CULL_FACE))
         glBindVertexArray(vertexArray)
         let location = glGetUniformLocation(p, "instanceIndex")
-        let block = numen.light.instancesOf(world)
+        let block = nvmen.light.instancesOf(world)
         if let data = block.data {
             for i in 0..<Int(world.packedInstanceCount()) {
-                let info = data + (i * Int(numen.light.kInstanceTexels) + 9) * 4
+                let info = data + (i * Int(nvmen.light.kInstanceTexels) + 9) * 4
                 let first = Int(info[1]), count = Int(info[2])
                 if count == 0 || info[6] > 0.5 { continue }
                 glUniform1i(location, GLint(i))
@@ -354,21 +354,21 @@ public final class OpenGLLight {
 
     public func render(_ world: World, wait: Bool = false) {
         let started = Date()
-        let frame = numen.light.frameOf(world)
+        let frame = nvmen.light.frameOf(world)
         guard let values = frame.data else { return }
         resize(Int(values[2 * 4 + 3]), Int(values[3 * 4 + 3]))
         if world.topologyVersion() != topology || world.geometryVersion() != geometry {
-            upload(0, numen.light.nodesOf(world))
-            upload(1, numen.light.trianglesOf(world))
-            upload(2, numen.light.normalsOf(world))
-            upload(3, numen.light.instancesOf(world))
-            upload(5, numen.light.lightsOf(world))
-            upload(13, numen.light.opennessOf(world))
+            upload(0, nvmen.light.nodesOf(world))
+            upload(1, nvmen.light.trianglesOf(world))
+            upload(2, nvmen.light.normalsOf(world))
+            upload(3, nvmen.light.instancesOf(world))
+            upload(5, nvmen.light.lightsOf(world))
+            upload(13, nvmen.light.opennessOf(world))
             topology = world.topologyVersion()
             geometry = world.geometryVersion()
         }
-        upload(4, numen.light.materialsOf(world))
-        upload(12, numen.light.localsOf(world))
+        upload(4, nvmen.light.materialsOf(world))
+        upload(12, nvmen.light.localsOf(world))
         let mode = LightMode(world.settings.mode)
         if mode != lastMode || values[28 * 4 + 2] < 0.5 { history = false }
         lastMode = mode
@@ -449,13 +449,13 @@ public final class OpenGLLight {
         let count = rays.count / 8
         guard count > 0, let p = program(.Rays) else { return ([], 0) }
         if world.topologyVersion() != topology || world.geometryVersion() != geometry {
-            upload(0, numen.light.nodesOf(world))
-            upload(1, numen.light.trianglesOf(world))
-            upload(2, numen.light.normalsOf(world))
-            upload(3, numen.light.instancesOf(world))
-            upload(5, numen.light.lightsOf(world))
-            upload(13, numen.light.opennessOf(world))
-            upload(4, numen.light.materialsOf(world))
+            upload(0, nvmen.light.nodesOf(world))
+            upload(1, nvmen.light.trianglesOf(world))
+            upload(2, nvmen.light.normalsOf(world))
+            upload(3, nvmen.light.instancesOf(world))
+            upload(5, nvmen.light.lightsOf(world))
+            upload(13, nvmen.light.opennessOf(world))
+            upload(4, nvmen.light.materialsOf(world))
             topology = world.topologyVersion()
             geometry = world.geometryVersion()
         }
@@ -558,10 +558,10 @@ public final class OpenGLLight {
         glDisable(GLenum(GL_BLEND))
         glBindVertexArray(vertexArray)
         let location = glGetUniformLocation(p, "instanceIndex")
-        let block = numen.light.instancesOf(world)
+        let block = nvmen.light.instancesOf(world)
         if let data = block.data {
             for i in 0..<Int(world.packedInstanceCount()) {
-                let info = data + (i * Int(numen.light.kInstanceTexels) + 9) * 4
+                let info = data + (i * Int(nvmen.light.kInstanceTexels) + 9) * 4
                 let first = Int(info[1]), count = Int(info[2])
                 if count == 0 || info[6] > 0.5 { continue }
                 glUniform1i(location, GLint(i))
@@ -590,21 +590,21 @@ public final class OpenGLLight {
 
     private func uploadScene(_ world: World) {
         if world.topologyVersion() != topology || world.geometryVersion() != geometry {
-            upload(0, numen.light.nodesOf(world))
-            upload(1, numen.light.trianglesOf(world))
-            upload(2, numen.light.normalsOf(world))
-            upload(3, numen.light.instancesOf(world))
-            upload(5, numen.light.lightsOf(world))
-            upload(13, numen.light.opennessOf(world))
+            upload(0, nvmen.light.nodesOf(world))
+            upload(1, nvmen.light.trianglesOf(world))
+            upload(2, nvmen.light.normalsOf(world))
+            upload(3, nvmen.light.instancesOf(world))
+            upload(5, nvmen.light.lightsOf(world))
+            upload(13, nvmen.light.opennessOf(world))
             topology = world.topologyVersion()
             geometry = world.geometryVersion()
         }
-        upload(4, numen.light.materialsOf(world))
-        upload(12, numen.light.localsOf(world))
+        upload(4, nvmen.light.materialsOf(world))
+        upload(12, nvmen.light.localsOf(world))
     }
 
     public func traceScene(_ world: World, fullWidth: Int, fullHeight: Int, environment: GLuint) -> Traced? {
-        let frame = numen.light.frameOf(world)
+        let frame = nvmen.light.frameOf(world)
         guard let values = frame.data else { return nil }
         let w = Int(values[2 * 4 + 3]), h = Int(values[3 * 4 + 3])
         if w != width || h != height || values[28 * 4 + 2] < 0.5 { traceHistory = false }
@@ -615,8 +615,8 @@ public final class OpenGLLight {
         rasterize(world)
         fill("white", [1, 1, 1, 1])
         mark?("trace.gbuffer")
-        let rays = (Int(numen.light.kProbeRays), Int(numen.light.kProbeCount))
-        let texels = (Int(numen.light.kProbeTexels), Int(numen.light.kProbeCount))
+        let rays = (Int(nvmen.light.kProbeRays), Int(nvmen.light.kProbeCount))
+        let texels = (Int(nvmen.light.kProbeTexels), Int(nvmen.light.kProbeCount))
         _ = sized("probes", texels.0, texels.1, GL_RGBA32F)
         _ = sized("probesNext", texels.0, texels.1, GL_RGBA32F)
         _ = sized("probeRays", rays.0, rays.1, GL_RGBA32F)

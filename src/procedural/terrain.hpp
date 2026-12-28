@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::procedural {
+namespace nvmen::procedural {
 
 struct Heightfield {
     int columns = 0;

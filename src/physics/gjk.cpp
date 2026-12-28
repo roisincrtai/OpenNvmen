@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <unordered_map>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 Convex Convex::of(const Shape &shape, const Pose &pose) {
     Convex c;

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 enum class Instrument { Lead, Bass, Pad, Pluck, Bell, Kick, Snare, Hat, Drum, Organ };
 

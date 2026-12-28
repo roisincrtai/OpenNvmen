@@ -5,7 +5,7 @@
 #include <span>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 // Offline overlap-add for measured stereo spectra. Each channel is a one-sided
 // DFT of a periodic Hann window, divided by the window size. Supply all frames

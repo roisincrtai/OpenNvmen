@@ -2,7 +2,7 @@ import Foundation
 import Metal
 import OpenGL.GL3
 import simd
-import NumenRender
+import NvmenRender
 
 public final class Instances {
     public private(set) var transforms: [Transform]
@@ -11,21 +11,21 @@ public final class Instances {
     public var nearDistance: Float = 0
     public let cellSize: Float
     public var exact = false
-    private let local: numen.Bounds3
-    private(set) var bounds = numen.Bounds3()
+    private let local: nvmen.Bounds3
+    private(set) var bounds = nvmen.Bounds3()
     private var cells: [Int64: [Int]] = [:]
     private var centres: [Int64: SIMD3<Float>] = [:]
     private var packed: [Float] = []
-    private var boxes: [Int64: numen.Bounds3] = [:]
+    private var boxes: [Int64: nvmen.Bounds3] = [:]
     private var shown: [Int64] = []
-    private var placed: [(first: Int, count: Int, box: numen.Bounds3)] = []
+    private var placed: [(first: Int, count: Int, box: nvmen.Bounds3)] = []
     private(set) var visible: [Float] = []
     private(set) var count = 0
     private(set) var revision = 0
 
     static let floats = 16
 
-    init(_ transforms: [Transform], local: numen.Bounds3, sway: Float, fadeDistance: Float, cellSize: Float) {
+    init(_ transforms: [Transform], local: nvmen.Bounds3, sway: Float, fadeDistance: Float, cellSize: Float) {
         self.transforms = transforms
         self.local = local
         self.sway = sway
@@ -63,7 +63,7 @@ public final class Instances {
         cells = [:]
         centres = [:]
         boxes = [:]
-        var box = numen.Bounds3()
+        var box = nvmen.Bounds3()
         let corners = (0..<8).map { c -> SIMD3<Float> in
             SIMD3(c & 1 == 0 ? local.lower.x : local.upper.x, c & 2 == 0 ? local.lower.y : local.upper.y, c & 4 == 0 ? local.lower.z : local.upper.z)
         }
@@ -75,12 +75,12 @@ public final class Instances {
                        m[8], m[9], m[10], 0.82 + 0.36 * Self.unit(i, 3),
                        m[12], m[13], m[14], 0]
             let k = key(m[12], m[14])
-            var cell = boxes[k] ?? numen.Bounds3()
+            var cell = boxes[k] ?? nvmen.Bounds3()
             for c in corners {
                 let p = SIMD3(m[0] * c.x + m[4] * c.y + m[8] * c.z + m[12], m[1] * c.x + m[5] * c.y + m[9] * c.z + m[13],
                               m[2] * c.x + m[6] * c.y + m[10] * c.z + m[14])
-                box.include(numen.Vec3(x: p.x, y: p.y, z: p.z))
-                cell.include(numen.Vec3(x: p.x, y: p.y, z: p.z))
+                box.include(nvmen.Vec3(x: p.x, y: p.y, z: p.z))
+                cell.include(nvmen.Vec3(x: p.x, y: p.y, z: p.z))
             }
             boxes[k] = cell
             cells[k, default: []].append(i)
@@ -108,7 +108,7 @@ public final class Instances {
         var out: [Float] = []
         placed = []
         for k in near {
-            placed.append((out.count / Self.floats, cells[k]?.count ?? 0, boxes[k] ?? numen.Bounds3()))
+            placed.append((out.count / Self.floats, cells[k]?.count ?? 0, boxes[k] ?? nvmen.Bounds3()))
             for i in cells[k] ?? [] { out += packed[(i * Self.floats)..<((i + 1) * Self.floats)] }
         }
         visible = out
@@ -143,7 +143,7 @@ public final class Instances {
         return out
     }
 
-    func prepare(_ mesh: Mesh, eye: numen.Vec3) {
+    func prepare(_ mesh: Mesh, eye: nvmen.Vec3) {
         var matrix = mesh.transform.matrix()
         let m = withUnsafeBytes(of: &matrix) { Array($0.bindMemory(to: Float.self).prefix(16)) }
         select(from: SIMD3(eye.x, eye.y, eye.z), offset: SIMD3(m[12], m[13], m[14]))
@@ -182,7 +182,7 @@ final class MetalInstances {
         empty = device.makeBuffer(length: 64, options: .storageModeShared)
     }
 
-    func bind(_ item: Mesh, eye: numen.Vec3, within clip: [Float]?, depth: Bool = false, _ encoder: MTLRenderCommandEncoder) -> [Range<Int>] {
+    func bind(_ item: Mesh, eye: nvmen.Vec3, within clip: [Float]?, depth: Bool = false, _ encoder: MTLRenderCommandEncoder) -> [Range<Int>] {
         guard let instances = item.instances else {
             encoder.setVertexBuffer(empty, offset: 0, index: 9)
             return [0..<1]
@@ -232,7 +232,7 @@ final class OpenGLInstances {
         glUseProgram(0)
     }
 
-    func bind(_ item: Mesh, eye: numen.Vec3) -> Int {
+    func bind(_ item: Mesh, eye: nvmen.Vec3) -> Int {
         if empty.buffer == 0 { empty = Self.make([Float](repeating: 0, count: Instances.floats)) }
         guard let instances = item.instances else {
             glActiveTexture(GLenum(GL_TEXTURE0 + Self.unit))

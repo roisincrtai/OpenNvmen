@@ -1,6 +1,6 @@
 import Foundation
 import Metal
-import NumenLightCore
+import NvmenLightCore
 
 public enum LightReply {
     case done([(String, String)])
@@ -14,7 +14,7 @@ public enum Showcase {
 
 public final class LightShow {
     public let name = "light"
-    private var show: numen.light.Show
+    private var show: nvmen.light.Show
     private let clock = NSLock()
     private var seconds = 0.0
     private var held = false
@@ -32,7 +32,7 @@ public final class LightShow {
     public var hardware = true
 
     public init(_ kind: Showcase) {
-        show = numen.light.makeShow(kind == .palace ? .Palace : .Pharaoh)
+        show = nvmen.light.makeShow(kind == .palace ? .Palace : .Pharaoh)
     }
 
     public var time: Double {
@@ -60,7 +60,7 @@ public final class LightShow {
         lastDraw = stamp
         let now = time
         if drawn != now {
-            numen.light.animateShow(&show, now)
+            nvmen.light.animateShow(&show, now)
             drawn = now
         }
         show.world.settings.width = Int32(width)

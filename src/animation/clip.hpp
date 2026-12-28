@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace numen::animation {
+namespace nvmen::animation {
 
 enum class Interpolation { Step, Linear, CubicSpline };
 

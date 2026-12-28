@@ -14,7 +14,7 @@
 
 namespace dustline {
 
-namespace physics = numen::physics;
+namespace physics = nvmen::physics;
 
 namespace {
 
@@ -30,8 +30,8 @@ float smooth(float a, float b, float x) {
 }
 
 float wrapAngle(float a) {
-    while (a > numen::kPi) a -= 2 * numen::kPi;
-    while (a < -numen::kPi) a += 2 * numen::kPi;
+    while (a > nvmen::kPi) a -= 2 * nvmen::kPi;
+    while (a < -nvmen::kPi) a += 2 * nvmen::kPi;
     return a;
 }
 
@@ -68,8 +68,8 @@ const char *phaseName(Phase p) {
 
 enum class View { Chase, Far, Bonnet };
 
-numen::Transform toTransform(const physics::Pose &p) {
-    numen::Transform t;
+nvmen::Transform toTransform(const physics::Pose &p) {
+    nvmen::Transform t;
     t.position = p.position;
     t.rotation = p.rotation;
     return t;
@@ -134,7 +134,7 @@ struct Game::State {
     float rolling = 0;
     float dirt = 0;
     int grime = 0;
-    numen::render::Camera view3;
+    nvmen::render::Camera view3;
     Vec3 eye, look;
     float yawFollow = 0;
     float orbit = 0;
@@ -146,7 +146,7 @@ struct Game::State {
     float messageUntil = 0;
     int revision = 0;
     std::string hudKey;
-    numen::render::MeshData hud;
+    nvmen::render::MeshData hud;
     std::vector<Event> pending, taken;
     float aspect = 1.7778f;
     bool startHeld = false, resetHeld = false, cameraHeld = false;
@@ -196,7 +196,7 @@ struct Game::State {
         std::vector<Vec3> drumPoints;
         Vec3 de = propHalfExtents(PropKind::Drum);
         for (int k = 0; k < 16; ++k) {
-            float a = float(k) / 16 * 2 * numen::kPi;
+            float a = float(k) / 16 * 2 * nvmen::kPi;
             for (float y : {-de.y, de.y}) drumPoints.push_back(Vec3{std::cos(a) * de.x, y, std::sin(a) * de.x});
         }
         physics::Shape drum = physics::Shape::hull(drumPoints);
@@ -403,7 +403,7 @@ struct Game::State {
         Vec3 target = course.at(s).position;
         Vec3 to = target - p;
         to.y = 0;
-        float l = numen::length(to);
+        float l = nvmen::length(to);
         if (l < 0.1f) return;
         to = to / l;
         Vec3 flat = normalize(Vec3{f.x, 0, f.z});
@@ -476,7 +476,7 @@ struct Game::State {
         Vec3 v = world.linearVelocity(car->chassis());
         Vec3 dv = v - lastVelocity;
         Vec3 up = carUp();
-        float lateralJolt = numen::length(dv - up * dot(dv, up)) / dt;
+        float lateralJolt = nvmen::length(dv - up * dot(dv, up)) / dt;
         bodyQuiet -= dt;
         if (lateralJolt > 45 && bodyQuiet <= 0) {
             sound.impact(Impact::Body, carPosition(), std::clamp(lateralJolt / 160, 0.2f, 1.0f));
@@ -514,7 +514,7 @@ struct Game::State {
         for (Prop &p : props) {
             if (!world.valid(p.body) || !world.awake(p.body)) continue;
             Vec3 pv = world.linearVelocity(p.body);
-            float jump = numen::length(pv - p.lastVelocity);
+            float jump = nvmen::length(pv - p.lastVelocity);
             p.lastVelocity = pv;
             p.quiet -= dt;
             Vec3 at = world.position(p.body);
@@ -531,7 +531,7 @@ struct Game::State {
                 Vec3 moved = at - p.home;
                 Vec3 pu = world.rotation(p.body).rotate(Vec3{0, 1, 0});
                 Vec3 hu = p.homeRotation.rotate(Vec3{0, 1, 0});
-                if (numen::length(moved) > 0.4f || dot(pu, hu) < 0.85f) {
+                if (nvmen::length(moved) > 0.4f || dot(pu, hu) < 0.85f) {
                     p.knocked = true;
                     ++knocked;
                 }
@@ -561,7 +561,7 @@ struct Game::State {
     }
 
     void updateCamera(float dt, const Controls &c) {
-        numen::render::Camera camera;
+        nvmen::render::Camera camera;
         camera.nearPlane = 0.1f;
         camera.farPlane = 30000;
         camera.verticalFov = 0.9f;
@@ -635,44 +635,44 @@ struct Game::State {
         if (key == hudKey) return;
         hudKey = key;
         ++revision;
-        numen::render::MeshData m;
+        nvmen::render::MeshData m;
         if (phase == Phase::Title) {
-            numen::games::addText(m, "DUSTLINE", Vec2{0, 0.42f}, 0.2f, 0.5f, white);
-            numen::games::addText(m, "TWO LAPS OF A GRAVEL STAGE THROUGH AN OLD LIMESTONE QUARRY", Vec2{0, 0.25f}, 0.04f, 0.5f, dim);
-            numen::games::addText(m, "BEAT THE CLOCK - EVERY BALE, DRUM AND FENCE YOU KNOCK DOWN SCORES", Vec2{0, 0.19f}, 0.04f, 0.5f, dim);
-            numen::games::addText(m, "PRESS RETURN TO START", Vec2{0, -0.45f}, 0.055f, 0.5f, amber);
-            numen::games::addText(m, "W THROTTLE   S BRAKE OR REVERSE   A D STEER   SPACE HANDBRAKE   R RECOVER   C CAMERA",
+            nvmen::games::addText(m, "DUSTLINE", Vec2{0, 0.42f}, 0.2f, 0.5f, white);
+            nvmen::games::addText(m, "TWO LAPS OF A GRAVEL STAGE THROUGH AN OLD LIMESTONE QUARRY", Vec2{0, 0.25f}, 0.04f, 0.5f, dim);
+            nvmen::games::addText(m, "BEAT THE CLOCK - EVERY BALE, DRUM AND FENCE YOU KNOCK DOWN SCORES", Vec2{0, 0.19f}, 0.04f, 0.5f, dim);
+            nvmen::games::addText(m, "PRESS RETURN TO START", Vec2{0, -0.45f}, 0.055f, 0.5f, amber);
+            nvmen::games::addText(m, "W THROTTLE   S BRAKE OR REVERSE   A D STEER   SPACE HANDBRAKE   R RECOVER   C CAMERA",
                                   Vec2{0, -0.62f}, 0.03f, 0.5f, dim);
-            numen::games::addText(m, "MOUSE DRAG LOOKS AROUND   SCROLL ZOOMS   P PAUSES", Vec2{0, -0.68f}, 0.03f, 0.5f, dim);
+            nvmen::games::addText(m, "MOUSE DRAG LOOKS AROUND   SCROLL ZOOMS   P PAUSES", Vec2{0, -0.68f}, 0.03f, 0.5f, dim);
             hud = m;
             return;
         }
-        numen::games::addText(m, stopwatch(raceTime), Vec2{a - 0.08f, 0.86f}, 0.06f, 1, raceTime > kLimit - 30 ? red : white);
-        numen::games::addText(m, "LAP " + std::to_string(std::min(lap + 1, kLaps)) + "/" + std::to_string(kLaps), Vec2{a - 0.08f, 0.76f}, 0.04f, 1,
+        nvmen::games::addText(m, stopwatch(raceTime), Vec2{a - 0.08f, 0.86f}, 0.06f, 1, raceTime > kLimit - 30 ? red : white);
+        nvmen::games::addText(m, "LAP " + std::to_string(std::min(lap + 1, kLaps)) + "/" + std::to_string(kLaps), Vec2{a - 0.08f, 0.76f}, 0.04f, 1,
                               white);
-        numen::games::addText(m, "KNOCKED " + std::to_string(knocked), Vec2{-a + 0.08f, 0.86f}, 0.045f, 0, white);
-        if (demo) numen::games::addText(m, "DEMO", Vec2{-a + 0.08f, 0.78f}, 0.04f, 0, amber);
+        nvmen::games::addText(m, "KNOCKED " + std::to_string(knocked), Vec2{-a + 0.08f, 0.86f}, 0.045f, 0, white);
+        if (demo) nvmen::games::addText(m, "DEMO", Vec2{-a + 0.08f, 0.78f}, 0.04f, 0, amber);
         Vec2 gauge{a - 0.12f, -0.82f};
-        numen::games::addText(m, std::to_string(int(kmh)), Vec2{gauge.x - 0.2f, gauge.y + 0.04f}, 0.09f, 1, white);
-        numen::games::addText(m, "KM/H", Vec2{gauge.x - 0.2f, gauge.y - 0.06f}, 0.03f, 1, dim);
+        nvmen::games::addText(m, std::to_string(int(kmh)), Vec2{gauge.x - 0.2f, gauge.y + 0.04f}, 0.09f, 1, white);
+        nvmen::games::addText(m, "KM/H", Vec2{gauge.x - 0.2f, gauge.y - 0.06f}, 0.03f, 1, dim);
         std::string g = gear < 0 ? "R" : gear == 0 ? "N" : std::to_string(gear);
-        numen::games::addText(m, g, Vec2{gauge.x, gauge.y + 0.02f}, 0.11f, 1, amber);
+        nvmen::games::addText(m, g, Vec2{gauge.x, gauge.y + 0.02f}, 0.11f, 1, amber);
         float fill = std::clamp(rpm / 7400, 0.0f, 1.0f);
-        numen::games::addBar(m, Vec2{gauge.x - 0.62f, gauge.y + 0.16f}, Vec2{gauge.x, gauge.y + 0.19f}, fill, fill > 0.88f ? red : amber,
+        nvmen::games::addBar(m, Vec2{gauge.x - 0.62f, gauge.y + 0.16f}, Vec2{gauge.x, gauge.y + 0.19f}, fill, fill > 0.88f ? red : amber,
                              Vec3{0.08f, 0.08f, 0.09f});
         if (phase == Phase::Countdown) {
             int left = std::max(1, int(std::ceil(countdown)));
-            numen::games::addText(m, std::to_string(left), Vec2{0, 0.2f}, 0.22f, 0.5f, amber);
+            nvmen::games::addText(m, std::to_string(left), Vec2{0, 0.2f}, 0.22f, 0.5f, amber);
         }
-        if (showMessage) numen::games::addText(m, message, Vec2{0, 0.5f}, 0.06f, 0.5f, amber);
+        if (showMessage) nvmen::games::addText(m, message, Vec2{0, 0.5f}, 0.06f, 0.5f, amber);
         if (phase == Phase::Finished) {
-            numen::games::addText(m, "SCORE " + std::to_string(score), Vec2{0, 0.2f}, 0.09f, 0.5f, white);
+            nvmen::games::addText(m, "SCORE " + std::to_string(score), Vec2{0, 0.2f}, 0.09f, 0.5f, white);
             for (std::size_t k = 0; k < lapTimes.size(); ++k)
-                numen::games::addText(m, "LAP " + std::to_string(k + 1) + "  " + stopwatch(lapTimes[k]), Vec2{0, 0.06f - float(k) * 0.07f}, 0.045f,
+                nvmen::games::addText(m, "LAP " + std::to_string(k + 1) + "  " + stopwatch(lapTimes[k]), Vec2{0, 0.06f - float(k) * 0.07f}, 0.045f,
                                       0.5f, dim);
-            numen::games::addText(m, "PRESS RETURN TO RUN AGAIN", Vec2{0, -0.2f}, 0.04f, 0.5f, dim);
+            nvmen::games::addText(m, "PRESS RETURN TO RUN AGAIN", Vec2{0, -0.2f}, 0.04f, 0.5f, dim);
         }
-        if (phase == Phase::Lost) numen::games::addText(m, "PRESS RETURN TO TRY AGAIN", Vec2{0, 0.1f}, 0.045f, 0.5f, dim);
+        if (phase == Phase::Lost) nvmen::games::addText(m, "PRESS RETURN TO TRY AGAIN", Vec2{0, 0.1f}, 0.045f, 0.5f, dim);
         hud = m;
     }
 
@@ -684,7 +684,7 @@ struct Game::State {
         h.velocity = world.linearVelocity(car->chassis());
         h.rpm = car->rpm();
         h.throttle = car->input().throttle;
-        h.speed = numen::length(h.velocity);
+        h.speed = nvmen::length(h.velocity);
         h.slip = slip * rolling;
         h.rolling = rolling;
         h.gearSpeed = std::fabs(car->speed());
@@ -724,50 +724,50 @@ struct Game::State {
 
 Game::Game() : state_(std::make_shared<State>()) {}
 
-std::vector<numen::render::MeshData> Game::terrain() const { return terrainMeshes(state_->course); }
-numen::render::MeshData Game::road() const { return roadMesh(state_->course); }
-numen::render::MeshData Game::gate(int index) const { return gateMesh(state_->course, index); }
+std::vector<nvmen::render::MeshData> Game::terrain() const { return terrainMeshes(state_->course); }
+nvmen::render::MeshData Game::road() const { return roadMesh(state_->course); }
+nvmen::render::MeshData Game::gate(int index) const { return gateMesh(state_->course, index); }
 int Game::gateCount() const { return int(state_->course.gates.size()); }
-numen::render::MeshData Game::trees(int part, int parts) const { return treeMesh(state_->course, part, parts); }
-numen::render::MeshData Game::rocks() const { return rockMesh(state_->course); }
-numen::render::MeshData Game::body(int part) const { return carBody(float(state_->grime) / float(kGrimeSteps), part); }
+nvmen::render::MeshData Game::trees(int part, int parts) const { return treeMesh(state_->course, part, parts); }
+nvmen::render::MeshData Game::rocks() const { return rockMesh(state_->course); }
+nvmen::render::MeshData Game::body(int part) const { return carBody(float(state_->grime) / float(kGrimeSteps), part); }
 int Game::bodyRevision() const { return state_->grime; }
-numen::render::MeshData Game::wheel(int part) const { return carWheel(part); }
-numen::render::SurfaceMaps Game::tyreMaps() const { return dustline::tyreMaps(); }
-numen::render::MeshData Game::prop(int kind) const { return propMesh(PropKind(kind)); }
+nvmen::render::MeshData Game::wheel(int part) const { return carWheel(part); }
+nvmen::render::SurfaceMaps Game::tyreMaps() const { return dustline::tyreMaps(); }
+nvmen::render::MeshData Game::prop(int kind) const { return propMesh(PropKind(kind)); }
 int Game::propCount() const { return int(state_->props.size()); }
 int Game::propKind(int index) const { return int(state_->props[std::size_t(index)].kind); }
 
-numen::Transform Game::propTransform(int index) const {
+nvmen::Transform Game::propTransform(int index) const {
     const Prop &p = state_->props[std::size_t(index)];
     return toTransform(state_->world.pose(p.body));
 }
 
-numen::Transform Game::bodyTransform() const { return toTransform(state_->world.pose(state_->car->chassis())); }
-numen::Transform Game::wheelTransform(int index) const { return toTransform(state_->car->wheel(std::size_t(index)).pose); }
+nvmen::Transform Game::bodyTransform() const { return toTransform(state_->world.pose(state_->car->chassis())); }
+nvmen::Transform Game::wheelTransform(int index) const { return toTransform(state_->car->wheel(std::size_t(index)).pose); }
 
 void Game::advance(double time, const Controls &controls) { state_->advance(time, controls); }
-numen::render::Camera Game::camera() const { return state_->view3; }
+nvmen::render::Camera Game::camera() const { return state_->view3; }
 
-numen::render::Sun Game::sun() const {
-    numen::render::Sun s;
+nvmen::render::Sun Game::sun() const {
+    nvmen::render::Sun s;
     s.azimuth = 2.35f;
     s.elevation = 0.62f;
     return s;
 }
 
-numen::render::MeshData Game::hud() const { return state_->hud; }
-numen::Transform Game::hudTransform() const { return numen::games::hudPlacement(state_->view3, 0.2f); }
+nvmen::render::MeshData Game::hud() const { return state_->hud; }
+nvmen::Transform Game::hudTransform() const { return nvmen::games::hudPlacement(state_->view3, 0.2f); }
 int Game::hudRevision() const { return state_->revision; }
 
-numen::Vec3 Game::dustOrigin() const {
+nvmen::Vec3 Game::dustOrigin() const {
     const State &s = *state_;
     Vec3 p = s.carPosition();
     Vec3 f = s.carForward();
     return p - f * 1.9f + Vec3{0, carGround() + 0.25f, 0};
 }
 
-numen::Vec3 Game::dustVelocity() const { return state_->world.linearVelocity(state_->car->chassis()) * 0.25f; }
+nvmen::Vec3 Game::dustVelocity() const { return state_->world.linearVelocity(state_->car->chassis()) * 0.25f; }
 
 float Game::dustRate() const {
     const State &s = *state_;
@@ -776,7 +776,7 @@ float Game::dustRate() const {
     return s.rolling * (smooth(3, 30, speed) * 160 + std::min(s.slip, 1.0f) * 220);
 }
 
-numen::Vec3 Game::sprayDirection() const {
+nvmen::Vec3 Game::sprayDirection() const {
     Vec3 f = state_->carForward();
     return normalize(Vec3{-f.x, 0.55f, -f.z});
 }
@@ -799,7 +799,7 @@ int Game::takeBursts() {
 }
 
 int Game::burstKind(int index) const { return int(state_->taken[std::size_t(index)].kind); }
-numen::Vec3 Game::burstPosition(int index) const { return state_->taken[std::size_t(index)].at; }
+nvmen::Vec3 Game::burstPosition(int index) const { return state_->taken[std::size_t(index)].at; }
 int Game::burstSize(int index) const { return state_->taken[std::size_t(index)].size; }
 bool Game::title() const { return state_->phase == Phase::Title; }
 

@@ -17,9 +17,9 @@
 #include <set>
 #include <string>
 
-using namespace numen;
-using namespace numen::asset;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::asset;
+using nvmen::testing::check;
 
 namespace {
 
@@ -104,7 +104,7 @@ void nodeTree() {
     check(doc.has_value(), "the node tree loads: " + error);
     if (!doc) return;
     check(doc->nodes.size() == 8 && doc->scenes.size() == 2 && doc->defaultScene == 0, "nodes and scenes");
-    check(doc->generator == "Open Numen test data" && doc->version == "2.0", "asset information");
+    check(doc->generator == "Open Nvmen test data" && doc->version == "2.0", "asset information");
     check(doc->nodes[3].parent == 1 && doc->nodes[1].parent == 0 && doc->nodes[0].parent == -1 && doc->nodes[7].parent == 6,
           "parents come from children lists");
     const Node &post = doc->nodes[5];
@@ -547,5 +547,5 @@ int main(int argc, char **argv) {
     strip();
     errors();
     meshProcessing();
-    return numen::testing::finish("asset");
+    return nvmen::testing::finish("asset");
 }

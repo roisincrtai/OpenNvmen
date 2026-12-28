@@ -4,7 +4,7 @@
 #include <string_view>
 #include <vector>
 
-namespace numen::control {
+namespace nvmen::control {
 
 struct Request {
     bool valid = false;

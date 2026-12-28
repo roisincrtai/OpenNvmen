@@ -1,6 +1,6 @@
 #pragma once
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 class Generator {
 public:

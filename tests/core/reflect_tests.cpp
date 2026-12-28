@@ -7,8 +7,8 @@
 #include <thread>
 #include <vector>
 
-using namespace numen;
-using numen::testing::check;
+using namespace nvmen;
+using nvmen::testing::check;
 
 namespace game {
 
@@ -84,14 +84,14 @@ struct Everything {
 }
 
 template <>
-struct numen::Describe<game::Element> {
+struct nvmen::Describe<game::Element> {
     static void describe(TypeBuilder<game::Element> &t) {
         t.name("Element").value("fire", game::Element::Fire).value("water", game::Element::Water).value("earth", game::Element::Earth);
     }
 };
 
 template <>
-struct numen::Describe<game::Everything> {
+struct nvmen::Describe<game::Everything> {
     static void describe(TypeBuilder<game::Everything> &t) {
         using E = game::Everything;
         t.name("Everything")
@@ -243,5 +243,5 @@ int main() {
     structs();
     generic();
     threads();
-    return numen::testing::finish("reflect");
+    return nvmen::testing::finish("reflect");
 }

@@ -9,9 +9,9 @@
 #include <ctime>
 #include <vector>
 
-using namespace numen;
-using namespace numen::audio;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::audio;
+using nvmen::testing::check;
 
 int main() {
     constexpr int kRate = 48000;
@@ -94,5 +94,5 @@ int main() {
     check(mixer.status().voices == kVoices, "64 voices play");
     check(load < 0.25, "64 voices cost less than a quarter of one core");
     check(used / blocks < budget * 0.25, "an average block takes less than a quarter of its time budget in processor time");
-    return numen::testing::finish("audio budget");
+    return nvmen::testing::finish("audio budget");
 }

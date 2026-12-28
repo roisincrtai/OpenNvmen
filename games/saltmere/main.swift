@@ -1,14 +1,14 @@
 import Foundation
-import NumenEffects
-import NumenEffectsCore
-import NumenHost
-import NumenProcedural
-import NumenRender
+import NvmenEffects
+import NvmenEffectsCore
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
 import SaltmereCore
 
-func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
-func v2(_ x: Float, _ y: Float) -> numen.Vec2 { numen.Vec2(x: x, y: y) }
-func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> numen.Vec4 { numen.Vec4(x: x, y: y, z: z, w: w) }
+func v3(_ x: Float, _ y: Float, _ z: Float) -> nvmen.Vec3 { nvmen.Vec3(x: x, y: y, z: z) }
+func v2(_ x: Float, _ y: Float) -> nvmen.Vec2 { nvmen.Vec2(x: x, y: y) }
+func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> nvmen.Vec4 { nvmen.Vec4(x: x, y: y, z: z, w: w) }
 
 var game = saltmere.Game()
 
@@ -51,8 +51,8 @@ ground.palette.sandHeight = 2.6
 ground.palette.waterLevel = 0
 ground.palette.detail = 1
 ground.palette.detailScale = 0.12
-func surface(_ kind: SurfaceKind, seed: UInt32, base: numen.Vec3, second: numen.Vec3, wear: Float = 0.4) -> SurfaceTextures {
-    var recipe = numen.render.surfaceRecipe(kind, seed)
+func surface(_ kind: SurfaceKind, seed: UInt32, base: nvmen.Vec3, second: nvmen.Vec3, wear: Float = 0.4) -> SurfaceTextures {
+    var recipe = nvmen.render.surfaceRecipe(kind, seed)
     recipe.base = base
     recipe.second = second
     recipe.wear = wear
@@ -82,7 +82,7 @@ var deep = ground
 deep.palette.sandHeight = 40
 scene.add(game.seabed(), material: deep).castsShadow = false
 
-var sea = numen.procedural.Sea()
+var sea = nvmen.procedural.Sea()
 sea.seed = 17
 sea.windAngle = 0.9
 sea.windSpeed = 7.5
@@ -90,7 +90,7 @@ sea.count = 24
 sea.shortest = 0.35
 sea.spread = 1.0
 sea.choppiness = 0.75
-scene.water.waves = numen.procedural.windWaves(sea)
+scene.water.waves = nvmen.procedural.windWaves(sea)
 scene.water.displacedWaves = 8
 scene.water.level = 0
 scene.water.ripple = 0.45
@@ -106,10 +106,10 @@ var water = Material()
 water.shading = .Water
 water.followsCamera = true
 water.snap = 4
-scene.add(numen.render.ocean(0.5, 30000, 256, 1.06), material: water)
+scene.add(nvmen.render.ocean(0.5, 30000, 256, 1.06), material: water)
 
 func dress(_ mesh: Mesh, _ kind: SurfaceKind, seed: UInt32, scale: Float = 1) {
-    var recipe = numen.render.surfaceRecipe(kind, seed)
+    var recipe = nvmen.render.surfaceRecipe(kind, seed)
     recipe.base = v3(0.5, 0.5, 0.5)
     recipe.second = v3(0.4, 0.4, 0.4)
     mesh.dress(SurfaceTextures.computed(recipe), scale: scale)
@@ -123,7 +123,7 @@ for part in 0..<4 {
 }
 
 let summit = game.beaconPosition()
-func at(_ p: numen.Vec3) -> Transform {
+func at(_ p: nvmen.Vec3) -> Transform {
     var t = Transform()
     t.position = p
     return t
@@ -144,7 +144,7 @@ for k in 0..<Int(game.floatCount()) {
 }
 
 func fabric(_ kind: SurfaceKind, seed: UInt32) -> SurfaceTextures {
-    var recipe = numen.render.surfaceRecipe(kind, seed)
+    var recipe = nvmen.render.surfaceRecipe(kind, seed)
     recipe.base = v3(0.5, 0.5, 0.5)
     recipe.second = v3(0.46, 0.46, 0.46)
     return SurfaceTextures.computed(recipe)
@@ -178,7 +178,7 @@ flames.count = 1400
 flames.lifetime = 0.9
 flames.lifetimeSpread = 0.4
 flames.start = 1e9
-flames.shape = numen.effects.Shape.Disc
+flames.shape = nvmen.effects.Shape.Disc
 flames.origin = v3(summit.x, summit.y + 0.25, summit.z)
 flames.extent = v3(0.55, 0.1, 0.55)
 flames.direction = v3(0, 1, 0)
@@ -202,7 +202,7 @@ embers.seed = 32
 embers.count = 260
 embers.lifetime = 3.2
 embers.start = 1e9
-embers.shape = numen.effects.Shape.Disc
+embers.shape = nvmen.effects.Shape.Disc
 embers.origin = v3(summit.x, summit.y + 0.6, summit.z)
 embers.extent = v3(0.4, 0.2, 0.4)
 embers.spread = 0.5
@@ -223,7 +223,7 @@ smoke.seed = 33
 smoke.count = 420
 smoke.lifetime = 10
 smoke.start = 1e9
-smoke.shape = numen.effects.Shape.Disc
+smoke.shape = nvmen.effects.Shape.Disc
 smoke.origin = v3(summit.x, summit.y + 1.4, summit.z)
 smoke.extent = v3(0.4, 0.2, 0.4)
 smoke.spread = 0.3
@@ -240,7 +240,7 @@ smoke.colourEnd = v4(0.3, 0.3, 0.31, 0)
 smoke.brightness = 1
 smoke.fadeIn = 0.1
 smoke.lit = true
-smoke.blend = numen.effects.Blend.Alpha
+smoke.blend = nvmen.effects.Blend.Alpha
 
 var sand = Emitter()
 sand.seed = 34
@@ -248,7 +248,7 @@ sand.count = 0
 sand.lifetime = 1.4
 sand.once = true
 sand.start = 1e9
-sand.shape = numen.effects.Shape.Disc
+sand.shape = nvmen.effects.Shape.Disc
 sand.extent = v3(0.25, 0.02, 0.25)
 sand.spread = 0.7
 sand.speed = 1.3
@@ -260,12 +260,12 @@ sand.colourStart = v4(0.55, 0.48, 0.36, 0.7)
 sand.colourEnd = v4(0.55, 0.48, 0.36, 0)
 sand.brightness = 1
 sand.lit = true
-sand.blend = numen.effects.Blend.Alpha
+sand.blend = nvmen.effects.Blend.Alpha
 
 let particles = Particles([flames, embers, smoke, sand])
 scene.features.append(particles)
 
-let host = Host(title: "Saltmere - Open Numen", scene: scene)
+let host = Host(title: "Saltmere - Open Nvmen", scene: scene)
 scene.rendering.cascades.distance = 220
 if host.options.graphics == .opengl {
     scene.rendering.cascades.count = 3
@@ -358,7 +358,7 @@ scene.update = { scene in
     if lit {
         let t = Float(scene.time)
         let flicker = 0.85 + 0.1 * sin(t * 13) + 0.05 * sin(t * 31)
-        numen.render.addBillboard(&glows, v3(summit.x, summit.y + 0.7, summit.z), 3.5, v3(1.0, 0.45, 0.12) * (2.2 * flicker), 0)
+        nvmen.render.addBillboard(&glows, v3(summit.x, summit.y + 0.7, summit.z), 3.5, v3(1.0, 0.45, 0.12) * (2.2 * flicker), 0)
     }
     glow.replace(glows)
     if lit {

@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 struct PrefabComponent {
     std::string type;

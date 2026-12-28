@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::procedural {
+namespace nvmen::procedural {
 
 float Wave::number() const { return 2 * kPi / wavelength; }
 float Wave::angularFrequency() const { return std::sqrt(kGravity * number()); }

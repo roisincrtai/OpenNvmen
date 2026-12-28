@@ -6,9 +6,9 @@
 #include <set>
 #include <string>
 
-using namespace numen;
-using namespace numen::navigation;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::navigation;
+using nvmen::testing::check;
 
 namespace {
 
@@ -265,5 +265,5 @@ int main() {
     tiles();
     links();
     areas();
-    return numen::testing::finish("numen.navigation.navmesh");
+    return nvmen::testing::finish("nvmen.navigation.navmesh");
 }

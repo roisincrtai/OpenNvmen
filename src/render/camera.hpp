@@ -4,7 +4,7 @@
 
 #include <vector>
 
-namespace numen::render {
+namespace nvmen::render {
 
 struct Camera {
     Vec3 position{0, 2, 10};

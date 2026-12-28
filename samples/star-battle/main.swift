@@ -1,20 +1,20 @@
 import Foundation
-import NumenHost
-import NumenNavigation
-import NumenPhysics
-import NumenProcedural
-import NumenRender
-import NumenAudio
-import NumenSound
+import NvmenHost
+import NvmenNavigation
+import NvmenPhysics
+import NvmenProcedural
+import NvmenRender
+import NvmenAudio
+import NvmenSound
 
-typealias Vec3 = numen.Vec3
-typealias Agent = numen.navigation.Agent
+typealias Vec3 = nvmen.Vec3
+typealias Agent = nvmen.navigation.Agent
 
 func v3(_ x: Float, _ y: Float, _ z: Float) -> Vec3 { Vec3(x: x, y: y, z: z) }
-func unit(_ bits: UInt32) -> Float { numen.procedural.unit(numen.procedural.hash(bits)) }
-func mixed(_ a: UInt32, _ b: Int) -> UInt32 { numen.procedural.hash(a &* 2654435761 &+ UInt32(truncatingIfNeeded: b)) }
+func unit(_ bits: UInt32) -> Float { nvmen.procedural.unit(nvmen.procedural.hash(bits)) }
+func mixed(_ a: UInt32, _ b: Int) -> UInt32 { nvmen.procedural.hash(a &* 2654435761 &+ UInt32(truncatingIfNeeded: b)) }
 
-func placed(_ position: Vec3, _ rotation: numen.Quat = numen.Quat(), _ scale: Vec3 = v3(1, 1, 1)) -> Transform {
+func placed(_ position: Vec3, _ rotation: nvmen.Quat = nvmen.Quat(), _ scale: Vec3 = v3(1, 1, 1)) -> Transform {
     var t = Transform()
     t.position = position
     t.rotation = rotation
@@ -22,7 +22,7 @@ func placed(_ position: Vec3, _ rotation: numen.Quat = numen.Quat(), _ scale: Ve
     return t
 }
 
-func looked(_ kind: numen.render.LookKind, _ setup: (inout Look) -> Void) -> Material {
+func looked(_ kind: nvmen.render.LookKind, _ setup: (inout Look) -> Void) -> Material {
     var material = Material()
     material.look.kind = kind
     setup(&material.look)
@@ -43,13 +43,13 @@ let turretSpeed: Float = 430
 func capitalPlace(_ fleet: Int, _ time: Float) -> (position: Vec3, forward: Vec3) {
     let sway = 140 * sin(time * 2 * .pi / 300 + Float(fleet) * 1.3)
     if fleet == 0 {
-        return (v3(-720, -40, -120 + sway), numen.normalize(v3(0.08, 0, 1)))
+        return (v3(-720, -40, -120 + sway), nvmen.normalize(v3(0.08, 0, 1)))
     }
-    return (v3(720, 90, 160 - sway), numen.normalize(v3(-0.1, 0, -1)))
+    return (v3(720, 90, 160 - sway), nvmen.normalize(v3(-0.1, 0, -1)))
 }
 
-func capitalTurn(_ fleet: Int, _ time: Float) -> numen.Quat {
-    numen.navigation.orientation(capitalPlace(fleet, time).forward, v3(0, 1, 0))
+func capitalTurn(_ fleet: Int, _ time: Float) -> nvmen.Quat {
+    nvmen.navigation.orientation(capitalPlace(fleet, time).forward, v3(0, 1, 0))
 }
 
 let turretMounts: [[Vec3]] = [
@@ -135,15 +135,15 @@ struct Battle {
 
     func launchPoint(_ f: Fighter, _ time: Float, formation: Bool) -> (Vec3, Vec3) {
         let (centre, forward) = capitalPlace(f.fleet, time)
-        let toward = numen.normalize(capitalPlace(1 - f.fleet, time).position - centre)
-        let side = numen.normalize(numen.cross(forward, v3(0, 1, 0)))
+        let toward = nvmen.normalize(capitalPlace(1 - f.fleet, time).position - centre)
+        let side = nvmen.normalize(nvmen.cross(forward, v3(0, 1, 0)))
         if formation {
             let wingOffset = side * (Float(f.wing) - 1.5) * 150 + v3(0, (Float(f.wing % 2) - 0.5) * 80, 0)
             let slotOffset = side * (Float(f.place % 2) * 2 - 1) * Float(f.place == 0 ? 0 : 16) - toward * Float(f.place) * 14 + v3(0, Float(f.place) * 3, 0)
             return (centre + toward * 260 + wingOffset + slotOffset, toward)
         }
         let below = v3(0, -50, 0)
-        return (centre + below + forward * (Float(f.place) * 40 - 60), numen.normalize(toward + v3(0, -0.2, 0)))
+        return (centre + below + forward * (Float(f.place) * 40 - 60), nvmen.normalize(toward + v3(0, -0.2, 0)))
     }
 
     func launch(_ f: inout Fighter, _ time: Float, formation: Bool) {
@@ -171,7 +171,7 @@ struct Battle {
         var best = -1
         var bestDistance = range
         for (k, other) in fighters.enumerated() where other.fleet != me.fleet && other.alive {
-            let d = numen.length(other.agent.position - me.agent.position)
+            let d = nvmen.length(other.agent.position - me.agent.position)
             if d < bestDistance {
                 bestDistance = d
                 best = k
@@ -208,40 +208,40 @@ struct Battle {
             let enemyCapital = capitals[1 - f.fleet].position
             if !f.engaged && f.place > 0 {
                 let offset = v3(Float(f.place % 2) * 2 - 1, 0, 0) * Float(16 * ((f.place + 1) / 2)) + v3(0, Float(f.place) * 3, Float(f.place) * 14)
-                force = numen.navigation.hold(f.agent, snapshot[leader].agent, v3(0, 1, 0), offset, 40)
+                force = nvmen.navigation.hold(f.agent, snapshot[leader].agent, v3(0, 1, 0), offset, 40)
             } else if !f.engaged {
-                force = numen.navigation.seek(f.agent, enemyCapital)
+                force = nvmen.navigation.seek(f.agent, enemyCapital)
             } else {
                 var threat = -1
                 for (k, other) in snapshot.enumerated() where other.fleet != f.fleet && other.alive {
-                    if numen.navigation.threatened(f.agent, other.agent, 240, 0.35) {
+                    if nvmen.navigation.threatened(f.agent, other.agent, 240, 0.35) {
                         threat = k
                         break
                     }
                 }
                 if threat >= 0 {
-                    force = numen.navigation.evade(f.agent, snapshot[threat].agent, 1.2) * 1.3
-                        + numen.navigation.wander(f.agent, f.seed, time, 1.2, 1.8) * 0.9
+                    force = nvmen.navigation.evade(f.agent, snapshot[threat].agent, 1.2) * 1.3
+                        + nvmen.navigation.wander(f.agent, f.seed, time, 1.2, 1.8) * 0.9
                 } else if f.target >= 0 {
-                    force = numen.navigation.pursue(f.agent, snapshot[f.target].agent, 1.0)
+                    force = nvmen.navigation.pursue(f.agent, snapshot[f.target].agent, 1.0)
                 } else {
-                    let side = numen.normalize(numen.cross(capitals[1 - f.fleet].forward, v3(0, 1, 0)))
+                    let side = nvmen.normalize(nvmen.cross(capitals[1 - f.fleet].forward, v3(0, 1, 0)))
                     let pass = sin(time * 0.35 + Float(f.wing)) > 0 ? Float(1) : Float(-1)
-                    force = numen.navigation.seek(f.agent, enemyCapital + side * (pass * 240) + v3(0, 60, 0))
+                    force = nvmen.navigation.seek(f.agent, enemyCapital + side * (pass * 240) + v3(0, 60, 0))
                 }
             }
             for (k, other) in snapshot.enumerated() where k != index && other.alive && other.fleet == f.fleet {
-                force = force + numen.navigation.separate(f.agent, other.agent.position, 22) * 60
+                force = force + nvmen.navigation.separate(f.agent, other.agent.position, 22) * 60
             }
             for c in 0..<2 {
                 let radius = c == f.fleet ? Float(260) : Float(390)
-                force = force + numen.navigation.avoid(f.agent, capitals[c].position, radius, 260) * 2
+                force = force + nvmen.navigation.avoid(f.agent, capitals[c].position, radius, 260) * 2
             }
-            force = force + numen.navigation.contain(f.agent, v3(0, 0, 0), 1900, 400) * 1.5
+            force = force + nvmen.navigation.contain(f.agent, v3(0, 0, 0), 1900, 400) * 1.5
             let before = f.agent.velocity
-            numen.navigation.integrate(&f.agent, force, step)
+            nvmen.navigation.integrate(&f.agent, force, step)
             let acceleration = (f.agent.velocity - before) * (1 / step)
-            f.up = numen.navigation.bank(f.up, f.agent.velocity, acceleration, 0.25, step)
+            f.up = nvmen.navigation.bank(f.up, f.agent.velocity, acceleration, 0.25, step)
             if steps % trailEvery == 0 {
                 f.trail[f.trailHead] = f.agent.position
                 f.trailHead = (f.trailHead + 1) % trailLength
@@ -256,10 +256,10 @@ struct Battle {
                     aimVelocity = snapshot[f.target].agent.velocity
                     range = 560
                 }
-                let lead = numen.navigation.intercept(f.agent.position, f.agent.velocity, aim, aimVelocity, boltSpeed)
-                if numen.navigation.inSights(f.agent, lead, range, 0.16) {
-                    let direction = numen.normalize(lead - f.agent.position)
-                    let wing = numen.normalize(numen.cross(direction, f.up)) * ((steps / 7) % 2 == 0 ? 2.2 : -2.2)
+                let lead = nvmen.navigation.intercept(f.agent.position, f.agent.velocity, aim, aimVelocity, boltSpeed)
+                if nvmen.navigation.inSights(f.agent, lead, range, 0.16) {
+                    let direction = nvmen.normalize(lead - f.agent.position)
+                    let wing = nvmen.normalize(nvmen.cross(direction, f.up)) * ((steps / 7) % 2 == 0 ? 2.2 : -2.2)
                     fire(Bolt(position: f.agent.position + direction * 6 + wing, velocity: f.agent.velocity + direction * boltSpeed, fleet: f.fleet, life: 1.4, heavy: false))
                     f.cooldown = 0.16 + 0.22 * unit(mixed(f.seed &+ 3, steps))
                 }
@@ -274,7 +274,7 @@ struct Battle {
                 var best = -1
                 var bestDistance: Float = 720
                 for (k, other) in fighters.enumerated() where other.fleet != fleet && other.alive {
-                    let d = numen.length(other.agent.position - origin)
+                    let d = nvmen.length(other.agent.position - origin)
                     if d < bestDistance {
                         bestDistance = d
                         best = k
@@ -282,10 +282,10 @@ struct Battle {
                 }
                 if best < 0 { continue }
                 let target = fighters[best].agent
-                let lead = numen.navigation.intercept(origin, v3(0, 0, 0), target.position, target.velocity, turretSpeed)
+                let lead = nvmen.navigation.intercept(origin, v3(0, 0, 0), target.position, target.velocity, turretSpeed)
                 let h = mixed(UInt32(fleet * 31 + mount), steps)
                 let jitter = v3(unit(h) - 0.5, unit(h &+ 1) - 0.5, unit(h &+ 2) - 0.5) * (bestDistance * 0.05)
-                let direction = numen.normalize(lead + jitter - origin)
+                let direction = nvmen.normalize(lead + jitter - origin)
                 fire(Bolt(position: origin + direction * 12, velocity: direction * turretSpeed, fleet: fleet, life: 1.9, heavy: true))
             }
         }
@@ -295,11 +295,11 @@ struct Battle {
             bolt.life -= step
             if bolt.life <= 0 { continue }
             let travel = bolt.velocity * step
-            let distance = numen.length(travel)
+            let distance = nvmen.length(travel)
             let direction = travel * (1 / max(distance, 0.0001))
             var struck = false
             for k in fighters.indices where fighters[k].alive && fighters[k].fleet != bolt.fleet {
-                let found = numen.physics.raySphere(fighters[k].agent.position, 6, bolt.position, direction, distance)
+                let found = nvmen.physics.raySphere(fighters[k].agent.position, 6, bolt.position, direction, distance)
                 guard let hit = found.value else { continue }
                 struck = true
                 fighters[k].health -= bolt.heavy ? 3 : 1
@@ -322,9 +322,9 @@ struct Battle {
                 let localTravel = back.rotate(travel)
                 let origin = v3(local.x / scale.x, local.y / scale.y, local.z / scale.z)
                 let stretched = v3(localTravel.x / scale.x, localTravel.y / scale.y, localTravel.z / scale.z)
-                let span = numen.length(stretched)
-                if span > 0, numen.length(origin) > 1 {
-                    let found = numen.physics.raySphere(v3(0, 0, 0), 1, origin, stretched * (1 / span), span)
+                let span = nvmen.length(stretched)
+                if span > 0, nvmen.length(origin) > 1 {
+                    let found = nvmen.physics.raySphere(v3(0, 0, 0), 1, origin, stretched * (1 / span), span)
                     if let hit = found.value {
                         struck = true
                         let slot = hitCount[owner] % 3
@@ -372,22 +372,22 @@ final class Timeline {
     }
 }
 
-func box(_ size: Vec3, _ albedo: Vec3) -> MeshData { numen.render.box(size, albedo, 0.45) }
+func box(_ size: Vec3, _ albedo: Vec3) -> MeshData { nvmen.render.box(size, albedo, 0.45) }
 
-func turned(_ axis: Vec3, _ angle: Float) -> numen.Quat { numen.Quat.axisAngle(axis, angle) }
+func turned(_ axis: Vec3, _ angle: Float) -> nvmen.Quat { nvmen.Quat.axisAngle(axis, angle) }
 
 func arrowFighter() -> MeshData {
     var m = MeshData()
     let hull = v3(0.86, 0.88, 0.92), dark = v3(0.32, 0.34, 0.4)
-    numen.render.append(&m, box(v3(1.8, 1.3, 7.5), hull), placed(v3(0, 0, 0.5)))
-    numen.render.append(&m, numen.render.cone(0.95, 3.4, 12, hull, 0.4), placed(v3(0, 0, -3.25), turned(v3(1, 0, 0), -.pi / 2)))
-    numen.render.append(&m, box(v3(1.1, 0.5, 2.0), v3(0.15, 0.3, 0.45)), placed(v3(0, 0.8, -0.6)))
-    numen.render.append(&m, numen.render.torus(3.0, 0.28, 32, 8, dark, 0.4), placed(v3(0, 0, 3.0), turned(v3(1, 0, 0), .pi / 2)))
+    nvmen.render.append(&m, box(v3(1.8, 1.3, 7.5), hull), placed(v3(0, 0, 0.5)))
+    nvmen.render.append(&m, nvmen.render.cone(0.95, 3.4, 12, hull, 0.4), placed(v3(0, 0, -3.25), turned(v3(1, 0, 0), -.pi / 2)))
+    nvmen.render.append(&m, box(v3(1.1, 0.5, 2.0), v3(0.15, 0.3, 0.45)), placed(v3(0, 0.8, -0.6)))
+    nvmen.render.append(&m, nvmen.render.torus(3.0, 0.28, 32, 8, dark, 0.4), placed(v3(0, 0, 3.0), turned(v3(1, 0, 0), .pi / 2)))
     for side: Float in [-1, 1] {
-        numen.render.append(&m, box(v3(2.4, 0.22, 1.6), hull), placed(v3(side * 1.6, 0, 3.0)))
-        numen.render.append(&m, numen.render.cylinder(0.45, 2.6, 10, dark, 0.4), placed(v3(side * 0.75, -0.35, 3.6), turned(v3(1, 0, 0), .pi / 2)))
+        nvmen.render.append(&m, box(v3(2.4, 0.22, 1.6), hull), placed(v3(side * 1.6, 0, 3.0)))
+        nvmen.render.append(&m, nvmen.render.cylinder(0.45, 2.6, 10, dark, 0.4), placed(v3(side * 0.75, -0.35, 3.6), turned(v3(1, 0, 0), .pi / 2)))
     }
-    numen.render.append(&m, box(v3(0.22, 2.4, 1.6), hull), placed(v3(0, 1.4, 3.0)))
+    nvmen.render.append(&m, box(v3(0.22, 2.4, 1.6), hull), placed(v3(0, 1.4, 3.0)))
     return m
 }
 
@@ -395,35 +395,35 @@ func boomFighter() -> MeshData {
     var m = MeshData()
     let hull = v3(0.42, 0.40, 0.38), light = v3(0.7, 0.62, 0.52)
     for side: Float in [-1, 1] {
-        numen.render.append(&m, numen.render.cylinder(0.55, 8.5, 10, hull, 0.4), placed(v3(side * 2.1, 0, 0.6), turned(v3(1, 0, 0), .pi / 2)))
-        numen.render.append(&m, numen.render.cone(0.55, 1.6, 10, light, 0.4), placed(v3(side * 2.1, 0, -4.4), turned(v3(1, 0, 0), -.pi / 2)))
+        nvmen.render.append(&m, nvmen.render.cylinder(0.55, 8.5, 10, hull, 0.4), placed(v3(side * 2.1, 0, 0.6), turned(v3(1, 0, 0), .pi / 2)))
+        nvmen.render.append(&m, nvmen.render.cone(0.55, 1.6, 10, light, 0.4), placed(v3(side * 2.1, 0, -4.4), turned(v3(1, 0, 0), -.pi / 2)))
     }
-    numen.render.append(&m, numen.render.sphere(1.25, 14, 10, light, 0.3), placed(v3(0, 0.2, -0.8)))
-    numen.render.append(&m, box(v3(4.4, 0.35, 1.4), hull), placed(v3(0, 0, 0.4)))
-    numen.render.append(&m, box(v3(6.4, 0.25, 1.8), light), placed(v3(0, 0.1, 4.2)))
-    numen.render.append(&m, box(v3(0.25, 1.6, 1.4), hull), placed(v3(0, 0.8, 4.2)))
+    nvmen.render.append(&m, nvmen.render.sphere(1.25, 14, 10, light, 0.3), placed(v3(0, 0.2, -0.8)))
+    nvmen.render.append(&m, box(v3(4.4, 0.35, 1.4), hull), placed(v3(0, 0, 0.4)))
+    nvmen.render.append(&m, box(v3(6.4, 0.25, 1.8), light), placed(v3(0, 0.1, 4.2)))
+    nvmen.render.append(&m, box(v3(0.25, 1.6, 1.4), hull), placed(v3(0, 0.8, 4.2)))
     return m
 }
 
 func spineCarrier() -> MeshData {
     var m = MeshData()
     let hull = v3(0.82, 0.84, 0.88), dark = v3(0.45, 0.47, 0.52)
-    numen.render.append(&m, box(v3(46, 44, 560), hull), Transform())
+    nvmen.render.append(&m, box(v3(46, 44, 560), hull), Transform())
     for z: Float in [-170, -10, 150] {
-        numen.render.append(&m, numen.render.torus(96, 13, 64, 12, dark, 0.4), placed(v3(0, 0, z), turned(v3(1, 0, 0), .pi / 2)))
+        nvmen.render.append(&m, nvmen.render.torus(96, 13, 64, 12, dark, 0.4), placed(v3(0, 0, z), turned(v3(1, 0, 0), .pi / 2)))
         for k in 0..<4 {
             let a = Float(k) * .pi / 2 + .pi / 4
-            numen.render.append(&m, box(v3(8, 80, 8), dark), placed(v3(cos(a) * 52, sin(a) * 52, z), turned(v3(0, 0, 1), a - .pi / 2)))
+            nvmen.render.append(&m, box(v3(8, 80, 8), dark), placed(v3(cos(a) * 52, sin(a) * 52, z), turned(v3(0, 0, 1), a - .pi / 2)))
         }
     }
-    numen.render.append(&m, numen.render.sphere(40, 24, 16, hull, 0.35), placed(v3(0, 18, -270)))
-    numen.render.append(&m, box(v3(80, 26, 120), dark), placed(v3(0, -36, 40)))
-    numen.render.append(&m, box(v3(120, 60, 60), hull), placed(v3(0, 0, 270)))
+    nvmen.render.append(&m, nvmen.render.sphere(40, 24, 16, hull, 0.35), placed(v3(0, 18, -270)))
+    nvmen.render.append(&m, box(v3(80, 26, 120), dark), placed(v3(0, -36, 40)))
+    nvmen.render.append(&m, box(v3(120, 60, 60), hull), placed(v3(0, 0, 270)))
     for x: Float in [-38, 0, 38] {
-        numen.render.append(&m, numen.render.cylinder(17, 40, 18, dark, 0.4), placed(v3(x, 0, 315), turned(v3(1, 0, 0), .pi / 2)))
+        nvmen.render.append(&m, nvmen.render.cylinder(17, 40, 18, dark, 0.4), placed(v3(x, 0, 315), turned(v3(1, 0, 0), .pi / 2)))
     }
     for mount in turretMounts[0] {
-        numen.render.append(&m, numen.render.cylinder(7, 6, 12, dark, 0.4), placed(mount))
+        nvmen.render.append(&m, nvmen.render.cylinder(7, 6, 12, dark, 0.4), placed(mount))
     }
     return m
 }
@@ -431,19 +431,19 @@ func spineCarrier() -> MeshData {
 func hammerBarge() -> MeshData {
     var m = MeshData()
     let hull = v3(0.36, 0.34, 0.33), light = v3(0.62, 0.55, 0.46)
-    numen.render.append(&m, box(v3(120, 74, 430), hull), Transform())
-    numen.render.append(&m, box(v3(230, 54, 76), light), placed(v3(0, 6, -240)))
-    numen.render.append(&m, box(v3(10, 96, 170), hull), placed(v3(0, 70, 60)))
+    nvmen.render.append(&m, box(v3(120, 74, 430), hull), Transform())
+    nvmen.render.append(&m, box(v3(230, 54, 76), light), placed(v3(0, 6, -240)))
+    nvmen.render.append(&m, box(v3(10, 96, 170), hull), placed(v3(0, 70, 60)))
     for side: Float in [-1, 1] {
-        numen.render.append(&m, numen.render.cylinder(26, 330, 20, light, 0.4), placed(v3(side * 115, -10, 40), turned(v3(1, 0, 0), .pi / 2)))
+        nvmen.render.append(&m, nvmen.render.cylinder(26, 330, 20, light, 0.4), placed(v3(side * 115, -10, 40), turned(v3(1, 0, 0), .pi / 2)))
         for z: Float in [-60, 60, 170] {
-            numen.render.append(&m, box(v3(70, 12, 20), hull), placed(v3(side * 80, -10, z)))
+            nvmen.render.append(&m, box(v3(70, 12, 20), hull), placed(v3(side * 80, -10, z)))
         }
-        numen.render.append(&m, numen.render.cylinder(20, 20, 18, hull, 0.4), placed(v3(side * 115, -10, 215), turned(v3(1, 0, 0), .pi / 2)))
+        nvmen.render.append(&m, nvmen.render.cylinder(20, 20, 18, hull, 0.4), placed(v3(side * 115, -10, 215), turned(v3(1, 0, 0), .pi / 2)))
     }
-    numen.render.append(&m, box(v3(90, 50, 40), light), placed(v3(0, 0, 230)))
+    nvmen.render.append(&m, box(v3(90, 50, 40), light), placed(v3(0, 0, 230)))
     for mount in turretMounts[1] {
-        numen.render.append(&m, numen.render.cylinder(8, 7, 12, hull, 0.4), placed(mount))
+        nvmen.render.append(&m, nvmen.render.cylinder(8, 7, 12, hull, 0.4), placed(mount))
     }
     return m
 }
@@ -480,7 +480,7 @@ scene.environment.sun.elevation = 0.35
 scene.environment.shadows.enabled = false
 scene.environment.tone.exposure = 1.0
 
-let planet = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material: looked(.Planet) {
+let planet = scene.add(nvmen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material: looked(.Planet) {
     $0.primary = v3(0.36, 0.26, 0.20)
     $0.secondary = v3(0.05, 0.12, 0.22)
     $0.accent = v3(0.72, 0.62, 0.5)
@@ -496,14 +496,14 @@ let planet = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material:
 let planetCentre = v3(5200, -9000, -21000)
 planet.transform = placed(planetCentre, turned(v3(0.3, 1, 0.1), 0.8), v3(12000, 12000, 12000))
 planet.castsShadow = false
-let air = scene.add(numen.render.icosphere(1, 5, v3(1, 1, 1), 1), material: looked(.Atmosphere) {
+let air = scene.add(nvmen.render.icosphere(1, 5, v3(1, 1, 1), 1), material: looked(.Atmosphere) {
     $0.primary = v3(0.45, 0.6, 1.0)
     $0.accent = v3(1.0, 0.5, 0.3)
     $0.reach = 1 / 1.03
     $0.hazeDensity = 8
     $0.emission = 1
 })
-air.transform = placed(planetCentre, numen.Quat(), v3(12360, 12360, 12360))
+air.transform = placed(planetCentre, nvmen.Quat(), v3(12360, 12360, 12360))
 air.castsShadow = false
 
 func plating(_ fleet: Int, _ scale: Float, _ seed: Float) -> Material {
@@ -524,7 +524,7 @@ let capitals = [scene.add(spineCarrier(), material: plating(0, 0.16, 4)), scene.
 var shields: [[Mesh]] = [[], []]
 for fleet in 0..<2 {
     for layer in 0..<3 {
-        let shell = scene.add(numen.render.icosphere(1, 4, v3(1, 1, 1), 1), material: looked(.Shield) {
+        let shell = scene.add(nvmen.render.icosphere(1, 4, v3(1, 1, 1), 1), material: looked(.Shield) {
             $0.primary = fleetColours[fleet]
             $0.emission = 1.0
             $0.scale = 9
@@ -559,7 +559,7 @@ for mesh in boltMeshes + trailMeshes + [glowMesh, debrisMesh] { mesh.castsShadow
 let blastPool = 20
 var blastMeshes: [Mesh] = []
 for k in 0..<blastPool {
-    let mesh = scene.add(numen.render.sprites(150, UInt32(k * 13 + 1), 1, v3(1, 1, 1)), material: looked(.Particles) {
+    let mesh = scene.add(nvmen.render.sprites(150, UInt32(k * 13 + 1), 1, v3(1, 1, 1)), material: looked(.Particles) {
         $0.primary = v3(1.0, 0.55, 0.2)
         $0.secondary = v3(0.25, 0.08, 0.05)
         $0.accent = v3(1.0, 0.95, 0.8)
@@ -578,7 +578,7 @@ let timeline = Timeline()
 
 func shown(_ f: Fighter, _ alpha: Float) -> Vec3 { f.previous + (f.agent.position - f.previous) * alpha }
 
-func heading(_ f: Fighter) -> Vec3 { numen.normalize(f.agent.velocity + v3(0, 0, -0.0001)) }
+func heading(_ f: Fighter) -> Vec3 { nvmen.normalize(f.agent.velocity + v3(0, 0, -0.0001)) }
 
 func hero(_ battle: Battle, _ shot: Int) -> Int {
     let count = battle.fighters.count
@@ -620,23 +620,23 @@ scene.update = { scene in
         guard f.alive else { continue }
         let at = shown(f, alpha)
         let forward = heading(f)
-        mesh.transform = placed(at, numen.navigation.orientation(forward, f.up))
+        mesh.transform = placed(at, nvmen.navigation.orientation(forward, f.up))
         let tail = at + forward * (f.fleet == 0 ? 4.8 : 4.6)
-        numen.render.addBillboard(&glows, tail, f.fleet == 0 ? 2.6 : 2.2, fleetColours[f.fleet] * 3, 0)
+        nvmen.render.addBillboard(&glows, tail, f.fleet == 0 ? 2.6 : 2.2, fleetColours[f.fleet] * 3, 0)
         if f.trailCount > 1 {
-            var points = numen.render.Path()
+            var points = nvmen.render.Path()
             points.push_back(tail)
             for k in 0..<f.trailCount {
                 points.push_back(f.trail[(f.trailHead - 1 - k + trailLength * 2) % trailLength])
             }
-            numen.render.addRibbon(&trails[f.fleet], points, 0.9, fleetColours[f.fleet] * 0.7, 1.4)
+            nvmen.render.addRibbon(&trails[f.fleet], points, 0.9, fleetColours[f.fleet] * 0.7, 1.4)
         }
     }
     for fleet in 0..<2 {
         let (centre, _) = capitalPlace(fleet, t)
         let turn = capitalTurn(fleet, t)
         for mount in engineMounts[fleet] {
-            numen.render.addBillboard(&glows, centre + turn.rotate(mount + v3(0, 0, 6)), 34, fleetColours[fleet] * 2.4, 0)
+            nvmen.render.addBillboard(&glows, centre + turn.rotate(mount + v3(0, 0, 6)), 34, fleetColours[fleet] * 2.4, 0)
         }
         trailMeshes[fleet].replace(trails[fleet])
     }
@@ -644,9 +644,9 @@ scene.update = { scene in
     let lag = (alpha - 1) * step
     for bolt in battle.bolts {
         let head = bolt.position + bolt.velocity * lag
-        let direction = numen.normalize(bolt.velocity)
+        let direction = nvmen.normalize(bolt.velocity)
         let length: Float = bolt.heavy ? 26 : 16
-        numen.render.addStreak(&bolts[bolt.fleet], head - direction * length, head, bolt.heavy ? 2.2 : 1.3, boltColours[bolt.fleet], bolt.heavy ? 5 : 4)
+        nvmen.render.addStreak(&bolts[bolt.fleet], head - direction * length, head, bolt.heavy ? 2.2 : 1.3, boltColours[bolt.fleet], bolt.heavy ? 5 : 4)
     }
     boltMeshes[0].replace(bolts[0])
     boltMeshes[1].replace(bolts[1])
@@ -658,21 +658,21 @@ scene.update = { scene in
         let slot = (battle.blastCount - battle.blasts.count + k) % blastPool
         let mesh = blastMeshes[slot]
         mesh.visible = age < 2.6
-        mesh.transform = placed(blast.position + blast.drift * age, numen.Quat(), v3(1, 1, 1) * (blast.size * 0.35))
+        mesh.transform = placed(blast.position + blast.drift * age, nvmen.Quat(), v3(1, 1, 1) * (blast.size * 0.35))
         mesh.material.look.start = blast.time
         mesh.material.look.reach = 2.8
         let flash = exp(-age * 5)
         if flash > 0.01 {
-            numen.render.addBillboard(&glows, blast.position + blast.drift * age, blast.size * (1.2 + age * 2), v3(1.0, 0.8, 0.55) * (6 * flash), 0)
+            nvmen.render.addBillboard(&glows, blast.position + blast.drift * age, blast.size * (1.2 + age * 2), v3(1.0, 0.8, 0.55) * (6 * flash), 0)
         }
         if blast.size > 20 {
             for piece in 0..<10 {
                 let h = mixed(blast.seed, piece)
-                let direction = numen.normalize(v3(unit(h) - 0.5, unit(h &+ 1) - 0.5, unit(h &+ 2) - 0.5))
+                let direction = nvmen.normalize(v3(unit(h) - 0.5, unit(h &+ 1) - 0.5, unit(h &+ 2) - 0.5))
                 let speed = 18 + 40 * unit(h &+ 3)
-                let spin = turned(numen.normalize(v3(unit(h &+ 4) - 0.5, 1, unit(h &+ 5) - 0.5)), age * (2 + 6 * unit(h &+ 6)))
+                let spin = turned(nvmen.normalize(v3(unit(h &+ 4) - 0.5, 1, unit(h &+ 5) - 0.5)), age * (2 + 6 * unit(h &+ 6)))
                 let size = 0.6 + 1.4 * unit(h &+ 7)
-                numen.render.append(&debris, shard, placed(blast.position + (blast.drift + direction * speed) * age, spin, v3(size, size, size)))
+                nvmen.render.append(&debris, shard, placed(blast.position + (blast.drift + direction * speed) * age, spin, v3(size, size, size)))
             }
         }
     }
@@ -686,7 +686,7 @@ scene.update = { scene in
     let star = battle.fighters[hero(battle, shot)]
     let at = shown(star, alpha)
     let forward = heading(star)
-    let frame = numen.navigation.frame(forward, star.up)
+    let frame = nvmen.navigation.frame(forward, star.up)
     switch kind {
     case 1:
         let a = 0.4 + t * 0.03
@@ -703,7 +703,7 @@ scene.update = { scene in
         rig.verticalFov = 0.9
     case 3:
         let (centre, _) = capitalPlace(1 - star.fleet, t)
-        rig.position = centre + v3(0, 160 + within * 4, 0) + numen.normalize(at - centre) * 520
+        rig.position = centre + v3(0, 160 + within * 4, 0) + nvmen.normalize(at - centre) * 520
         rig.target = at
         rig.verticalFov = 0.75
     default:
@@ -715,15 +715,15 @@ scene.update = { scene in
 scene.cameraRig = { _ in rig }
 
 let sound = Soundtrack()
-sound.endless("space", volume: 0.18) { numen.audio.drone(sound.rate, 16, 41, $0) }
+sound.endless("space", volume: 0.18) { nvmen.audio.drone(sound.rate, 16, 41, $0) }
 sound.music(sound.mood(.Action, root: 50, minor: true, tempo: 132, bars: 16, energy: 0.75, seed: 11), volume: 0.22)
-sound.variants("zap", count: 10, voices: 10) { numen.audio.zap(sound.rate, $0) }
-sound.variants("cannon", count: 10, voices: 6) { numen.audio.blast(sound.rate, 0.5, $0) }
-sound.variants("blast", count: 10, voices: 6) { numen.audio.blast(sound.rate, 1.2, $0) }
-sound.store("engine", numen.audio.engine(sound.rate, 6, 1, 8), voices: 4)
+sound.variants("zap", count: 10, voices: 10) { nvmen.audio.zap(sound.rate, $0) }
+sound.variants("cannon", count: 10, voices: 6) { nvmen.audio.blast(sound.rate, 0.5, $0) }
+sound.variants("blast", count: 10, voices: 6) { nvmen.audio.blast(sound.rate, 1.2, $0) }
+sound.store("engine", nvmen.audio.engine(sound.rate, 6, 1, 8), voices: 4)
 for fleet in 0..<2 {
     sound.endless("capital\(fleet)", takes: 2, volume: 0.6, fade: 3, drift: 0.15, bus: "effects", at: capitals[fleet].transform.position, near: 120, far: 3000) {
-        numen.audio.hum(sound.rate, 10, 46, $0)
+        nvmen.audio.hum(sound.rate, 10, 46, $0)
     }
 }
 for k in 0..<4 { sound.emit("engine", at: v3(0, 0, 0), volume: 0, loop: true, near: 10, far: 400, key: "engine\(k)") }
@@ -734,13 +734,13 @@ sound.follow(scene) { scene in
     let view = scene.view
     for fleet in 0..<2 { sound.move("capital\(fleet)", to: capitals[fleet].transform.position) }
     let near = battle.fighters.enumerated().filter { $0.element.alive }
-        .sorted { numen.length($0.element.agent.position - view.position) < numen.length($1.element.agent.position - view.position) }
+        .sorted { nvmen.length($0.element.agent.position - view.position) < nvmen.length($1.element.agent.position - view.position) }
     for k in 0..<4 {
         if k < near.count {
             let f = near[k].element
             sound.move("engine\(k)", to: f.agent.position)
             sound.level("engine\(k)", 0.5)
-            sound.pitch("engine\(k)", 0.9 + 0.004 * numen.length(f.agent.velocity))
+            sound.pitch("engine\(k)", 0.9 + 0.004 * nvmen.length(f.agent.velocity))
         } else {
             sound.level("engine\(k)", 0)
         }
@@ -759,7 +759,7 @@ sound.follow(scene) { scene in
     heardBlasts = battle.blastCount
 }
 
-let host = Host(title: "Star Battle - Open Numen", scene: scene)
+let host = Host(title: "Star Battle - Open Nvmen", scene: scene)
 sound.attach(to: host)
 let viewer = Viewer(scene, host: host)
 host.run()

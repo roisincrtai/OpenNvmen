@@ -4,14 +4,14 @@
 
 #include <algorithm>
 
-namespace numen::light {
+namespace nvmen::light {
 
 Workers &Workers::shared() {
     static Workers workers;
     return workers;
 }
 
-unsigned Workers::size() const { return static_cast<unsigned>(std::max(1, numen::JobSystem::engine().participants())); }
+unsigned Workers::size() const { return static_cast<unsigned>(std::max(1, nvmen::JobSystem::engine().participants())); }
 
 void Workers::run(std::size_t count, std::size_t grain, const Body &body) {
     if (count == 0) return;
@@ -20,7 +20,7 @@ void Workers::run(std::size_t count, std::size_t grain, const Body &body) {
         body(0, count);
         return;
     }
-    numen::JobSystem::engine().parallelFor(0, count, grain, [&body](std::size_t begin, std::size_t end) { body(begin, end); });
+    nvmen::JobSystem::engine().parallelFor(0, count, grain, [&body](std::size_t begin, std::size_t end) { body(begin, end); });
 }
 
 }

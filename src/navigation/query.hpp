@@ -7,7 +7,7 @@
 #include <optional>
 #include <vector>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 struct QueryFilter {
     std::array<float, kAreaCount> costs;

@@ -9,9 +9,9 @@
 #include <random>
 #include <string>
 
-using namespace numen;
-using namespace numen::light;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::light;
+using nvmen::testing::check;
 
 namespace {
 
@@ -245,5 +245,5 @@ int main() {
         check(refit < 100, "a million triangles refit within 100 ms");
     }
 
-    return numen::testing::finish("light.bvh");
+    return nvmen::testing::finish("light.bvh");
 }

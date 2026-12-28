@@ -4,7 +4,7 @@
 
 #include <array>
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 Quat quatFromRotationMatrix(const Mat4 &m);
 Transform decompose(const Mat4 &m);

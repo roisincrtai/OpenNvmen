@@ -17,7 +17,7 @@
 #include <type_traits>
 #include <vector>
 
-namespace numen {
+namespace nvmen {
 
 enum class TypeKind : std::uint8_t {
     Bool,
@@ -378,7 +378,7 @@ void build(TypeInfo &info) {
         callDescribe(builder);
     } else {
         static_assert(Described<T>, "this type cannot be reflected: give it a static describe(TypeBuilder<T> &) "
-                                    "function or specialise numen::Describe<T>");
+                                    "function or specialise nvmen::Describe<T>");
     }
 }
 

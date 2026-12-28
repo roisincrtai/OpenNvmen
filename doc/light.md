@@ -1,6 +1,6 @@
 # Light
 
-The light module traces rays. `numen_light` in `src/light` builds the acceleration structures, packs a scene for the GPU, and holds the processor tracer, the reference that every GPU picture is checked against. `NumenLight` adds the Metal and OpenGL back ends. The same shading code runs on all three: it is written once in the `.shade` files and compiled as C++, as Metal Shading Language, and as GLSL 4.1.
+The light module traces rays. `nvmen_light` in `src/light` builds the acceleration structures, packs a scene for the GPU, and holds the processor tracer, the reference that every GPU picture is checked against. `NvmenLight` adds the Metal and OpenGL back ends. The same shading code runs on all three: it is written once in the `.shade` files and compiled as C++, as Metal Shading Language, and as GLSL 4.1.
 
 ## Worlds
 
@@ -73,7 +73,7 @@ A host `Scene` can be traced too. `scene.tracing` (a `Tracing`) turns on `shadow
 - **Path mode.** The mirror is traced with the path tracer at the picture size, with progressive sums while nothing moves, and the linear picture goes into the scene's HDR target before tone mapping. Its sky is the daylight gradient, not the atmosphere cube.
 - **Timing.** The traced work comes in named stages: `trace.gbuffer` (the low guides), `trace.probes`, `trace.rays`, `trace.denoise`, `trace.resolve` (full guide and upsample), and `trace.path` in path mode. On Metal, `MetalSceneTrace.timeRender` and `timeCompute` are handed every render and compute pass descriptor with its stage name before the pass is encoded, so a pass clock can attach its counters. On OpenGL, `OpenGLSceneTrace.mark` is called with the stage name at the end of each stage. The renderer feeds these to its pass clock, so the stages show in `gpu_passes_ms`.
 
-`MetalSceneTrace.encode(scene, commands:, width:, height:, environment:)` and `OpenGLSceneTrace.render(scene, width:, height:, environment:)` return a `TracedFrame` with the three textures and the flags that are on, or nothing when no pass is on. `path` draws the path-traced picture. Both live in `NumenHost`; the scene renderer calls them and mixes the results into its lighting.
+`MetalSceneTrace.encode(scene, commands:, width:, height:, environment:)` and `OpenGLSceneTrace.render(scene, width:, height:, environment:)` return a `TracedFrame` with the three textures and the flags that are on, or nothing when no pass is on. `path` draws the path-traced picture. Both live in `NvmenHost`; the scene renderer calls them and mixes the results into its lighting.
 
 ## Samples
 
@@ -84,7 +84,7 @@ Every surface, carving, painting and moving part of both is computed when the pr
 
 ## Tests
 
-- `numen.light.bvh`, `numen.light.sampling` and `numen.light.render` are unit tests. They cover build quality and validity, refit, the parallel build, the Sobol and Owen sampler, BSDF energy and sampling, the tracer against brute force, and processor throughput.
-- `numen.light.tracing` checks the traced passes on the processor: sun and lamp shadows and their softening, the pick among lamps, occlusion beside a wall, colour bleeding from a red wall, reflection weights and colours, rays from inside closed meshes and onto a floor through every shared edge and corner (none may miss), and the mirror of a scene (tints, materials, water, transforms, lights and meshes that are gone).
-- `numen.light.metal` and `numen.light.opengl` check each GPU back end against the processor offscreen. They compare closest and any hits for random rays, the Cornell box with the same samples and after convergence, raster and hybrid, the denoiser, and the palace and pharaoh in every mode. They also measure rays per second and frame times.
-- `numen.sample.palace.*` and `numen.sample.pharaoh.*` start each example with its window shown and drive it through `numen`. They check that the window is shown, the frame budget per mode, what the pictures show, that no mode is blown out (under 3% near-white pixels and a mean brightness inside each view's band), that hybrid differs from raster and path from hybrid, and that path noise falls as samples build up.
+- `nvmen.light.bvh`, `nvmen.light.sampling` and `nvmen.light.render` are unit tests. They cover build quality and validity, refit, the parallel build, the Sobol and Owen sampler, BSDF energy and sampling, the tracer against brute force, and processor throughput.
+- `nvmen.light.tracing` checks the traced passes on the processor: sun and lamp shadows and their softening, the pick among lamps, occlusion beside a wall, colour bleeding from a red wall, reflection weights and colours, rays from inside closed meshes and onto a floor through every shared edge and corner (none may miss), and the mirror of a scene (tints, materials, water, transforms, lights and meshes that are gone).
+- `nvmen.light.metal` and `nvmen.light.opengl` check each GPU back end against the processor offscreen. They compare closest and any hits for random rays, the Cornell box with the same samples and after convergence, raster and hybrid, the denoiser, and the palace and pharaoh in every mode. They also measure rays per second and frame times.
+- `nvmen.sample.palace.*` and `nvmen.sample.pharaoh.*` start each example with its window shown and drive it through `nvmen`. They check that the window is shown, the frame budget per mode, what the pictures show, that no mode is blown out (under 3% near-white pixels and a mean brightness inside each view's band), that hybrid differs from raster and path from hybrid, and that path noise falls as samples build up.

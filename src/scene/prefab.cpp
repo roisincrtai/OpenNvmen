@@ -2,7 +2,7 @@
 
 #include "scene/text.hpp"
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 std::size_t Prefab::rootCount() const {
     std::size_t n = 0;
@@ -19,7 +19,7 @@ bool Prefab::valid() const {
 
 std::string writePrefab(const Prefab &prefab) {
     TextWriter w;
-    w.word("numen-scene").integer(1).newline();
+    w.word("nvmen-scene").integer(1).newline();
     for (const PrefabNode &node : prefab.nodes) {
         w.word("node").quoted(node.name).integer(node.parent).newline();
         w.word("transform").transform(node.transform).newline();
@@ -64,8 +64,8 @@ std::optional<Prefab> readPrefab(std::string_view text, std::string *error) {
         r.word(keyword);
         if (!header) {
             std::int64_t version = 0;
-            if (keyword != "numen-scene" || !r.integer(version) || !r.atEnd()) {
-                fail(error, lineNumber, "expected numen-scene 1");
+            if (keyword != "nvmen-scene" || !r.integer(version) || !r.atEnd()) {
+                fail(error, lineNumber, "expected nvmen-scene 1");
                 return std::nullopt;
             }
             if (version != 1) {

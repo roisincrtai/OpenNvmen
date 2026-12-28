@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 struct Facet {
     std::vector<Vec2> outline;

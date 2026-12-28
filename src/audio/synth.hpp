@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 enum class Wave { Sine, Triangle, Square, Saw, Noise };
 

@@ -1,8 +1,8 @@
 import Foundation
-import NumenAudio
-import NumenSound
+import NvmenAudio
+import NvmenSound
 
-typealias Instrument = numen.audio.Instrument
+typealias Instrument = nvmen.audio.Instrument
 
 struct Noise {
     var state: UInt32
@@ -71,8 +71,8 @@ func env(_ t: Float, attack: Float, decay: Float) -> Float { min(1, t / max(atta
 
 func combine(_ parts: [Samples], _ gains: [Float]) -> Samples {
     var result = parts[0]
-    for k in 1..<parts.count { result = numen.audio.mixed(result, parts[k], k == 1 ? gains[0] : 1, gains[k]) }
-    return numen.audio.normalised(result, 0.85)
+    for k in 1..<parts.count { result = nvmen.audio.mixed(result, parts[k], k == 1 ? gains[0] : 1, gains[k]) }
+    return nvmen.audio.normalised(result, 0.85)
 }
 
 func notes(_ kind: Instrument, _ list: [(Float, Float, Int32, Float)], tempo: Float, rate: Int32, seed: UInt32) -> Samples {
@@ -82,7 +82,7 @@ func notes(_ kind: Instrument, _ list: [(Float, Float, Int32, Float)], tempo: Fl
     let count = Int(end * Float(rate))
     var out = [Float](repeating: 0, count: count)
     for (k, n) in list.enumerated() {
-        let note = numen.audio.instrument(kind, n.2, n.1 * beat, n.3, rate, seed &+ UInt32(k))
+        let note = nvmen.audio.instrument(kind, n.2, n.1 * beat, n.3, rate, seed &+ UInt32(k))
         let start = Int(n.0 * beat * Float(rate))
         var i = 0
         for x in note {
@@ -93,19 +93,19 @@ func notes(_ kind: Instrument, _ list: [(Float, Float, Int32, Float)], tempo: Fl
     var s = Samples()
     s.reserve(count)
     for x in out { s.push_back(x) }
-    return numen.audio.normalised(s, 0.8)
+    return nvmen.audio.normalised(s, 0.8)
 }
 
-func song(tempo: Float, beats: Int32, _ tracks: [(Instrument, Float, [(Float, Float, Int32, Float)])]) -> numen.audio.Song {
-    var s = numen.audio.Song()
+func song(tempo: Float, beats: Int32, _ tracks: [(Instrument, Float, [(Float, Float, Int32, Float)])]) -> nvmen.audio.Song {
+    var s = nvmen.audio.Song()
     s.tempo = tempo
     s.beats = beats
     for (kind, volume, list) in tracks {
-        var t = numen.audio.Track()
+        var t = nvmen.audio.Track()
         t.instrument = kind
         t.volume = volume
         for n in list {
-            var note = numen.audio.Note()
+            var note = nvmen.audio.Note()
             note.beat = n.0
             note.length = n.1
             note.pitch = n.2
@@ -150,7 +150,7 @@ func melody(_ line: [(Float, Int32)], start: Float = 0, velocity: Float = 0.7) -
     return out
 }
 
-func titleSong() -> numen.audio.Song {
+func titleSong() -> nvmen.audio.Song {
     let prog: [[Int32]] = [[50, 53, 57], [46, 50, 53], [53, 57, 60], [48, 52, 55], [50, 53, 57], [46, 50, 53], [43, 46, 50], [45, 49, 52]]
     let tune: [(Float, Int32)] = [(1.5, 69), (0.5, 67), (1, 65), (1, 64), (2, 62), (1, 65), (1, 69), (3, 70), (1, 69), (1.5, 72), (0.5, 70), (1, 69), (1, 67), (4, 64),
                                   (1.5, 69), (0.5, 67), (1, 65), (1, 64), (2, 62), (1, 60), (1, 62), (2, 65), (2, 64), (1, 62), (1, 61), (2, 62), (4, 0)]
@@ -167,7 +167,7 @@ func titleSong() -> numen.audio.Song {
     ])
 }
 
-func endingSong() -> numen.audio.Song {
+func endingSong() -> nvmen.audio.Song {
     let prog: [[Int32]] = [[50, 54, 57], [55, 59, 62], [47, 50, 54], [57, 61, 64], [50, 54, 57], [55, 59, 62], [57, 61, 64], [50, 54, 57]]
     let tune: [(Float, Int32)] = [(1.5, 66), (0.5, 64), (1, 62), (1, 66), (2, 69), (2, 71), (2, 74), (1, 73), (1, 71), (4, 69),
                                   (1.5, 66), (0.5, 67), (1, 69), (1, 71), (2, 74), (2, 73), (1, 71), (1, 69), (2, 73), (4, 74)]
@@ -191,13 +191,13 @@ final class Audio {
     private var beds: [String] = []
     private var bedScene = ""
     private var torchKeys: [String] = []
-    private let making = DispatchQueue(label: "org.opennumen.games.platformer.music", qos: .utility)
+    private let making = DispatchQueue(label: "org.opennvmen.games.platformer.music", qos: .utility)
     var musicOn = true
 
     init() {
         effects()
         let r = rate
-        let moods: [(String, numen.audio.Mood)] = [
+        let moods: [(String, nvmen.audio.Mood)] = [
             ("music.forest", sound.mood(.Adventure, root: 57, minor: false, tempo: 92, bars: 16, energy: 0.42, seed: 3)),
             ("music.cave", sound.mood(.Space, root: 50, minor: true, tempo: 66, bars: 16, energy: 0.3, seed: 5)),
             ("music.stream", sound.mood(.Calm, root: 55, minor: false, tempo: 96, bars: 16, energy: 0.5, seed: 7)),
@@ -205,14 +205,14 @@ final class Audio {
             ("music.boss", sound.mood(.Action, root: 52, minor: true, tempo: 140, bars: 8, energy: 0.9, seed: 13)),
             ("music.map", sound.mood(.Calm, root: 62, minor: false, tempo: 72, bars: 8, energy: 0.3, seed: 17)),
         ]
-        let custom: [(String, numen.audio.Song)] = [("music.title", titleSong()), ("music.ending", endingSong())]
+        let custom: [(String, nvmen.audio.Song)] = [("music.title", titleSong()), ("music.ending", endingSong())]
         making.async { [weak self] in
             for (name, s) in custom {
-                let samples = numen.audio.render(s, r)
+                let samples = nvmen.audio.render(s, r)
                 DispatchQueue.main.async { self?.arrive(name, samples) }
             }
             for (name, mood) in moods {
-                let samples = numen.audio.render(numen.audio.compose(mood), r)
+                let samples = nvmen.audio.render(nvmen.audio.compose(mood), r)
                 DispatchQueue.main.async { self?.arrive(name, samples) }
             }
         }
@@ -253,32 +253,32 @@ final class Audio {
         beds = []
         bedScene = key
         let r = rate
-        func bed(_ name: String, _ volume: Float, takes: Int = 3, at: numen.Vec3? = nil, near: Float = 1, far: Float = 100, _ make: @escaping (UInt32) -> Samples) {
+        func bed(_ name: String, _ volume: Float, takes: Int = 3, at: nvmen.Vec3? = nil, near: Float = 1, far: Float = 100, _ make: @escaping (UInt32) -> Samples) {
             let k = key + "." + name
             sound.endless(k, takes: takes, volume: volume, fade: 3, drift: 0.3, at: at, near: near, far: far, make)
             beds.append(k)
         }
         switch key {
         case "forest", "title":
-            bed("wind", 0.32) { numen.audio.wind(r, 14, 0.22, $0) }
-            bed("birds", 0.2) { numen.audio.birds(r, 14, $0) }
+            bed("wind", 0.32) { nvmen.audio.wind(r, 14, 0.22, $0) }
+            bed("birds", 0.2) { nvmen.audio.birds(r, 14, $0) }
             bed("crickets", 0.14) { crickets(r, 12, dense: true, $0) }
         case "cave":
-            bed("drone", 0.16) { numen.audio.drone(r, 14, 49, $0) }
-            bed("rumble", 0.12) { numen.audio.rumble(r, 14, $0) }
-            bed("water", 0.07) { numen.audio.bubbling(r, 14, $0) }
+            bed("drone", 0.16) { nvmen.audio.drone(r, 14, 49, $0) }
+            bed("rumble", 0.12) { nvmen.audio.rumble(r, 14, $0) }
+            bed("water", 0.07) { nvmen.audio.bubbling(r, 14, $0) }
         case "stream":
-            bed("water", 0.42) { numen.audio.stream(r, 14, $0) }
-            bed("wind", 0.24) { numen.audio.wind(r, 14, 0.35, $0) }
-            bed("birds", 0.26) { numen.audio.birds(r, 14, $0) }
+            bed("water", 0.42) { nvmen.audio.stream(r, 14, $0) }
+            bed("wind", 0.24) { nvmen.audio.wind(r, 14, 0.35, $0) }
+            bed("birds", 0.26) { nvmen.audio.birds(r, 14, $0) }
         case "ruin":
-            bed("wind", 0.34) { numen.audio.wind(r, 14, 0.55, $0) }
+            bed("wind", 0.34) { nvmen.audio.wind(r, 14, 0.55, $0) }
             bed("crickets", 0.1) { crickets(r, 12, dense: false, $0) }
         case "map":
-            bed("wind", 0.22) { numen.audio.wind(r, 14, 0.18, $0) }
+            bed("wind", 0.22) { nvmen.audio.wind(r, 14, 0.18, $0) }
         default:
-            bed("wind", 0.2) { numen.audio.wind(r, 14, 0.15, $0) }
-            bed("birds", 0.3) { numen.audio.birds(r, 14, $0) }
+            bed("wind", 0.2) { nvmen.audio.wind(r, 14, 0.15, $0) }
+            bed("birds", 0.3) { nvmen.audio.birds(r, 14, $0) }
         }
     }
 
@@ -289,17 +289,17 @@ final class Audio {
         for (i, p) in near.enumerated() {
             let k = "torch\(i)"
             if !torchKeys.contains(k) {
-                sound.endless(k, takes: 2, volume: 0.5, fade: 1.5, drift: 0.2, bus: "ambience", at: numen.Vec3(x: p.x, y: p.y, z: 0), near: 1.5, far: 12) {
-                    numen.audio.crackle(r, 9, $0)
+                sound.endless(k, takes: 2, volume: 0.5, fade: 1.5, drift: 0.2, bus: "ambience", at: nvmen.Vec3(x: p.x, y: p.y, z: 0), near: 1.5, far: 12) {
+                    nvmen.audio.crackle(r, 9, $0)
                 }
             }
-            sound.move(k, to: numen.Vec3(x: p.x, y: p.y, z: 0))
+            sound.move(k, to: nvmen.Vec3(x: p.x, y: p.y, z: 0))
         }
         for (i, p) in waterfalls.enumerated() {
             let k = "fall\(i)"
             if !torchKeys.contains(k) {
-                sound.endless(k, takes: 2, volume: 0.6, fade: 2, drift: 0.2, bus: "ambience", at: numen.Vec3(x: p.x, y: p.y, z: 0), near: 2, far: 22) {
-                    numen.audio.stream(r, 10, $0)
+                sound.endless(k, takes: 2, volume: 0.6, fade: 2, drift: 0.2, bus: "ambience", at: nvmen.Vec3(x: p.x, y: p.y, z: 0), near: 2, far: 22) {
+                    nvmen.audio.stream(r, 10, $0)
                 }
             }
         }
@@ -307,13 +307,13 @@ final class Audio {
     }
 
     func listen(_ at: V2) {
-        sound.listen(at: numen.Vec3(x: at.x, y: at.y, z: 7), facing: numen.Vec3(x: 0, y: 0, z: -1))
+        sound.listen(at: nvmen.Vec3(x: at.x, y: at.y, z: 7), facing: nvmen.Vec3(x: 0, y: 0, z: -1))
     }
 
     func cue(_ c: SoundCue) {
         let range = (c.pitch * 0.94)...(c.pitch * 1.06)
         if let p = c.at {
-            sound.call(c.name, at: numen.Vec3(x: p.x, y: p.y, z: 0), volume: c.volume, near: 5, far: 34, pitch: range)
+            sound.call(c.name, at: nvmen.Vec3(x: p.x, y: p.y, z: 0), volume: c.volume, near: 5, far: 34, pitch: range)
         } else {
             sound.call(c.name, volume: c.volume, pitch: range)
         }
@@ -324,15 +324,15 @@ final class Audio {
     private func effects() {
         let r = rate
         let fs = Float(r)
-        sound.variants("step.soft", count: 10, voices: 4) { numen.audio.footstep(r, 0, $0) }
-        sound.variants("step.stone", count: 10, voices: 4) { numen.audio.footstep(r, 1, $0) }
-        sound.variants("step.gravel", count: 10, voices: 4) { numen.audio.footstep(r, 2, $0) }
-        sound.variants("step.wood", count: 10, voices: 4) { numen.audio.footstep(r, 3, $0) }
+        sound.variants("step.soft", count: 10, voices: 4) { nvmen.audio.footstep(r, 0, $0) }
+        sound.variants("step.stone", count: 10, voices: 4) { nvmen.audio.footstep(r, 1, $0) }
+        sound.variants("step.gravel", count: 10, voices: 4) { nvmen.audio.footstep(r, 2, $0) }
+        sound.variants("step.wood", count: 10, voices: 4) { nvmen.audio.footstep(r, 3, $0) }
         sound.variants("hoof", count: 8, voices: 4) { seed in
-            let s = numen.audio.footstep(r, 1, seed)
-            return numen.audio.mixed(s, thump(r, 70, 0.12, seed), 0.8, 0.9)
+            let s = nvmen.audio.footstep(r, 1, seed)
+            return nvmen.audio.mixed(s, thump(r, 70, 0.12, seed), 0.8, 0.9)
         }
-        sound.variants("rock", count: 6, voices: 4) { seed in numen.audio.mixed(numen.audio.footstep(r, 1, seed), thump(r, 120, 0.08, seed), 0.7, 0.6) }
+        sound.variants("rock", count: 6, voices: 4) { seed in nvmen.audio.mixed(nvmen.audio.footstep(r, 1, seed), thump(r, 120, 0.08, seed), 0.7, 0.6) }
         sound.variants("step.water", count: 10, voices: 4) { seed in
             var n = Noise(seed)
             var band = Band(1400, 1.2, fs)
@@ -374,8 +374,8 @@ final class Audio {
         sound.variants("seed", count: 8, voices: 6) { seed in
             var n = Noise(seed)
             let base = n.range(1180, 1320)
-            let a = numen.audio.chime(r, base, seed), b = numen.audio.chime(r, base * 1.5, seed &+ 1)
-            return numen.audio.mixed(a, b, 0.6, 0.35)
+            let a = nvmen.audio.chime(r, base, seed), b = nvmen.audio.chime(r, base * 1.5, seed &+ 1)
+            return nvmen.audio.mixed(a, b, 0.6, 0.35)
         }
         sound.variants("life", count: 2, voices: 1) { seed in notes(.Bell, [(0, 0.4, 74, 0.7), (0.5, 0.4, 78, 0.7), (1, 0.4, 81, 0.7), (1.5, 1.2, 86, 0.8)], tempo: 220, rate: r, seed: seed) }
         sound.variants("goal", count: 2, voices: 1) { seed in
@@ -385,7 +385,7 @@ final class Audio {
             notes(.Pad, [(0, 2, 57, 0.6), (0, 2, 60, 0.5), (2, 2, 55, 0.55), (2, 2, 58, 0.45), (4, 4, 50, 0.6), (4, 4, 53, 0.5), (4, 4, 57, 0.4)], tempo: 90, rate: r, seed: seed)
         }
         sound.variants("checkpoint", count: 3, voices: 2) { seed in
-            combine([numen.audio.whoosh(r, 0.5, seed), numen.audio.crackle(r, 0.8, seed &+ 3), numen.audio.chime(r, 880, seed)], [0.5, 0.35, 0.25])
+            combine([nvmen.audio.whoosh(r, 0.5, seed), nvmen.audio.crackle(r, 0.8, seed &+ 3), nvmen.audio.chime(r, 880, seed)], [0.5, 0.35, 0.25])
         }
         sound.variants("spring", count: 6, voices: 3) { seed in
             var n = Noise(seed)
@@ -415,9 +415,9 @@ final class Audio {
         sound.variants("splash", count: 6, voices: 3) { seed in
             var n = Noise(seed)
             var band = Band(1800, 0.7, fs), low = Pole(500, fs)
-            let bubbles = numen.audio.bubbling(r, 0.6, seed)
+            let bubbles = nvmen.audio.bubbling(r, 0.6, seed)
             let s = render(0.7, r) { t, _ in band.run(n.white()) * env(t, attack: 0.005, decay: 0.12) + low.low(n.white()) * env(t, attack: 0.01, decay: 0.2) * 2 }
-            return numen.audio.mixed(s, bubbles, 0.9, 0.35)
+            return nvmen.audio.mixed(s, bubbles, 0.9, 0.35)
         }
         sound.variants("squeak", count: 6, voices: 2) { seed in
             var n = Noise(seed)
@@ -438,7 +438,7 @@ final class Audio {
                 return (body.run(src) + throat.run(src) * 0.4) * sin(.pi * min(1, t / length))
             }
         }
-        sound.variants("bat", count: 6, voices: 3) { seed in numen.audio.chirp(r, seed) }
+        sound.variants("bat", count: 6, voices: 3) { seed in nvmen.audio.chirp(r, seed) }
         sound.variants("click", count: 6, voices: 3) { seed in
             var n = Noise(seed)
             var band = Band(n.range(3000, 5000), 3, fs)
@@ -495,7 +495,7 @@ final class Audio {
                 return (formant.run(saw) * 1.5 + saw * 0.3 + n.white() * 0.15) * sin(.pi * min(1, t / length))
             }
         }
-        sound.variants("impact", count: 3, voices: 2) { seed in combine([numen.audio.blast(r, 0.45, seed), thump(r, 55, 0.25, seed)], [0.6, 1]) }
+        sound.variants("impact", count: 3, voices: 2) { seed in combine([nvmen.audio.blast(r, 0.45, seed), thump(r, 55, 0.25, seed)], [0.6, 1]) }
         sound.variants("crack", count: 4, voices: 2) { seed in
             var n = Noise(seed)
             var high = Pole(2500, fs)
@@ -532,8 +532,8 @@ final class Audio {
             var band = Band(2200, 3, fs)
             return render(0.06, r, peak: 0.5) { t, _ in band.run(n.white()) * env(t, attack: 0.001, decay: 0.008) }
         }
-        sound.variants("ui.press", count: 3, voices: 2) { seed in combine([numen.audio.footstep(r, 3, seed), numen.audio.chime(r, 660, seed)], [0.5, 0.25]) }
-        sound.variants("ui.open", count: 3, voices: 2) { seed in numen.audio.whoosh(r, 0.4, seed) }
+        sound.variants("ui.press", count: 3, voices: 2) { seed in combine([nvmen.audio.footstep(r, 3, seed), nvmen.audio.chime(r, 660, seed)], [0.5, 0.25]) }
+        sound.variants("ui.open", count: 3, voices: 2) { seed in nvmen.audio.whoosh(r, 0.4, seed) }
     }
 }
 
@@ -580,5 +580,5 @@ func crickets(_ r: Int32, _ seconds: Float, dense: Bool, _ seed: UInt32) -> Samp
         }
         return x
     }
-    return numen.audio.seamless(s, r, 0.5)
+    return nvmen.audio.seamless(s, r, 0.5)
 }

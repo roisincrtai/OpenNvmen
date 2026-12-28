@@ -6,8 +6,8 @@
 #include <cmath>
 #include <string>
 
-using namespace numen::audio;
-using numen::testing::check;
+using namespace nvmen::audio;
+using nvmen::testing::check;
 
 namespace {
 
@@ -79,5 +79,5 @@ int main() {
     tones();
     waves();
     engine();
-    return numen::testing::finish("audio synth");
+    return nvmen::testing::finish("audio synth");
 }

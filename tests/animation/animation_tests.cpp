@@ -9,9 +9,9 @@
 #include <cmath>
 #include <string>
 
-using namespace numen;
-using namespace numen::animation;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::animation;
+using nvmen::testing::check;
 
 namespace {
 
@@ -464,5 +464,5 @@ int main() {
     twoBone();
     fabrikChains();
     skinning();
-    return numen::testing::finish("animation");
+    return nvmen::testing::finish("animation");
 }

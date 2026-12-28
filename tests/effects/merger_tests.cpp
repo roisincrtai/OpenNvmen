@@ -5,9 +5,9 @@
 #include <cmath>
 #include <vector>
 
-using namespace numen;
-using namespace numen::effects;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::effects;
+using nvmen::testing::check;
 
 namespace {
 
@@ -193,5 +193,5 @@ int main() {
     grab();
     dust();
     stress();
-    return numen::testing::finish("effects merger");
+    return nvmen::testing::finish("effects merger");
 }

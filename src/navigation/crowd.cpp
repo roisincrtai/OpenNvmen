@@ -4,7 +4,7 @@
 #include <cmath>
 #include <unordered_map>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 namespace {
 

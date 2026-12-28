@@ -7,10 +7,10 @@
 
 namespace dustline {
 
-numen::physics::VehicleSettings carSettings(numen::physics::World &world, numen::Vec3 position, numen::Quat rotation);
-numen::render::MeshData carBody(float dirt, int part);
-numen::render::MeshData carWheel(int part);
-numen::render::SurfaceMaps tyreMaps();
+nvmen::physics::VehicleSettings carSettings(nvmen::physics::World &world, nvmen::Vec3 position, nvmen::Quat rotation);
+nvmen::render::MeshData carBody(float dirt, int part);
+nvmen::render::MeshData carWheel(int part);
+nvmen::render::SurfaceMaps tyreMaps();
 float carGround();
 
 }

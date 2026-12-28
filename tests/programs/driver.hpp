@@ -19,7 +19,7 @@
 #include <unistd.h>
 #include <vector>
 
-namespace numen::testing::programs {
+namespace nvmen::testing::programs {
 
 using namespace std::chrono_literals;
 
@@ -127,7 +127,7 @@ inline long scaleOf(const std::string &status) {
 }
 
 inline std::filesystem::path programLock() {
-    return std::filesystem::temp_directory_path() / ("open-numen-" + std::to_string(::getuid())) / "program.lock";
+    return std::filesystem::temp_directory_path() / ("open-nvmen-" + std::to_string(::getuid())) / "program.lock";
 }
 
 inline std::optional<pid_t> lockHolder() {
@@ -156,13 +156,13 @@ inline void waitForTurn(pid_t pid) {
     }
 }
 
-inline void keepPicture(const std::string &numen, const std::string &session, const std::string &name, const std::string &graphics) {
-    const char *folder = std::getenv("NUMEN_SCREENSHOTS");
+inline void keepPicture(const std::string &nvmen, const std::string &session, const std::string &name, const std::string &graphics) {
+    const char *folder = std::getenv("NVMEN_SCREENSHOTS");
     if (folder == nullptr || *folder == 0) return;
     std::error_code ignored;
     std::filesystem::create_directories(folder, ignored);
     std::string path = (std::filesystem::path(folder) / (name + "-" + graphics + ".png")).string();
-    run({numen, "--session", session, "screenshot", path});
+    run({nvmen, "--session", session, "screenshot", path});
 }
 
 inline void abandon(pid_t pid) {

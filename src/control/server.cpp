@@ -14,7 +14,7 @@
 #include <thread>
 #include <vector>
 
-namespace numen::control {
+namespace nvmen::control {
 
 struct Server::State {
     struct Connection {

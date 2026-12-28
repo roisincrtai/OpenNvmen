@@ -1,9 +1,9 @@
 import Foundation
 import Metal
-import NumenAudio
-import NumenHost
-import NumenLight
-import NumenSound
+import NvmenAudio
+import NvmenHost
+import NvmenLight
+import NvmenSound
 
 final class Showing: Drawing {
     let show: LightShow
@@ -28,10 +28,10 @@ host.handle("pause") { _ in answer(show.pause()) }
 host.handle("resume") { _ in answer(show.resume()) }
 host.handle("time") { answer(show.setTime($0)) }
 let sound = Soundtrack()
-sound.endless("water", volume: 0.18) { numen.audio.lapping(sound.rate, 10, $0) }
-sound.endless("garden", volume: 0.22) { numen.audio.birds(sound.rate, 20, $0) }
-sound.endless("braziers", volume: 0.3) { numen.audio.crackle(sound.rate, 10, $0) }
-sound.endless("breeze", volume: 0.12) { numen.audio.wind(sound.rate, 12, 0.15, $0) }
+sound.endless("water", volume: 0.18) { nvmen.audio.lapping(sound.rate, 10, $0) }
+sound.endless("garden", volume: 0.22) { nvmen.audio.birds(sound.rate, 20, $0) }
+sound.endless("braziers", volume: 0.3) { nvmen.audio.crackle(sound.rate, 10, $0) }
+sound.endless("breeze", volume: 0.12) { nvmen.audio.wind(sound.rate, 12, 0.15, $0) }
 sound.music(sound.mood(.Calm, root: 55, minor: false, tempo: 66, bars: 16, energy: 0.25, seed: 7), volume: 0.16)
 let ticks = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in sound.update() }
 sound.attach(to: host)

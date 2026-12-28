@@ -11,7 +11,7 @@
 
 namespace dustline {
 
-using numen::Vec3;
+using nvmen::Vec3;
 
 enum class Impact { Straw, Steel, Timber, Snap, Body, Landing };
 
@@ -46,7 +46,7 @@ public:
     long firings() const { return motor_ ? motor_->firings() : 0; }
 
 private:
-    numen::audio::Engine engine_;
+    nvmen::audio::Engine engine_;
     bool started_ = false;
     std::shared_ptr<Motor> motor_;
     std::uint32_t engineVoice_ = 0, roll_ = 0, scrub_ = 0, wind_ = 0, birds_ = 0, breeze_ = 0;

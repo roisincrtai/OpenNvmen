@@ -8,7 +8,7 @@
 #include <shared_mutex>
 #include <unordered_map>
 
-namespace numen {
+namespace nvmen {
 
 namespace {
 

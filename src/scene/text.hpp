@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 class TextWriter {
 public:

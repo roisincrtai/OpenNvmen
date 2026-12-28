@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 namespace {
 

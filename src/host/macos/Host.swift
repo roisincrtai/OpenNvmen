@@ -1,8 +1,8 @@
 import AppKit
 import Foundation
 import IOKit.pwr_mgt
-import NumenControl
-import NumenRender
+import NvmenControl
+import NvmenRender
 
 public enum Resolution: String {
     case points
@@ -27,7 +27,7 @@ public struct Options {
             guard let value = words.next() else { return nil }
             switch word {
             case "--session":
-                guard numen.control.validSession(std.string(value)) else { return nil }
+                guard nvmen.control.validSession(std.string(value)) else { return nil }
                 options.session = value
             case "--graphics":
                 guard let kind = GraphicsKind(rawValue: value) else { return nil }
@@ -91,7 +91,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     public let mouse = Mouse()
     private let title: String
     private var commands: [String: Command] = [:]
-    private var server = numen.control.Server()
+    private var server = nvmen.control.Server()
     private var graphics: Graphics?
     private var window: NSWindow?
     private var timer: Timer?
@@ -173,7 +173,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     static func lockPath() -> String {
         let environment = ProcessInfo.processInfo.environment["TMPDIR"] ?? ""
         let base = environment.isEmpty ? NSTemporaryDirectory() : environment
-        let folder = (base as NSString).appendingPathComponent("open-numen-\(getuid())")
+        let folder = (base as NSString).appendingPathComponent("open-nvmen-\(getuid())")
         mkdir(folder, 0o700)
         return (folder as NSString).appendingPathComponent("program.lock")
     }
@@ -401,7 +401,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func respond(_ line: String) -> String {
-        let request = numen.control.parse(std.string(line))
+        let request = nvmen.control.parse(std.string(line))
         guard request.valid else { return failure("cannot read the command") }
         let name = String(request.command)
         let arguments = request.arguments.map { String($0) }
@@ -458,7 +458,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let size = window.contentLayoutRect.size
         let pixels = graphics.pixelSize
         return success([
-            ("engine", json("Open Numen")),
+            ("engine", json("Open Nvmen")),
             ("version", json(Self.version)),
             ("session", json(options.session)),
             ("title", json(title)),
@@ -533,7 +533,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         success([("time", String(format: "%.4f", scene.time)), ("paused", scene.paused ? "true" : "false")])
     }
 
-    private func list(_ v: numen.Vec3) -> String {
+    private func list(_ v: nvmen.Vec3) -> String {
         String(format: "[%.3f,%.3f,%.3f]", v.x, v.y, v.z)
     }
 
@@ -590,13 +590,13 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     return failure("usage: camera [path | X Y Z TARGET_X TARGET_Y TARGET_Z [FOV_DEGREES]]")
                 }
                 var camera = scene.view
-                camera.position = numen.Vec3(x: values[0], y: values[1], z: values[2])
-                camera.target = numen.Vec3(x: values[3], y: values[4], z: values[5])
+                camera.position = nvmen.Vec3(x: values[0], y: values[1], z: values[2])
+                camera.target = nvmen.Vec3(x: values[3], y: values[4], z: values[5])
                 if values.count == 7 {
                     guard (1...170).contains(values[6]) else { return failure("the field of view is 1 to 170 degrees") }
                     camera.verticalFov = values[6] * .pi / 180
                 }
-                guard numen.length(camera.target - camera.position) > 0 else { return failure("the camera cannot look at itself") }
+                guard nvmen.length(camera.target - camera.position) > 0 else { return failure("the camera cannot look at itself") }
                 scene.camera = camera
                 scene.followsPath = false
             }

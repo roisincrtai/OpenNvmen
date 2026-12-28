@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 namespace {
 

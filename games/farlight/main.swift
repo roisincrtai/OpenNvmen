@@ -1,15 +1,15 @@
 import Foundation
-import NumenEffects
-import NumenEffectsCore
-import NumenHost
-import NumenProcedural
-import NumenRender
+import NvmenEffects
+import NvmenEffectsCore
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
 import FarlightCore
 
-func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
-func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> numen.Vec4 { numen.Vec4(x: x, y: y, z: z, w: w) }
+func v3(_ x: Float, _ y: Float, _ z: Float) -> nvmen.Vec3 { nvmen.Vec3(x: x, y: y, z: z) }
+func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> nvmen.Vec4 { nvmen.Vec4(x: x, y: y, z: z, w: w) }
 
-func placed(_ position: numen.Vec3, _ rotation: numen.Quat = numen.Quat(), _ scale: numen.Vec3 = v3(1, 1, 1)) -> Transform {
+func placed(_ position: nvmen.Vec3, _ rotation: nvmen.Quat = nvmen.Quat(), _ scale: nvmen.Vec3 = v3(1, 1, 1)) -> Transform {
     var t = Transform()
     t.position = position
     t.rotation = rotation
@@ -17,7 +17,7 @@ func placed(_ position: numen.Vec3, _ rotation: numen.Quat = numen.Quat(), _ sca
     return t
 }
 
-func looked(_ kind: numen.render.LookKind, _ setup: (inout Look) -> Void) -> Material {
+func looked(_ kind: nvmen.render.LookKind, _ setup: (inout Look) -> Void) -> Material {
     var material = Material()
     material.look.kind = kind
     setup(&material.look)
@@ -57,7 +57,7 @@ scene.environment.tone.exposure = 1.0
 
 let planetCentre = v3(0, -52000, -16000)
 let planetRadius: Float = 48000
-let planet = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material: looked(.Planet) {
+let planet = scene.add(nvmen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material: looked(.Planet) {
     $0.primary = v3(0.32, 0.27, 0.18)
     $0.secondary = v3(0.015, 0.05, 0.12)
     $0.accent = v3(0.85, 0.86, 0.88)
@@ -70,22 +70,22 @@ let planet = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material:
     $0.emission = 1
     $0.speed = 0.2
 })
-planet.transform = placed(planetCentre, numen.Quat.axisAngle(numen.normalize(v3(0.2, 1, 0.1)), 1.9), v3(planetRadius, planetRadius, planetRadius))
+planet.transform = placed(planetCentre, nvmen.Quat.axisAngle(nvmen.normalize(v3(0.2, 1, 0.1)), 1.9), v3(planetRadius, planetRadius, planetRadius))
 planet.castsShadow = false
-let air = scene.add(numen.render.icosphere(1, 5, v3(1, 1, 1), 1), material: looked(.Atmosphere) {
+let air = scene.add(nvmen.render.icosphere(1, 5, v3(1, 1, 1), 1), material: looked(.Atmosphere) {
     $0.primary = v3(0.38, 0.58, 1.0)
     $0.accent = v3(1.0, 0.48, 0.25)
     $0.reach = 1 / 1.025
     $0.hazeDensity = 9
     $0.emission = 1
 })
-air.transform = placed(planetCentre, numen.Quat(), v3(planetRadius * 1.025, planetRadius * 1.025, planetRadius * 1.025))
+air.transform = placed(planetCentre, nvmen.Quat(), v3(planetRadius * 1.025, planetRadius * 1.025, planetRadius * 1.025))
 air.castsShadow = false
 
 var surfaces: [UInt32: SurfaceTextures] = [:]
 func dress(_ mesh: Mesh, _ kind: SurfaceKind, seed: UInt32, scale: Float = 1) {
     if surfaces[seed] == nil {
-        var recipe = numen.render.surfaceRecipe(kind, seed)
+        var recipe = nvmen.render.surfaceRecipe(kind, seed)
         recipe.base = v3(0.5, 0.5, 0.5)
         recipe.second = v3(0.42, 0.42, 0.42)
         surfaces[seed] = SurfaceTextures.computed(recipe)
@@ -173,7 +173,7 @@ var fire = ParticleSystem(Emitter())
 fire.capacity = 6000
 fire.rate = 0
 fire.source.seed = 61
-fire.source.shape = numen.effects.Shape.Sphere
+fire.source.shape = nvmen.effects.Shape.Sphere
 fire.source.extent = v3(2, 2, 2)
 fire.source.spread = 3.14
 fire.source.speed = 14
@@ -186,7 +186,7 @@ fire.source.turbulence = 3
 fire.source.turbulenceRate = 0.8
 fire.source.sizeStart = 3.5
 fire.source.sizeEnd = 9
-fire.source.blend = numen.effects.Blend.Additive
+fire.source.blend = nvmen.effects.Blend.Additive
 fire.sprite = .Smoke
 fire.spin = 1
 fire.spinSpread = 1
@@ -200,7 +200,7 @@ var smoke = ParticleSystem(Emitter())
 smoke.capacity = 5000
 smoke.rate = 0
 smoke.source.seed = 62
-smoke.source.shape = numen.effects.Shape.Sphere
+smoke.source.shape = nvmen.effects.Shape.Sphere
 smoke.source.extent = v3(2.5, 2.5, 2.5)
 smoke.source.spread = 3.14
 smoke.source.speed = 8
@@ -217,7 +217,7 @@ smoke.source.colourStart = v4(0.16, 0.15, 0.14, 0.5)
 smoke.source.colourEnd = v4(0.2, 0.19, 0.18, 0)
 smoke.source.fadeIn = 0.1
 smoke.source.lit = true
-smoke.source.blend = numen.effects.Blend.Alpha
+smoke.source.blend = nvmen.effects.Blend.Alpha
 smoke.sprite = .Smoke
 smoke.sorted = true
 smoke.shadow = 0.6
@@ -229,7 +229,7 @@ var sparks = ParticleSystem(Emitter())
 sparks.capacity = 6000
 sparks.rate = 0
 sparks.source.seed = 63
-sparks.source.shape = numen.effects.Shape.Sphere
+sparks.source.shape = nvmen.effects.Shape.Sphere
 sparks.source.extent = v3(0.6, 0.6, 0.6)
 sparks.source.spread = 3.14
 sparks.source.speed = 40
@@ -251,7 +251,7 @@ var dust = ParticleSystem(Emitter())
 dust.capacity = 2000
 dust.rate = 0
 dust.source.seed = 64
-dust.source.shape = numen.effects.Shape.Sphere
+dust.source.shape = nvmen.effects.Shape.Sphere
 dust.source.extent = v3(1, 1, 1)
 dust.source.spread = 3.14
 dust.source.speed = 6
@@ -264,7 +264,7 @@ dust.source.sizeEnd = 3
 dust.source.colourStart = v4(0.55, 0.58, 0.62, 0.45)
 dust.source.colourEnd = v4(0.6, 0.62, 0.66, 0)
 dust.source.lit = true
-dust.source.blend = numen.effects.Blend.Alpha
+dust.source.blend = nvmen.effects.Blend.Alpha
 dust.sprite = .Smoke
 dust.sorted = true
 
@@ -276,7 +276,7 @@ fireballs.ambient = SIMD3<Float>(scene.space.ambient.x, scene.space.ambient.y, s
 scene.features.append(fireballs)
 var fireSeed: UInt32 = 1
 
-let host = Host(title: "Farlight - Open Numen", scene: scene)
+let host = Host(title: "Farlight - Open Nvmen", scene: scene)
 if host.options.graphics == .opengl {
     scene.rendering.cascades.count = 3
 }

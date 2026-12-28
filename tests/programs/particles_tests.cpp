@@ -8,8 +8,8 @@
 #include <functional>
 #include <map>
 
-using numen::testing::check;
-using namespace numen::testing::programs;
+using nvmen::testing::check;
+using namespace nvmen::testing::programs;
 
 namespace {
 
@@ -75,11 +75,11 @@ double field(const std::string &json, const std::string &system, const std::stri
 }
 
 struct Program {
-    std::string numen, session;
+    std::string nvmen, session;
     pid_t pid = 0;
 
     Ran ask(std::vector<std::string> words) const {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words);
     }
 
@@ -234,17 +234,17 @@ void looks(const Program &p, const std::string &graphics) {
             Patch top = average(image, 0, 0, 1, 0.5);
             check(top.red > top.blue + 4, "the dust storm tints the air ochre: " + std::to_string(top.red - top.blue));
         }
-        keepPicture(p.numen, p.session, "particles-" + view.name, graphics);
+        keepPicture(p.nvmen, p.session, "particles-" + view.name, graphics);
     }
     p.ask({"camera", "path"});
 }
 
-int play(const std::string &program, const std::string &numen, const std::string &graphics) {
-    Program p{numen, "particles-" + graphics.substr(0, 1) + std::to_string(::getpid())};
+int play(const std::string &program, const std::string &nvmen, const std::string &graphics) {
+    Program p{nvmen, "particles-" + graphics.substr(0, 1) + std::to_string(::getpid())};
     check(p.ask({"ping"}).status == 2, "no program runs as the session before the start");
     bool up = p.start(program, graphics);
     check(up, "the program starts and answers ping through its socket");
-    if (!up) return numen::testing::finish(("particles " + graphics).c_str());
+    if (!up) return nvmen::testing::finish(("particles " + graphics).c_str());
 
     Ran status = p.waitFrames(60);
     check(status.out.find("\"graphics\":\"" + graphics + "\"") != std::string::npos, "status names the graphics: " + status.out);
@@ -272,12 +272,12 @@ int play(const std::string &program, const std::string &numen, const std::string
     auto code = p.stop();
     check(code.has_value() && *code == 0, "the program ends by itself after quit");
     check(p.ask({"ping"}).status == 2, "the session is gone after the program ends");
-    return numen::testing::finish(("particles " + graphics).c_str());
+    return nvmen::testing::finish(("particles " + graphics).c_str());
 }
 
-std::map<std::string, Exposure> capture(const std::string &program, const std::string &numen, const std::string &graphics) {
+std::map<std::string, Exposure> capture(const std::string &program, const std::string &nvmen, const std::string &graphics) {
     std::map<std::string, Exposure> seen;
-    Program p{numen, "particles-m" + graphics.substr(0, 1) + std::to_string(::getpid())};
+    Program p{nvmen, "particles-m" + graphics.substr(0, 1) + std::to_string(::getpid())};
     bool up = p.start(program, graphics);
     check(up, graphics + " starts");
     if (!up) return seen;
@@ -291,9 +291,9 @@ std::map<std::string, Exposure> capture(const std::string &program, const std::s
     return seen;
 }
 
-int match(const std::string &program, const std::string &numen) {
-    auto metal = capture(program, numen, "metal");
-    auto opengl = capture(program, numen, "opengl");
+int match(const std::string &program, const std::string &nvmen) {
+    auto metal = capture(program, nvmen, "metal");
+    auto opengl = capture(program, nvmen, "opengl");
     for (const View &view : views) {
         const Exposure &a = metal[view.name], &b = opengl[view.name];
         std::printf("particles %s: metal (%.1f, %.1f, %.1f) luma %.1f, opengl (%.1f, %.1f, %.1f) luma %.1f\n", view.name.c_str(), a.mean.red, a.mean.green,
@@ -304,7 +304,7 @@ int match(const std::string &program, const std::string &numen) {
         check(std::fabs(a.mean.red - b.mean.red) <= 8 && std::fabs(a.mean.green - b.mean.green) <= 8 && std::fabs(a.mean.blue - b.mean.blue) <= 8,
               "Metal and OpenGL give the " + view.name + " the same colour, within 8 levels per channel");
     }
-    return numen::testing::finish("particles match");
+    return nvmen::testing::finish("particles match");
 }
 
 }
@@ -312,6 +312,6 @@ int match(const std::string &program, const std::string &numen) {
 int main(int argc, char **argv) {
     if (argc == 4 && std::strcmp(argv[1], "--match") == 0) return match(argv[2], argv[3]);
     if (argc == 4) return play(argv[1], argv[2], argv[3]);
-    std::fprintf(stderr, "usage: particles_tests PROGRAM NUMEN GRAPHICS | --match PROGRAM NUMEN\n");
+    std::fprintf(stderr, "usage: particles_tests PROGRAM NVMEN GRAPHICS | --match PROGRAM NVMEN\n");
     return 2;
 }

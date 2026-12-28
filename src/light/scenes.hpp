@@ -2,7 +2,7 @@
 
 #include "world.hpp"
 
-namespace numen::light {
+namespace nvmen::light {
 
 struct CornellOptions {
     bool glass = false;

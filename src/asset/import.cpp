@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace numen::asset {
+namespace nvmen::asset {
 
 void registerAssetComponents(scene::Scene &scene) {
     scene.registerComponent<MeshInstance>(

@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 namespace {
 

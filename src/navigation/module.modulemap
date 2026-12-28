@@ -1,10 +1,10 @@
-module NumenNavigation {
+module NvmenNavigation {
     header "steering.hpp"
     requires cplusplus
     export *
 }
 
-module NumenNavMesh {
+module NvmenNavMesh {
     header "navmesh.hpp"
     header "query.hpp"
     header "crowd.hpp"
@@ -12,13 +12,13 @@ module NumenNavMesh {
     export *
 }
 
-module NumenGrid {
+module NvmenGrid {
     header "grid.hpp"
     requires cplusplus
     export *
 }
 
-module NumenBehaviour {
+module NvmenBehaviour {
     header "behaviour.hpp"
     requires cplusplus
     export *

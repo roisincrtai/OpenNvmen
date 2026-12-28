@@ -4,7 +4,7 @@
 #include <chrono>
 #include <cmath>
 
-namespace numen {
+namespace nvmen {
 
 std::int64_t Clock::nanoseconds() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();

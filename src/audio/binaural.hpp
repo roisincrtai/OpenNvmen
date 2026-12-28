@@ -5,7 +5,7 @@
 
 #include <array>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 struct Head {
     float radius = 0.0875f;

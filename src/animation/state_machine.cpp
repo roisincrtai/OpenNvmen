@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace numen::animation {
+namespace nvmen::animation {
 
 Motion Motion::single(std::size_t clip) {
     Motion m;

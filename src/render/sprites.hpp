@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::render {
+namespace nvmen::render {
 
 inline constexpr int kSpriteFloats = 8;
 inline constexpr int kSpriteVertices = 6;

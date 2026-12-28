@@ -4,7 +4,7 @@
 
 #include <cmath>
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 enum class LightKind { Directional, Point, Spot, Area };
 enum class AreaShape { Rectangle, Disc };

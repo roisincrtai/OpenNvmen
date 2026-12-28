@@ -8,9 +8,9 @@
 #include <algorithm>
 #include <cmath>
 
-using namespace numen;
-using namespace numen::render;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::render;
+using nvmen::testing::check;
 
 namespace {
 
@@ -342,7 +342,7 @@ void sprites() {
     MeshData glow = billboard(3, {1, 0.5f, 0.2f});
     check(glow.vertexCount() == 4 && glow.vertex(2).normal.z == 3 && glow.vertex(0).normal.x == -1, "a billboard keeps its corners and size");
     check(near(glow.bounds.upper, Vec3{3, 3, 3}), "a billboard's bounds hold its size");
-    MeshData burst = numen::render::sprites(50, 3, 1, {1, 1, 1});
+    MeshData burst = nvmen::render::sprites(50, 3, 1, {1, 1, 1});
     check(burst.vertexCount() == 200 && burst.triangleCount() == 100, "a sprite cloud has a quad for each sprite");
     check(burst.bounds.empty(), "a sprite cloud is never culled, because it moves on the GPU");
     bool reach = true;
@@ -376,5 +376,5 @@ int main() {
     spaces();
     shapes();
     sprites();
-    return numen::testing::finish("render");
+    return nvmen::testing::finish("render");
 }

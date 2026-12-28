@@ -9,11 +9,11 @@
 
 namespace saltmere {
 
-namespace anim = numen::animation;
+namespace anim = nvmen::animation;
 
 namespace {
 
-constexpr float kDegree = numen::kPi / 180;
+constexpr float kDegree = nvmen::kPi / 180;
 
 Quat pitch(float degrees) { return Quat::axisAngle(Vec3{1, 0, 0}, degrees * kDegree); }
 Quat roll(float degrees) { return Quat::axisAngle(Vec3{0, 0, 1}, degrees * kDegree); }
@@ -172,7 +172,7 @@ Hiker::Hiker() {
     buildClips();
     buildSkin();
     pose_ = skeleton_.restPose();
-    numen::Transform place;
+    nvmen::Transform place;
     anim::modelTransforms(skeleton_, pose_, model_);
     world_ = model_;
     skin(place);
@@ -206,7 +206,7 @@ void Hiker::buildSkeleton() {
 void Hiker::buildClips() {
     auto legs = [](float phase, float stride, float lift, float stance, float bias, std::array<Quat, JointCount> &r) {
         for (int side = 0; side < 2; ++side) {
-            float p = 2 * numen::kPi * (phase + (side == 0 ? 0.0f : 0.5f));
+            float p = 2 * nvmen::kPi * (phase + (side == 0 ? 0.0f : 0.5f));
             float s = std::sin(p), c = std::cos(p);
             float thigh = stride * s + bias;
             float knee = stance + lift * std::pow(std::max(0.0f, c), 1.3f) + stance * 1.5f * std::max(0.0f, s) * std::max(0.0f, -c);
@@ -217,7 +217,7 @@ void Hiker::buildClips() {
         }
     };
     auto arms = [](float phase, float swing, float out, float elbow, std::array<Quat, JointCount> &r) {
-        float s = std::sin(2 * numen::kPi * phase);
+        float s = std::sin(2 * nvmen::kPi * phase);
         float left = -swing * s, right = swing * s;
         r[ShoulderL] = roll(out) * pitch(-left);
         r[ShoulderR] = roll(-out) * pitch(-right);
@@ -227,11 +227,11 @@ void Hiker::buildClips() {
     std::vector<std::pair<float, std::string>> steps = {{0.25f, "step.l"}, {0.75f, "step.r"}};
 
     anim::Clip idle = makeClip("idle", 2.0f, 16, [&](float phase, std::array<Quat, JointCount> &r, Vec3 &pelvis) {
-        float breath = std::sin(2 * numen::kPi * phase);
+        float breath = std::sin(2 * nvmen::kPi * phase);
         pelvis.y = 0.975f + 0.003f * breath;
-        r[Pelvis] = roll(0.8f * std::sin(numen::kPi * 2 * phase + 0.4f));
+        r[Pelvis] = roll(0.8f * std::sin(nvmen::kPi * 2 * phase + 0.4f));
         r[Chest] = pitch(-1.2f * breath);
-        r[Head] = pitch(2 + 1.5f * std::sin(2 * numen::kPi * phase + 1));
+        r[Head] = pitch(2 + 1.5f * std::sin(2 * nvmen::kPi * phase + 1));
         r[ShoulderL] = roll(5 + 0.6f * breath);
         r[ShoulderR] = roll(-5 - 0.6f * breath);
         r[ElbowL] = pitch(-9);
@@ -244,8 +244,8 @@ void Hiker::buildClips() {
         r[AnkleR] = pitch(-2);
     }, {});
     anim::Clip walk = makeClip("walk", 1.0f, 24, [&](float phase, std::array<Quat, JointCount> &r, Vec3 &pelvis) {
-        float s = std::sin(2 * numen::kPi * phase);
-        pelvis.y = 0.975f - 0.022f * std::cos(4 * numen::kPi * (phase - 0.25f));
+        float s = std::sin(2 * nvmen::kPi * phase);
+        pelvis.y = 0.975f - 0.022f * std::cos(4 * nvmen::kPi * (phase - 0.25f));
         r[Pelvis] = yaw(-5 * s);
         r[Spine] = yaw(3 * s) * pitch(2);
         r[Chest] = yaw(3 * s);
@@ -254,8 +254,8 @@ void Hiker::buildClips() {
         arms(phase, 18, 6, 12, r);
     }, steps);
     anim::Clip run = makeClip("run", 0.7f, 24, [&](float phase, std::array<Quat, JointCount> &r, Vec3 &pelvis) {
-        float s = std::sin(2 * numen::kPi * phase);
-        pelvis.y = 0.95f - 0.035f * std::cos(4 * numen::kPi * (phase - 0.3f));
+        float s = std::sin(2 * nvmen::kPi * phase);
+        pelvis.y = 0.95f - 0.035f * std::cos(4 * nvmen::kPi * (phase - 0.3f));
         r[Pelvis] = yaw(-7 * s) * pitch(4);
         r[Spine] = yaw(5 * s) * pitch(6);
         r[Chest] = yaw(4 * s) * pitch(3);
@@ -264,7 +264,7 @@ void Hiker::buildClips() {
         arms(phase, 32, 9, 80, r);
     }, steps);
     anim::Clip air = makeClip("air", 1.0f, 8, [&](float phase, std::array<Quat, JointCount> &r, Vec3 &pelvis) {
-        float wave = std::sin(2 * numen::kPi * phase);
+        float wave = std::sin(2 * nvmen::kPi * phase);
         pelvis.y = 0.98f;
         r[Spine] = pitch(5);
         r[HipL] = pitch(-32);
@@ -361,7 +361,7 @@ void Hiker::buildSkin() {
     for (const Part &part : parts) {
         ++seed;
         Vec3 axis = part.b - part.a;
-        float length = numen::length(axis);
+        float length = nvmen::length(axis);
         Vec3 along = axis / length;
         Vec3 side = std::fabs(along.y) > 0.7f ? Vec3{1, 0, 0} : normalize(cross(Vec3{0, 1, 0}, along));
         Vec3 depth = normalize(cross(side, along));
@@ -379,28 +379,28 @@ void Hiker::buildSkin() {
             if (r < domes) {
                 float k = float(domes - r) / float(domes);
                 t = 0;
-                shrink = std::cos(k * numen::kPi * 0.5f);
-                push = -std::sin(k * numen::kPi * 0.5f) * capA;
+                shrink = std::cos(k * nvmen::kPi * 0.5f);
+                push = -std::sin(k * nvmen::kPi * 0.5f) * capA;
             } else if (r > rings + domes) {
                 float k = float(r - rings - domes) / float(domes);
                 t = 1;
-                shrink = std::cos(k * numen::kPi * 0.5f);
-                push = std::sin(k * numen::kPi * 0.5f) * capB;
+                shrink = std::cos(k * nvmen::kPi * 0.5f);
+                push = std::sin(k * nvmen::kPi * 0.5f) * capB;
             } else {
                 t = float(r - domes) / float(rings);
             }
             shrink = std::max(shrink, 0.02f);
             Vec3 centre = part.a + axis * t + along * push;
-            float bulge = part.bulge * std::sin(numen::kPi * t);
+            float bulge = part.bulge * std::sin(nvmen::kPi * t);
             float rx = (part.ra.x + (part.rb.x - part.ra.x) * t + bulge) * shrink;
             float rz = (part.ra.y + (part.rb.y - part.ra.y) * t + bulge) * shrink;
             float wp = part.parent >= 0 ? 0.5f * (1 - smooth(0, 0.35f, t)) : 0;
             float wc = part.child >= 0 ? 0.5f * smooth(0.65f, 1, t) : 0;
             std::array<int, 3> joints{part.joint, std::max(part.parent, 0), std::max(part.child, 0)};
             std::array<float, 3> weights{1 - wp - wc, wp, wc};
-            float girth = numen::kPi * (rx + rz);
+            float girth = nvmen::kPi * (rx + rz);
             for (int k = 0; k <= sides; ++k) {
-                float a = 2 * numen::kPi * float(k) / float(sides);
+                float a = 2 * nvmen::kPi * float(k) / float(sides);
                 float fold = 0;
                 if (fabric && shrink > 0.9f) {
                     float nearJoint = std::max(smooth(0.3f, 0.0f, t), smooth(0.7f, 1.0f, t));
@@ -412,7 +412,7 @@ void Hiker::buildSkin() {
                 Vec3 out = side * (std::cos(a) * fx) + depth * (std::sin(a) * fz);
                 Vec3 n = side * (std::cos(a) / rx) + depth * (std::sin(a) / rz);
                 Vec3 tangent = side * -std::sin(a) + depth * std::cos(a);
-                Vec2 uv{a / (2 * numen::kPi) * girth * uvScale, (t * length + push) * uvScale};
+                Vec2 uv{a / (2 * nvmen::kPi) * girth * uvScale, (t * length + push) * uvScale};
                 Vec3 colour = part.colour;
                 float rough = part.roughness;
                 if (part.colour.x == boot.x) {
@@ -449,7 +449,7 @@ void Hiker::buildSkin() {
                 std::size_t i = std::size_t(r * (sides + 1) + k);
                 std::size_t twin = std::size_t(r * (sides + 1) + (k == sides ? 0 : k == 0 ? sides : k));
                 Vec3 n = sum[i] + (k == 0 || k == sides ? sum[twin] : Vec3{});
-                float l = numen::length(n);
+                float l = nvmen::length(n);
                 if (l > 1e-9f) {
                     Vec3 g = n / l;
                     if (dot(g, skin_[first + i].normal) < 0) g = g * -1.0f;
@@ -467,9 +467,9 @@ void Hiker::buildSkin() {
         float mean = (blob.radii.x + blob.radii.y + blob.radii.z) / 3;
         groups_.push_back({first, blob.colour.x == hat.x ? 1 : fabric ? 0 : 2});
         for (int b = 0; b <= bands; ++b) {
-            float phi = numen::kPi * float(b) / float(bands);
+            float phi = nvmen::kPi * float(b) / float(bands);
             for (int s = 0; s <= segments; ++s) {
-                float theta = 2 * numen::kPi * float(s) / float(segments);
+                float theta = 2 * nvmen::kPi * float(s) / float(segments);
                 Vec3 unit{std::sin(phi) * std::cos(theta), std::cos(phi), std::sin(phi) * std::sin(theta)};
                 Vec3 p = blob.centre + blob.radii * unit;
                 Vec3 n{unit.x / blob.radii.x, unit.y / blob.radii.y, unit.z / blob.radii.z};
@@ -519,7 +519,7 @@ void Hiker::buildSkin() {
                     std::size_t i = std::size_t(b * (segments + 1) + s);
                     std::size_t twin = std::size_t(b * (segments + 1) + (s == segments ? 0 : s == 0 ? segments : s));
                     Vec3 n = sum[i] + (s == 0 || s == segments ? sum[twin] : Vec3{});
-                    float l = numen::length(n);
+                    float l = nvmen::length(n);
                     if (l > 1e-12f) {
                         Vec3 g = n / l;
                         if (dot(g, skin_[first + i].normal) < 0) g = g * -1.0f;
@@ -538,7 +538,7 @@ void Hiker::buildSkin() {
         group_.push_back(groupOf[v]);
         local_[v] = counts[std::size_t(groupOf[v])]++;
     }
-    for (auto &m : meshes_) m = numen::render::MeshData{};
+    for (auto &m : meshes_) m = nvmen::render::MeshData{};
     for (std::size_t k = 0; k + 2 < indices_.size(); k += 3) {
         int g = groupOf[indices_[k]];
         auto &m = meshes_[std::size_t(g)];
@@ -573,7 +573,7 @@ std::string Hiker::state() const {
     return name;
 }
 
-void Hiker::pose(const numen::Transform &place, const std::function<float(Vec2)> &ground, const std::function<Vec3(Vec2)> &normal,
+void Hiker::pose(const nvmen::Transform &place, const std::function<float(Vec2)> &ground, const std::function<Vec3(Vec2)> &normal,
                  bool grounded, float dt) {
     machine_.evaluate(skeleton_, pose_);
     anim::modelTransforms(skeleton_, pose_, model_);
@@ -606,7 +606,7 @@ void Hiker::pose(const numen::Transform &place, const std::function<float(Vec2)>
         settings.weight = 1;
         anim::solveTwoBone(skeleton_, pose_, hips[i], knees[i], ankles[i], target, settings);
         anim::modelTransforms(skeleton_, pose_, model_);
-        float error = numen::length(model_[std::size_t(ankles[i])].position - target);
+        float error = nvmen::length(model_[std::size_t(ankles[i])].position - target);
         if (i == 0) ik_.leftError = error;
         else ik_.rightError = error;
         if (grounded) {
@@ -625,14 +625,14 @@ void Hiker::pose(const numen::Transform &place, const std::function<float(Vec2)>
     skin(place);
 }
 
-void Hiker::skin(const numen::Transform &place) {
+void Hiker::skin(const nvmen::Transform &place) {
     (void)place;
-    std::vector<numen::Mat4> palette(world_.size());
+    std::vector<nvmen::Mat4> palette(world_.size());
     for (std::size_t j = 0; j < world_.size(); ++j) palette[j] = world_[j].matrix() * skeleton_.joints[j].inverseBind;
     for (auto &m : meshes_) {
         m.vertices.clear();
         m.surface.clear();
-        m.bounds = numen::Bounds3{};
+        m.bounds = nvmen::Bounds3{};
     }
     for (std::size_t i = 0; i < skin_.size(); ++i) {
         const Skin &s = skin_[i];
@@ -640,21 +640,21 @@ void Hiker::skin(const numen::Transform &place) {
         for (int k = 0; k < 3; ++k) {
             float w = s.weights[std::size_t(k)];
             if (w <= 0) continue;
-            const numen::Mat4 &m = palette[std::size_t(s.joints[std::size_t(k)])];
+            const nvmen::Mat4 &m = palette[std::size_t(s.joints[std::size_t(k)])];
             p += m.transformPoint(s.position) * w;
             n += m.transformDirection(s.normal) * w;
             g += m.transformDirection(s.tangent) * w;
         }
-        numen::render::Vertex v;
+        nvmen::render::Vertex v;
         v.position = p;
         v.normal = normalize(n);
         v.albedo = s.albedo;
         v.roughness = s.roughness;
         v.uv = s.uv;
         Vec3 t = g - v.normal * dot(g, v.normal);
-        float tl = numen::length(t);
+        float tl = nvmen::length(t);
         t = tl > 1e-6f ? t / tl : Vec3{1, 0, 0};
-        v.tangent = numen::Vec4{t.x, t.y, t.z, 1};
+        v.tangent = nvmen::Vec4{t.x, t.y, t.z, 1};
         meshes_[std::size_t(group_[i])].add(v);
     }
 }

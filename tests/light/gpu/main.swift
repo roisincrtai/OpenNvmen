@@ -1,8 +1,8 @@
 import AppKit
 import Foundation
 import Metal
-import NumenLight
-import NumenLightCore
+import NvmenLight
+import NvmenLightCore
 import OpenGL.GL3
 
 var checks = 0
@@ -99,7 +99,7 @@ func meanError(_ a: [Float], _ b: [Float], ceiling: Float = .infinity) -> Double
 }
 
 func cornell(_ glass: Bool, size: Int, samples: Int, seed: UInt32) -> World {
-    var world = numen.light.cornellWorld(glass, Int32(size), Int32(size))
+    var world = nvmen.light.cornellWorld(glass, Int32(size), Int32(size))
     world.settings.mode = .Path
     world.settings.samplesPerFrame = Int32(samples)
     world.settings.maxBounces = 8
@@ -166,7 +166,7 @@ final class OpenGLBackend: Backend {
 }
 
 func traceTests(_ backends: [Backend]) {
-    var scattered = numen.light.scatterWorld(17)
+    var scattered = nvmen.light.scatterWorld(17)
     scattered.commit()
     let scatterRays = randomRays(200_000, seed: 9, centre: (0, 0, 0), spread: 6)
     var scatterHits: [String: [Float]] = [:]
@@ -174,7 +174,7 @@ func traceTests(_ backends: [Backend]) {
         let (hits, _) = backend.trace(scattered, scatterRays)
         scatterHits[backend.name] = hits
     }
-    let scatterReference = scatterRays.withUnsafeBufferPointer { Array(numen.light.traceBatch(scattered, $0.baseAddress, scatterRays.count / 8)) }
+    let scatterReference = scatterRays.withUnsafeBufferPointer { Array(nvmen.light.traceBatch(scattered, $0.baseAddress, scatterRays.count / 8)) }
     for backend in backends {
         let a = compare(scatterHits[backend.name]!, scatterReference, tolerance: 1e-4)
         say("\(backend.name) against the processor among 60 moving instances: identical \(a.identical) of \(a.rays), equal-distance ties \(a.explained), edge grazes \(a.edges)")
@@ -187,10 +187,10 @@ func traceTests(_ backends: [Backend]) {
         check(a.settled, "hardware and tree walk find identical hits, but for rays grazing an edge")
         check(a.identical >= a.rays - a.rays / 5000, "hardware and tree walk hit identical triangles but for edge ties")
     }
-    var world = numen.light.cornellWorld(true, 64, 64)
+    var world = nvmen.light.cornellWorld(true, 64, 64)
     world.commit()
     let rays = randomRays(200_000, seed: 3, centre: (0, 1, 0), spread: 0.95)
-    let reference = rays.withUnsafeBufferPointer { Array(numen.light.traceBatch(world, $0.baseAddress, rays.count / 8)) }
+    let reference = rays.withUnsafeBufferPointer { Array(nvmen.light.traceBatch(world, $0.baseAddress, rays.count / 8)) }
     var results: [String: [Float]] = [:]
     for backend in backends {
         let (hits, _) = backend.trace(world, rays)
@@ -199,7 +199,7 @@ func traceTests(_ backends: [Backend]) {
         say("\(backend.name) against the processor in the Cornell box: \(a.rays) rays, identical \(a.identical), ties on touching faces \(a.explained), edge grazes \(a.edges)")
         check(a.settled, "\(backend.name) finds the processor's hit distance on every ray but edge grazes")
         let anyRays = randomRays(50_000, seed: 4, centre: (0, 1, 0), spread: 0.95, any: true).enumerated().map { $0.offset % 8 == 3 ? Float(0.6) : $0.element }
-        let anyReference = anyRays.withUnsafeBufferPointer { Array(numen.light.traceBatch(world, $0.baseAddress, anyRays.count / 8)) }
+        let anyReference = anyRays.withUnsafeBufferPointer { Array(nvmen.light.traceBatch(world, $0.baseAddress, anyRays.count / 8)) }
         let (anyHits, _) = backend.trace(world, anyRays)
         var agree = 0
         for i in 0..<(anyRays.count / 8) where (anyHits[i * 8] > 0.5) == (anyReference[i * 8] > 0.5) { agree += 1 }
@@ -223,11 +223,11 @@ func traceTests(_ backends: [Backend]) {
 func pictureTests(_ backends: [Backend]) {
     let size = 96
     var reference = cornell(true, size: size, samples: 64, seed: 0)
-    let referenceImage = Array(numen.light.referenceFrames(&reference, 16))
+    let referenceImage = Array(nvmen.light.referenceFrames(&reference, 16))
     say(String(format: "processor reference: Cornell box with glass, %dx%d at 1024 samples, %.0f ms, %.1f million rays a second", size, size,
-               numen.light.referenceMilliseconds(), Double(numen.light.referenceRays()) / numen.light.referenceMilliseconds() / 1000))
+               nvmen.light.referenceMilliseconds(), Double(nvmen.light.referenceRays()) / nvmen.light.referenceMilliseconds() / 1000))
     var same = cornell(true, size: size, samples: 16, seed: 0)
-    let sameImage = Array(numen.light.referenceFrames(&same, 1))
+    let sameImage = Array(nvmen.light.referenceFrames(&same, 1))
     for backend in backends {
         var world = cornell(true, size: size, samples: 16, seed: 0)
         _ = backend.render(world)
@@ -249,14 +249,14 @@ func pictureTests(_ backends: [Backend]) {
         check(errors[1] < 0.006, "\(backend.name) converges to the processor reference within a mean error of 0.006")
         check(errors[1] < errors[0] * 0.5, "\(backend.name) error falls as samples accumulate")
     }
-    for mode in [numen.light.Mode.Raster, .Hybrid] {
-        var world = numen.light.cornellWorld(false, Int32(size), Int32(size))
-        world.points.push_back(numen.light.PointLight(position: numen.Vec3(x: 0.3, y: 1.6, z: 0.4), colour: numen.Vec3(x: 1, y: 0.9, z: 0.7), intensity: 1.5,
+    for mode in [nvmen.light.Mode.Raster, .Hybrid] {
+        var world = nvmen.light.cornellWorld(false, Int32(size), Int32(size))
+        world.points.push_back(nvmen.light.PointLight(position: nvmen.Vec3(x: 0.3, y: 1.6, z: 0.4), colour: nvmen.Vec3(x: 1, y: 0.9, z: 0.7), intensity: 1.5,
                                                       radius: 0.05))
         world.settings.mode = mode
         world.settings.denoise = false
         world.commit()
-        let cpu = Array(numen.light.referenceFrames(&world, 1))
+        let cpu = Array(nvmen.light.referenceFrames(&world, 1))
         for backend in backends {
             _ = backend.render(world)
             let error = meanError(backend.linear(), cpu)
@@ -268,9 +268,9 @@ func pictureTests(_ backends: [Backend]) {
 
 func denoiserTests(_ backends: [Backend]) {
     let size = 96
-    for mode in [numen.light.Mode.Path, .Hybrid] {
+    for mode in [nvmen.light.Mode.Path, .Hybrid] {
         func make() -> World {
-            var world = numen.light.cornellWorld(true, Int32(size), Int32(size))
+            var world = nvmen.light.cornellWorld(true, Int32(size), Int32(size))
             world.settings.mode = mode
             world.settings.samplesPerFrame = 1
             world.settings.denoise = true
@@ -278,11 +278,11 @@ func denoiserTests(_ backends: [Backend]) {
             return world
         }
         var reference = make()
-        let cpu = Array(numen.light.referenceFrames(&reference, 4))
+        let cpu = Array(nvmen.light.referenceFrames(&reference, 4))
         var noisy = make()
         noisy.settings.denoise = false
         noisy.commit()
-        let raw = Array(numen.light.referenceFrames(&noisy, 4))
+        let raw = Array(nvmen.light.referenceFrames(&noisy, 4))
         let name = mode == .Path ? "path" : "hybrid"
         for backend in backends {
             var world = make()
@@ -302,12 +302,12 @@ func denoiserTests(_ backends: [Backend]) {
 }
 
 func showWorld(_ scene: String, _ w: Int, _ h: Int, _ seconds: Double) -> World {
-    scene == "palace" ? numen.light.palaceWorld(Int32(w), Int32(h), seconds) : numen.light.pharaohWorld(Int32(w), Int32(h), seconds)
+    scene == "palace" ? nvmen.light.palaceWorld(Int32(w), Int32(h), seconds) : nvmen.light.pharaohWorld(Int32(w), Int32(h), seconds)
 }
 
 func showTests(_ backends: [Backend], _ scene: String, _ seconds: Double) {
     let w = 256, h = 144
-    for mode in [numen.light.Mode.Raster, .Hybrid, .Path] {
+    for mode in [nvmen.light.Mode.Raster, .Hybrid, .Path] {
         let name = mode == .Raster ? "raster" : mode == .Hybrid ? "hybrid" : "path"
         func make() -> World {
             var world = showWorld(scene, w, h, seconds)
@@ -319,7 +319,7 @@ func showTests(_ backends: [Backend], _ scene: String, _ seconds: Double) {
         }
         var reference = make()
         let started = Date()
-        let cpu = Array(numen.light.referenceFrames(&reference, 1))
+        let cpu = Array(nvmen.light.referenceFrames(&reference, 1))
         let cpuMs = Date().timeIntervalSince(started) * 1000
         for backend in backends {
             let world = make()
@@ -367,7 +367,7 @@ func sceneTraceTests(_ backends: [Backend], _ scene: String, _ seconds: Double, 
     var shade = [Float](), indirect = [Float](), weights = [Float](), mask = [Bool]()
     for y in 0..<h {
         for x in 0..<w {
-            let t = numen.light.traceSample(reference, Int32(x), Int32(y), 0)
+            let t = nvmen.light.traceSample(reference, Int32(x), Int32(y), 0)
             shade += [t.shade.x, t.shade.y, t.shade.z, t.shade.w]
             indirect += [t.indirect.x, t.indirect.y, t.indirect.z, t.indirect.w]
             weights += [t.weights.x, t.weights.y, t.weights.z, t.weights.w]
@@ -458,7 +458,7 @@ func sceneTraceTests(_ backends: [Backend], _ scene: String, _ seconds: Double, 
 }
 
 func frameTimes(_ backends: [Backend], _ scene: String) {
-    for (mode, denoise) in [(numen.light.Mode.Raster, true), (.Hybrid, true), (.Hybrid, false), (.Path, true)] {
+    for (mode, denoise) in [(nvmen.light.Mode.Raster, true), (.Hybrid, true), (.Hybrid, false), (.Path, true)] {
         let name = mode == .Raster ? "raster" : mode == .Hybrid ? (denoise ? "hybrid" : "hybrid without the denoiser") : "path"
         for backend in backends {
             var world = showWorld(scene, 1280, 720, 20)
@@ -513,7 +513,7 @@ if let preview = ProcessInfo.processInfo.environment["LIGHT_PREVIEW"], let folde
     let parts = preview.split(separator: ":")
     let scene = String(parts[0])
     for time in parts[1].split(separator: ",").compactMap({ Double($0) }) {
-        for (mode, label) in [(numen.light.Mode.Path, "path"), (.Hybrid, "hybrid")] {
+        for (mode, label) in [(nvmen.light.Mode.Path, "path"), (.Hybrid, "hybrid")] {
             var world = showWorld(scene, 640, 360, time)
             world.settings.mode = mode
             world.settings.samplesPerFrame = mode == .Path ? 16 : 1

@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::render {
+namespace nvmen::render {
 
 inline constexpr int kMaxWaves = 32;
 inline constexpr int kMaxBodies = 16;

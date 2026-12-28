@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 struct Segment {
     Vec3 a;

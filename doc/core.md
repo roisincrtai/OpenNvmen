@@ -2,7 +2,7 @@
 
 The core is the bottom layer of the engine: memory, jobs, containers, names, numbers, logging, results, reflection, serialization, files and time. It uses only the C++20 standard library and the system's own calls, and every other module may use it.
 
-It builds as the static library `numen_core` from `src/core`. Headers are included either by name (`#include "jobs.hpp"`) or by their full path (`#include "core/jobs.hpp"`); everything is in the namespace `numen`. The tests are in `tests/core`, one program per area, run by `ctest`.
+It builds as the static library `nvmen_core` from `src/core`. Headers are included either by name (`#include "jobs.hpp"`) or by their full path (`#include "core/jobs.hpp"`); everything is in the namespace `nvmen`. The tests are in `tests/core`, one program per area, run by `ctest`.
 
 | Header | What it holds |
 |---|---|
@@ -90,7 +90,7 @@ A `Value` is null, a boolean, a signed or unsigned 64-bit integer, a double, a s
 
 ## Reflection
 
-A type describes its fields once, in a static member function or a specialisation of `numen::Describe<T>`:
+A type describes its fields once, in a static member function or a specialisation of `nvmen::Describe<T>`:
 
 ```cpp
 struct Player {
@@ -98,7 +98,7 @@ struct Player {
     float health = 1;
     std::vector<Item> items;
 
-    static void describe(numen::TypeBuilder<Player> &t) {
+    static void describe(nvmen::TypeBuilder<Player> &t) {
         t.name("Player")
             .version(2)
             .field("name", &Player::name)

@@ -21,12 +21,12 @@ fi
 apps=()
 for app in "$unsigned"/*.app; do
     if [[ -x "$app/Contents/MacOS/$(basename "$app" .app)" && -f "$app/Contents/Info.plist" ]] &&
-        [[ $(/usr/bin/plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist" 2>/dev/null) == org.opennumen.* ]]; then
+        [[ $(/usr/bin/plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist" 2>/dev/null) == org.opennvmen.* ]]; then
         apps+=("$app")
     fi
 done
 if [[ ${#apps[@]} -eq 0 ]]; then
-    echo "No Open Numen apps in $unsigned" >&2
+    echo "No Open Nvmen apps in $unsigned" >&2
     exit 2
 fi
 
@@ -85,8 +85,8 @@ if [[ "$apps_only" == "--apps-only" ]]; then
     exit 0
 fi
 
-image="$work/Open-Numen-Examples-$version.dmg"
-/usr/bin/hdiutil create -volname "Open Numen Examples" -srcfolder "$stage" -format UDZO "$image"
+image="$work/Open-Nvmen-Examples-$version.dmg"
+/usr/bin/hdiutil create -volname "Open Nvmen Examples" -srcfolder "$stage" -format UDZO "$image"
 /usr/bin/hdiutil verify "$image"
 if [[ -n "$developer_id" ]]; then
     /usr/bin/codesign --force --sign "$identity" --timestamp "$image"

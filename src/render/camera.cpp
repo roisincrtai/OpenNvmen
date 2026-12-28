@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::render {
+namespace nvmen::render {
 
 Vec3 Camera::forward() const { return normalize(target - position); }
 Vec3 Camera::right() const { return normalize(cross(forward(), up)); }

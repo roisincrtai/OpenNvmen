@@ -13,7 +13,7 @@ namespace {
 constexpr float kStep = 1.0f / 120.0f;
 const Vec2 kHeroHalf{0.27f, 0.8f};
 
-float len(Vec2 v) { return numen::length(v); }
+float len(Vec2 v) { return nvmen::length(v); }
 
 const char *materialStep(Material m) {
     switch (m) {
@@ -831,7 +831,7 @@ void World::swing(const Controls &c, bool hookPressed) {
     if (dn > rope.length) {
         Vec2 nn = rn * (1.0f / dn);
         next = rope.anchor + nn * rope.length;
-        float out = numen::dot(v, nn);
+        float out = nvmen::dot(v, nn);
         if (out > 0) v = v - nn * out;
     }
     Vec2 delta = next - g;
@@ -1626,7 +1626,7 @@ Rgba World::lightAt(Vec2 p, const std::vector<Light> &list) const {
     Rgba c{a.r + f * 0.85f, a.g + f * 0.9f, a.b + f * 1.05f, 1};
     for (const Light &l : list) {
         Vec2 d = p - l.position;
-        float q = numen::dot(d, d) / (l.radius * l.radius);
+        float q = nvmen::dot(d, d) / (l.radius * l.radius);
         if (q >= 1) continue;
         float k = l.strength * (1 - q) * (1 - q) / (1 + q * 4);
         if (l.shadows) k *= visibility(l.position, p);
@@ -1648,7 +1648,7 @@ bool World::gpuLit(int layer) const {
 
 void World::buildMask() {
     const int perUnit = 4;
-    numen::procedural::Image &image = mask.image();
+    nvmen::procedural::Image &image = mask.image();
     int w = image.width(), h = image.height();
     float unitsW = float(w) / perUnit, unitsH = float(h) / perUnit;
     maskLow = Vec2{std::floor(camera.centre.x - unitsW * 0.5f), std::floor(camera.centre.y - unitsH * 0.5f)};

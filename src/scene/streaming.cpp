@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 std::size_t LevelStreamer::add(Level level) {
     level.loadDistance = std::max(level.loadDistance, 0.0f);

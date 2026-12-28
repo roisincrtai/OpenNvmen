@@ -9,9 +9,9 @@
 #include <string>
 #include <vector>
 
-using namespace numen;
-using namespace numen::physics;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::physics;
+using nvmen::testing::check;
 
 namespace {
 
@@ -95,5 +95,5 @@ int main() {
     check(world.statistics().awakeBodies < count / 100, "and the settled pile has fallen asleep: " + std::to_string(world.statistics().awakeBodies) + " awake");
     check(mean < budgetMean, "the mean processor time per step stays within " + std::to_string(budgetMean * 1e3) + " ms: " + std::to_string(mean * 1e3));
     check(worst < budgetWorst, "the worst processor time per step stays within " + std::to_string(budgetWorst * 1e3) + " ms: " + std::to_string(worst * 1e3));
-    return numen::testing::finish("physics stress");
+    return nvmen::testing::finish("physics stress");
 }

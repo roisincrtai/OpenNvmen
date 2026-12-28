@@ -1,6 +1,6 @@
 # Scene
 
-The scene module, `numen_scene` in `src/scene`, holds the world's entities, their components, the transform hierarchy, cameras, lights, prefabs, level streaming and the scene text format. It depends only on `numen_core`.
+The scene module, `nvmen_scene` in `src/scene`, holds the world's entities, their components, the transform hierarchy, cameras, lights, prefabs, level streaming and the scene text format. It depends only on `nvmen_core`.
 
 ## Entities
 
@@ -42,7 +42,7 @@ Changing a local transform with `setLocal`, `setPosition`, `setRotation`, `setSc
 `save()` writes the whole scene and `load(text)` replaces it. The format is line based:
 
 ```
-numen-scene 1
+nvmen-scene 1
 node "street" -1
 transform 100 0 0 0 0 0 1 1 1 1
 component camera perspective 0.7 10 0.1 inf 1.7777778

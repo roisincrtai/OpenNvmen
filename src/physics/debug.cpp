@@ -1,6 +1,6 @@
 #include "physics/bodies.hpp"
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 namespace {
 

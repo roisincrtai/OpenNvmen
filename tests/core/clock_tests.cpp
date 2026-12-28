@@ -5,8 +5,8 @@
 #include <format>
 #include <thread>
 
-using namespace numen;
-using numen::testing::check;
+using namespace nvmen;
+using nvmen::testing::check;
 
 namespace {
 
@@ -93,5 +93,5 @@ void fixedSteps() {
 int main() {
     clocks();
     fixedSteps();
-    return numen::testing::finish("clock");
+    return nvmen::testing::finish("clock");
 }

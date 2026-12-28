@@ -15,7 +15,7 @@ float smoothStep(float a, float b, float x) {
 
 Rgba times(Rgba c, float k) { return Rgba{c.r * k, c.g * k, c.b * k, c.a}; }
 Rgba tinted(Rgba light, Rgba base) { return Rgba{light.r * base.r, light.g * base.g, light.b * base.b, base.a}; }
-using numen::procedural::withAlpha;
+using nvmen::procedural::withAlpha;
 
 void put(float *&w, Vec2 p, float u, float v, Rgba c) {
     float a = clamp01(c.a);
@@ -543,7 +543,7 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
         for (const Light &l : list) {
             if (!l.shadows) continue;
             Vec2 d = centre - l.position;
-            float dist = numen::length(d);
+            float dist = nvmen::length(d);
             if (dist > l.radius || dist < 0.3f) continue;
             Vec2 at = hero.body.position + d * 0.45f;
             bool wall = false;
@@ -650,7 +650,7 @@ void World::draw(int layer, float aspectNow, rnd::SpriteBatch &batch) {
     }
     case RainLayer: {
         for (const Streak &s : streaks) {
-            float speed = std::max(numen::length(s.velocity), 0.01f);
+            float speed = std::max(nvmen::length(s.velocity), 0.01f);
             Vec2 tail = s.position - s.velocity * (s.length / speed);
             Rgba l = lightAt(s.position, list);
             float a = s.depth == 2 ? 0.28f : (s.depth == 0 ? 0.16f : 0.22f);

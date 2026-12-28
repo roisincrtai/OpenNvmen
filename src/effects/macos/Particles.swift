@@ -1,8 +1,8 @@
 import Foundation
-import NumenEffectsCore
-import NumenHost
+import NvmenEffectsCore
+import NvmenHost
 
-public typealias Emitter = numen.effects.Emitter
+public typealias Emitter = nvmen.effects.Emitter
 
 public final class Particles: Feature {
     public var emitters: [Emitter]
@@ -18,21 +18,21 @@ public final class Particles: Feature {
     public var glslSource: String { EffectsShading.glsl(EffectsShading.particles, EffectsShading.particlesGLSL) }
 
     public func prepare(_ time: Double) {
-        let floats = Int(numen.effects.kEmitterFloats)
+        let floats = Int(nvmen.effects.kEmitterFloats)
         var out = [Float](repeating: 0, count: floats * emitters.count)
         out.withUnsafeMutableBufferPointer { buffer in
             for (i, e) in emitters.enumerated() {
-                numen.effects.pack(e, buffer.baseAddress! + i * floats)
+                nvmen.effects.pack(e, buffer.baseAddress! + i * floats)
             }
         }
         lock.store(out)
     }
 
     public func encode(_ slot: FeatureSlot, _ context: FeatureContext) {
-        let floats = Int(numen.effects.kEmitterFloats)
+        let floats = Int(nvmen.effects.kEmitterFloats)
         let rows = lock.load()
         for (i, e) in emitters.enumerated() where e.count > 0 && rows.count >= (i + 1) * floats {
-            let alpha = e.blend == numen.effects.Blend.Alpha
+            let alpha = e.blend == nvmen.effects.Blend.Alpha
             let pipeline = context.pipeline(vertex: "fx_sprite_vertex", fragment: alpha ? "fx_sprite_alpha" : "fx_sprite_additive",
                                             blend: alpha ? .premultiplied : .additive, depthTest: true, depthWrite: false)
             let bytes = EffectsSources.bytes(context, rows, from: i * floats, count: floats)
@@ -41,12 +41,12 @@ public final class Particles: Feature {
     }
 }
 
-public typealias ParticleSystem = numen.effects.System
+public typealias ParticleSystem = nvmen.effects.System
 
 public final class ParticleSystems: Feature {
     public var systems: [ParticleSystem]
     public let name: String
-    private var schedules: [numen.effects.Schedule]
+    private var schedules: [nvmen.effects.Schedule]
     private let plan = Locked<(id: Int, rows: [[Float]], warm: [[[Float]]], reset: Bool)>((0, [], [], false))
     private let pending = Locked<[Int: Int]>([:])
     private var lastTime: Double?
@@ -56,7 +56,7 @@ public final class ParticleSystems: Feature {
     public init(_ systems: [ParticleSystem], name: String = "particle-systems") {
         self.systems = systems
         self.name = name
-        schedules = systems.map { _ in numen.effects.Schedule() }
+        schedules = systems.map { _ in nvmen.effects.Schedule() }
     }
 
     public func burst(_ system: Int, _ count: Int) {
@@ -83,19 +83,19 @@ public final class ParticleSystems: Feature {
     }
 
     private func frame(_ dt: Float, _ queued: inout [Int: Int]) -> [[Float]] {
-        let rows = Int(numen.effects.kSystemRows) * 4
+        let rows = Int(nvmen.effects.kSystemRows) * 4
         var made: [[Float]] = []
         for (i, system) in systems.enumerated() {
             if let extra = queued.removeValue(forKey: i) { schedules[i].burst += Int32(extra) }
             var out = [Float](repeating: 0, count: rows)
             if dt > 0 {
-                let spawn = numen.effects.advance(&schedules[i], system, dt)
-                out.withUnsafeMutableBufferPointer { numen.effects.packSystem(system, schedules[i], spawn, dt, $0.baseAddress!) }
+                let spawn = nvmen.effects.advance(&schedules[i], system, dt)
+                out.withUnsafeMutableBufferPointer { nvmen.effects.packSystem(system, schedules[i], spawn, dt, $0.baseAddress!) }
                 schedules[i].previous = system.source.origin
                 schedules[i].started = true
             } else {
-                let spawn = numen.effects.Spawn()
-                out.withUnsafeMutableBufferPointer { numen.effects.packSystem(system, schedules[i], spawn, 0, $0.baseAddress!) }
+                let spawn = nvmen.effects.Spawn()
+                out.withUnsafeMutableBufferPointer { nvmen.effects.packSystem(system, schedules[i], spawn, 0, $0.baseAddress!) }
             }
             let parent = Int(system.sub.parent)
             if parent >= 0 && parent < i { out[85 * 4 + 3] = Float(systems[parent].capacity) }
@@ -106,7 +106,7 @@ public final class ParticleSystems: Feature {
 
     public func prepare(_ time: Double) {
         let step = 1.0 / 20.0
-        while schedules.count < systems.count { schedules.append(numen.effects.Schedule()) }
+        while schedules.count < systems.count { schedules.append(nvmen.effects.Schedule()) }
         let current = plan.load()
         let previous = lastTime
         lastTime = time
@@ -119,7 +119,7 @@ public final class ParticleSystems: Feature {
         if restart {
             at = max(0, time - warmSpan)
             schedules = systems.map { _ in
-                var schedule = numen.effects.Schedule()
+                var schedule = nvmen.effects.Schedule()
                 schedule.time = at
                 return schedule
             }
@@ -142,15 +142,15 @@ public final class ParticleSystems: Feature {
             let out = pointer.bindMemory(to: Float.self, capacity: rows.count)
             rows.withUnsafeBufferPointer { out.update(from: $0.baseAddress!, count: rows.count) }
             if let pass {
-                out[Int(numen.effects.kPassRow) * 4] = pass.0
-                out[Int(numen.effects.kPassRow) * 4 + 1] = pass.1
+                out[Int(nvmen.effects.kPassRow) * 4] = pass.0
+                out[Int(nvmen.effects.kPassRow) * 4 + 1] = pass.1
             }
         }
     }
 
     private func particles(_ context: FeatureContext, _ i: Int) -> FeatureState {
         let capacity = max(Int(systems[i].capacity), 1)
-        return context.state("\(name).\(i).p", floatsPerItem: Int(numen.effects.kParticleFloats), items: capacity) { pointer in
+        return context.state("\(name).\(i).p", floatsPerItem: Int(nvmen.effects.kParticleFloats), items: capacity) { pointer in
             for item in 0..<capacity {
                 pointer[item * 16 + 3] = -1
                 pointer[item * 16 + 11] = 1
@@ -161,7 +161,7 @@ public final class ParticleSystems: Feature {
     }
 
     private func keys(_ context: FeatureContext, _ i: Int, _ tag: String) -> FeatureState {
-        context.state("\(name).\(i).\(tag)", floatsPerItem: 4, items: Int(numen.effects.keysFor(systems[i])), initial: nil)
+        context.state("\(name).\(i).\(tag)", floatsPerItem: 4, items: Int(nvmen.effects.keysFor(systems[i])), initial: nil)
     }
 
     private func items(_ context: FeatureContext, _ i: Int, _ tag: String, _ count: Int) -> FeatureState {
@@ -185,11 +185,11 @@ public final class ParticleSystems: Feature {
 
     private func grid(_ context: FeatureContext, _ i: Int, _ rows: [Float], _ bytes: FeatureBytes, _ p: FeatureState, dummy: FeatureState) -> (keys: FeatureState, cells: FeatureState, sorted: FeatureState) {
         let s = systems[i]
-        let count = Int(numen.effects.keysFor(s))
+        let count = Int(nvmen.effects.keysFor(s))
         let first = keys(context, i, "k0"), second = keys(context, i, "k1")
         context.step(first, function: "fx_sys_cellkeys", bytes: [bytes], reads: [p, dummy, dummy])
         let sorted = sort(context, rows, first, second, count: count, dummy: dummy)
-        let cells = context.state("\(name).\(i).c", floatsPerItem: 4, items: Int(numen.effects.tableFor(s)), initial: nil)
+        let cells = context.state("\(name).\(i).c", floatsPerItem: 4, items: Int(nvmen.effects.tableFor(s)), initial: nil)
         context.step(cells, function: "fx_sys_cells", bytes: [bytes], reads: [sorted, dummy, dummy])
         let gathered = items(context, i, "s0", count)
         context.step(gathered, function: "fx_sys_gather", bytes: [bytes], reads: [p, sorted, dummy])
@@ -197,8 +197,8 @@ public final class ParticleSystems: Feature {
     }
 
     private func drawKeys(_ context: FeatureContext, _ i: Int) -> FeatureState {
-        let count = Int(numen.effects.keysFor(systems[i]))
-        return keys(context, i, Int(numen.effects.sortPasses(Int32(count))) % 2 == 0 ? "d0" : "d1")
+        let count = Int(nvmen.effects.keysFor(systems[i]))
+        return keys(context, i, Int(nvmen.effects.sortPasses(Int32(count))) % 2 == 0 ? "d0" : "d1")
     }
 
     public func encode(_ slot: FeatureSlot, _ context: FeatureContext) {
@@ -241,7 +241,7 @@ public final class ParticleSystems: Feature {
             switch s.interaction {
             case .Fluid:
                 let g = grid(context, i, rows, bytes, p, dummy: dummy)
-                var now = g.sorted, next = items(context, i, "s1", Int(numen.effects.keysFor(s)))
+                var now = g.sorted, next = items(context, i, "s1", Int(nvmen.effects.keysFor(s)))
                 for _ in 0..<max(Int(s.fluid.iterations), 1) {
                     context.step(now, function: "fx_sys_lambda", bytes: [bytes], reads: [dummy, g.cells, dummy])
                     context.step(next, function: "fx_sys_delta", bytes: [bytes], reads: [now, g.cells, solid])
@@ -262,7 +262,7 @@ public final class ParticleSystems: Feature {
                 }
             }
             if s.sorted && final {
-                let count = Int(numen.effects.keysFor(s))
+                let count = Int(nvmen.effects.keysFor(s))
                 let first = keys(context, i, "d0"), second = keys(context, i, "d1")
                 context.step(first, function: "fx_sys_depthkeys", bytes: [bytes], reads: [p, dummy, dummy])
                 _ = sort(context, rows, first, second, count: count, dummy: dummy)
@@ -302,7 +302,7 @@ public final class ParticleSystems: Feature {
         }
         guard slot == .blended else { return }
         for (i, s) in systems.enumerated() where s.capacity > 0 && !surface(s) {
-            let alpha = s.source.blend == numen.effects.Blend.Alpha
+            let alpha = s.source.blend == nvmen.effects.Blend.Alpha
             let pipeline = context.pipeline(vertex: "fx_sys_vertex", fragment: "fx_sys_fragment", blend: alpha ? .premultiplied : .additive,
                                             depthTest: true, depthWrite: false)
             let order = s.sorted ? drawKeys(context, i) : dummy

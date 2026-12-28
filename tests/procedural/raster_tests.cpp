@@ -4,9 +4,9 @@
 #include <cmath>
 #include <string>
 
-using namespace numen;
-using namespace numen::procedural;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::procedural;
+using nvmen::testing::check;
 
 namespace {
 
@@ -131,5 +131,5 @@ int main() {
     repeatable();
     drawings();
     glyphs();
-    return numen::testing::finish("procedural raster");
+    return nvmen::testing::finish("procedural raster");
 }

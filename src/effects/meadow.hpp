@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 inline constexpr int kMeadowFloats = 32;
 

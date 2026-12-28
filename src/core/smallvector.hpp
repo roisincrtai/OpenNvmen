@@ -10,7 +10,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace numen {
+namespace nvmen {
 
 template <class T, std::size_t N>
 class SmallVector {

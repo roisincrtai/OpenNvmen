@@ -1,5 +1,5 @@
 import Foundation
-import NumenProcedural
+import NvmenProcedural
 
 enum Theme: Int, CaseIterable { case forest = 0, cave = 1, stream = 2, ruin = 3 }
 

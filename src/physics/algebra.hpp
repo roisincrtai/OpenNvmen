@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 inline float squared(Vec3 v) { return dot(v, v); }
 inline Vec3 absolute(Vec3 v) { return {std::fabs(v.x), std::fabs(v.y), std::fabs(v.z)}; }

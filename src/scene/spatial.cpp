@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 Quat quatFromRotationMatrix(const Mat4 &m) {
     float m00 = m.at(0, 0), m01 = m.at(0, 1), m02 = m.at(0, 2);

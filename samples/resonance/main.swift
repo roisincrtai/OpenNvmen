@@ -1,8 +1,8 @@
 import AppKit
 import Foundation
-import NumenEffects
-import NumenHost
-import NumenRender
+import NvmenEffects
+import NvmenHost
+import NvmenRender
 import ResonanceCore
 
 let names = ["Fire", "Drums", "Beacons", "Oath", "Bells", "Storm", "Dawn", "Grace"]
@@ -380,10 +380,10 @@ sea.scene.update = step
 func aimed() -> (kind: String, index: Int32)? {
     let ray = host.mouse.ray(hall.scene)
     var best: (String, Int32)?, nearest = Float.infinity
-    func test(_ kind: String, _ index: Int32, _ centre: numen.Vec3, _ radius: Float) {
+    func test(_ kind: String, _ index: Int32, _ centre: nvmen.Vec3, _ radius: Float) {
         let to = v3(centre.x - ray.origin.x, centre.y - ray.origin.y, centre.z - ray.origin.z)
-        let along = numen.dot(to, ray.direction)
-        guard along > 0, along < nearest, numen.dot(to, to) - along * along < radius * radius else { return }
+        let along = nvmen.dot(to, ray.direction)
+        guard along > 0, along < nearest, nvmen.dot(to, to) - along * along < radius * radius else { return }
         nearest = along
         best = (kind, index)
     }

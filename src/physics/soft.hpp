@@ -6,7 +6,7 @@
 #include <span>
 #include <vector>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 struct SoftId {
     std::uint32_t index = 0xffffffffu;

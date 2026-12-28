@@ -1,10 +1,10 @@
-add_executable(numen_soundscape MACOSX_BUNDLE main.swift)
-set_target_properties(numen_soundscape PROPERTIES OUTPUT_NAME Soundscape
+add_executable(nvmen_soundscape MACOSX_BUNDLE main.swift)
+set_target_properties(nvmen_soundscape PROPERTIES OUTPUT_NAME Soundscape
     MACOSX_BUNDLE_BUNDLE_NAME "Soundscape"
-    MACOSX_BUNDLE_GUI_IDENTIFIER "org.opennumen.samples.soundscape"
-    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.opennumen.samples.soundscape")
-target_link_libraries(numen_soundscape PRIVATE NumenHost numen_audio)
-target_compile_options(numen_soundscape PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${PROJECT_SOURCE_DIR}/src/audio>"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "org.opennvmen.samples.soundscape"
+    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.opennvmen.samples.soundscape")
+target_link_libraries(nvmen_soundscape PRIVATE NvmenHost nvmen_audio)
+target_compile_options(nvmen_soundscape PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:SHELL:-I ${PROJECT_SOURCE_DIR}/src/audio>"
     "$<$<COMPILE_LANGUAGE:Swift>:-O>")
-numen_runnable(numen_soundscape)
-numen_app_icon(numen_soundscape "${PROJECT_SOURCE_DIR}/doc/icon.svg")
+nvmen_runnable(nvmen_soundscape)
+nvmen_app_icon(nvmen_soundscape "${PROJECT_SOURCE_DIR}/doc/icon.svg")

@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::render {
+namespace nvmen::render {
 
 inline constexpr int kLightFloats = 20;
 inline constexpr int kMaxLights = 1024;

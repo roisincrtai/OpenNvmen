@@ -19,12 +19,12 @@ Lighting neutral() {
     return l;
 }
 
-int frameOf(numen::render::Atlas &atlas, float w, float h) {
+int frameOf(nvmen::render::Atlas &atlas, float w, float h) {
     int f = atlas.add(int(std::lround(w * kDensity)), int(std::lround(h * kDensity)));
     return f < 0 ? atlas.white() : f;
 }
 
-int store(numen::render::Atlas &atlas, const Pixels &px, float w, float h) {
+int store(nvmen::render::Atlas &atlas, const Pixels &px, float w, float h) {
     int f = frameOf(atlas, w, h);
     if (f != atlas.white()) px.commit(atlas, f);
     return f;
@@ -58,7 +58,7 @@ void surfaceFill(Pixels &px, Vec2 low, Vec2 high, const std::function<Rgba(Vec2,
         colourHeight(p + v2(e, 0), hx);
         colourHeight(p + v2(0, e), hy);
         if (c.a <= 0) return c;
-        Vec3 n = numen::normalize(v3(-(hx - h0) / e * strength, -(hy - h0) / e * strength, 1));
+        Vec3 n = nvmen::normalize(v3(-(hx - h0) / e * strength, -(hy - h0) / e * strength, 1));
         Stuff s = stuff(c, 0.08f, 18, 0, 1, wet);
         Rgba out = shadeWith(s, n, p, light);
         out.a = c.a;
@@ -142,7 +142,7 @@ void windowPane(Pixels &px, const Window &w, const Lighting &light, std::uint32_
         if (w.arch) {
             float r = (high.x - low.x) * 0.5f;
             Vec2 c{midX, high.y - r};
-            if (p.y > c.y && numen::length(p - c) > r) return Rgba{0, 0, 0, 0};
+            if (p.y > c.y && nvmen::length(p - c) > r) return Rgba{0, 0, 0, 0};
         }
         float bars = std::min(std::fabs(p.x - midX), std::fabs(std::fmod(p.y - low.y + 10, (high.y - low.y) / 3.0f)));
         if (bars < 0.025f) return hex(0x2a2622);
@@ -163,12 +163,12 @@ void windowGlow(Pixels &px, const Window &w, std::uint32_t seed) {
     float curtain = dice.range(0.1f, 0.35f);
     px.region(low - v2(0.3f, 0.3f), high + v2(0.3f, 0.3f), [&](Vec2 p) {
         Vec2 q{std::clamp(p.x, low.x, high.x), std::clamp(p.y, low.y, high.y)};
-        float out = numen::length(p - q);
+        float out = nvmen::length(p - q);
         if (out > 0) return Rgba{1.0f, 0.62f, 0.3f, 0.18f * std::pow(std::max(0.0f, 1 - out / 0.3f), 2.0f)};
         if (w.arch) {
             float r = (high.x - low.x) * 0.5f;
             Vec2 c{midX, high.y - r};
-            if (p.y > c.y && numen::length(p - c) > r) return Rgba{0, 0, 0, 0};
+            if (p.y > c.y && nvmen::length(p - c) > r) return Rgba{0, 0, 0, 0};
         }
         float bars = std::min(std::fabs(p.x - midX), std::fabs(std::fmod(p.y - low.y + 10, (high.y - low.y) / 3.0f)));
         if (bars < 0.025f) return Rgba{0, 0, 0, 0};
@@ -180,7 +180,7 @@ void windowGlow(Pixels &px, const Window &w, std::uint32_t seed) {
     });
 }
 
-void facade(numen::render::Atlas &atlas, Frames &frames, int type) {
+void facade(nvmen::render::Atlas &atlas, Frames &frames, int type) {
     const float W = 5, H = 8;
     const Lighting light = neutral();
     Pixels body(int(W * kDensity), int(H * kDensity), kDensity);
@@ -259,7 +259,7 @@ void facade(numen::render::Atlas &atlas, Frames &frames, int type) {
     frames.facadeLit[std::size_t(type)] = store(atlas, lit, W, H);
 }
 
-void lampPost(numen::render::Atlas &atlas, Frames &frames) {
+void lampPost(nvmen::render::Atlas &atlas, Frames &frames) {
     const float W = 0.8f, H = 3.6f;
     const Lighting light = neutral();
     Pixels px(int(W * kDensity), int(H * kDensity), kDensity);
@@ -278,14 +278,14 @@ void lampPost(numen::render::Atlas &atlas, Frames &frames) {
         if (p.y < 2.82f || p.y > 3.3f) return Rgba{0, 0, 0, 0};
         float half = 0.2f + (p.y - 2.82f) / 0.48f * 0.08f;
         if (std::fabs(p.x - 0.4f) > half) return Rgba{0, 0, 0, 0};
-        float d = numen::length(v2((p.x - 0.4f) / 0.12f, (p.y - 3.0f) / 0.16f));
+        float d = nvmen::length(v2((p.x - 0.4f) / 0.12f, (p.y - 3.0f) / 0.16f));
         float core = std::exp(-d * d * 1.5f);
         return Rgba{1.0f, 0.75f + 0.2f * core, 0.42f + 0.4f * core, 0.45f + 0.55f * core};
     });
     frames.postLit = store(atlas, glowPx, W, H);
 }
 
-void beacon(numen::render::Atlas &atlas, Frames &frames) {
+void beacon(nvmen::render::Atlas &atlas, Frames &frames) {
     const float W = 1.8f, H = 4.8f;
     const Lighting light = neutral();
     Pixels px(int(W * kDensity), int(H * kDensity), kDensity);
@@ -305,14 +305,14 @@ void beacon(numen::render::Atlas &atlas, Frames &frames) {
         float half = 0.45f + (p.y - 3.6f) / 0.75f * 0.1f;
         if (std::fabs(p.x - 0.9f) > half) return Rgba{0, 0, 0, 0};
         float flame = fbm(v2(p.x * 6.0f, p.y * 3.0f), 3, 47);
-        float d = numen::length(v2((p.x - 0.9f) / 0.3f, (p.y - 3.85f) / 0.35f));
+        float d = nvmen::length(v2((p.x - 0.9f) / 0.3f, (p.y - 3.85f) / 0.35f));
         float core = std::exp(-d * d * 1.2f) * (0.7f + 0.5f * flame);
         return Rgba{1.0f, 0.7f + 0.25f * core, 0.35f + 0.45f * core, 0.4f + 0.6f * std::min(core, 1.0f)};
     });
     frames.beaconLit = store(atlas, glowPx, W, H);
 }
 
-void smallProps(numen::render::Atlas &atlas, Frames &frames) {
+void smallProps(nvmen::render::Atlas &atlas, Frames &frames) {
     const Lighting light = neutral();
     {
         Pixels px(int(0.6f * kDensity), int(0.8f * kDensity), kDensity);
@@ -375,10 +375,10 @@ void smallProps(numen::render::Atlas &atlas, Frames &frames) {
         draw(px, limb(v2(0.35f, 0.62f), v2(0.35f, 0.45f), 0.05f, 0.05f), iron, light);
         Shape ring = blob(v2(0.35f, 0.27f), v2(0.2f, 0.2f));
         draw(px, ring, [&](Vec2 p, Vec3 n) {
-            float d = numen::length(p - v2(0.35f, 0.27f));
+            float d = nvmen::length(p - v2(0.35f, 0.27f));
             if (d < 0.13f) return Rgba{0, 0, 0, 0};
             float t = (d - 0.13f) / 0.07f;
-            Vec3 nn = numen::normalize(v3((p.x - 0.35f) / d * (t - 0.5f) * 2, (p.y - 0.27f) / d * (t - 0.5f) * 2, 0.8f));
+            Vec3 nn = nvmen::normalize(v3((p.x - 0.35f) / d * (t - 0.5f) * 2, (p.y - 0.27f) / d * (t - 0.5f) * 2, 0.8f));
             (void)n;
             return shadeWith(stuff(hex(0x4a4038), 0.7f, 50, 0.1f, 30, 0.8f), nn, p, light);
         });
@@ -414,7 +414,7 @@ void smallProps(numen::render::Atlas &atlas, Frames &frames) {
             float y = 0.125f + float(i) * 0.25f;
             if (i % 2 == 0) {
                 draw(px, blob(v2(0.125f, y), v2(0.07f, 0.15f)), [&](Vec2 p, Vec3 n) {
-                    float d = numen::length(v2((p.x - 0.125f) / 0.07f, (p.y - y) / 0.15f));
+                    float d = nvmen::length(v2((p.x - 0.125f) / 0.07f, (p.y - y) / 0.15f));
                     if (d < 0.55f) return Rgba{0, 0, 0, 0};
                     return shadeWith(iron, n, p, light);
                 }, 0.0f);
@@ -437,7 +437,7 @@ void smallProps(numen::render::Atlas &atlas, Frames &frames) {
     }
 }
 
-void boat(numen::render::Atlas &atlas, Frames &frames) {
+void boat(nvmen::render::Atlas &atlas, Frames &frames) {
     const float W = 8, H = 4;
     const Lighting light = neutral();
     Pixels px(int(W * kDensity), int(H * kDensity), kDensity);
@@ -468,7 +468,7 @@ void boat(numen::render::Atlas &atlas, Frames &frames) {
     frames.boat = store(atlas, px, W, H);
 }
 
-void industry(numen::render::Atlas &atlas, Frames &frames) {
+void industry(nvmen::render::Atlas &atlas, Frames &frames) {
     const Lighting light = neutral();
     {
         const float W = 6, H = 10;
@@ -503,7 +503,7 @@ void industry(numen::render::Atlas &atlas, Frames &frames) {
         draw(px, rectShape(v2(0.15f, 0.7f), v2(0.65f, 0.95f), 0.05f), iron, light);
         draw(px, limb(v2(0.4f, 0.7f), v2(0.4f, 0.4f), 0.06f, 0.05f), iron, light);
         draw(px, blob(v2(0.4f, 0.24f), v2(0.17f, 0.17f)), [&](Vec2 p, Vec3 n) {
-            float d = numen::length(p - v2(0.4f, 0.24f));
+            float d = nvmen::length(p - v2(0.4f, 0.24f));
             if (d < 0.1f && p.y > 0.2f) return Rgba{0, 0, 0, 0};
             if (p.x > 0.45f && p.y > 0.24f) return Rgba{0, 0, 0, 0};
             return shadeWith(iron, n, p, light);
@@ -520,7 +520,7 @@ void industry(numen::render::Atlas &atlas, Frames &frames) {
             Rgba c = mix(hex(0x3c4240), hex(0x6a3e26), smooth(0.45f, 0.8f, rust));
             if (seam > 0.47f) c = scale(c, 0.55f);
             for (float x = 0.4f; x < 2.7f; x += 0.22f) {
-                float d = numen::length(v2(p.x - x, std::fmod(p.y * 1.5f, 1.0f) / 1.5f - 0.04f));
+                float d = nvmen::length(v2(p.x - x, std::fmod(p.y * 1.5f, 1.0f) / 1.5f - 0.04f));
                 if (d < 0.025f) c = scale(c, 1.25f);
             }
             return shadeWith(stuff(c, 0.35f * (1 - rust), 40, 0.1f, 30, 0.55f), n, p, light);
@@ -562,7 +562,7 @@ void industry(numen::render::Atlas &atlas, Frames &frames) {
     }
 }
 
-void tower(numen::render::Atlas &atlas, Frames &frames) {
+void tower(nvmen::render::Atlas &atlas, Frames &frames) {
     const float W = 5, H = 16;
     const Lighting light = neutral();
     Pixels px(int(W * kDensity), int(H * kDensity), kDensity);
@@ -592,7 +592,7 @@ void tower(numen::render::Atlas &atlas, Frames &frames) {
     draw(px, limb(v2(2.5f, 15.5f), v2(2.5f, 15.95f), 0.04f, 0.02f), stuff(hex(0x2a2a2a), 0.5f, 40, 0, 1, 0.8f), light);
     draw(px, rectShape(v2(1.9f, 0), v2(3.1f, 1.8f), 0.05f), stuff(hex(0x2a2018), 0.06f, 12, 0.2f, 30, 0.5f), light, 0.1f, 0.6f);
     lit.region(v2(1.55f, 12.75f), v2(3.45f, 14.7f), [&](Vec2 p) {
-        float d = numen::length(v2((p.x - 2.5f) / 0.7f, (p.y - 13.7f) / 0.6f));
+        float d = nvmen::length(v2((p.x - 2.5f) / 0.7f, (p.y - 13.7f) / 0.6f));
         float core = std::exp(-d * d * 1.3f);
         return Rgba{1.0f, 0.85f + 0.1f * core, 0.6f + 0.35f * core, 0.35f + 0.65f * core};
     });
@@ -602,7 +602,7 @@ void tower(numen::render::Atlas &atlas, Frames &frames) {
 
 }
 
-void paintProps(numen::render::Atlas &atlas, Frames &frames) {
+void paintProps(nvmen::render::Atlas &atlas, Frames &frames) {
     tower(atlas, frames);
     for (int t = 0; t < 3; ++t) facade(atlas, frames, t);
     industry(atlas, frames);

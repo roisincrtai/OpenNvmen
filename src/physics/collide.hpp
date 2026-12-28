@@ -5,7 +5,7 @@
 #include <array>
 #include <vector>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 struct ContactPair {
     Vec3 pointA;

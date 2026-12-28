@@ -9,12 +9,12 @@
 
 namespace platformer {
 
-using numen::procedural::Rgba;
-using numen::render::Atlas;
+using nvmen::procedural::Rgba;
+using nvmen::render::Atlas;
 
 Rect frameRect(const Atlas &atlas, int index) {
     if (index < 0 || index >= atlas.frames()) return {};
-    const numen::render::AtlasFrame &f = atlas.frame(index);
+    const nvmen::render::AtlasFrame &f = atlas.frame(index);
     return {f.x, f.y, f.width, f.height};
 }
 
@@ -53,8 +53,8 @@ std::vector<float> boxBlur(const std::vector<float> &src, int w, int h, int r) {
 }
 
 void frameNormals(Atlas &atlas, int index, float lift, float detail) {
-    const numen::render::AtlasFrame &f = atlas.frame(index);
-    numen::procedural::Image &image = atlas.image();
+    const nvmen::render::AtlasFrame &f = atlas.frame(index);
+    nvmen::procedural::Image &image = atlas.image();
     int x0 = std::max(0, f.x - 2), y0 = std::max(0, f.y - 2);
     int x1 = std::min(image.width(), f.x + f.width + 2), y1 = std::min(image.height(), f.y + f.height + 2);
     int w = x1 - x0, h = y1 - y0;
@@ -92,8 +92,8 @@ void frameNormals(Atlas &atlas, int index, float lift, float detail) {
 
 void blurFrame(Atlas &atlas, int index, int radius) {
     if (index < 0 || index >= atlas.frames() || radius <= 0) return;
-    const numen::render::AtlasFrame &f = atlas.frame(index);
-    numen::procedural::Image &image = atlas.image();
+    const nvmen::render::AtlasFrame &f = atlas.frame(index);
+    nvmen::procedural::Image &image = atlas.image();
     int w = f.width, h = f.height;
     if (w < 2 || h < 2) return;
     std::size_t n = static_cast<std::size_t>(w * h);

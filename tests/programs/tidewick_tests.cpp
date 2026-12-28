@@ -5,8 +5,8 @@
 #include <cmath>
 #include <cstring>
 
-using numen::testing::check;
-using namespace numen::testing::programs;
+using nvmen::testing::check;
+using namespace nvmen::testing::programs;
 
 namespace {
 
@@ -67,11 +67,11 @@ struct State {
 };
 
 struct Program {
-    std::string numen, session;
+    std::string nvmen, session;
     pid_t pid = 0;
 
     Ran ask(std::vector<std::string> words) const {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words);
     }
 
@@ -180,12 +180,12 @@ struct Program {
     }
 };
 
-int play(const std::string &program, const std::string &numen, const std::string &graphics) {
-    Program p{numen, "tidewick-" + graphics + "-" + std::to_string(::getpid())};
+int play(const std::string &program, const std::string &nvmen, const std::string &graphics) {
+    Program p{nvmen, "tidewick-" + graphics + "-" + std::to_string(::getpid())};
     check(p.ask({"ping"}).status == 2, "no program runs as the session before the start");
     bool up = p.start(program, graphics);
     check(up, "Tidewick starts and answers ping through its socket");
-    if (!up) return numen::testing::finish(("tidewick " + graphics).c_str());
+    if (!up) return nvmen::testing::finish(("tidewick " + graphics).c_str());
 
     Ran status = p.waitFrames(30);
     check(has(status.out, "\"graphics\":\"" + graphics + "\""), "status names the graphics: " + status.out);
@@ -208,7 +208,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     State title = p.game();
     check(title.phase == "title", "the game opens on its title screen: " + title.json);
     check(has(title.json, "BEGIN THE ROUND") && has(title.json, "NIGHT 1 - THE QUAY"), "the title menu offers to begin and to choose the night: " + title.json);
-    keepPicture(numen, p.session, "tidewick-title", graphics);
+    keepPicture(nvmen, p.session, "tidewick-title", graphics);
 
     Ran paused = p.ask({"pause"});
     check(paused.status == 0 && has(paused.out, "\"paused\":true"), "the canvas pauses for stepping: " + paused.out);
@@ -317,7 +317,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"key", "release"});
     check(!cleared.empty(), "reaching the district beacon clears the quay");
     check(p.game().score >= scoreBefore + 500, "lighting the beacon adds to the score");
-    keepPicture(numen, p.session, "tidewick-beacon", graphics);
+    keepPicture(nvmen, p.session, "tidewick-beacon", graphics);
     p.ask({"step", "4"});
     State roofs = p.game();
     check(roofs.phase == "playing" && roofs.level == 1 && has(roofs.json, "THE SLATE ROOFS"), "clearing the quay opens the slate roofs: " + roofs.json);
@@ -359,7 +359,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.hold({"left"}, 0.4);
     std::string steps = p.world();
     check(has(steps, "step.metal") || has(steps, "land.metal"), "footsteps ring on the cannery's iron: " + steps);
-    keepPicture(numen, p.session, "tidewick-cannery", graphics);
+    keepPicture(nvmen, p.session, "tidewick-cannery", graphics);
 
     check(p.ask({"level", "3"}).status == 0, "the cliff stair can be opened");
     p.hold({"right"}, 1.0);
@@ -404,7 +404,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"step", "5"});
     std::string sunk = p.ask({"boss"}).out;
     check(has(sunk, "\"defeated\":true"), "the Dredgemaw is defeated: " + sunk);
-    keepPicture(numen, p.session, "tidewick-boss", graphics);
+    keepPicture(nvmen, p.session, "tidewick-boss", graphics);
 
     p.warp(6, 5.05);
     p.ask({"key", "down", "left"});
@@ -422,7 +422,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"step", "4"});
     State finale = p.game();
     check(has(finale.json, "TO THE TITLE") && finale.score > 5000, "the ending shows the night's work and offers the title: " + finale.json);
-    keepPicture(numen, p.session, "tidewick-ending", graphics);
+    keepPicture(nvmen, p.session, "tidewick-ending", graphics);
     check(p.click(0), "the mouse clicks TO THE TITLE");
     check(p.game().phase == "title", "the ending returns to the title");
 
@@ -437,7 +437,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"level", "0"});
     p.hold({"right", "shift"}, 1.5);
     Image first = p.shot("first");
-    keepPicture(numen, p.session, "tidewick", graphics);
+    keepPicture(nvmen, p.session, "tidewick", graphics);
     Image same = p.shot("same");
     p.ask({"level", "0"});
     p.hold({"right", "shift"}, 1.5);
@@ -509,13 +509,13 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(shown(late.out), "the window is still shown after the whole run: " + late.out);
     auto code = p.stop();
     check(code.has_value() && *code == 0, "the program ends by itself after quit");
-    return numen::testing::finish(("tidewick " + graphics).c_str());
+    return nvmen::testing::finish(("tidewick " + graphics).c_str());
 }
 
 }
 
 int main(int argc, char **argv) {
     if (argc == 4) return play(argv[1], argv[2], argv[3]);
-    std::fprintf(stderr, "usage: tidewick_tests PROGRAM NUMEN GRAPHICS\n");
+    std::fprintf(stderr, "usage: tidewick_tests PROGRAM NVMEN GRAPHICS\n");
     return 2;
 }

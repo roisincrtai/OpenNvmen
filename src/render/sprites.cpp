@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::render {
+namespace nvmen::render {
 
 using procedural::Rgba;
 

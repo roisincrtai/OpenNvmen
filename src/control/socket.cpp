@@ -8,7 +8,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-namespace numen::control {
+namespace nvmen::control {
 
 namespace {
 

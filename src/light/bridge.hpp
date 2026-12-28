@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace numen::light {
+namespace nvmen::light {
 
 std::vector<float> referenceFrames(World &world, int frames);
 std::vector<float> traceBatch(const World &world, const float *rays, std::size_t count);

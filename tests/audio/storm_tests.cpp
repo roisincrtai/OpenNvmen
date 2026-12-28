@@ -18,7 +18,7 @@
 #include <unistd.h>
 #include <vector>
 
-using numen::testing::check;
+using nvmen::testing::check;
 using namespace std::chrono_literals;
 
 namespace {
@@ -128,13 +128,13 @@ double side(const std::vector<double> &point, const std::vector<double> &listene
 
 int main(int argc, char **argv) {
     if (argc != 3) {
-        std::fprintf(stderr, "usage: storm_tests PROGRAM NUMEN\n");
+        std::fprintf(stderr, "usage: storm_tests PROGRAM NVMEN\n");
         return 2;
     }
-    const std::string program = argv[1], numen = argv[2];
+    const std::string program = argv[1], nvmen = argv[2];
     const std::string session = "test-storm-" + std::to_string(::getpid());
     auto ask = [&](std::vector<std::string> words) {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words);
     };
 
@@ -142,18 +142,18 @@ int main(int argc, char **argv) {
     std::vector<char *> list;
     for (auto &w : words) list.push_back(w.data());
     list.push_back(nullptr);
-    std::vector<std::string> environment{"NUMEN_AUDIO_SILENT=1"};
+    std::vector<std::string> environment{"NVMEN_AUDIO_SILENT=1"};
     for (char **e = *_NSGetEnviron(); *e != nullptr; ++e)
-        if (std::string(*e).rfind("NUMEN_AUDIO_SILENT=", 0) != 0) environment.emplace_back(*e);
+        if (std::string(*e).rfind("NVMEN_AUDIO_SILENT=", 0) != 0) environment.emplace_back(*e);
     std::vector<char *> envp;
     for (auto &e : environment) envp.push_back(e.data());
     envp.push_back(nullptr);
     pid_t pid = 0;
     if (posix_spawn(&pid, list[0], nullptr, nullptr, list.data(), envp.data()) != 0) {
         check(false, "the storm starts");
-        return numen::testing::finish("storm");
+        return nvmen::testing::finish("storm");
     }
-    numen::testing::programs::waitForTurn(pid);
+    nvmen::testing::programs::waitForTurn(pid);
     bool up = false;
     const auto deadline = std::chrono::steady_clock::now() + 60s;
     while (std::chrono::steady_clock::now() < deadline) {
@@ -176,10 +176,10 @@ int main(int argc, char **argv) {
         std::printf("status: %s\n", shown.out.c_str());
         check(number(shown.out, "frames").value_or(0) >= 30, "the storm draws frames: " + shown.out);
         check(shown.out.find("\"paused\":false") != std::string::npos, "the storm plays from the start");
-        numen::testing::programs::keepPicture(numen, session, "storm", "metal");
+        nvmen::testing::programs::keepPicture(nvmen, session, "storm", "metal");
         const std::string shotPath = (std::filesystem::temp_directory_path() / (session + "-ground.png")).string();
         const Ran shot = ask({"screenshot", shotPath});
-        const auto picture = numen::testing::programs::loadPNG(shotPath);
+        const auto picture = nvmen::testing::programs::loadPNG(shotPath);
         std::filesystem::remove(shotPath);
         check(shot.status == 0 && !picture.empty(), "the storm can be photographed: " + shot.out);
         if (!picture.empty()) {
@@ -285,5 +285,5 @@ int main(int argc, char **argv) {
         ::kill(pid, SIGKILL);
         ::waitpid(pid, nullptr, 0);
     }
-    return numen::testing::finish("storm");
+    return nvmen::testing::finish("storm");
 }

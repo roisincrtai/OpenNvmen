@@ -1,7 +1,7 @@
 import Foundation
-import NumenHost
-import NumenPhysics2D
-import NumenRender
+import NvmenHost
+import NvmenPhysics2D
+import NvmenRender
 
 enum Foe { case walker, hopper, flyer }
 
@@ -10,7 +10,7 @@ enum Cell: UInt8 { case empty, solid, oneWay, hazard, rapids, shallow, entrance,
 struct Enemy {
     var species: Species
     var kind: Foe
-    var body = numen.physics.Body2()
+    var body = nvmen.physics.Body2()
     var dir: Float = -1
     var alive = true
     var gone: Float = 0
@@ -48,7 +48,7 @@ struct Mover {
     var base: V2
     var reach: V2
     var period: Float
-    var box = numen.physics.Box2()
+    var box = nvmen.physics.Box2()
     var velocity = V2()
 }
 
@@ -60,7 +60,7 @@ struct Firefly {
 }
 
 struct Debris {
-    var body = numen.physics.Body2()
+    var body = nvmen.physics.Body2()
     var angle: Float = 0
     var spin: Float = 0
     var frame: Int32 = 0
@@ -72,14 +72,14 @@ struct Debris {
 
 struct Faller {
     var column: Int
-    var body = numen.physics.Body2()
+    var body = nvmen.physics.Body2()
     var falling = false
     var fallen = false
     var shake: Float = 0
 }
 
 struct Block {
-    var body = numen.physics.Body2()
+    var body = nvmen.physics.Body2()
 }
 
 struct Drip {
@@ -94,7 +94,7 @@ struct Drip {
 enum BossState: String { case waiting, pacing, pawing, charging, dazed, hurt, fleeing, gone }
 
 struct Boss {
-    var body = numen.physics.Body2()
+    var body = nvmen.physics.Body2()
     var state = BossState.waiting
     var timer: Float = 0
     var dir: Float = -1
@@ -127,7 +127,7 @@ let wideAspect: Float = 16.0 / 9.0
 final class Game {
     var level = 0
     var theme = Theme.forest
-    var grid = numen.physics.TileGrid()
+    var grid = nvmen.physics.TileGrid()
     var cells: [Cell] = []
     var tileFrames: [Int32] = []
     var depth: [UInt8] = []
@@ -138,7 +138,7 @@ final class Game {
     var soil: [(V2, Int, Bool, Float)] = []
     var columns = 0
     var rows = 0
-    var hero = numen.physics.PlatformerController()
+    var hero = nvmen.physics.PlatformerController()
     var seeds: [Seed] = []
     var enemies: [Enemy] = []
     var crates: [Crate] = []
@@ -157,7 +157,7 @@ final class Game {
     var goal = V2()
     var start = V2()
     var respawn = V2()
-    var solids = numen.physics.Solids()
+    var solids = nvmen.physics.Solids()
     var score = 0
     var lives = 3
     var collected = 0
@@ -167,8 +167,8 @@ final class Game {
     var timer: Float = 0
     var invulnerable: Float = 0
     var camera = Camera2D()
-    var dust = numen.render.Particles2D(2400, 9)
-    var lights = numen.render.Particles2D(2400, 21)
+    var dust = nvmen.render.Particles2D(2400, 9)
+    var lights = nvmen.render.Particles2D(2400, 21)
     var rng = Random(5)
     var clock: Float = 0
     var banner = ""
@@ -223,7 +223,7 @@ final class Game {
         theme = info.theme
         rows = info.rows.count
         columns = info.rows.map { $0.count }.max() ?? 0
-        grid = numen.physics.TileGrid(Int32(columns), Int32(rows), 1)
+        grid = nvmen.physics.TileGrid(Int32(columns), Int32(rows), 1)
         cells = Array(repeating: .empty, count: columns * rows)
         tileFrames = Array(repeating: -1, count: columns * rows)
         depth = Array(repeating: 0, count: columns * rows)
@@ -271,8 +271,8 @@ final class Game {
         event = ""
         sounds = []
         rng = Random(UInt32(5 + index))
-        dust = numen.render.Particles2D(2400, UInt32(9 + index))
-        lights = numen.render.Particles2D(2400, UInt32(21 + index))
+        dust = nvmen.render.Particles2D(2400, UInt32(9 + index))
+        lights = nvmen.render.Particles2D(2400, UInt32(21 + index))
         let raw: [[Character]] = info.rows.map { Array($0) + Array(repeating: " ", count: columns - $0.count) }
         func at(_ c: Int, _ r: Int) -> Character {
             if c < 0 || c >= columns || r < 0 { return "#" }
@@ -449,7 +449,7 @@ final class Game {
     }
 
     func spawn() {
-        hero = numen.physics.PlatformerController()
+        hero = nvmen.physics.PlatformerController()
         hero.body.half = heroHalf
         hero.place(respawn)
         wasGrounded = false
@@ -465,7 +465,7 @@ final class Game {
             let w = 2 * Float.pi / m.period
             let s = sin(clock * w), c = cos(clock * w)
             let centre = v(m.base.x + m.reach.x * s, m.base.y + m.reach.y * s)
-            movers[i].box = numen.physics.Box2(low: v(centre.x - 1.5, centre.y - 0.5), high: v(centre.x + 1.5, centre.y))
+            movers[i].box = nvmen.physics.Box2(low: v(centre.x - 1.5, centre.y - 0.5), high: v(centre.x + 1.5, centre.y))
             movers[i].velocity = v(m.reach.x * w * c, m.reach.y * w * c)
         }
         rebuildSolids()
@@ -474,19 +474,19 @@ final class Game {
     func rebuildSolids() {
         solids.clear()
         for m in movers {
-            solids.push_back(numen.physics.Solid2(box: m.box, velocity: m.velocity, oneWay: true, enabled: true))
+            solids.push_back(nvmen.physics.Solid2(box: m.box, velocity: m.velocity, oneWay: true, enabled: true))
         }
         for c in crates {
-            let b = numen.physics.Box2(low: v(Float(c.column), Float(c.row)), high: v(Float(c.column + 1), Float(c.row + 1)))
-            solids.push_back(numen.physics.Solid2(box: b, velocity: V2(), oneWay: false, enabled: !c.broken))
+            let b = nvmen.physics.Box2(low: v(Float(c.column), Float(c.row)), high: v(Float(c.column + 1), Float(c.row + 1)))
+            solids.push_back(nvmen.physics.Solid2(box: b, velocity: V2(), oneWay: false, enabled: !c.broken))
         }
         for b in blocks {
-            solids.push_back(numen.physics.Solid2(box: b.body.box(), velocity: b.body.velocity, oneWay: false, enabled: true))
+            solids.push_back(nvmen.physics.Solid2(box: b.body.box(), velocity: b.body.velocity, oneWay: false, enabled: true))
         }
     }
 
-    func controls(_ input: Input) -> numen.physics.PlatformerInput {
-        var i = numen.physics.PlatformerInput()
+    func controls(_ input: Input) -> nvmen.physics.PlatformerInput {
+        var i = nvmen.physics.PlatformerInput()
         var axis: Float = 0
         if input.isDown("right") || input.isDown("d") { axis += 1 }
         if input.isDown("left") || input.isDown("a") { axis -= 1 }
@@ -732,7 +732,7 @@ final class Game {
 
     func burst(_ at: V2, _ colour: Rgba, count: Int32, speed: Float, frame: Int32, life: Float = 0.6, size: Float = 0.2,
                gravity: Float = 6, glow: Bool = false, up: Float = 1, drag: Float = 2) {
-        var b = numen.render.Burst()
+        var b = nvmen.render.Burst()
         b.count = count
         b.position = at
         b.velocity = v(0, up)
@@ -750,7 +750,7 @@ final class Game {
         if glow { lights.burst(b) } else { dust.burst(b) }
     }
 
-    func heroBox() -> numen.physics.Box2 { hero.body.box() }
+    func heroBox() -> nvmen.physics.Box2 { hero.body.box() }
 
     func surface() -> String {
         if wading { return "step.water" }
@@ -765,7 +765,7 @@ final class Game {
         }
     }
 
-    func playing(_ input: numen.physics.PlatformerInput) {
+    func playing(_ input: nvmen.physics.PlatformerInput) {
         controlsHeld = input.jump
         let falling = hero.body.velocity.y
         let before = hero.jumps
@@ -829,7 +829,7 @@ final class Game {
         let box = heroBox()
         for i in springs.indices {
             let s = springs[i]
-            let pad = numen.physics.Box2(low: v(s.position.x - 0.42, s.position.y), high: v(s.position.x + 0.42, s.position.y + 0.55))
+            let pad = nvmen.physics.Box2(low: v(s.position.x - 0.42, s.position.y), high: v(s.position.x + 0.42, s.position.y + 0.55))
             if hero.body.velocity.y <= 0 && box.overlaps(pad) && hero.body.position.y > s.position.y - 0.05 {
                 hero.launch(28, false)
                 springs[i].squeeze = 1
@@ -841,7 +841,7 @@ final class Game {
         }
         for i in seeds.indices where !seeds[i].taken {
             let q = seeds[i].position
-            let near = numen.physics.Box2(low: v(q.x - 0.35, q.y - 0.4), high: v(q.x + 0.35, q.y + 0.4))
+            let near = nvmen.physics.Box2(low: v(q.x - 0.35, q.y - 0.4), high: v(q.x + 0.35, q.y + 0.4))
             if box.overlaps(near) {
                 seeds[i].taken = true
                 collected += 1
@@ -1003,7 +1003,7 @@ final class Game {
     }
 
     func enemiesStep() {
-        let options = numen.physics.MoveOptions()
+        let options = nvmen.physics.MoveOptions()
         for i in enemies.indices {
             var e = enemies[i]
             if !e.alive {
@@ -1040,7 +1040,7 @@ final class Game {
                         }
                     }
                 }
-                let contact = numen.physics.move(&e.body, e.body.velocity * step, grid, solids, options)
+                let contact = nvmen.physics.move(&e.body, e.body.velocity * step, grid, solids, options)
                 let landed = contact.ground && !e.grounded
                 e.grounded = contact.ground
                 if contact.ground && e.body.velocity.y < 0 {
@@ -1062,7 +1062,7 @@ final class Game {
                 if contact.hazard || e.body.position.y < -3 { e.alive = false }
             }
             if phase == .playing {
-                let enemyBox = numen.physics.Box2(low: v(e.body.position.x - e.body.half.x * 0.85, e.body.position.y),
+                let enemyBox = nvmen.physics.Box2(low: v(e.body.position.x - e.body.half.x * 0.85, e.body.position.y),
                                                   high: v(e.body.position.x + e.body.half.x * 0.85, e.body.position.y + e.body.half.y * 1.8))
                 if heroBox().overlaps(enemyBox) {
                     let feet = hero.body.position.y
@@ -1126,7 +1126,7 @@ final class Game {
 
     func bossStep() {
         guard var b = boss else { return }
-        let options = numen.physics.MoveOptions()
+        let options = nvmen.physics.MoveOptions()
         b.timer -= step
         b.flash = max(0, b.flash - step)
         let dx = hero.body.position.x - b.body.position.x
@@ -1195,7 +1195,7 @@ final class Game {
         b.body.velocity.x = vx
         b.body.velocity.y = max(b.body.velocity.y - 40 * step, -20)
         let wasCharging = b.state == .charging
-        let contact = numen.physics.move(&b.body, b.body.velocity * step, grid, numen.physics.Solids(), options)
+        let contact = nvmen.physics.move(&b.body, b.body.velocity * step, grid, nvmen.physics.Solids(), options)
         if contact.ground && b.body.velocity.y < 0 { b.body.velocity.y = 0 }
         if b.state == .pacing || b.state == .charging { b.stride += abs(vx) * step }
         if b.state == .charging && Int(b.stride / 0.8) != Int((b.stride - abs(vx) * step) / 0.8) {
@@ -1222,7 +1222,7 @@ final class Game {
             }
         }
         if phase == .playing && b.state != .fleeing && b.state != .gone && b.state != .waiting {
-            let box = numen.physics.Box2(low: v(b.body.position.x - b.body.half.x * 0.9, b.body.position.y),
+            let box = nvmen.physics.Box2(low: v(b.body.position.x - b.body.half.x * 0.9, b.body.position.y),
                                          high: v(b.body.position.x + b.body.half.x * 0.9, b.body.position.y + b.body.half.y * 2))
             if heroBox().overlaps(box) {
                 let above = hero.body.position.y > b.body.position.y + b.body.half.y * 1.4 && hero.body.velocity.y < 0.5
@@ -1251,7 +1251,7 @@ final class Game {
     }
 
     func fallersStep() {
-        let options = numen.physics.MoveOptions()
+        let options = nvmen.physics.MoveOptions()
         for i in falls.indices where !falls[i].fallen {
             var f = falls[i]
             if !f.falling {
@@ -1265,7 +1265,7 @@ final class Game {
                 }
             } else {
                 f.body.velocity.y = max(f.body.velocity.y - 40 * step, -26)
-                let contact = numen.physics.move(&f.body, f.body.velocity * step, grid, solids, options)
+                let contact = nvmen.physics.move(&f.body, f.body.velocity * step, grid, solids, options)
                 if phase == .playing && invulnerable <= 0 && heroBox().overlaps(f.body.box()) {
                     falls[i] = f
                     hurt()
@@ -1296,9 +1296,9 @@ final class Game {
 
     func blocksStep() {
         guard !blocks.isEmpty else { return }
-        let options = numen.physics.MoveOptions()
-        var others = numen.physics.Solids()
-        for m in movers { others.push_back(numen.physics.Solid2(box: m.box, velocity: m.velocity, oneWay: true, enabled: true)) }
+        let options = nvmen.physics.MoveOptions()
+        var others = nvmen.physics.Solids()
+        for m in movers { others.push_back(nvmen.physics.Solid2(box: m.box, velocity: m.velocity, oneWay: true, enabled: true)) }
         let hb = heroBox()
         for i in blocks.indices {
             var b = blocks[i]
@@ -1312,7 +1312,7 @@ final class Game {
             b.body.velocity.x = push
             b.body.velocity.y = max(b.body.velocity.y - 40 * step, -20)
             let before = b.body.position.x
-            let contact = numen.physics.move(&b.body, b.body.velocity * step, grid, others, options)
+            let contact = nvmen.physics.move(&b.body, b.body.velocity * step, grid, others, options)
             if contact.ground && b.body.velocity.y < -6 {
                 play("thud", at: b.body.position, volume: 1)
                 camera.shake(0.2)
@@ -1328,13 +1328,13 @@ final class Game {
 
     func debrisStep() {
         guard !debris.isEmpty else { return }
-        let options = numen.physics.MoveOptions()
+        let options = nvmen.physics.MoveOptions()
         for i in debris.indices {
             var d = debris[i]
             d.life -= step
             d.body.velocity.y = max(d.body.velocity.y - 30 * step, -24)
             let fall = d.body.velocity.y
-            let contact = numen.physics.move(&d.body, d.body.velocity * step, grid, solids, options)
+            let contact = nvmen.physics.move(&d.body, d.body.velocity * step, grid, solids, options)
             if contact.ground && fall < 0 {
                 if fall < -3 {
                     d.body.velocity.y = -fall * 0.35
@@ -1389,7 +1389,7 @@ final class Game {
         switch theme {
         case .forest:
             if rng.next() < 0.07 {
-                var p = numen.render.Particle()
+                var p = nvmen.render.Particle()
                 p.position = v(rng.range(low.x, high.x + 4), high.y + 0.5)
                 p.velocity = v(rng.range(-1.6, -0.6), rng.range(-1.2, -0.7))
                 p.life = 9
@@ -1404,7 +1404,7 @@ final class Game {
                 dust.emit(p)
             }
             if rng.next() < 0.12 {
-                var p = numen.render.Particle()
+                var p = nvmen.render.Particle()
                 p.position = v(rng.range(low.x, high.x), rng.range(low.y + 2, high.y))
                 p.velocity = v(rng.range(-0.15, 0.15), rng.range(-0.05, 0.12))
                 p.life = 5
@@ -1418,7 +1418,7 @@ final class Game {
             pollen(low, high, hex(0xf0e0a0))
         case .cave:
             if rng.next() < 0.06 {
-                var p = numen.render.Particle()
+                var p = nvmen.render.Particle()
                 p.position = v(rng.range(low.x, high.x), rng.range(low.y + 1, high.y - 1))
                 p.velocity = v(rng.range(-0.1, 0.1), rng.range(0.05, 0.2))
                 p.life = 6
@@ -1431,7 +1431,7 @@ final class Game {
             }
         case .stream:
             for (top, length) in waterfalls where abs(top.x - camera.centre.x) < 16 && rng.next() < 0.5 {
-                var p = numen.render.Particle()
+                var p = nvmen.render.Particle()
                 p.position = v(top.x + rng.range(-0.5, 0.5), top.y - length + 0.3)
                 p.velocity = v(rng.range(-1.5, 1.5), rng.range(0.8, 2.4))
                 p.life = 1.4
@@ -1443,7 +1443,7 @@ final class Game {
                 p.colour = alpha(hex(0xe8f2f6), 0.3)
                 p.endColour = alpha(hex(0xe8f2f6), 0)
                 dust.emit(p)
-                var spray = numen.render.Particle()
+                var spray = nvmen.render.Particle()
                 spray.position = v(top.x + rng.range(-0.45, 0.45), top.y - length + 0.15)
                 spray.velocity = v(rng.range(-2.6, 2.6), rng.range(1.5, 4.2))
                 spray.life = rng.range(0.4, 0.8)
@@ -1455,7 +1455,7 @@ final class Game {
                 spray.endColour = alpha(hex(0xf0f8ff), 0)
                 dust.emit(spray)
                 if rng.next() < 0.25 {
-                    var veil = numen.render.Particle()
+                    var veil = nvmen.render.Particle()
                     veil.position = v(top.x + rng.range(-1.2, 1.2), top.y - length + rng.range(0.4, 1.8))
                     veil.velocity = v(rng.range(-0.3, 0.3), rng.range(0.1, 0.4))
                     veil.life = 3.5
@@ -1472,7 +1472,7 @@ final class Game {
             if rng.next() < 0.3 {
                 let x = rng.range(low.x, high.x)
                 if cell(Int(x), 2) == .rapids && cell(Int(x), 3) != .rapids {
-                    var p = numen.render.Particle()
+                    var p = nvmen.render.Particle()
                     p.position = v(x, 3.0)
                     p.velocity = v(rng.range(1.0, 2.6), rng.range(1.0, 2.6))
                     p.life = 0.6
@@ -1489,7 +1489,7 @@ final class Game {
             break
         }
         if rng.next() < 0.04 && theme == .ruin {
-            var p = numen.render.Particle()
+            var p = nvmen.render.Particle()
             p.position = v(rng.range(low.x, high.x), high.y + 0.3)
             p.velocity = v(rng.range(-0.2, 0.2), rng.range(-0.5, -0.25))
             p.life = 8
@@ -1503,7 +1503,7 @@ final class Game {
         }
         do {
             for t in torches where abs(t.x - camera.centre.x) < 16 && rng.next() < 0.25 {
-                var p = numen.render.Particle()
+                var p = nvmen.render.Particle()
                 p.position = v(t.x + rng.range(-0.08, 0.08), t.y + 0.75)
                 p.velocity = v(rng.range(-0.3, 0.3), rng.range(1.0, 2.2))
                 p.life = rng.range(1.0, 2.2)
@@ -1516,7 +1516,7 @@ final class Game {
                 p.endColour = alpha(hex(0xff5a20), 0)
                 lights.emit(p)
                 if rng.next() < 0.3 {
-                    var s = numen.render.Particle()
+                    var s = nvmen.render.Particle()
                     s.position = v(t.x, t.y + 1.0)
                     s.velocity = v(rng.range(-0.15, 0.15), rng.range(0.5, 0.9))
                     s.life = 2.4
@@ -1534,7 +1534,7 @@ final class Game {
 
     func pollen(_ low: V2, _ high: V2, _ colour: Rgba) {
         guard rng.next() < 0.1 else { return }
-        var p = numen.render.Particle()
+        var p = nvmen.render.Particle()
         p.position = v(rng.range(low.x - 2, high.x), rng.range(low.y + 1, high.y))
         p.velocity = v(rng.range(0.2, 0.5), rng.range(-0.08, 0.1))
         p.life = 7

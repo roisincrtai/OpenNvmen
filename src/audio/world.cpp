@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 Follow follow(const scene::Scene &scene, scene::Entity entity) {
     const scene::Scene *where = &scene;

@@ -7,7 +7,7 @@
 #include <optional>
 #include <utility>
 
-namespace numen {
+namespace nvmen {
 
 template <class T>
 class RingBuffer {

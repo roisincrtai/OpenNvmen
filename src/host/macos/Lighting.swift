@@ -1,27 +1,27 @@
 import Foundation
-import NumenRender
+import NvmenRender
 
-public typealias Rendering = numen.render.Rendering
-public typealias LightSource = numen.scene.Light
+public typealias Rendering = nvmen.render.Rendering
+public typealias LightSource = nvmen.scene.Light
 
 public struct SceneLight {
     public var light: LightSource
-    public var position: numen.Vec3
-    public var direction: numen.Vec3
-    public var right: numen.Vec3
+    public var position: nvmen.Vec3
+    public var direction: nvmen.Vec3
+    public var right: nvmen.Vec3
     public var enabled = true
 
-    public init(_ light: LightSource, position: numen.Vec3, direction: numen.Vec3 = numen.Vec3(x: 0, y: -1, z: 0),
-                right: numen.Vec3 = numen.Vec3(x: 1, y: 0, z: 0)) {
+    public init(_ light: LightSource, position: nvmen.Vec3, direction: nvmen.Vec3 = nvmen.Vec3(x: 0, y: -1, z: 0),
+                right: nvmen.Vec3 = nvmen.Vec3(x: 1, y: 0, z: 0)) {
         self.light = light
         self.position = position
         self.direction = direction
         self.right = right
     }
 
-    public static func colour(kelvin: Float) -> numen.Vec3 { numen.render.blackbody(kelvin) }
+    public static func colour(kelvin: Float) -> nvmen.Vec3 { nvmen.render.blackbody(kelvin) }
 
-    public static func point(_ position: numen.Vec3, colour: numen.Vec3, intensity: Float, range: Float = .infinity, shadows: Bool = true) -> SceneLight {
+    public static func point(_ position: nvmen.Vec3, colour: nvmen.Vec3, intensity: Float, range: Float = .infinity, shadows: Bool = true) -> SceneLight {
         var l = LightSource()
         l.kind = .Point
         l.colour = colour
@@ -31,7 +31,7 @@ public struct SceneLight {
         return SceneLight(l, position: position)
     }
 
-    public static func spot(_ position: numen.Vec3, toward target: numen.Vec3, colour: numen.Vec3, intensity: Float, angle: Float,
+    public static func spot(_ position: nvmen.Vec3, toward target: nvmen.Vec3, colour: nvmen.Vec3, intensity: Float, angle: Float,
                             inner: Float? = nil, range: Float = .infinity, shadows: Bool = true) -> SceneLight {
         var l = LightSource()
         l.kind = .Spot
@@ -41,11 +41,11 @@ public struct SceneLight {
         l.outerConeAngle = angle
         l.innerConeAngle = inner ?? angle * 0.7
         l.castsShadows = shadows
-        let d = numen.Vec3(x: target.x - position.x, y: target.y - position.y, z: target.z - position.z)
+        let d = nvmen.Vec3(x: target.x - position.x, y: target.y - position.y, z: target.z - position.z)
         return SceneLight(l, position: position, direction: d)
     }
 
-    public static func area(_ position: numen.Vec3, facing direction: numen.Vec3, right: numen.Vec3, size: numen.Vec2, colour: numen.Vec3,
+    public static func area(_ position: nvmen.Vec3, facing direction: nvmen.Vec3, right: nvmen.Vec3, size: nvmen.Vec2, colour: nvmen.Vec3,
                             intensity: Float, disc: Bool = false, twoSided: Bool = false, range: Float = .infinity) -> SceneLight {
         var l = LightSource()
         l.kind = .Area
@@ -62,14 +62,14 @@ public struct SceneLight {
 
 struct ShadowWork {
     var index: Int
-    var matrix: numen.Mat4
+    var matrix: nvmen.Mat4
     var casters: [Mesh]
 }
 
 final class SceneLighting {
-    var lights = numen.render.LightList()
-    var cascades = numen.render.Cascades()
-    var history = numen.render.FrameHistory()
+    var lights = nvmen.render.LightList()
+    var cascades = nvmen.render.Cascades()
+    var history = nvmen.render.FrameHistory()
     private(set) var dueCascades: [ShadowWork] = []
     private var cascadeSignatures: [[Float]] = Array(repeating: [], count: 4)
     private var tileSignatures: [[Float]] = []
@@ -90,17 +90,17 @@ final class SceneLighting {
     }
 
     var temporalView: [Float] {
-        var m = numen.render.inverseViewProjection(history)
+        var m = nvmen.render.inverseViewProjection(history)
         var out: [Float] = []
         withUnsafeBytes(of: &m) { out.append(contentsOf: $0.bindMemory(to: Float.self)) }
         return out
     }
 
-    func prepare(_ scene: Scene, width: Int, height: Int, depth: numen.ClipDepth, exact: Bool, temporal: Bool = false) {
+    func prepare(_ scene: Scene, width: Int, height: Int, depth: nvmen.ClipDepth, exact: Bool, temporal: Bool = false) {
         let camera = scene.view
         let aspect = Float(width) / Float(max(height, 1))
         frameIndex += 1
-        numen.render.advanceHistory(&history, camera, Int32(width), Int32(height), depth, temporal, exact)
+        nvmen.render.advanceHistory(&history, camera, Int32(width), Int32(height), depth, temporal, exact)
         lights.clear()
         for item in scene.lights where item.enabled {
             _ = lights.add(item.light, item.position, item.direction, item.right)
@@ -108,19 +108,19 @@ final class SceneLighting {
         lights.build(camera, aspect, scene.rendering.clusters, scene.rendering.localShadows, depth)
         dueCascades = []
         guard scene.shadows else {
-            cascades = numen.render.Cascades()
+            cascades = nvmen.render.Cascades()
             cascadeSignatures = Array(repeating: [], count: 4)
             return
         }
-        let fresh = numen.render.cascadesFor(scene.environment, scene.rendering.cascades, camera, aspect, depth)
+        let fresh = nvmen.render.cascadesFor(scene.environment, scene.rendering.cascades, camera, aspect, depth)
         let reset = fresh.count != cascades.count || fresh.tileSize != cascades.tileSize
         if reset { cascadeSignatures = Array(repeating: [], count: 4) }
         let periods = [1, 2, 4, 4], offsets = [0, 1, 2, 0]
         for i in 0..<Int(fresh.count) {
             let periodic = frameIndex % periods[i] == offsets[i]
-            let drift = reset ? Float.infinity : numen.render.cascadeDrift(cascades, fresh, Int32(i))
+            let drift = reset ? Float.infinity : nvmen.render.cascadeDrift(cascades, fresh, Int32(i))
             guard exact || reset || periodic || drift > 0.04 else { continue }
-            let matrix = numen.render.cascadeMatrix(fresh, Int32(i))
+            let matrix = nvmen.render.cascadeMatrix(fresh, Int32(i))
             let casters = scene.casters(matrix)
             let signature = Self.signature(matrix, casters, scene)
             guard signature != cascadeSignatures[i] else { continue }
@@ -128,7 +128,7 @@ final class SceneLighting {
             if reset {
                 cascades = fresh
             } else {
-                numen.render.adoptCascade(&cascades, fresh, Int32(i))
+                nvmen.render.adoptCascade(&cascades, fresh, Int32(i))
             }
             dueCascades.append(ShadowWork(index: i, matrix: matrix, casters: casters))
         }
@@ -140,7 +140,7 @@ final class SceneLighting {
         if recreated || tileSignatures.count != count { tileSignatures = Array(repeating: [], count: count) }
         var work: [ShadowWork] = []
         for i in 0..<count {
-            let tile = numen.render.shadowTileOf(lights, Int32(i))
+            let tile = nvmen.render.shadowTileOf(lights, Int32(i))
             let casters = scene.casters(tile.matrix)
             var signature = Self.signature(tile.matrix, casters, scene)
             signature += [tile.rect.x, tile.rect.y, tile.rect.z]
@@ -153,7 +153,7 @@ final class SceneLighting {
 
     func forgetTiles() { tileSignatures = [] }
 
-    private static func signature(_ matrix: numen.Mat4, _ casters: [Mesh], _ scene: Scene) -> [Float] {
+    private static func signature(_ matrix: nvmen.Mat4, _ casters: [Mesh], _ scene: Scene) -> [Float] {
         var out: [Float] = []
         out.reserveCapacity(16 + casters.count * 13)
         var m = matrix
@@ -175,12 +175,12 @@ final class SceneLighting {
 
     func environmentLevels(_ scene: Scene) -> Int {
         let size = max(16, Int(scene.rendering.image.size))
-        return min(6, Int(numen.render.mipCount(Int32(size), Int32(size))))
+        return min(6, Int(nvmen.render.mipCount(Int32(size), Int32(size))))
     }
 
-    func constants(_ scene: Scene, width: Int, height: Int, depth: numen.ClipDepth, ySign: Float, reflection: Bool, levels: Int) -> [Float] {
+    func constants(_ scene: Scene, width: Int, height: Int, depth: nvmen.ClipDepth, ySign: Float, reflection: Bool, levels: Int) -> [Float] {
         var out = scene.frameConstants(width: width, height: height, depth: depth, ySign: ySign, reflection: reflection)
-        var view = numen.render.RenderingView()
+        var view = nvmen.render.RenderingView()
         view.camera = scene.view
         view.width = Int32(width)
         view.height = Int32(height)
@@ -190,7 +190,7 @@ final class SceneLighting {
         view.environmentLevels = Float(max(levels, 1))
         view.exposure = scene.environment.tone.exposure
         out.withUnsafeMutableBufferPointer {
-            numen.render.packRendering(view, scene.environment, scene.rendering, cascades, lights, history, $0.baseAddress)
+            nvmen.render.packRendering(view, scene.environment, scene.rendering, cascades, lights, history, $0.baseAddress)
         }
         return out
     }
@@ -216,10 +216,10 @@ final class SceneLighting {
 }
 
 extension Scene {
-    func casters(_ matrix: numen.Mat4) -> [Mesh] {
+    func casters(_ matrix: nvmen.Mat4) -> [Mesh] {
         meshes.filter { item in
             guard item.indexCount > 0, item.visible, !item.water, item.castsShadow, !item.blended, !item.onlyReflected else { return false }
-            return item.material.followsCamera || numen.render.overlaps(item.cullBounds, item.transform, matrix)
+            return item.material.followsCamera || nvmen.render.overlaps(item.cullBounds, item.transform, matrix)
         }
     }
 }

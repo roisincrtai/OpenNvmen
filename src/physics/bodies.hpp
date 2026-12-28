@@ -2,7 +2,7 @@
 
 #include "physics/world.hpp"
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 struct BodyData {
     Shape shape = Shape::sphere(0.5f);

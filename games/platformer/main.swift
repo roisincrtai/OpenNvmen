@@ -1,10 +1,10 @@
 import Foundation
-import NumenAudio
-import NumenHost
-import NumenPhysics2D
-import NumenProcedural
-import NumenRender
-import NumenSound
+import NvmenAudio
+import NvmenHost
+import NvmenPhysics2D
+import NvmenProcedural
+import NvmenRender
+import NvmenSound
 
 let launched = Date()
 let canvas = Canvas(step: Double(step))
@@ -69,7 +69,7 @@ let audio = Audio()
 canvas.clear = (0.02, 0.02, 0.04)
 canvas.draw = { canvas in renderer.draw(canvas.aspect) }
 
-let host = Host(title: "Sorrel - Open Numen", stage: .canvas(canvas))
+let host = Host(title: "Sorrel - Open Nvmen", stage: .canvas(canvas))
 
 func hudPoint() -> V2 { host.mouse.point(on: renderer.hud) }
 
@@ -131,7 +131,7 @@ host.handle("hero") { _ in
     return success([
         ("position", list(h.body.position)),
         ("velocity", list(h.body.velocity)),
-        ("state", json(game.phase == .playing ? String(cString: numen.physics.motionName(h.motion)) : game.phase.rawValue)),
+        ("state", json(game.phase == .playing ? String(cString: nvmen.physics.motionName(h.motion)) : game.phase.rawValue)),
         ("grounded", h.grounded ? "true" : "false"),
         ("facing", json(h.facingRight ? "right" : "left")),
         ("jumps", String(h.jumps)),

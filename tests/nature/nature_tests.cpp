@@ -7,8 +7,8 @@
 #include <functional>
 #include <map>
 
-using numen::testing::check;
-using namespace numen::testing::programs;
+using nvmen::testing::check;
+using namespace nvmen::testing::programs;
 
 namespace {
 
@@ -100,11 +100,11 @@ std::string shotPath(const std::string &session, const std::string &name) {
 }
 
 struct Program {
-    std::string numen, session;
+    std::string nvmen, session;
     pid_t pid = 0;
 
     Ran ask(std::vector<std::string> words) const {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words);
     }
 
@@ -157,18 +157,18 @@ std::vector<std::string> with(std::string command, std::vector<std::string> argu
     return arguments;
 }
 
-int play(const std::string &program, const std::string &numen, const std::string &graphics, const std::string &name) {
+int play(const std::string &program, const std::string &nvmen, const std::string &graphics, const std::string &name) {
     auto found = examples.find(name);
     if (found == examples.end()) {
         std::fprintf(stderr, "no expectations for %s\n", name.c_str());
         return 2;
     }
     const Nature &look = found->second;
-    Program p{numen, "nature-" + name + "-" + graphics + "-" + std::to_string(::getpid())};
+    Program p{nvmen, "nature-" + name + "-" + graphics + "-" + std::to_string(::getpid())};
     check(p.ask({"ping"}).status == 2, "no program runs as the session before the start");
     bool up = p.start(program, graphics);
     check(up, "the program starts and answers ping through its socket");
-    if (!up) return numen::testing::finish((name + " " + graphics).c_str());
+    if (!up) return nvmen::testing::finish((name + " " + graphics).c_str());
 
     Ran status = p.waitFrames(30);
     check(status.out.find("\"graphics\":\"" + graphics + "\"") != std::string::npos, "status names the graphics: " + status.out);
@@ -221,7 +221,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     Ran placed = p.ask(with("camera", look.camera));
     check(placed.status == 0 && placed.out.find("\"path\":false") != std::string::npos, "the camera can be placed: " + placed.out);
     Image first = p.shot("first");
-    keepPicture(numen, p.session, name, graphics);
+    keepPicture(nvmen, p.session, name, graphics);
     Image again = p.shot("again");
     check(!first.empty() && first.width == 1280 * scale && first.height == 720 * scale, "a screenshot is the whole picture at full pixel density");
     check(compare(first, again).largest <= 1, "the same instant draws the same picture");
@@ -254,11 +254,11 @@ int play(const std::string &program, const std::string &numen, const std::string
     auto code = p.stop();
     check(code.has_value() && *code == 0, "the program ends by itself after quit");
     check(p.ask({"ping"}).status == 2, "the session is gone after the program ends");
-    return numen::testing::finish((name + " " + graphics).c_str());
+    return nvmen::testing::finish((name + " " + graphics).c_str());
 }
 
-Image capture(const std::string &program, const std::string &numen, const std::string &graphics, const Nature &look, const std::string &name) {
-    Program p{numen, "nature-match-" + name + "-" + graphics + "-" + std::to_string(::getpid())};
+Image capture(const std::string &program, const std::string &nvmen, const std::string &graphics, const Nature &look, const std::string &name) {
+    Program p{nvmen, "nature-match-" + name + "-" + graphics + "-" + std::to_string(::getpid())};
     Image image;
     bool up = p.start(program, graphics);
     check(up, graphics + " starts");
@@ -273,11 +273,11 @@ Image capture(const std::string &program, const std::string &numen, const std::s
     return image;
 }
 
-int match(const std::string &program, const std::string &numen, const std::string &name) {
+int match(const std::string &program, const std::string &nvmen, const std::string &name) {
     auto found = examples.find(name);
     if (found == examples.end()) return 2;
-    Image metal = capture(program, numen, "metal", found->second, name);
-    Image opengl = capture(program, numen, "opengl", found->second, name);
+    Image metal = capture(program, nvmen, "metal", found->second, name);
+    Image opengl = capture(program, nvmen, "opengl", found->second, name);
     check(!metal.empty() && !opengl.empty(), "both back ends give a screenshot");
     Difference d = compare(metal, opengl);
     std::printf("%s metal against opengl: mean absolute difference r %.3f g %.3f b %.3f, %.4f%% of pixels differ by more than 16, largest %d\n",
@@ -285,7 +285,7 @@ int match(const std::string &program, const std::string &numen, const std::strin
     check(d.channel[0] <= kMatchMean && d.channel[1] <= kMatchMean && d.channel[2] <= kMatchMean,
           "Metal and OpenGL agree within 1.5 levels per channel on average");
     check(d.outliers <= kMatchOutliers, "fewer than 1% of pixels differ by more than 16 levels between Metal and OpenGL");
-    return numen::testing::finish((name + " match").c_str());
+    return nvmen::testing::finish((name + " match").c_str());
 }
 
 }
@@ -293,6 +293,6 @@ int match(const std::string &program, const std::string &numen, const std::strin
 int main(int argc, char **argv) {
     if (argc == 5 && std::strcmp(argv[1], "--match") == 0) return match(argv[2], argv[3], argv[4]);
     if (argc == 5) return play(argv[1], argv[2], argv[3], argv[4]);
-    std::fprintf(stderr, "usage: nature_tests PROGRAM NUMEN GRAPHICS EXAMPLE | nature_tests --match PROGRAM NUMEN EXAMPLE\n");
+    std::fprintf(stderr, "usage: nature_tests PROGRAM NVMEN GRAPHICS EXAMPLE | nature_tests --match PROGRAM NVMEN EXAMPLE\n");
     return 2;
 }

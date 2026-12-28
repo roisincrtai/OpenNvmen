@@ -1,25 +1,25 @@
 import Foundation
-import NumenAudio
-import NumenEffects
-import NumenEffectsCore
-import NumenHost
-import NumenRender
-import NumenSound
+import NvmenAudio
+import NvmenEffects
+import NvmenEffectsCore
+import NvmenHost
+import NvmenRender
+import NvmenSound
 
-func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
-func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> numen.Vec4 { numen.Vec4(x: x, y: y, z: z, w: w) }
+func v3(_ x: Float, _ y: Float, _ z: Float) -> nvmen.Vec3 { nvmen.Vec3(x: x, y: y, z: z) }
+func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> nvmen.Vec4 { nvmen.Vec4(x: x, y: y, z: z, w: w) }
 
 let scene = Scene()
 
-func placed(_ mesh: MeshData, at position: numen.Vec3, material: Material = Material()) {
+func placed(_ mesh: MeshData, at position: nvmen.Vec3, material: Material = Material()) {
     let m = scene.add(mesh, material: material)
     var t = Transform()
     t.position = position
     m.transform = t
 }
 
-func collider(_ kind: numen.effects.ColliderKind, _ position: numen.Vec3, normal: numen.Vec3 = v3(0, 1, 0), extent: numen.Vec3 = v3(1, 1, 1), radius: Float = 1) -> numen.effects.Collider {
-    var c = numen.effects.Collider()
+func collider(_ kind: nvmen.effects.ColliderKind, _ position: nvmen.Vec3, normal: nvmen.Vec3 = v3(0, 1, 0), extent: nvmen.Vec3 = v3(1, 1, 1), radius: Float = 1) -> nvmen.effects.Collider {
+    var c = nvmen.effects.Collider()
     c.kind = kind
     c.position = position
     c.normal = normal
@@ -28,9 +28,9 @@ func collider(_ kind: numen.effects.ColliderKind, _ position: numen.Vec3, normal
     return c
 }
 
-func field(_ kind: numen.effects.FieldKind, _ position: numen.Vec3, axis: numen.Vec3 = v3(0, 1, 0), extent: numen.Vec3 = v3(1e9, 1e9, 1e9),
-           strength: Float, radius: Float = 1e9, scale: Float = 1, rate: Float = 0) -> numen.effects.ForceField {
-    var f = numen.effects.ForceField()
+func field(_ kind: nvmen.effects.FieldKind, _ position: nvmen.Vec3, axis: nvmen.Vec3 = v3(0, 1, 0), extent: nvmen.Vec3 = v3(1e9, 1e9, 1e9),
+           strength: Float, radius: Float = 1e9, scale: Float = 1, rate: Float = 0) -> nvmen.effects.ForceField {
+    var f = nvmen.effects.ForceField()
     f.kind = kind
     f.position = position
     f.axis = axis
@@ -51,20 +51,20 @@ scene.environment.shadows.depth = 120
 scene.environment.tone.exposure = 1.1
 scene.sunPath = { time in Sun(azimuth: 2.3 + 0.02 * Float(sin(time / 90)), elevation: 0.42) }
 
-placed(numen.render.plane(numen.Vec2(x: 0, y: 0), numen.Vec2(x: 160, y: 160), 64, 64, v3(0.42, 0.38, 0.33), 0.92), at: v3(0, 0, 0))
-placed(numen.render.box(v3(5, 3.2, 0.3), v3(0.32, 0.33, 0.35), 0.45), at: v3(-6, 1.6, -3.15))
-placed(numen.render.box(v3(1.2, 0.9, 0.7), v3(0.25, 0.24, 0.23), 0.6), at: v3(-6.2, 0.45, 0.6))
-placed(numen.render.cylinder(0.3, 0.9, 32, v3(0.18, 0.1, 0.07), 0.7), at: v3(0, 0, 0))
-placed(numen.render.box(v3(1.3, 0.05, 1.3), v3(0.8, 0.82, 0.85), 0.2), at: v3(6, 0.025, 0))
+placed(nvmen.render.plane(nvmen.Vec2(x: 0, y: 0), nvmen.Vec2(x: 160, y: 160), 64, 64, v3(0.42, 0.38, 0.33), 0.92), at: v3(0, 0, 0))
+placed(nvmen.render.box(v3(5, 3.2, 0.3), v3(0.32, 0.33, 0.35), 0.45), at: v3(-6, 1.6, -3.15))
+placed(nvmen.render.box(v3(1.2, 0.9, 0.7), v3(0.25, 0.24, 0.23), 0.6), at: v3(-6.2, 0.45, 0.6))
+placed(nvmen.render.cylinder(0.3, 0.9, 32, v3(0.18, 0.1, 0.07), 0.7), at: v3(0, 0, 0))
+placed(nvmen.render.box(v3(1.3, 0.05, 1.3), v3(0.8, 0.82, 0.85), 0.2), at: v3(6, 0.025, 0))
 for (x, z, w, d) in [(5.375, 0.0, 0.05, 1.3), (6.625, 0.0, 0.05, 1.3), (6.0, -0.625, 1.3, 0.05), (6.0, 0.625, 1.3, 0.05)] as [(Float, Float, Float, Float)] {
-    placed(numen.render.box(v3(w, 0.9, d), v3(0.55, 0.6, 0.62), 0.15), at: v3(x, 0.45, z))
+    placed(nvmen.render.box(v3(w, 0.9, d), v3(0.55, 0.6, 0.62), 0.15), at: v3(x, 0.45, z))
 }
 
 var grinder = Emitter()
 grinder.seed = 3
-grinder.shape = numen.effects.Shape.Point
+grinder.shape = nvmen.effects.Shape.Point
 grinder.origin = v3(-6, 1.05, 0.2)
-grinder.direction = numen.normalize(v3(0.15, 0.25, -1))
+grinder.direction = nvmen.normalize(v3(0.15, 0.25, -1))
 grinder.spread = 0.22
 grinder.speed = 11
 grinder.speedSpread = 0.35
@@ -111,7 +111,7 @@ fragments.response.bounce = 0.3
 
 var flame = Emitter()
 flame.seed = 5
-flame.shape = numen.effects.Shape.Disc
+flame.shape = nvmen.effects.Shape.Disc
 flame.origin = v3(0, 0.88, 0)
 flame.extent = v3(0.26, 0.02, 0.26)
 flame.spread = 0.2
@@ -136,7 +136,7 @@ fire.addColour(1, v4(0.3, 0.05, 0.02, 0))
 
 var puff = Emitter()
 puff.seed = 6
-puff.shape = numen.effects.Shape.Disc
+puff.shape = nvmen.effects.Shape.Disc
 puff.origin = v3(0, 1.1, 0)
 puff.extent = v3(0.22, 0.05, 0.22)
 puff.spread = 0.25
@@ -147,7 +147,7 @@ puff.lifetime = 11
 puff.lifetimeSpread = 0.25
 puff.fadeIn = 0.06
 puff.lit = true
-puff.blend = numen.effects.Blend.Alpha
+puff.blend = nvmen.effects.Blend.Alpha
 var smoke = ParticleSystem(puff)
 smoke.capacity = 8192
 smoke.rate = 520
@@ -166,7 +166,7 @@ smoke.addSize(0.4, 1.0)
 smoke.addSize(1, 2.4)
 smoke.addField(field(.Wind, v3(0, 6, 0), axis: v3(1, 0, 0.3), extent: v3(30, 4, 30), strength: 1.6, radius: 2, scale: 0.4))
 smoke.addField(field(.Noise, v3(0, 0, 0), strength: 0.6, scale: 0.35, rate: 0.15))
-var glow = numen.effects.PointLight()
+var glow = nvmen.effects.PointLight()
 glow.position = v3(0, 1.0, 0)
 glow.colour = v3(1.0, 0.45, 0.15)
 glow.intensity = 6
@@ -175,7 +175,7 @@ smoke.addLight(glow)
 
 var ember = Emitter()
 ember.seed = 7
-ember.shape = numen.effects.Shape.Disc
+ember.shape = nvmen.effects.Shape.Disc
 ember.origin = v3(0, 0.95, 0)
 ember.extent = v3(0.25, 0.02, 0.25)
 ember.spread = 0.4
@@ -198,7 +198,7 @@ embers.addField(field(.Wind, v3(0, 6, 0), axis: v3(1, 0, 0.3), extent: v3(30, 4,
 
 var column = Emitter()
 column.seed = 8
-column.shape = numen.effects.Shape.Box
+column.shape = nvmen.effects.Shape.Box
 column.origin = v3(5.75, 0.6, -0.3)
 column.extent = v3(0.33, 0.5, 0.3)
 column.speed = 0
@@ -224,7 +224,7 @@ water.addCollider(collider(.InsideBox, v3(6, 0.95, 0), extent: v3(0.6, 0.9, 0.6)
 
 var grit = Emitter()
 grit.seed = 9
-grit.shape = numen.effects.Shape.Box
+grit.shape = nvmen.effects.Shape.Box
 grit.origin = v3(-10, 2.5, -18)
 grit.extent = v3(40, 2.5, 6)
 grit.direction = v3(1, 0.1, 0.05)
@@ -238,7 +238,7 @@ grit.sizeStart = 0.25
 grit.sizeEnd = 0.6
 grit.fadeIn = 0.2
 grit.lit = true
-grit.blend = numen.effects.Blend.Alpha
+grit.blend = nvmen.effects.Blend.Alpha
 grit.floor = 0
 var dust = ParticleSystem(grit)
 dust.capacity = 200_000
@@ -269,7 +269,7 @@ scene.update = { scene in
         effects.burst(5, 9000)
     }
     let sweep = Float(sin(scene.time * 0.7))
-    effects.systems[0].source.direction = numen.normalize(v3(0.15 + 0.35 * sweep, 0.25, -1))
+    effects.systems[0].source.direction = nvmen.normalize(v3(0.15 + 0.35 * sweep, 0.25, -1))
 }
 
 scene.camera.nearPlane = 0.05
@@ -288,19 +288,19 @@ scene.path.add(v3(10, 4.0, 10), v3(2, 2.5, -14), 0.85)
 scene.path.add(v3(2, 3.0, 9), v3(-1, 1.3, -1), 0.8)
 
 let sound = Soundtrack()
-sound.endless("wind", volume: 0.35) { numen.audio.wind(sound.rate, 12, 0.7, $0) }
+sound.endless("wind", volume: 0.35) { nvmen.audio.wind(sound.rate, 12, 0.7, $0) }
 sound.endless("fire", volume: 0.8, fade: 2, drift: 0.3, bus: "effects", at: v3(0, 1, 0), near: 1, far: 40) {
-    numen.audio.crackle(sound.rate, 10, $0)
+    nvmen.audio.crackle(sound.rate, 10, $0)
 }
 sound.endless("grinder", volume: 0.6, fade: 1, drift: 0.2, bus: "effects", at: v3(-6, 1, 0.2), near: 1, far: 50) {
-    numen.audio.mixed(numen.audio.hum(sound.rate, 8, 190, $0), numen.audio.crackle(sound.rate, 8, $0 &+ 1), 0.5, 0.9)
+    nvmen.audio.mixed(nvmen.audio.hum(sound.rate, 8, 190, $0), nvmen.audio.crackle(sound.rate, 8, $0 &+ 1), 0.5, 0.9)
 }
 sound.endless("water", volume: 0.5, fade: 2, drift: 0.3, bus: "effects", at: v3(6, 0.4, 0), near: 1, far: 30) {
-    numen.audio.lapping(sound.rate, 10, $0)
+    nvmen.audio.lapping(sound.rate, 10, $0)
 }
 sound.follow(scene)
 
-let host = Host(title: "Particles - Open Numen", scene: scene)
+let host = Host(title: "Particles - Open Nvmen", scene: scene)
 sound.attach(to: host)
 let viewer = Viewer(scene, host: host)
 

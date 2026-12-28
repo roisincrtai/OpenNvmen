@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace numen::control {
+namespace nvmen::control {
 
 enum class Outcome { Answered, NoProgram, NoAnswer };
 

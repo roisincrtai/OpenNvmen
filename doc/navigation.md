@@ -1,14 +1,14 @@
 # Navigation
 
-The navigation module, `numen_navigation` in `src/navigation`, moves agents through a world: steering behaviours, navigation meshes built from level geometry, path queries on them, crowds of agents that avoid each other, grid and graph path search for 2D games, and behaviour trees, utility selection and state machines for deciding what to do. It depends only on `numen_core` and the standard library. Units are metres and seconds, Y is up.
+The navigation module, `nvmen_navigation` in `src/navigation`, moves agents through a world: steering behaviours, navigation meshes built from level geometry, path queries on them, crowds of agents that avoid each other, grid and graph path search for 2D games, and behaviour trees, utility selection and state machines for deciding what to do. It depends only on `nvmen_core` and the standard library. Units are metres and seconds, Y is up.
 
 ## Steering
 
-`steering.hpp` has the classic steering behaviours on a point-mass `Agent` (position, velocity, top speed and force, mass): seek, flee, arrive, pursue and evade with prediction, wander from a seeded smooth noise, separation, containment in a sphere, obstacle avoidance, formation slots and holding them, threat and sight cones, intercept aiming for projectiles, integration with force and speed limits, and banking into turns. Swift imports it as `NumenNavigation`.
+`steering.hpp` has the classic steering behaviours on a point-mass `Agent` (position, velocity, top speed and force, mass): seek, flee, arrive, pursue and evade with prediction, wander from a seeded smooth noise, separation, containment in a sphere, obstacle avoidance, formation slots and holding them, threat and sight cones, intercept aiming for projectiles, integration with force and speed limits, and banking into turns. Swift imports it as `NvmenNavigation`.
 
 ## Navigation meshes
 
-`navmesh.hpp` builds a navigation mesh, a set of convex polygons that cover the floor an agent of a given radius, height and climb can stand on. Swift imports it as `NumenNavMesh`.
+`navmesh.hpp` builds a navigation mesh, a set of convex polygons that cover the floor an agent of a given radius, height and climb can stand on. Swift imports it as `NvmenNavMesh`.
 
 ### Input
 
@@ -66,7 +66,7 @@ Queries on one polygon: `contains` (in x and z), `height` (from the height sampl
 With `tileSize` set, the builder sorts the triangles into tiles (with the border overlap) and `build()` builds every tile. `addObstacle` (an upright cylinder or a box), `moveObstacle`, `removeObstacle`, `addAreaVolume` and `removeAreaVolume` mark the tiles they touch, and `update(mesh, most)` rebuilds up to `most` of them (all when 0) and swaps them into the mesh, which links them to their neighbours again. Obstacles block only the mesh, not the geometry: a crate dropped on the floor makes a hole the size of the crate plus the agent radius.
 
 ```cpp
-using namespace numen::navigation;
+using namespace nvmen::navigation;
 Geometry level;
 level.addHeightfield(columns, rows, heights, origin, scale);
 level.addBox({10, 1, 10}, {2, 1, 2});
@@ -81,7 +81,7 @@ builder.update(mesh);
 
 ## Path queries
 
-`query.hpp` (also in `NumenNavMesh`) has `NavQuery`, which answers questions about a `NavMesh`. A `QueryFilter` decides which polygons may be crossed (`include` and `exclude` flag masks; `kFlagDisabled` is excluded by default, which is what keeps closed doors shut) and what each of the 64 area ids costs per metre (1 by default).
+`query.hpp` (also in `NvmenNavMesh`) has `NavQuery`, which answers questions about a `NavMesh`. A `QueryFilter` decides which polygons may be crossed (`include` and `exclude` flag masks; `kFlagDisabled` is excluded by default, which is what keeps closed doors shut) and what each of the 64 area ids costs per metre (1 by default).
 
 - **`nearest(centre, halfExtents, filter)`** finds the closest point on the mesh inside a box. A point above a polygon is measured by its height above it less the climb height, so an agent standing on a floor finds that floor rather than a ledge beside it.
 - **`findPath(start, end, startPosition, endPosition, filter, maxNodes)`** is A* over polygons. A node sits where the path enters its polygon, at the middle of the opening it came through; the cost of a step is its length times the area cost of the polygon it crosses, and the heuristic is the straight distance times the lowest area cost, so it never overestimates. Nodes reached again more cheaply are reopened. When the goal cannot be reached, or the node limit runs out, the path leads to the polygon closest to the goal and `complete` is false.
@@ -104,7 +104,7 @@ RaycastHit sight = query.raycast(query.nearest(agent, {1, 2, 1}).polygon, agent,
 
 ## Crowds
 
-`crowd.hpp` (also in `NumenNavMesh`) moves many agents over a `NavMesh` at once. `Crowd::addAgent(position, params)` places an agent on the nearest polygon; `requestMove(id, target)` sends it to a point, `requestVelocity` drives it at a velocity (for a player-controlled character or a vehicle), `stop` halts it, and `setSteering` adds a velocity of the game's own each update, so any of the steering behaviours (wander, pursue, flee, formation slots) can be layered on top of path following; `steeringAgent(id)` gives the agent as a steering `Agent` to feed them. `update(seconds)` does, for every agent:
+`crowd.hpp` (also in `NvmenNavMesh`) moves many agents over a `NavMesh` at once. `Crowd::addAgent(position, params)` places an agent on the nearest polygon; `requestMove(id, target)` sends it to a point, `requestVelocity` drives it at a velocity (for a player-controlled character or a vehicle), `stop` halts it, and `setSteering` adds a velocity of the game's own each update, so any of the steering behaviours (wander, pursue, flee, formation slots) can be layered on top of path following; `steeringAgent(id)` gives the agent as a steering `Agent` to feed them. `update(seconds)` does, for every agent:
 
 1. **Checks.** An agent whose polygon has gone (a tile was rebuilt) is placed on the mesh again; a target whose polygon has gone is found again; a corridor whose next twelve polygons are no longer valid or no longer pass the agent's filter (a door has shut) is planned again, and partial paths are tried again every second.
 2. **Paths.** Up to `setPathBudget` agents (16 by default) get a new A* path each update, taken in turn so no agent waits for ever.
@@ -130,7 +130,7 @@ Vec3 at = crowd.agent(id)->position;
 
 ## Grids and graphs
 
-`grid.hpp` (Swift module `NumenGrid`) is for worlds made of tiles, such as strategy maps, dungeons and puzzle boards, and for waypoint graphs.
+`grid.hpp` (Swift module `NvmenGrid`) is for worlds made of tiles, such as strategy maps, dungeons and puzzle boards, and for waypoint graphs.
 
 A `Grid` holds a cost per cell: a positive cost is the price of stepping onto it, and zero or infinity blocks it (`setBlocked`, `setCost`, `fill`). `diagonal` chooses the moves: `Never` (four ways), `NoCornerCutting` (eight ways, a diagonal only when both cells beside it are open, the default) or `Always`. A straight step costs the cost of the cell entered, a diagonal step √2 times that.
 
@@ -154,7 +154,7 @@ Vec2 heading = toBase.sample(unitPosition);
 
 ## Behaviour trees, utility and state machines
 
-`behaviour.hpp` (Swift module `NumenBehaviour`) decides what an agent does; the navigation above decides how it gets there.
+`behaviour.hpp` (Swift module `NvmenBehaviour`) decides what an agent does; the navigation above decides how it gets there.
 
 **Blackboard.** A `Blackboard` is the agent's memory: named `Value`s (numbers, flags, text, arrays, objects) read with `number`, `flag`, `text` or `find`. Its `version` changes on every write.
 

@@ -1,6 +1,6 @@
 import Foundation
-import NumenProcedural
-import NumenRender
+import NvmenProcedural
+import NvmenRender
 
 typealias Stroke = [(Float, Float)]
 

@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 enum class FilterKind { None, LowPass, HighPass };
 

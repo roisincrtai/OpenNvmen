@@ -14,8 +14,8 @@
 #include <thread>
 #include <vector>
 
-using namespace numen;
-using numen::testing::check;
+using namespace nvmen;
+using nvmen::testing::check;
 
 namespace {
 
@@ -457,5 +457,5 @@ int main() {
     stress();
     JobSystem &engine = JobSystem::engine();
     check(&engine == &JobSystem::engine() && engine.workers() == JobSystem::defaultWorkerCount(), "there is one engine job system");
-    return numen::testing::finish("jobs");
+    return nvmen::testing::finish("jobs");
 }

@@ -13,7 +13,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 enum class BehaviourStatus : std::uint8_t { Success, Failure, Running };
 

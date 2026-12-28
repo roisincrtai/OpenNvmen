@@ -4,7 +4,7 @@
 
 #include <vector>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 inline constexpr int kStreamFloats = 8;
 

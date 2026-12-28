@@ -1,6 +1,6 @@
 import Foundation
-import NumenAudio
-import NumenHost
+import NvmenAudio
+import NvmenHost
 
 struct Tone {
     static func wave(_ samples: [Float], rate: Int, to path: String) -> Bool {
@@ -89,9 +89,9 @@ struct Tone {
     }
 }
 
-let folder = FileManager.default.temporaryDirectory.appendingPathComponent("open-numen-soundscape-\(getpid())").path
+let folder = FileManager.default.temporaryDirectory.appendingPathComponent("open-nvmen-soundscape-\(getpid())").path
 try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-var audio = numen.audio.Engine()
+var audio = nvmen.audio.Engine()
 if !audio.start(std.string(""), 0, 256) {
     FileHandle.standardError.write("soundscape: no audio device: \(String(audio.error()))\n".data(using: .utf8)!)
 }
@@ -189,7 +189,7 @@ func draw() -> Picture {
     return Picture(clear: Colour(14, 18, 34), triangles: triangles)
 }
 
-let host = Host(title: "Soundscape - Open Numen", picture: draw())
+let host = Host(title: "Soundscape - Open Nvmen", picture: draw())
 
 func step() {
     let t = Date().timeIntervalSince(started)
@@ -216,7 +216,7 @@ func step() {
 }
 
 host.handle("audio") { arguments in
-    var words = numen.audio.Words()
+    var words = nvmen.audio.Words()
     for word in arguments { words.push_back(std.string(word)) }
     return String(audio.answer(words))
 }

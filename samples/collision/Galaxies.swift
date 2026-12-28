@@ -1,6 +1,6 @@
 import Foundation
-import NumenEffectsCore
-import NumenHost
+import NvmenEffectsCore
+import NvmenHost
 
 struct GalaxyLook {
     var discLevel: Float = 0.5
@@ -17,18 +17,18 @@ struct GalaxyLook {
 }
 
 final class GalaxyMerger: Feature {
-    var merger: numen.effects.Merger
+    var merger: nvmen.effects.Merger
     var look = GalaxyLook()
     private(set) var aspect: Float = 16.0 / 9.0
-    private let drawFloats = Int(numen.effects.kMergerDrawRows) * 4
-    private let passFloat = Int(numen.effects.kMergerPassRow) * 4
-    private var rows = [Float](repeating: 0, count: Int(numen.effects.kMergerDrawRows) * 4)
-    private var block = [Float](repeating: 0, count: Int(numen.effects.kMergerRows) * 4)
+    private let drawFloats = Int(nvmen.effects.kMergerDrawRows) * 4
+    private let passFloat = Int(nvmen.effects.kMergerPassRow) * 4
+    private var rows = [Float](repeating: 0, count: Int(nvmen.effects.kMergerDrawRows) * 4)
+    private var block = [Float](repeating: 0, count: Int(nvmen.effects.kMergerRows) * 4)
     private let fluxScale: Float
 
-    init(_ setup: numen.effects.MergerSetup, sampled: Int) {
-        merger = numen.effects.Merger(setup, Int32(sampled))
-        let p = numen.effects.populations(setup, 0)
+    init(_ setup: nvmen.effects.MergerSetup, sampled: Int) {
+        merger = nvmen.effects.Merger(setup, Int32(sampled))
+        let p = nvmen.effects.populations(setup, 0)
         let old = Float(max(p.disk - p.bulge, 1))
         let rd = setup.first.starScale
         let meanCapped: Float = 0.79
@@ -47,8 +47,8 @@ final class GalaxyMerger: Feature {
         rows.withUnsafeMutableBufferPointer { merger.drawRows($0.baseAddress!) }
     }
 
-    private func populations(_ galaxy: Int) -> numen.effects.Populations {
-        numen.effects.populations(merger.setup(), Int32(galaxy))
+    private func populations(_ galaxy: Int) -> nvmen.effects.Populations {
+        nvmen.effects.populations(merger.setup(), Int32(galaxy))
     }
 
     private func bytes(_ context: FeatureContext, first: Int, count: Int, kind: Int) -> FeatureBytes {
@@ -74,11 +74,11 @@ final class GalaxyMerger: Feature {
 
     func encode(_ slot: FeatureSlot, _ context: FeatureContext) {
         aspect = Float(context.width) / Float(max(context.height, 1))
-        let state = context.state("galaxies", floatsPerItem: Int(numen.effects.kMergerFloatsPerStar), items: stars, initial: nil)
+        let state = context.state("galaxies", floatsPerItem: Int(nvmen.effects.kMergerFloatsPerStar), items: stars, initial: nil)
         let zero = SIMD4<Float>(0, 0, 0, 0)
         switch slot {
         case .compute:
-            let floats = Int(numen.effects.kMergerRows) * 4
+            let floats = Int(nvmen.effects.kMergerRows) * 4
             repeat {
                 block.withUnsafeMutableBufferPointer { _ = merger.nextBlock($0.baseAddress!) }
                 let packed = block

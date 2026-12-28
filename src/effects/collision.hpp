@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 inline constexpr int kEncounterFloats = 64;
 

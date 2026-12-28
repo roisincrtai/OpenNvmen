@@ -5,7 +5,7 @@
 #include <array>
 #include <cstdint>
 
-namespace numen::procedural {
+namespace nvmen::procedural {
 
 std::uint32_t hash(std::uint32_t value);
 std::uint32_t hash(std::int32_t x, std::int32_t y, std::uint32_t seed);

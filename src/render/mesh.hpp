@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::render {
+namespace nvmen::render {
 
 inline constexpr int kVertexFloats = 14;
 inline constexpr int kSurfaceFloats = 6;

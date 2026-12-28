@@ -11,8 +11,8 @@
 #include <unistd.h>
 #include <vector>
 
-using namespace numen::control;
-using numen::testing::check;
+using namespace nvmen::control;
+using nvmen::testing::check;
 
 namespace {
 
@@ -135,5 +135,5 @@ int main() {
     patience();
     stale();
     stopping();
-    return numen::testing::finish("control");
+    return nvmen::testing::finish("control");
 }

@@ -10,7 +10,7 @@
 #include <fstream>
 #include <iterator>
 
-namespace numen::asset {
+namespace nvmen::asset {
 
 float Animation::duration() const {
     float end = 0;

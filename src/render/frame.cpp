@@ -4,7 +4,7 @@
 #include <cmath>
 #include <limits>
 
-namespace numen::render {
+namespace nvmen::render {
 
 namespace {
 

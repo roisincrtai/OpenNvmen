@@ -1,14 +1,14 @@
 import Foundation
-import NumenHost
-import NumenProcedural
-import NumenRender
-import NumenAudio
-import NumenSound
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
+import NvmenAudio
+import NvmenSound
 
-func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
-func v2(_ x: Float, _ y: Float) -> numen.Vec2 { numen.Vec2(x: x, y: y) }
+func v3(_ x: Float, _ y: Float, _ z: Float) -> nvmen.Vec3 { nvmen.Vec3(x: x, y: y, z: z) }
+func v2(_ x: Float, _ y: Float) -> nvmen.Vec2 { nvmen.Vec2(x: x, y: y) }
 
-var recipe = numen.procedural.TerrainRecipe()
+var recipe = nvmen.procedural.TerrainRecipe()
 recipe.seed = 7
 recipe.resolution = 641
 recipe.size = 22000
@@ -23,13 +23,13 @@ recipe.octaves = 10
 recipe.warp = 700
 recipe.warpScale = 6000
 recipe.peakSharpness = 1.5
-let field = numen.procedural.generate(recipe)
+let field = nvmen.procedural.generate(recipe)
 
 var distantRecipe = recipe
 distantRecipe.resolution = 321
 distantRecipe.size = 110000
 distantRecipe.octaves = 7
-var distant = numen.procedural.generate(distantRecipe)
+var distant = nvmen.procedural.generate(distantRecipe)
 for row in 0..<distant.rows {
     for column in 0..<distant.columns {
         let p = distant.position(column, row)
@@ -71,12 +71,12 @@ ground.palette.detail = 1
 ground.palette.detailScale = 0.05
 ground.palette.layerFade = 12000
 ground.palette.macro = 0.5
-for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 10) {
+for tile in nvmen.render.terrainTiles(field, v3(0, 1, 0), 10) {
     scene.add(tile, material: ground).dressTerrain(rock: .computed(.Rock, seed: 7), ground: .computed(.Grass, seed: 8), shore: .computed(.Earth, seed: 9), snow: .computed(.Snow, seed: 10), scale: 0.2)
 }
 var far = ground
 far.detail = 0
-for tile in numen.render.terrainTiles(distant, v3(0, 1, 0), 6) {
+for tile in nvmen.render.terrainTiles(distant, v3(0, 1, 0), 6) {
     scene.add(tile, material: far).castsShadow = false
 }
 
@@ -86,7 +86,7 @@ scene.sunPath = { time in
     return Sun(azimuth: 0.25 + 0.75 * sin(phase), elevation: 0.55 - 0.2 * cos(phase))
 }
 
-func clearance(_ at: numen.Vec2, _ reach: Float) -> Float {
+func clearance(_ at: nvmen.Vec2, _ reach: Float) -> Float {
     var top: Float = 0
     for dx in stride(from: -reach, through: reach, by: reach / 4) {
         for dz in stride(from: -reach, through: reach, by: reach / 4) {
@@ -102,7 +102,7 @@ let route: [(Float, Float, Float)] = [
     (-3800, -4200, 360), (-6200, -1400, 420), (-7400, 2600, 520),
 ]
 
-func along(_ u: Float) -> (numen.Vec2, Float) {
+func along(_ u: Float) -> (nvmen.Vec2, Float) {
     let n = Float(route.count)
     let x = (u.truncatingRemainder(dividingBy: 1) + 1).truncatingRemainder(dividingBy: 1) * n
     let i = Int(x)
@@ -129,17 +129,17 @@ for k in 0..<samples {
     let height = max(smooth, heights[k])
     let (at, _) = along(Float(k) / Float(samples))
     let (ahead, _) = along(Float(k) / Float(samples) + 0.06)
-    let reach = numen.length(v3(ahead.x - at.x, 0, ahead.y - at.y))
+    let reach = nvmen.length(v3(ahead.x - at.x, 0, ahead.y - at.y))
     let look = max(height - 0.05 * reach, max(field.sample(ahead), 0) + 120)
     let fov: Float = 0.8 + 0.08 * sin(Float(k) * 0.6)
     scene.path.add(v3(at.x, height, at.y), v3(ahead.x, look, ahead.y), fov)
 }
 
 let sound = Soundtrack()
-sound.endless("wind", volume: 0.4) { numen.audio.wind(sound.rate, 14, 0.4, $0) }
-sound.endless("gusts", volume: 0.2) { numen.audio.wind(sound.rate, 12, 1, $0) }
-sound.endless("stream", volume: 0.1) { numen.audio.stream(sound.rate, 8, $0) }
-sound.variants("cry", count: 8, voices: 2) { numen.audio.gull(sound.rate, $0) }
+sound.endless("wind", volume: 0.4) { nvmen.audio.wind(sound.rate, 14, 0.4, $0) }
+sound.endless("gusts", volume: 0.2) { nvmen.audio.wind(sound.rate, 12, 1, $0) }
+sound.endless("stream", volume: 0.1) { nvmen.audio.stream(sound.rate, 8, $0) }
+sound.variants("cry", count: 8, voices: 2) { nvmen.audio.gull(sound.rate, $0) }
 var cries = Cue(14, 30, seed: 6)
 sound.follow(scene) { scene in
     let view = scene.view
@@ -155,7 +155,7 @@ sound.follow(scene) { scene in
     }
 }
 
-let host = Host(title: "Mountains - Open Numen", scene: scene)
+let host = Host(title: "Mountains - Open Nvmen", scene: scene)
 sound.attach(to: host)
 let viewer = Viewer(scene, host: host)
 host.run()

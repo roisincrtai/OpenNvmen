@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace numen::animation {
+namespace nvmen::animation {
 
 void skinningPalette(const Skeleton &skeleton, const std::vector<Mat4> &model, std::vector<Mat4> &palette) {
     std::size_t n = std::min(skeleton.size(), model.size());

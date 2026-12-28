@@ -1,6 +1,6 @@
 # Effects
 
-The effects module, `src/effects` (library `numen_effects`), computes natural phenomena from small recipes, so the samples store no pictures or meshes for them. Every piece is plain C++ that runs on the processor and packs into a few rows of `float4` constants; shaders that draw it on the GPU can repeat the same formulas, and the unit tests check the C++ side number by number. Swift imports the headers as `NumenEffectsCore`.
+The effects module, `src/effects` (library `nvmen_effects`), computes natural phenomena from small recipes, so the samples store no pictures or meshes for them. Every piece is plain C++ that runs on the processor and packs into a few rows of `float4` constants; shaders that draw it on the GPU can repeat the same formulas, and the unit tests check the C++ side number by number. Swift imports the headers as `NvmenEffectsCore`.
 
 ## Pieces
 
@@ -43,11 +43,11 @@ A step (`step(state, function:, bytes:, reads:, items:)`) sees the frame constan
 
 ## Lettering
 
-`Lettering` (Swift, `NumenEffects`) builds words, symbols and pictures out of glowing dust. `add(id, text:, font:, colour:, centre:)` or `add(id, size:, centre:) { size in ... }`, whose closure draws with AppKit, samples the drawing into points, one every `spacing` pixels of a 1406-pixel-high window; sizes and places are in window heights, from the middle of the picture. `show(id, for:)` gathers the points out of a turning cloud of embers into the drawing, and `hide(id)`, or the end of the time given, blows them away on a gust. `Style` sets how long each takes, the wind, the turning and the brightness. The points sit in one GPU buffer and their motion is a closed form of the time since `show`, so nothing is simulated. Set `exposure` to the scene's own, so the words keep their brightness while the scene fades.
+`Lettering` (Swift, `NvmenEffects`) builds words, symbols and pictures out of glowing dust. `add(id, text:, font:, colour:, centre:)` or `add(id, size:, centre:) { size in ... }`, whose closure draws with AppKit, samples the drawing into points, one every `spacing` pixels of a 1406-pixel-high window; sizes and places are in window heights, from the middle of the picture. `show(id, for:)` gathers the points out of a turning cloud of embers into the drawing, and `hide(id)`, or the end of the time given, blows them away on a gust. `Style` sets how long each takes, the wind, the turning and the brightness. The points sit in one GPU buffer and their motion is a closed form of the time since `show`, so nothing is simulated. Set `exposure` to the scene's own, so the words keep their brightness while the scene fades.
 
 ### Roman capitals
 
-`numen.effects.inscribe(text, recipe)` cuts text into stone: capitals in the manner of Roman inscriptions, with strokes that flare at their ends, small serifs and the two faces of a V-cut. It returns polygons with a light value each, so any renderer can fill them, and `romanised` turns modern spelling into theirs (V for U, I for J). In `Lettering`, `add(id, inscription:height:colour:centre:)` gathers such words out of embers. `logos/nvmen.svg` holds the engine's name in these letters, for use beside the logo.
+`nvmen.effects.inscribe(text, recipe)` cuts text into stone: capitals in the manner of Roman inscriptions, with strokes that flare at their ends, small serifs and the two faces of a V-cut. It returns polygons with a light value each, so any renderer can fill them, and `romanised` turns modern spelling into theirs (V for U, I for J). In `Lettering`, `add(id, inscription:height:colour:centre:)` gathers such words out of embers. `logos/nvmen.svg` holds the engine's name in these letters, for use beside the logo.
 
 ## Flames and rain
 
@@ -77,19 +77,19 @@ An aurora is costly to draw. `NightSky.auroraScale` below 1 draws it into a smal
 var sparks = ParticleSystem(Emitter())
 sparks.capacity = 20000
 sparks.rate = 3000
-sparks.source.origin = numen.Vec3(x: 0, y: 1.2, z: 0)
+sparks.source.origin = nvmen.Vec3(x: 0, y: 1.2, z: 0)
 sparks.source.speed = 9
 sparks.source.lifetime = 1.4
 sparks.sprite = .Spark
 sparks.shutter = 1.0 / 60
-var wall = numen.effects.Collider()
+var wall = nvmen.effects.Collider()
 wall.kind = .Plane
-wall.position = numen.Vec3(x: 0, y: 0, z: -2)
-wall.normal = numen.Vec3(x: 0, y: 0, z: 1)
+wall.position = nvmen.Vec3(x: 0, y: 0, z: -2)
+wall.normal = nvmen.Vec3(x: 0, y: 0, z: 1)
 sparks.addCollider(wall)
 sparks.response.bounce = 0.35
-sparks.addColour(0, numen.Vec4(x: 9, y: 5, z: 1.5, w: 1))
-sparks.addColour(1, numen.Vec4(x: 0.8, y: 0.1, z: 0, w: 0))
+sparks.addColour(0, nvmen.Vec4(x: 9, y: 5, z: 1.5, w: 1))
+sparks.addColour(1, nvmen.Vec4(x: 0.8, y: 0.1, z: 0, w: 0))
 scene.features.append(ParticleSystems([sparks]))
 ```
 

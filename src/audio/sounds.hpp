@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 using Samples = std::vector<float>;
 

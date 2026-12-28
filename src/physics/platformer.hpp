@@ -2,7 +2,7 @@
 
 #include "physics/tiles.hpp"
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 struct PlatformerTuning {
     float walkSpeed = 6.5f;

@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::asset {
+namespace nvmen::asset {
 
 Bounds3 computeBounds(const std::vector<Vec3> &positions);
 scene::Sphere computeBoundingSphere(const std::vector<Vec3> &positions);

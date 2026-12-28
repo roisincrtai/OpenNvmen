@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace numen::render {
+namespace nvmen::render {
 
 inline constexpr int kLookFloats = 32;
 

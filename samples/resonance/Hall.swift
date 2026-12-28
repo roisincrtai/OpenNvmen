@@ -1,19 +1,19 @@
 import Foundation
-import NumenEffects
-import NumenEffectsCore
-import NumenHost
-import NumenProcedural
-import NumenRender
+import NvmenEffects
+import NvmenEffectsCore
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
 import ResonanceCore
 
-func v2(_ x: Float, _ y: Float) -> numen.Vec2 { numen.Vec2(x: x, y: y) }
-func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
-func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> numen.Vec4 { numen.Vec4(x: x, y: y, z: z, w: w) }
-func polar(_ radius: Float, _ height: Float, _ angle: Float) -> numen.Vec3 { v3(radius * sin(angle), height, -radius * cos(angle)) }
-func turned(_ axis: numen.Vec3, _ angle: Float) -> numen.Quat { numen.Quat.axisAngle(axis, angle) }
-func simd(_ v: numen.Vec3) -> SIMD3<Float> { SIMD3(v.x, v.y, v.z) }
+func v2(_ x: Float, _ y: Float) -> nvmen.Vec2 { nvmen.Vec2(x: x, y: y) }
+func v3(_ x: Float, _ y: Float, _ z: Float) -> nvmen.Vec3 { nvmen.Vec3(x: x, y: y, z: z) }
+func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> nvmen.Vec4 { nvmen.Vec4(x: x, y: y, z: z, w: w) }
+func polar(_ radius: Float, _ height: Float, _ angle: Float) -> nvmen.Vec3 { v3(radius * sin(angle), height, -radius * cos(angle)) }
+func turned(_ axis: nvmen.Vec3, _ angle: Float) -> nvmen.Quat { nvmen.Quat.axisAngle(axis, angle) }
+func simd(_ v: nvmen.Vec3) -> SIMD3<Float> { SIMD3(v.x, v.y, v.z) }
 
-func placed(_ position: numen.Vec3, _ rotation: numen.Quat = numen.Quat(), scale: Float = 1) -> Transform {
+func placed(_ position: nvmen.Vec3, _ rotation: nvmen.Quat = nvmen.Quat(), scale: Float = 1) -> Transform {
     var t = Transform()
     t.position = position
     t.rotation = rotation
@@ -21,8 +21,8 @@ func placed(_ position: numen.Vec3, _ rotation: numen.Quat = numen.Quat(), scale
     return t
 }
 
-extension numen.Vec3 {
-    func mixed(_ o: numen.Vec3, _ k: Float) -> numen.Vec3 { v3(x + (o.x - x) * k, y + (o.y - y) * k, z + (o.z - z) * k) }
+extension nvmen.Vec3 {
+    func mixed(_ o: nvmen.Vec3, _ k: Float) -> nvmen.Vec3 { v3(x + (o.x - x) * k, y + (o.y - y) * k, z + (o.z - z) * k) }
 }
 
 func flicker(_ time: Double, _ seed: Float) -> Float {
@@ -34,8 +34,8 @@ final class Finishes {
     let stone, wet, vault, marble, bronze, gilt, iron, lacquer, oak, hide, robe, coal: (SurfaceTextures, Material)
 
     static func make(_ kind: SurfaceKind, _ seed: UInt32, size: Int32 = 1024, wear: Float? = nil, tint: (Float, Float, Float), roughness: Float = 1,
-                     metalness: Float = 1, coat: Float = 0, bumps: Float = 1, colours: (numen.Vec3, numen.Vec3)? = nil) -> (SurfaceTextures, Material) {
-        var recipe = numen.render.surfaceRecipe(kind, seed)
+                     metalness: Float = 1, coat: Float = 0, bumps: Float = 1, colours: (nvmen.Vec3, nvmen.Vec3)? = nil) -> (SurfaceTextures, Material) {
+        var recipe = nvmen.render.surfaceRecipe(kind, seed)
         recipe.size = size
         if let wear { recipe.wear = wear }
         if let colours {
@@ -86,7 +86,7 @@ final class Hall {
     private var lampMeshes: [Mesh] = []
     private var lampChains: [Mesh] = []
     private var lampCoals: [Mesh] = []
-    private var impacts: [(place: numen.Vec2, at: Double, strength: Float)] = []
+    private var impacts: [(place: nvmen.Vec2, at: Double, strength: Float)] = []
     private var censerMeshes: [Mesh] = []
     private var censerChains: [Mesh] = []
     private var censerCoals: [Mesh] = []
@@ -127,7 +127,7 @@ final class Hall {
     private static let bellScale: [Float] = [1.5, 1.35, 1.25, 1.15, 1.05]
 
     private static func tongue(_ k: Int) -> Float { Float(k) / Float(tongueCount) * 2 * .pi }
-    private static func facing(_ p: numen.Vec3) -> numen.Quat { turned(v3(0, 1, 0), -atan2(p.x, -p.z)) }
+    private static func facing(_ p: nvmen.Vec3) -> nvmen.Quat { turned(v3(0, 1, 0), -atan2(p.x, -p.z)) }
 
     init() {
         air = Particles(Self.weather())
@@ -242,19 +242,19 @@ final class Hall {
                 return placed(polar(ring, -0.6, a), turned(v3(0, 1, 0), unit(k, 3) * 6) * turned(v3(1, 0, 0), k % 5 == 4 ? 0.09 : 0), scale: 1.9)
             })
         }
-        many(numen.render.box(v3(1, 1, 1), v3(0.5, 0.5, 0.5), 0.8), f.vault, (0..<150).map { k in
+        many(nvmen.render.box(v3(1, 1, 1), v3(0.5, 0.5, 0.5), 0.8), f.vault, (0..<150).map { k in
             let ring = 34 + 34 * unit(k, 4) * unit(k, 5)
             var t = placed(polar(ring, -0.35 + 0.5 * unit(k, 6), 2 * .pi * unit(k, 7)), turned(v3(0, 1, 0), unit(k, 8) * 6) * turned(v3(0.6, 0, 0.8), (unit(k, 9) - 0.5) * 1.3))
             t.scale = v3(0.8 + 2.6 * unit(k, 10), 0.6 + 1.1 * unit(k, 11), 0.7 + 1.5 * unit(k, 12))
             return t
         }, scale: 0.6)
-        many(numen.render.box(v3(1, 1, 1), v3(0.5, 0.5, 0.5), 0.8), f.vault, (0..<26).map { k in
+        many(nvmen.render.box(v3(1, 1, 1), v3(0.5, 0.5, 0.5), 0.8), f.vault, (0..<26).map { k in
             let a = resonance.kBreach + (unit(k, 14) - 0.5) * 1.5, ring = 18.5 + 7 * unit(k, 13)
             var t = placed(polar(ring, -0.1 + 0.4 * unit(k, 15), a), turned(v3(0, 1, 0), unit(k, 16) * 6) * turned(v3(1, 0, 0), (unit(k, 17) - 0.5) * 1.1))
             t.scale = v3(0.7 + 1.3 * unit(k, 18), 0.5 + 0.7 * unit(k, 19), 0.6 + unit(k, 20))
             return t
         }, scale: 0.6)
-        var recipe = numen.procedural.TerrainRecipe()
+        var recipe = nvmen.procedural.TerrainRecipe()
         recipe.seed = 71
         recipe.resolution = 385
         recipe.size = 26000
@@ -267,7 +267,7 @@ final class Hall {
         recipe.mountainCover = 0.75
         recipe.octaves = 8
         recipe.peakSharpness = 1.3
-        var field = numen.procedural.generate(recipe)
+        var field = nvmen.procedural.generate(recipe)
         for row in 0..<field.rows {
             for column in 0..<field.columns {
                 let p = field.position(column, row), far = max((hypot(p.x, p.z) - 4200) / 3600, 0), keep = min(far, 1) * min(far, 1) * (3 - 2 * min(far, 1))
@@ -281,7 +281,7 @@ final class Hall {
         look.palette.sandHeight = 1.5
         look.palette.sand = v3(0.17, 0.15, 0.12)
         look.palette.waterLevel = 0
-        for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 4) { scene.add(tile, material: look).castsShadow = false }
+        for tile in nvmen.render.terrainTiles(field, v3(0, 1, 0), 4) { scene.add(tile, material: look).castsShadow = false }
     }
 
     private func drums(_ f: Finishes) {
@@ -356,12 +356,12 @@ final class Hall {
         material.shading = .Water
         material.followsCamera = true
         material.snap = 4
-        scene.add(numen.render.ocean(0.8, 30000, 160, 1.09), material: material)
+        scene.add(nvmen.render.ocean(0.8, 30000, 160, 1.09), material: material)
         for _ in 0..<3 {
             var drop = Material()
             drop.surface.emissive = v3(0.8, 0.86, 1)
             drop.surface.emissiveIntensity = 0.5
-            let mesh = scene.add(numen.render.sphere(0.035, 12, 8, v3(0.5, 0.5, 0.5), 0.1), material: drop)
+            let mesh = scene.add(nvmen.render.sphere(0.035, 12, 8, v3(0.5, 0.5, 0.5), 0.1), material: drop)
             mesh.castsShadow = false
             mesh.visible = false
             falling.append(mesh)
@@ -384,7 +384,7 @@ final class Hall {
         var e = Emitter()
         e.seed = seed
         e.count = count
-        e.shape = numen.effects.Shape.Disc
+        e.shape = nvmen.effects.Shape.Disc
         e.rim = true
         e.origin = v3(0, height, 0)
         e.extent = v3(radius, 0.1, radius)
@@ -412,7 +412,7 @@ final class Hall {
         var shaft = Emitter()
         shaft.seed = 8
         shaft.count = 90
-        shaft.shape = numen.effects.Shape.Box
+        shaft.shape = nvmen.effects.Shape.Box
         shaft.origin = v3(0, 17, 0)
         shaft.extent = v3(4.4, 15, 4.4)
         shaft.direction = v3(0, -1, 0)
@@ -432,7 +432,7 @@ final class Hall {
     private static func trail(_ seed: UInt32) -> ParticleSystem {
         var e = Emitter()
         e.seed = 40 + seed
-        e.shape = numen.effects.Shape.Disc
+        e.shape = nvmen.effects.Shape.Disc
         e.extent = v3(0.45, 0.05, 0.45)
         e.spread = 1.1
         e.speed = 1.1
@@ -460,10 +460,10 @@ final class Hall {
 
     private static func splashing(_ drum: Int) -> ParticleSystem {
         let p = resonance.drumAt(Int32(drum))
-        let inward = numen.normalize(v3(-p.x, 0, -p.z))
+        let inward = nvmen.normalize(v3(-p.x, 0, -p.z))
         var e = Emitter()
         e.seed = 60 + UInt32(drum)
-        e.shape = numen.effects.Shape.Sphere
+        e.shape = nvmen.effects.Shape.Sphere
         e.origin = v3(p.x + inward.x * 1.1, p.y, p.z + inward.z * 1.1)
         e.extent = v3(0.95 * abs(inward.z) + 0.04, 0.95, 0.95 * abs(inward.x) + 0.04)
         e.direction = v3(inward.x, 0.35, inward.z)
@@ -488,7 +488,7 @@ final class Hall {
         return system
     }
 
-    private func reflect(_ index: Int, _ at: numen.Vec3, height: Float, width: Float, strength: Float) {
+    private func reflect(_ index: Int, _ at: nvmen.Vec3, height: Float, width: Float, strength: Float) {
         let mesh = mirrored[index]
         mesh.visible = strength > 0.03
         guard mesh.visible else { return }
@@ -615,7 +615,7 @@ final class Hall {
         for k in 0..<Self.drumCount {
             let drum = Int32(k), p = resonance.drumAt(drum), q = Self.facing(p)
             let motion = show.drumMotion(drum), glow = show.drumGlow(drum), arm = show.drumArm(drum)
-            let outward = numen.normalize(v3(p.x, 0, p.z))
+            let outward = nvmen.normalize(v3(p.x, 0, p.z))
             let push = motion * 0.05
             skins[k].transform = placed(v3(p.x + outward.x * push, p.y, p.z + outward.z * push), q)
             let shake = placed(v3(p.x + outward.x * push * 0.25, p.y, p.z + outward.z * push * 0.25), q)
@@ -676,7 +676,7 @@ final class Hall {
         for k in 0..<2 {
             let censer = Int32(k), at = resonance.censerAt(censer, clock), level = show.censerFlame(censer)
             let top = v3(0, resonance.pivotHeight(), 0)
-            let up = numen.normalize(v3(top.x - at.x, top.y - at.y, top.z - at.z))
+            let up = nvmen.normalize(v3(top.x - at.x, top.y - at.y, top.z - at.z))
             let tilt = resonance.censerTilt(censer, clock)
             let axis = k == 0 ? v3(0, 0, 1) : v3(1, 0, 0)
             let straight = turned(axis, tilt), back = turned(axis, -tilt)
@@ -775,7 +775,7 @@ final class Hall {
 
     private func drops(_ show: resonance.Show, _ clock: Double) {
         for mesh in falling { mesh.visible = false }
-        var next = 0, rings: [(Double, numen.Vec3)] = []
+        var next = 0, rings: [(Double, nvmen.Vec3)] = []
         for i in 0..<show.dropCount() {
             let at = show.dropTime(i), since = clock - at
             guard since > -2.6, since < 4 else { continue }

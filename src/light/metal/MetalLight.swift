@@ -1,15 +1,15 @@
 import Foundation
 import Metal
-import NumenLightCore
+import NvmenLightCore
 
-public typealias World = numen.light.World
+public typealias World = nvmen.light.World
 
 public enum LightMode: String, CaseIterable {
     case raster
     case hybrid
     case path
 
-    public var code: numen.light.Mode {
+    public var code: nvmen.light.Mode {
         switch self {
         case .raster: return .Raster
         case .hybrid: return .Hybrid
@@ -17,7 +17,7 @@ public enum LightMode: String, CaseIterable {
         }
     }
 
-    public init(_ mode: numen.light.Mode) {
+    public init(_ mode: nvmen.light.Mode) {
         switch mode {
         case .Raster: self = .raster
         case .Hybrid: self = .hybrid
@@ -26,7 +26,7 @@ public enum LightMode: String, CaseIterable {
     }
 }
 
-func floats(_ block: numen.light.Block) -> (UnsafeRawPointer?, Int) {
+func floats(_ block: nvmen.light.Block) -> (UnsafeRawPointer?, Int) {
     (block.data.map { UnsafeRawPointer($0) }, Int(block.count) * 16)
 }
 
@@ -99,7 +99,7 @@ public final class MetalLight {
         }
         options.languageVersion = .version3_1
         do {
-            let made = try device.makeLibrary(source: String(numen.light.metalSource(hardware)), options: options)
+            let made = try device.makeLibrary(source: String(nvmen.light.metalSource(hardware)), options: options)
             libraries[hardware] = made
             return made
         } catch {
@@ -145,7 +145,7 @@ public final class MetalLight {
         return gbuffer
     }
 
-    private func upload(_ index: Int, _ block: numen.light.Block) {
+    private func upload(_ index: Int, _ block: nvmen.light.Block) {
         let (pointer, length) = floats(block)
         let size = max(length, 16)
         if slot.buffers[index] == nil || slot.buffers[index]!.length < size {
@@ -211,18 +211,18 @@ public final class MetalLight {
     private func prepare(_ world: World, _ commands: MTLCommandBuffer) {
         claim(commands)
         if world.topologyVersion() != slot.topology || world.geometryVersion() != slot.geometry {
-            upload(0, numen.light.nodesOf(world))
-            upload(1, numen.light.trianglesOf(world))
-            upload(2, numen.light.normalsOf(world))
-            upload(3, numen.light.instancesOf(world))
-            upload(5, numen.light.lightsOf(world))
-            upload(13, numen.light.opennessOf(world))
+            upload(0, nvmen.light.nodesOf(world))
+            upload(1, nvmen.light.trianglesOf(world))
+            upload(2, nvmen.light.normalsOf(world))
+            upload(3, nvmen.light.instancesOf(world))
+            upload(5, nvmen.light.lightsOf(world))
+            upload(13, nvmen.light.opennessOf(world))
             slot.topology = world.topologyVersion()
             slot.geometry = world.geometryVersion()
         }
-        upload(4, numen.light.materialsOf(world))
-        upload(6, numen.light.frameOf(world))
-        upload(12, numen.light.localsOf(world))
+        upload(4, nvmen.light.materialsOf(world))
+        upload(6, nvmen.light.frameOf(world))
+        upload(12, nvmen.light.localsOf(world))
     }
 
     private func buildAccelerations(_ world: World, _ commands: MTLCommandBuffer) {
@@ -269,10 +269,10 @@ public final class MetalLight {
         }
         let instances = Int(world.packedInstanceCount())
         var descriptors = [MTLAccelerationStructureInstanceDescriptor](repeating: MTLAccelerationStructureInstanceDescriptor(), count: max(instances, 1))
-        let block = numen.light.instancesOf(world)
+        let block = nvmen.light.instancesOf(world)
         if let data = block.data {
             for i in 0..<instances {
-                let base = data + i * Int(numen.light.kInstanceTexels) * 4
+                let base = data + i * Int(nvmen.light.kInstanceTexels) * 4
                 var d = MTLAccelerationStructureInstanceDescriptor()
                 var matrix = MTLPackedFloat4x3()
                 matrix.columns = (MTLPackedFloat3Make(base[0], base[4], base[8]), MTLPackedFloat3Make(base[1], base[5], base[9]),
@@ -365,7 +365,7 @@ public final class MetalLight {
             sunState = try? device.makeRenderPipelineState(descriptor: description)
         }
         guard let state = sunState, depthState != nil || gbufferPipeline() != nil else { return nil }
-        let size = Int(numen.light.kSunMapSize)
+        let size = Int(nvmen.light.kSunMapSize)
         let map = sized("sun.map", size, size, .r32Float)
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = map
@@ -382,12 +382,12 @@ public final class MetalLight {
         encoder.setDepthStencilState(depthState)
         encoder.setCullMode(.none)
         for i in [1, 3, 6] { encoder.setVertexBuffer(slot.buffers[i], offset: 0, index: i) }
-        let frame = numen.light.frameOf(world)
-        let on = frame.data.map { $0[(Int(numen.light.kFrameSunShadow) + 3) * 4 + 2] > 0.5 } ?? false
-        let block = numen.light.instancesOf(world)
+        let frame = nvmen.light.frameOf(world)
+        let on = frame.data.map { $0[(Int(nvmen.light.kFrameSunShadow) + 3) * 4 + 2] > 0.5 } ?? false
+        let block = nvmen.light.instancesOf(world)
         if on, let data = block.data {
             for i in 0..<Int(world.packedInstanceCount()) {
-                let info = data + (i * Int(numen.light.kInstanceTexels) + 9) * 4
+                let info = data + (i * Int(nvmen.light.kInstanceTexels) + 9) * 4
                 let first = Int(info[1]), count = Int(info[2])
                 if count == 0 || (Int(info[5]) & 1) == 0 { continue }
                 encoder.drawPrimitives(type: .triangle, vertexStart: first * 3, vertexCount: count * 3, instanceCount: 1, baseInstance: i)
@@ -419,10 +419,10 @@ public final class MetalLight {
         encoder.setCullMode(.none)
         for i in [1, 2, 3, 6, 13] { encoder.setVertexBuffer(slot.buffers[i], offset: 0, index: i) }
         for i in [4, 6] { encoder.setFragmentBuffer(slot.buffers[i], offset: 0, index: i) }
-        let block = numen.light.instancesOf(world)
+        let block = nvmen.light.instancesOf(world)
         if let data = block.data {
             for i in 0..<Int(world.packedInstanceCount()) {
-                let info = data + (i * Int(numen.light.kInstanceTexels) + 9) * 4
+                let info = data + (i * Int(nvmen.light.kInstanceTexels) + 9) * 4
                 let first = Int(info[1]), count = Int(info[2])
                 if count == 0 || info[6] > 0.5 { continue }
                 encoder.drawPrimitives(type: .triangle, vertexStart: first * 3, vertexCount: count * 3, instanceCount: 1, baseInstance: i)
@@ -433,7 +433,7 @@ public final class MetalLight {
 
     public func encode(_ world: World, commands: MTLCommandBuffer) {
         prepare(world, commands)
-        let frame = numen.light.frameOf(world)
+        let frame = nvmen.light.frameOf(world)
         guard let data = frame.data else { return }
         let w = Int(data[2 * 4 + 3]), h = Int(data[3 * 4 + 3])
         if w != width || h != height { history = false }
@@ -636,10 +636,10 @@ public final class MetalLight {
         encoder.setCullMode(.none)
         for i in [1, 2, 3, 6, 13] { encoder.setVertexBuffer(slot.buffers[i], offset: 0, index: i) }
         encoder.setFragmentBuffer(slot.buffers[6], offset: 0, index: 6)
-        let block = numen.light.instancesOf(world)
+        let block = nvmen.light.instancesOf(world)
         if let data = block.data {
             for i in 0..<Int(world.packedInstanceCount()) {
-                let info = data + (i * Int(numen.light.kInstanceTexels) + 9) * 4
+                let info = data + (i * Int(nvmen.light.kInstanceTexels) + 9) * 4
                 let first = Int(info[1]), count = Int(info[2])
                 if count == 0 || info[6] > 0.5 { continue }
                 encoder.drawPrimitives(type: .triangle, vertexStart: first * 3, vertexCount: count * 3, instanceCount: 1, baseInstance: i)
@@ -665,7 +665,7 @@ public final class MetalLight {
 
     public func encodeTrace(_ world: World, commands: MTLCommandBuffer, fullWidth: Int, fullHeight: Int, environment: MTLTexture?) -> Traced? {
         prepare(world, commands)
-        let frame = numen.light.frameOf(world)
+        let frame = nvmen.light.frameOf(world)
         guard let data = frame.data else { return nil }
         let w = Int(data[2 * 4 + 3]), h = Int(data[3 * 4 + 3])
         if w != width || h != height || data[28 * 4 + 2] < 0.5 { traceHistory = false }
@@ -681,8 +681,8 @@ public final class MetalLight {
         stage = "trace.gbuffer"
         rasterize(world, commands)
         run(commands, "fillKernel", textures: ["white"], constants: [(11, [1, 1, 1, 1])])
-        let probeRays = (Int(numen.light.kProbeRays), Int(numen.light.kProbeCount))
-        let probeTexels = (Int(numen.light.kProbeTexels), Int(numen.light.kProbeCount))
+        let probeRays = (Int(nvmen.light.kProbeRays), Int(nvmen.light.kProbeCount))
+        let probeTexels = (Int(nvmen.light.kProbeTexels), Int(nvmen.light.kProbeCount))
         _ = sized("probes", probeTexels.0, probeTexels.1, .rgba32Float)
         _ = sized("probesNext", probeTexels.0, probeTexels.1, .rgba32Float)
         _ = sized("probeRays", probeRays.0, probeRays.1, .rgba32Float)

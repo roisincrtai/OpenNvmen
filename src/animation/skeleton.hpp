@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace numen::animation {
+namespace nvmen::animation {
 
 float quatDot(Quat a, Quat b);
 Quat quatInverse(Quat q);

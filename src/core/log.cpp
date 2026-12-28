@@ -9,7 +9,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-namespace numen {
+namespace nvmen {
 
 namespace {
 

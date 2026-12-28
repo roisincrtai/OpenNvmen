@@ -2,7 +2,7 @@
 
 #include "math.hpp"
 
-namespace numen::render {
+namespace nvmen::render {
 
 struct Sun {
     float azimuth = 0;

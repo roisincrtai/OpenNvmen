@@ -7,7 +7,7 @@
 #include <memory>
 #include <vector>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 inline constexpr int kMergerDrawRows = 64;
 inline constexpr int kMergerHeaderRows = 8;

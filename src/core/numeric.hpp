@@ -7,7 +7,7 @@
 #include <limits>
 #include <type_traits>
 
-namespace numen {
+namespace nvmen {
 
 constexpr std::uint16_t floatToHalf(float value) {
     std::uint32_t bits = std::bit_cast<std::uint32_t>(value);

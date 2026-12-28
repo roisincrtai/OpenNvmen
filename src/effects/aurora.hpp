@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 inline constexpr int kAuroraFloats = 48;
 inline constexpr int kMaxCurtains = 4;

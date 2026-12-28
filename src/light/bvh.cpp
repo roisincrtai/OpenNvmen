@@ -7,7 +7,7 @@
 #include <cmath>
 #include <numeric>
 
-namespace numen::light {
+namespace nvmen::light {
 
 float surfaceArea(const Bounds3 &bounds) {
     if (bounds.empty()) return 0;

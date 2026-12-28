@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 class Mixer;
 

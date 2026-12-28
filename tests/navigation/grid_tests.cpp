@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <string>
 
-using namespace numen;
-using namespace numen::navigation;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::navigation;
+using nvmen::testing::check;
 
 namespace {
 
@@ -183,5 +183,5 @@ int main() {
     sight();
     flow();
     graph();
-    return numen::testing::finish("numen.navigation.grid");
+    return nvmen::testing::finish("nvmen.navigation.grid");
 }

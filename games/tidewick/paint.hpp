@@ -12,9 +12,9 @@
 
 namespace tidewick::paint {
 
-using numen::Vec2;
-using numen::Vec3;
-using Rgba = numen::procedural::Rgba;
+using nvmen::Vec2;
+using nvmen::Vec3;
+using Rgba = nvmen::procedural::Rgba;
 
 inline float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
 inline float mixf(float a, float b, float t) { return a + (b - a) * t; }
@@ -26,7 +26,7 @@ inline Rgba rgb(float r, float g, float b, float a = 1) { return {r, g, b, a}; }
 inline Rgba hex(std::uint32_t h, float a = 1) {
     return {float((h >> 16) & 255) / 255.0f, float((h >> 8) & 255) / 255.0f, float(h & 255) / 255.0f, a};
 }
-using numen::procedural::mix;
+using nvmen::procedural::mix;
 inline Rgba scale(Rgba c, float k) { return {c.r * k, c.g * k, c.b * k, c.a}; }
 inline Rgba tint(Rgba c, Rgba k) { return {c.r * k.r, c.g * k.g, c.b * k.b, c.a}; }
 inline Rgba add(Rgba a, Rgba b) { return {a.r + b.r, a.g + b.g, a.b + b.b, a.a}; }
@@ -107,7 +107,7 @@ public:
     void fill(const std::function<Rgba(Vec2)> &f);
     void region(Vec2 low, Vec2 high, const std::function<Rgba(Vec2)> &f);
     void darken(Vec2 low, Vec2 high, const std::function<float(Vec2)> &k);
-    void commit(numen::render::Atlas &atlas, int frame) const;
+    void commit(nvmen::render::Atlas &atlas, int frame) const;
     Rgba sample(Vec2 p) const;
     void blur(int radius);
 
@@ -120,8 +120,8 @@ private:
     Vec3 next_{0, 0, 1};
 };
 
-std::vector<std::uint8_t> takeNormals(const numen::render::Atlas &atlas);
-void forgetNormals(const numen::render::Atlas &atlas);
+std::vector<std::uint8_t> takeNormals(const nvmen::render::Atlas &atlas);
+void forgetNormals(const nvmen::render::Atlas &atlas);
 
 struct Shape {
     enum Kind { Limb, Blob, Poly } kind = Limb;

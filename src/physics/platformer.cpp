@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 namespace {
 

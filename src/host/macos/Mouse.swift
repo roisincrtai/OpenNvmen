@@ -1,5 +1,5 @@
 import AppKit
-import NumenRender
+import NvmenRender
 
 public enum MouseButton: String, CaseIterable {
     case left, right, middle
@@ -48,23 +48,23 @@ public final class Mouse {
 
     public init() {}
 
-    public var ndc: numen.Vec2 {
+    public var ndc: nvmen.Vec2 {
         let x = position.x / max(width, 1) * 2 - 1
         let y = 1 - position.y / max(height, 1) * 2
-        return numen.Vec2(x: Float(x), y: Float(y))
+        return nvmen.Vec2(x: Float(x), y: Float(y))
     }
 
-    public func ray(_ scene: Scene) -> numen.Ray {
+    public func ray(_ scene: Scene) -> nvmen.Ray {
         scene.view.ray(ndc, Float(width / max(height, 1)))
     }
 
-    public func point(on layer: CanvasLayer) -> numen.Vec2 {
+    public func point(on layer: CanvasLayer) -> nvmen.Vec2 {
         let m = layer.transform
         let n = ndc
         let determinant = m[0] * m[4] - m[1] * m[3]
-        guard abs(determinant) > 1e-12 else { return numen.Vec2() }
+        guard abs(determinant) > 1e-12 else { return nvmen.Vec2() }
         let x = n.x - m[2], y = n.y - m[5]
-        return numen.Vec2(x: (m[4] * x - m[1] * y) / determinant, y: (m[0] * y - m[3] * x) / determinant)
+        return nvmen.Vec2(x: (m[4] * x - m[1] * y) / determinant, y: (m[0] * y - m[3] * x) / determinant)
     }
 
     func start(_ view: NSView) {

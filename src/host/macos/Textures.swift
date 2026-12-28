@@ -1,14 +1,14 @@
 import CoreGraphics
 import Foundation
 import ImageIO
-import NumenRender
+import NvmenRender
 
-public typealias TextureData = numen.render.TextureData
-public typealias TextureEncoding = numen.render.Encoding
-public typealias SurfaceKind = numen.render.SurfaceKind
-public typealias SurfaceRecipe = numen.render.SurfaceRecipe
-public typealias SurfaceLook = numen.render.SurfaceLook
-public typealias Projection = numen.render.Projection
+public typealias TextureData = nvmen.render.TextureData
+public typealias TextureEncoding = nvmen.render.Encoding
+public typealias SurfaceKind = nvmen.render.SurfaceKind
+public typealias SurfaceRecipe = nvmen.render.SurfaceRecipe
+public typealias SurfaceLook = nvmen.render.SurfaceLook
+public typealias Projection = nvmen.render.Projection
 
 public final class Texture {
     public let data: TextureData
@@ -19,7 +19,7 @@ public final class Texture {
 
     public convenience init?(width: Int, height: Int, rgba: [UInt8], encoding: TextureEncoding = .Srgb) {
         guard width > 0, height > 0, rgba.count >= width * height * 4 else { return nil }
-        let made = rgba.withUnsafeBufferPointer { numen.render.textureFromBytes(Int32(width), Int32(height), encoding, $0.baseAddress) }
+        let made = rgba.withUnsafeBufferPointer { nvmen.render.textureFromBytes(Int32(width), Int32(height), encoding, $0.baseAddress) }
         guard !made.empty() else { return nil }
         self.init(made)
     }
@@ -30,7 +30,7 @@ public final class Texture {
     var encoding: TextureEncoding { data.encoding }
 
     func level(_ index: Int) -> (width: Int, height: Int, bytes: UnsafePointer<UInt8>?) {
-        (Int(data.levelWidth(Int32(index))), Int(data.levelHeight(Int32(index))), numen.render.levelBytesOf(data, Int32(index)))
+        (Int(data.levelWidth(Int32(index))), Int(data.levelHeight(Int32(index))), nvmen.render.levelBytesOf(data, Int32(index)))
     }
 
     public static func load(_ url: URL, encoding: TextureEncoding = .Srgb) -> Texture? {
@@ -90,10 +90,10 @@ public struct SurfaceTextures {
 
     var mask: UInt32 {
         var m: UInt32 = 0
-        if albedo != nil { m |= numen.render.kMapAlbedo }
-        if normal != nil { m |= numen.render.kMapNormal }
-        if orm != nil { m |= numen.render.kMapOrm }
-        if emissive != nil { m |= numen.render.kMapEmissive }
+        if albedo != nil { m |= nvmen.render.kMapAlbedo }
+        if normal != nil { m |= nvmen.render.kMapNormal }
+        if orm != nil { m |= nvmen.render.kMapOrm }
+        if emissive != nil { m |= nvmen.render.kMapEmissive }
         return m
     }
 
@@ -108,10 +108,10 @@ public struct SurfaceTextures {
             return found
         }
         lock.unlock()
-        let maps = numen.render.computeSurface(recipe)
+        let maps = nvmen.render.computeSurface(recipe)
         var out = SurfaceTextures(albedo: Texture(maps.albedo), normal: Texture(maps.normal), orm: Texture(maps.orm),
                                   emissive: maps.emissive.empty() ? nil : Texture(maps.emissive))
-        out.tilesPerMetre = numen.render.tilesPerMetre(maps)
+        out.tilesPerMetre = nvmen.render.tilesPerMetre(maps)
         lock.lock()
         made[key] = out
         lock.unlock()
@@ -119,7 +119,7 @@ public struct SurfaceTextures {
     }
 
     public static func computed(_ kind: SurfaceKind, seed: UInt32 = 1, size: Int = 512) -> SurfaceTextures {
-        var recipe = numen.render.surfaceRecipe(kind, seed)
+        var recipe = nvmen.render.surfaceRecipe(kind, seed)
         recipe.size = Int32(size)
         return computed(recipe)
     }
@@ -128,15 +128,15 @@ public struct SurfaceTextures {
 extension SurfaceTextures {
     private static var atlases: [String: SurfaceTextures] = [:]
 
-    static func maps(_ t: SurfaceTextures) -> numen.render.SurfaceMaps {
-        var m = numen.render.SurfaceMaps()
+    static func maps(_ t: SurfaceTextures) -> nvmen.render.SurfaceMaps {
+        var m = nvmen.render.SurfaceMaps()
         if let a = t.albedo { m.albedo = a.data }
         if let n = t.normal { m.normal = n.data }
         if let o = t.orm { m.orm = o.data }
         return m
     }
 
-    static func terrain(_ layers: [SurfaceTextures], colours: [numen.Vec3]) -> SurfaceTextures {
+    static func terrain(_ layers: [SurfaceTextures], colours: [nvmen.Vec3]) -> SurfaceTextures {
         let key = layers.map { t in [t.albedo, t.normal, t.orm].map { $0.map { "\(ObjectIdentifier($0).hashValue)" } ?? "-" }.joined(separator: ",") }.joined(separator: "|")
             + colours.map { "\($0.x),\($0.y),\($0.z)" }.joined(separator: "|")
         lock.lock()
@@ -145,7 +145,7 @@ extension SurfaceTextures {
             return found
         }
         lock.unlock()
-        let made = numen.render.terrainAtlas(maps(layers[0]), maps(layers[1]), maps(layers[2]), maps(layers[3]), colours[0], colours[1], colours[2], colours[3])
+        let made = nvmen.render.terrainAtlas(maps(layers[0]), maps(layers[1]), maps(layers[2]), maps(layers[3]), colours[0], colours[1], colours[2], colours[3])
         let out = SurfaceTextures(albedo: Texture(made.albedo), normal: Texture(made.normal), orm: Texture(made.orm))
         lock.lock()
         atlases[key] = out
@@ -158,18 +158,18 @@ public extension Mesh {
     func dressTerrain(rock: SurfaceTextures = .computed(.Rock), ground: SurfaceTextures = .computed(.Grass), shore: SurfaceTextures = .computed(.Sand),
                       snow: SurfaceTextures = .computed(.Snow), matchPalette: Bool = true, scale: Float = 1) {
         let p = material.palette
-        let keep = numen.Vec3(x: -1, y: -1, z: -1)
-        let ground3 = numen.Vec3(x: (p.grass.x + p.meadow.x) * 0.5, y: (p.grass.y + p.meadow.y) * 0.5, z: (p.grass.z + p.meadow.z) * 0.5)
+        let keep = nvmen.Vec3(x: -1, y: -1, z: -1)
+        let ground3 = nvmen.Vec3(x: (p.grass.x + p.meadow.x) * 0.5, y: (p.grass.y + p.meadow.y) * 0.5, z: (p.grass.z + p.meadow.z) * 0.5)
         let colours = matchPalette ? [p.rock, ground3, p.sand, p.snow] : [keep, keep, keep, keep]
         textures = SurfaceTextures.terrain([rock, ground, shore, snow], colours: colours)
-        material.palette.layerTiles = numen.Vec4(x: rock.tilesPerMetre * scale, y: ground.tilesPerMetre * scale, z: shore.tilesPerMetre * scale,
+        material.palette.layerTiles = nvmen.Vec4(x: rock.tilesPerMetre * scale, y: ground.tilesPerMetre * scale, z: shore.tilesPerMetre * scale,
                                                  w: snow.tilesPerMetre * scale)
     }
 
     func dress(_ textures: SurfaceTextures, scale: Float = 1) {
         self.textures = textures
         let tiles = textures.tilesPerMetre * scale
-        material.surface.uvScale = numen.Vec2(x: tiles, y: tiles)
+        material.surface.uvScale = nvmen.Vec2(x: tiles, y: tiles)
         material.surface.triplanarScale = 1
     }
 }

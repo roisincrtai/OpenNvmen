@@ -1,9 +1,9 @@
 import Foundation
 import simd
-import NumenEffects
-import NumenHost
-import NumenProcedural
-import NumenRender
+import NvmenEffects
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
 import ResonanceCore
 
 private func clamped(_ x: Float) -> Float { min(max(x, 0), 1) }
@@ -51,12 +51,12 @@ func flown(_ base: Camera, _ place: SIMD3<Float>, _ yaw: Float, _ slope: Float, 
 
 final class Flight {
     let scene = Scene()
-    private let field: numen.procedural.Heightfield
+    private let field: nvmen.procedural.Heightfield
     private var valley = Leg(), summit = Leg(), night = Leg(), ridge = Leg(), day = Leg(), meadow = Leg(), desert = Leg(), autumn = Leg()
     private var near: [Mesh] = []
     private var tiles: [(levels: [Mesh], low: SIMD2<Float>, high: SIMD2<Float>)] = []
     private var distant: [Mesh] = []
-    private var looks: [Look: (palette: numen.render.TerrainPalette, textures: SurfaceTextures)] = [:]
+    private var looks: [Look: (palette: nvmen.render.TerrainPalette, textures: SurfaceTextures)] = [:]
     private enum Look: CaseIterable { case winter, green, gold, desert, night }
     private var trees: [(meshes: [Mesh], season: resonance.Place?)] = []
     private var sky: NightSky
@@ -72,7 +72,7 @@ final class Flight {
         curtains.heading = 0.5
         sky = NightSky(aurora: curtains, starDensity: 1, starBrightness: 1)
         sky.auroraScale = 0.25
-        var recipe = numen.procedural.TerrainRecipe()
+        var recipe = nvmen.procedural.TerrainRecipe()
         recipe.seed = 7
         recipe.resolution = 641
         recipe.size = 22000
@@ -87,7 +87,7 @@ final class Flight {
         recipe.warp = 700
         recipe.warpScale = 6000
         recipe.peakSharpness = 1.5
-        field = numen.procedural.generate(recipe)
+        field = nvmen.procedural.generate(recipe)
         ground(recipe)
         weather()
         valley = route(length: 10600, speed: 105, from: Self.start(.Valley), above: 85) { along, sides in
@@ -198,12 +198,12 @@ final class Flight {
 
     private func height(_ x: Float, _ z: Float) -> Float { max(field.sample(v2(x, z)), 0) }
 
-    private func ground(_ recipe: numen.procedural.TerrainRecipe) {
+    private func ground(_ recipe: nvmen.procedural.TerrainRecipe) {
         var wide = recipe
         wide.resolution = 321
         wide.size = 110000
         wide.octaves = 7
-        var distant = numen.procedural.generate(wide)
+        var distant = nvmen.procedural.generate(wide)
         for row in 0..<distant.rows {
             for column in 0..<distant.columns {
                 let p = distant.position(column, row)
@@ -228,7 +228,7 @@ final class Flight {
         look.palette.layerFade = 5000
         look.palette.macro = 0.5
         for (level, step) in [Int32(1), 2, 4].enumerated() {
-            for (k, tile) in numen.render.terrainTiles(field, v3(0, 1, 0), 16, step, level == 0 ? 30 : 60).enumerated() {
+            for (k, tile) in nvmen.render.terrainTiles(field, v3(0, 1, 0), 16, step, level == 0 ? 30 : 60).enumerated() {
                 let mesh = scene.add(tile, material: look)
                 near.append(mesh)
                 if level == 0 { tiles.append(([], SIMD2(tile.bounds.lower.x, tile.bounds.lower.z), SIMD2(tile.bounds.upper.x, tile.bounds.upper.z))) }
@@ -243,7 +243,7 @@ final class Flight {
             looks[kind] = (near[0].material.palette, near[0].textures)
         }
         look.detail = 0
-        for tile in numen.render.terrainTiles(distant, v3(0, 1, 0), 6) {
+        for tile in nvmen.render.terrainTiles(distant, v3(0, 1, 0), 6) {
             let mesh = scene.add(tile, material: look)
             mesh.castsShadow = false
             self.distant.append(mesh)
@@ -273,7 +273,7 @@ final class Flight {
     }
 
     private func forest() {
-        typealias Kind = numen.effects.TreeKind
+        typealias Kind = nvmen.effects.TreeKind
         let grown: [(kind: Kind, seeds: Int)] = [(.Spruce, 5), (.Fir, 3), (.ScotsPine, 3), (.Birch, 3), (.Beech, 3), (.Larch, 2), (.Shrub, 3), (.Snag, 1)]
         var stands = grown.map { [[Transform]](repeating: [], count: $0.seeds) }
         var taken: [Int64: [SIMD3<Float>]] = [:]
@@ -319,10 +319,10 @@ final class Flight {
             let turns = [Kind.Birch, .Beech, .Larch, .Shrub].contains(group.kind)
             for seed in 0..<group.seeds where !stands[kind][seed].isEmpty {
                 for autumn in turns ? [false, true] : [false] {
-                    var recipe = numen.effects.treeRecipe(group.kind, UInt32(seed + 1), autumn)
-                    let levels = [(Float(1), Float(240)), (0.4, 800), (0.1, 4600)].map { detail, until -> (data: numen.render.MeshData, until: Float) in
+                    var recipe = nvmen.effects.treeRecipe(group.kind, UInt32(seed + 1), autumn)
+                    let levels = [(Float(1), Float(240)), (0.4, 800), (0.1, 4600)].map { detail, until -> (data: nvmen.render.MeshData, until: Float) in
                         recipe.detail = detail
-                        return (numen.effects.tree(recipe), group.kind == .Shrub ? min(until, 1500) : until)
+                        return (nvmen.effects.tree(recipe), group.kind == .Shrub ? min(until, 1500) : until)
                     }
                     let meshes = scene.instances(levels: levels, transforms: stands[kind][seed], material: bark, sway: group.kind == .Snag ? 0 : 0.18, cellSize: 90)
                     trees.append((meshes, turns ? (autumn ? .Autumn : .Meadow) : nil))
@@ -331,7 +331,7 @@ final class Flight {
         }
     }
 
-    private static func palette(_ look: Look, _ base: numen.render.TerrainPalette) -> numen.render.TerrainPalette {
+    private static func palette(_ look: Look, _ base: nvmen.render.TerrainPalette) -> nvmen.render.TerrainPalette {
         var p = base
         switch look {
         case .winter: break

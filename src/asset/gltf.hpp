@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-namespace numen::asset {
+namespace nvmen::asset {
 
 struct TextureRef {
     int texture = -1;

@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 namespace {
 

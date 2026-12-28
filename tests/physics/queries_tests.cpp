@@ -1,9 +1,9 @@
 #include "../check.hpp"
 #include "physics/physics.hpp"
 
-using namespace numen;
-using namespace numen::physics;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::physics;
+using nvmen::testing::check;
 
 namespace {
 
@@ -149,5 +149,5 @@ int main() {
     filters();
     sweepsAndOverlaps();
     triggersAndLayers();
-    return numen::testing::finish("physics queries");
+    return nvmen::testing::finish("physics queries");
 }

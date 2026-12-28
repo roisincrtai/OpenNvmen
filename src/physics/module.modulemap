@@ -1,10 +1,10 @@
-module NumenPhysics {
+module NvmenPhysics {
     header "shapes.hpp"
     requires cplusplus
     export *
 }
 
-module NumenPhysics2D {
+module NvmenPhysics2D {
     header "tiles.hpp"
     header "platformer.hpp"
     requires cplusplus

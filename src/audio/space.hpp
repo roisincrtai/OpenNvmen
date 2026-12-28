@@ -8,7 +8,7 @@
 #include <span>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 struct Pose {
     Vec3 position;

@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <functional>
 
-namespace numen::light {
+namespace nvmen::light {
 
 class Workers {
 public:

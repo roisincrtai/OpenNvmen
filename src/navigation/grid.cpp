@@ -4,7 +4,7 @@
 #include <cmath>
 #include <queue>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 namespace {
 

@@ -3,8 +3,8 @@
 
 #include <sstream>
 
-using namespace numen::testing;
-using namespace numen::testing::programs;
+using namespace nvmen::testing;
+using namespace nvmen::testing::programs;
 
 namespace {
 
@@ -33,15 +33,15 @@ double held(const std::string &status, const std::string &bus) {
 
 int main(int argc, char **argv) {
     if (argc != 7) {
-        std::fprintf(stderr, "usage: sound_tests PROGRAM NUMEN NAME SOUNDS BUSES drag|still\n");
+        std::fprintf(stderr, "usage: sound_tests PROGRAM NVMEN NAME SOUNDS BUSES drag|still\n");
         return 2;
     }
-    const std::string program = argv[1], numen = argv[2], name = argv[3];
+    const std::string program = argv[1], nvmen = argv[2], name = argv[3];
     const auto sounds = split(argv[4]), buses = split(argv[5]);
     const bool drags = std::string(argv[6]) == "drag";
     const std::string session = "test-sound-" + name + "-" + std::to_string(::getpid());
     auto ask = [&](std::vector<std::string> words) {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words);
     };
 

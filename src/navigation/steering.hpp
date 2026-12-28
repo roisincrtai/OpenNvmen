@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 struct Agent {
     Vec3 position;

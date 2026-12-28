@@ -1,6 +1,6 @@
 import Foundation
-import NumenHost
-import NumenRender
+import NvmenHost
+import NvmenRender
 
 final class Viewer {
     private(set) var yaw: Float = 0
@@ -12,7 +12,7 @@ final class Viewer {
     private let pitchLimit: Float
     private let zoomRange: ClosedRange<Float>
 
-    init(_ scene: Scene, host: NumenHost.Host, pitchLimit: Float = 1.2, zoomRange: ClosedRange<Float> = 0.25...4) {
+    init(_ scene: Scene, host: NvmenHost.Host, pitchLimit: Float = 1.2, zoomRange: ClosedRange<Float> = 0.25...4) {
         self.scene = scene
         self.still = scene.camera
         self.pitchLimit = pitchLimit
@@ -70,13 +70,13 @@ final class Viewer {
         guard yaw != 0 || pitch != 0 || zoom != 1 else { return camera }
         var c = camera
         let offset = c.position - c.target
-        let up = numen.Vec3(x: 0, y: 1, z: 0)
-        var d = numen.Quat.axisAngle(up, -yaw).rotate(offset)
-        let side = numen.cross(d, up)
-        if numen.length(side) > 1e-4 {
-            let level = asin(min(max(numen.normalize(d).y, -1), 1))
+        let up = nvmen.Vec3(x: 0, y: 1, z: 0)
+        var d = nvmen.Quat.axisAngle(up, -yaw).rotate(offset)
+        let side = nvmen.cross(d, up)
+        if nvmen.length(side) > 1e-4 {
+            let level = asin(min(max(nvmen.normalize(d).y, -1), 1))
             let allowed = min(max(level + pitch, -1.45), 1.45) - level
-            d = numen.Quat.axisAngle(numen.normalize(side), allowed).rotate(d)
+            d = nvmen.Quat.axisAngle(nvmen.normalize(side), allowed).rotate(d)
         }
         c.position = c.target + d * zoom
         return c

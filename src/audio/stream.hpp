@@ -9,7 +9,7 @@
 #include <thread>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 class Decoder;
 

@@ -53,7 +53,7 @@ public:
     void setOpening(int stage) const;
     void herald() const;
     int dropCount() const;
-    numen::Vec3 dropPlace(int index) const;
+    nvmen::Vec3 dropPlace(int index) const;
     double dropTime(int index) const;
     float loudness() const;
     void record(double seconds) const;
@@ -72,11 +72,11 @@ int drums();
 int bells();
 int bowls();
 int tongues();
-numen::Vec3 drumAt(int drum);
-numen::Vec3 bellAt(int bell);
-numen::Vec3 bowlAt(int bowl);
+nvmen::Vec3 drumAt(int drum);
+nvmen::Vec3 bellAt(int bell);
+nvmen::Vec3 bowlAt(int bowl);
 float censerTilt(int censer, double time);
-numen::Vec3 censerAt(int censer, double time);
+nvmen::Vec3 censerAt(int censer, double time);
 float pivotHeight();
 float headHeight();
 

@@ -5,7 +5,7 @@
 #include <cmath>
 #include <limits>
 
-namespace numen::procedural {
+namespace nvmen::procedural {
 
 namespace {
 

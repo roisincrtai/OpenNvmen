@@ -9,7 +9,7 @@
 #include <sstream>
 #include <system_error>
 
-namespace numen::json {
+namespace nvmen::json {
 
 namespace {
 

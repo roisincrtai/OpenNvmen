@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace numen::light {
+namespace nvmen::light {
 
 struct Material {
     Vec3 colour{0.8f, 0.8f, 0.8f};

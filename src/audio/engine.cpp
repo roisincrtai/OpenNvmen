@@ -15,7 +15,7 @@
 #include <cstdlib>
 #include <map>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 namespace {
 
@@ -158,7 +158,7 @@ void Engine::reserve(int voices, int delayLines, float maxDelay) {
 bool Engine::start(const std::string &device, int sampleRate, int bufferFrames) {
     State &s = *state_;
     if (s.device) return true;
-    if (const char *quiet = std::getenv("NUMEN_AUDIO_SILENT"); quiet != nullptr && std::string(quiet) == "1") s.silent.store(true);
+    if (const char *quiet = std::getenv("NVMEN_AUDIO_SILENT"); quiet != nullptr && std::string(quiet) == "1") s.silent.store(true);
     loadPlugins();
     nx::DeviceParameters parameters;
     parameters.type = nx::MediaType::AUDIO;

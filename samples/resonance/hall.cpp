@@ -11,8 +11,8 @@ namespace resonance {
 
 namespace {
 
-using namespace numen;
-using namespace numen::render;
+using namespace nvmen;
+using namespace nvmen::render;
 
 constexpr float kFull = 2.0f * kPi;
 constexpr Vec3 kGrey{0.5f, 0.5f, 0.5f};
@@ -49,11 +49,11 @@ void lathe(MeshData &mesh, const std::vector<Vec2> &profile, int segments, bool 
     auto place = [&](Vec2 p, float a) { return polar(shaper ? p.x * shaper(a, p.y) : p.x, p.y, a); };
     for (std::size_t i = 0; i + 1 < profile.size(); ++i) {
         const Vec2 from = profile[i], to = profile[i + 1];
-        const float run = numen::length(to - from);
+        const float run = nvmen::length(to - from);
         if (run < 1e-6f) continue;
         auto slope = [&](std::size_t k) {
             const Vec2 d = profile[k + 1] - profile[k];
-            const float l = std::max(numen::length(d), 1e-6f);
+            const float l = std::max(nvmen::length(d), 1e-6f);
             return Vec2{d.y / l, -d.x / l};
         };
         auto shared = [&](std::size_t other, Vec2 own) {
@@ -240,7 +240,7 @@ MeshData arcade() {
         append(mesh, key, t);
     }
     lathe(mesh, {{25.0f, 10.3f}, {kWallRing, 10.3f}}, 96);
-    openness(mesh, [](Vec3 p) { return numen::length(Vec2{p.x, p.z}) > 25.2f ? 0.04f : 0.16f; });
+    openness(mesh, [](Vec3 p) { return nvmen::length(Vec2{p.x, p.z}) > 25.2f ? 0.04f : 0.16f; });
     return mesh;
 }
 

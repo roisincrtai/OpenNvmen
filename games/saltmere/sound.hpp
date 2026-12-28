@@ -9,8 +9,8 @@
 
 namespace saltmere {
 
-using numen::Vec2;
-using numen::Vec3;
+using nvmen::Vec2;
+using nvmen::Vec3;
 
 enum class Ground { Sand, Grass, Rock, Water };
 
@@ -46,7 +46,7 @@ public:
     bool running() const { return started_; }
 
 private:
-    numen::audio::Engine engine_;
+    nvmen::audio::Engine engine_;
     bool started_ = false;
     std::uint32_t surfNear_ = 0, surfFar_ = 0, wind_ = 0, birds_ = 0, crickets_ = 0, fire_ = 0;
     std::uint32_t day_ = 0, dusk_ = 0, theme_ = 0;

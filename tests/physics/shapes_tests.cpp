@@ -5,9 +5,9 @@
 #include <set>
 #include <stdexcept>
 
-using namespace numen;
-using namespace numen::physics;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::physics;
+using nvmen::testing::check;
 
 namespace {
 
@@ -203,5 +203,5 @@ int main() {
     massProperties();
     quickhull();
     meshes();
-    return numen::testing::finish("physics shapes");
+    return nvmen::testing::finish("physics shapes");
 }

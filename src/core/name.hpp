@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-namespace numen {
+namespace nvmen {
 
 class Name {
 public:
@@ -60,6 +60,6 @@ consteval Name operator""_name(const char *text, std::size_t size) { return Name
 }
 
 template <>
-struct std::hash<numen::Name> {
-    std::size_t operator()(const numen::Name &name) const noexcept { return std::size_t(name.hash()); }
+struct std::hash<nvmen::Name> {
+    std::size_t operator()(const nvmen::Name &name) const noexcept { return std::size_t(name.hash()); }
 };

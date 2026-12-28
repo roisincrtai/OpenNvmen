@@ -1,17 +1,17 @@
 import Foundation
-import NumenAudio
-import NumenEffects
-import NumenEffectsCore
-import NumenHost
-import NumenProcedural
-import NumenRender
-import NumenSound
+import NvmenAudio
+import NvmenEffects
+import NvmenEffectsCore
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
+import NvmenSound
 
-func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
-func v2(_ x: Float, _ y: Float) -> numen.Vec2 { numen.Vec2(x: x, y: y) }
-func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> numen.Vec4 { numen.Vec4(x: x, y: y, z: z, w: w) }
+func v3(_ x: Float, _ y: Float, _ z: Float) -> nvmen.Vec3 { nvmen.Vec3(x: x, y: y, z: z) }
+func v2(_ x: Float, _ y: Float) -> nvmen.Vec2 { nvmen.Vec2(x: x, y: y) }
+func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> nvmen.Vec4 { nvmen.Vec4(x: x, y: y, z: z, w: w) }
 
-var recipe = numen.procedural.TerrainRecipe()
+var recipe = nvmen.procedural.TerrainRecipe()
 recipe.seed = 71
 recipe.resolution = 769
 recipe.size = 9000
@@ -26,21 +26,21 @@ recipe.octaves = 9
 recipe.warp = 400
 recipe.warpScale = 3000
 recipe.peakSharpness = 1.1
-var pond = numen.procedural.Basin()
+var pond = nvmen.procedural.Basin()
 pond.centre = v2(0, -300)
 pond.radius = 900
 pond.floor = -14
 pond.rim = 0.35
 pond.shape = 4
 recipe.basins.push_back(pond)
-let field = numen.procedural.generate(recipe)
+let field = nvmen.procedural.generate(recipe)
 
 var distantRecipe = recipe
 distantRecipe.resolution = 257
 distantRecipe.size = 70000
 distantRecipe.octaves = 7
 distantRecipe.basins.clear()
-var distant = numen.procedural.generate(distantRecipe)
+var distant = nvmen.procedural.generate(distantRecipe)
 for row in 0..<distant.rows {
     for column in 0..<distant.columns {
         let p = distant.position(column, row)
@@ -82,7 +82,7 @@ soil.palette.detail = 1
 soil.palette.detailScale = 0.08
 soil.palette.macro = 0.5
 func wet(_ kind: SurfaceKind, seed: UInt32, roughness: Float, darker: Float) -> SurfaceTextures {
-    var recipe = numen.render.surfaceRecipe(kind, seed)
+    var recipe = nvmen.render.surfaceRecipe(kind, seed)
     recipe.base = recipe.base * darker
     recipe.second = recipe.second * darker
     recipe.roughness = roughness
@@ -91,16 +91,16 @@ func wet(_ kind: SurfaceKind, seed: UInt32, roughness: Float, darker: Float) -> 
 let wetRock = wet(.Rock, seed: 31, roughness: 0.32, darker: 0.7)
 let wetTurf = wet(.Grass, seed: 32, roughness: 0.45, darker: 0.75)
 let wetSand = wet(.Earth, seed: 33, roughness: 0.25, darker: 0.6)
-for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 8) {
+for tile in nvmen.render.terrainTiles(field, v3(0, 1, 0), 8) {
     scene.add(tile, material: soil).dressTerrain(rock: wetRock, ground: wetTurf, shore: wetSand, snow: .computed(.Snow))
 }
 var far = soil
 far.detail = 0
-for tile in numen.render.terrainTiles(distant, v3(0, 1, 0), 4) {
+for tile in nvmen.render.terrainTiles(distant, v3(0, 1, 0), 4) {
     scene.add(tile, material: far).castsShadow = false
 }
 
-var sea = numen.procedural.Sea()
+var sea = nvmen.procedural.Sea()
 sea.seed = 9
 sea.windAngle = 0.2
 sea.windSpeed = 6
@@ -108,7 +108,7 @@ sea.count = 16
 sea.shortest = 0.08
 sea.spread = 1.2
 sea.choppiness = 0.6
-scene.water.waves = numen.procedural.windWaves(sea)
+scene.water.waves = nvmen.procedural.windWaves(sea)
 scene.water.displacedWaves = 0
 scene.water.level = 0
 scene.water.planarReflection = true
@@ -128,7 +128,7 @@ scene.water.subsurface = v3(0.004, 0.014, 0.016)
 scene.water.absorption = v3(0.5, 0.18, 0.14)
 var water = Material()
 water.shading = .Water
-let surface = withUnsafePointer(to: field) { numen.render.water($0, 0, v2(0, -300), v2(2400, 2400), 200, 200, v3(0, 1, 0)) }
+let surface = withUnsafePointer(to: field) { nvmen.render.water($0, 0, v2(0, -300), v2(2400, 2400), 200, 200, v3(0, 1, 0)) }
 scene.add(surface, material: water)
 
 var shore: Float = 600
@@ -152,7 +152,7 @@ rain.seed = 5
 rain.count = 32000
 rain.lifetime = 5
 rain.lifetimeSpread = 0.1
-rain.shape = numen.effects.Shape.Box
+rain.shape = nvmen.effects.Shape.Box
 rain.origin = v3(eye.x, eye.y + 12, eye.z - 20)
 rain.extent = v3(60, 16, 60)
 rain.direction = v3(0.12, -1, 0.03)
@@ -172,13 +172,13 @@ rain.lit = true
 rain.floor = eye.y - 6
 rain.wrap = v3(120, 34, 120)
 rain.centre = eye
-rain.blend = numen.effects.Blend.Alpha
+rain.blend = nvmen.effects.Blend.Alpha
 var splash = Emitter()
 splash.seed = 6
 splash.count = 9000
 splash.lifetime = 0.22
 splash.lifetimeSpread = 0.4
-splash.shape = numen.effects.Shape.Disc
+splash.shape = nvmen.effects.Shape.Disc
 splash.origin = v3(eye.x, 0.02, shore - 45)
 splash.extent = v3(70, 0, 50)
 splash.direction = v3(0, 1, 0)
@@ -195,14 +195,14 @@ splash.fadeIn = 0.01
 splash.stretch = 0.02
 splash.lit = true
 splash.floor = 0
-splash.blend = numen.effects.Blend.Alpha
+splash.blend = nvmen.effects.Blend.Alpha
 
 var mist = Emitter()
 mist.seed = 7
 mist.count = 500
 mist.lifetime = 14
 mist.lifetimeSpread = 0.4
-mist.shape = numen.effects.Shape.Box
+mist.shape = nvmen.effects.Shape.Box
 mist.origin = v3(eye.x, 2.5, shore - 120)
 mist.extent = v3(220, 2.5, 150)
 mist.direction = v3(1, 0.05, 0.2)
@@ -219,7 +219,7 @@ mist.colourEnd = v4(0.55, 0.58, 0.62, 0)
 mist.brightness = 0.7
 mist.fadeIn = 0.3
 mist.lit = true
-mist.blend = numen.effects.Blend.Alpha
+mist.blend = nvmen.effects.Blend.Alpha
 scene.features.append(Particles([rain, splash, mist]))
 
 func tuft(_ variant: Int) -> MeshData {
@@ -244,10 +244,10 @@ func tuft(_ variant: Int) -> MeshData {
         let tip = v3(0.08 * shade, 0.12 * shade, 0.04 * shade)
         let mid = root + v3(0, height * 0.55, 0) + bend * 0.3
         let top = root + v3(0, height, 0) + bend
-        var v = numen.render.Vertex()
-        v.normal = numen.normalize(v3(0, 0.8, 0) + bend * 0.6)
+        var v = nvmen.render.Vertex()
+        v.normal = nvmen.normalize(v3(0, 0.8, 0) + bend * 0.6)
         v.roughness = 0.35
-        func put(_ p: numen.Vec3, _ colour: numen.Vec3, _ occlusion: Float) -> UInt32 {
+        func put(_ p: nvmen.Vec3, _ colour: nvmen.Vec3, _ occlusion: Float) -> UInt32 {
             v.position = p
             v.albedo = colour
             v.occlusion = occlusion
@@ -282,7 +282,7 @@ for z in stride(from: eye.z - 110, through: eye.z + 70, by: 0.6) {
         guard slope < 0.6, jitter() < 0.85 else { continue }
         var t = Transform()
         t.position = v3(px, h - 0.02, pz)
-        t.rotation = numen.Quat.axisAngle(v3(0, 1, 0), jitter() * 2 * .pi)
+        t.rotation = nvmen.Quat.axisAngle(v3(0, 1, 0), jitter() * 2 * .pi)
         let size = 0.7 + 0.7 * jitter()
         t.scale = v3(size, size * (0.8 + 0.5 * jitter()), size)
         meadow[Int(jitter() * Float(grassVariants)) % grassVariants].append(t)
@@ -294,13 +294,13 @@ for variant in 0..<grassVariants where !meadow[variant].isEmpty {
 }
 
 let track: Float = 8
-func cellCentre(_ time: Double) -> numen.Vec3 {
+func cellCentre(_ time: Double) -> nvmen.Vec3 {
     let t = Float(time.truncatingRemainder(dividingBy: 600))
     return v3(-2400 + track * t, 0, -6400 + 600 * sin(t / 90))
 }
 
 var cell = Volume()
-cell.form = numen.effects.Form.Tower
+cell.form = nvmen.effects.Form.Tower
 cell.base = cellCentre(0)
 cell.radius = 1900
 cell.height = 10500
@@ -324,9 +324,9 @@ cell.steps = 72
 cell.lightSteps = 4
 cell.floor = 1150
 
-func shaft(_ offset: numen.Vec3, _ radius: Float) -> Volume {
+func shaft(_ offset: nvmen.Vec3, _ radius: Float) -> Volume {
     var v = Volume()
-    v.form = numen.effects.Form.Plume
+    v.form = nvmen.effects.Form.Plume
     v.base = cellCentre(0) + offset
     v.radius = radius
     v.height = 1250
@@ -349,9 +349,9 @@ func shaft(_ offset: numen.Vec3, _ radius: Float) -> Volume {
     return v
 }
 
-func scud(_ offset: numen.Vec3, _ radius: Float) -> Volume {
+func scud(_ offset: nvmen.Vec3, _ radius: Float) -> Volume {
     var v = Volume()
-    v.form = numen.effects.Form.Ellipsoid
+    v.form = nvmen.effects.Form.Ellipsoid
     v.base = cellCentre(0) + offset
     v.radius = radius
     v.height = 520
@@ -372,14 +372,14 @@ func scud(_ offset: numen.Vec3, _ radius: Float) -> Volume {
     return v
 }
 
-let offsets: [numen.Vec3] = [v3(0, 0, 0), v3(-700, 0, 500), v3(800, 0, -300), v3(-1400, 900, 300), v3(1300, 880, 400), v3(0, 860, 1300),
+let offsets: [nvmen.Vec3] = [v3(0, 0, 0), v3(-700, 0, 500), v3(800, 0, -300), v3(-1400, 900, 300), v3(1300, 880, 400), v3(0, 860, 1300),
                              v3(-300, 900, -1200)]
 var storm = [cell, shaft(offsets[1], 650), shaft(offsets[2], 800), shaft(v3(300, 0, 900), 550)]
 for k in 3..<offsets.count { storm.append(scud(offsets[k], 1500 + Float(k) * 120)) }
 let placed = [v3(0, 0, 0), offsets[1], offsets[2], v3(300, 0, 900)] + Array(offsets[3...])
 
 var recipes: [BoltRecipe] = []
-let places = numen.procedural.Noise(5)
+let places = nvmen.procedural.Noise(5)
 for k in 0..<10 {
     var r = BoltRecipe()
     r.seed = UInt32(300 + k)
@@ -410,13 +410,13 @@ let lightning = Lightning(recipes, schedule: schedule)
 scene.features.append(lightning)
 let bolts = lightning.bolts
 
-func midpoint(_ bolt: numen.effects.Bolt) -> numen.Vec3 {
+func midpoint(_ bolt: nvmen.effects.Bolt) -> nvmen.Vec3 {
     let box = bolt.bounds
     return v3((box.lower.x + box.upper.x) / 2, (box.lower.y + box.upper.y) / 2, (box.lower.z + box.upper.z) / 2)
 }
 
-func channel(_ bolt: numen.effects.Bolt) -> [numen.Vec3] {
-    var points: [numen.Vec3] = []
+func channel(_ bolt: nvmen.effects.Bolt) -> [nvmen.Vec3] {
+    var points: [nvmen.Vec3] = []
     for segment in bolt.segments where segment.level == 0 {
         if points.isEmpty { points.append(segment.a) }
         points.append(segment.b)
@@ -439,15 +439,15 @@ scene.sunPath = { _ in Sun(azimuth: 2.4, elevation: 0.3) }
 
 let sound = Soundtrack(master: 0.8)
 sound.engine.setBusReverbSend(std.string("effects"), 0.25)
-sound.endless("rain", volume: 0.7) { numen.audio.rain(sound.rate, 10, 0.8, $0) }
-sound.endless("wind", volume: 0.3) { numen.audio.wind(sound.rate, 12, 0.6, $0) }
+sound.endless("rain", volume: 0.7) { nvmen.audio.rain(sound.rate, 10, 0.8, $0) }
+sound.endless("wind", volume: 0.3) { nvmen.audio.wind(sound.rate, 12, 0.6, $0) }
 let space = SoundSpace(sound, scene: scene)
 
 struct Heard {
     var voice: UInt32
     var index: Int
     var at: Double
-    var nearest: numen.Vec3
+    var nearest: nvmen.Vec3
     var distance: Float
 }
 
@@ -455,13 +455,13 @@ var strikes = 0
 var last: Heard?
 var lastStrike = -1.0
 
-func nearest(_ points: [numen.Vec3], _ to: numen.Vec3) -> (numen.Vec3, Float) {
+func nearest(_ points: [nvmen.Vec3], _ to: nvmen.Vec3) -> (nvmen.Vec3, Float) {
     var best = points[0], distance = Float.greatestFiniteMagnitude
     for i in 0..<(points.count - 1) {
         let a = points[i], ab = points[i + 1] - points[i]
-        let t = min(max(numen.dot(to - a, ab) / max(numen.dot(ab, ab), 1e-6), 0), 1)
+        let t = min(max(nvmen.dot(to - a, ab) / max(nvmen.dot(ab, ab), 1e-6), 0), 1)
         let p = a + ab * t
-        let d = numen.length(p - to)
+        let d = nvmen.length(p - to)
         if d < distance {
             distance = d
             best = p
@@ -491,9 +491,9 @@ sound.follow(scene) { scene in
     last = Heard(voice: voice, index: s.index, at: time, nearest: point, distance: distance)
 }
 
-func list(_ p: numen.Vec3) -> String { String(format: "[%.2f,%.2f,%.2f]", p.x, p.y, p.z) }
+func list(_ p: nvmen.Vec3) -> String { String(format: "[%.2f,%.2f,%.2f]", p.x, p.y, p.z) }
 
-let host = Host(title: "Storm - Open Numen", scene: scene)
+let host = Host(title: "Storm - Open Nvmen", scene: scene)
 sound.attach(to: host)
 let viewer = Viewer(scene, host: host)
 host.handle("storm") { _ in

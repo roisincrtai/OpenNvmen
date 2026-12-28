@@ -1,10 +1,10 @@
 import Foundation
-import NumenEffectsCore
-import NumenHost
+import NvmenEffectsCore
+import NvmenHost
 
-public typealias Volume = numen.effects.Volume
-public typealias Aurora = numen.effects.Aurora
-public typealias BoltRecipe = numen.effects.BoltRecipe
+public typealias Volume = nvmen.effects.Volume
+public typealias Aurora = nvmen.effects.Aurora
+public typealias BoltRecipe = nvmen.effects.BoltRecipe
 
 private func block(_ context: FeatureContext, _ rows: [Float]) -> FeatureBytes {
     EffectsSources.bytes(context, rows, from: 0, count: rows.count)
@@ -39,7 +39,7 @@ public final class NightSky: Feature {
     public func prepare(_ time: Double) {
         var out = [Float](repeating: 0, count: EffectsShading.rows * 4)
         out.withUnsafeMutableBufferPointer { buffer in
-            if let aurora { numen.effects.pack(aurora, buffer.baseAddress!) }
+            if let aurora { nvmen.effects.pack(aurora, buffer.baseAddress!) }
         }
         out[60] = starDensity
         out[61] = starBrightness
@@ -93,8 +93,8 @@ public final class Volumes: Feature {
         var current = volumes
         update?(time, &current)
         rows.store(current.map { v in
-            var out = [Float](repeating: 0, count: Int(numen.effects.kVolumeFloats))
-            out.withUnsafeMutableBufferPointer { numen.effects.pack(v, $0.baseAddress!) }
+            var out = [Float](repeating: 0, count: Int(nvmen.effects.kVolumeFloats))
+            out.withUnsafeMutableBufferPointer { nvmen.effects.pack(v, $0.baseAddress!) }
             return out
         })
     }
@@ -124,10 +124,10 @@ public final class Lava: Feature {
     private let name: String
     public var look: LavaLook
 
-    public init(_ ribbons: [numen.render.MeshData], look: LavaLook = LavaLook(), name: String = "lava") {
+    public init(_ ribbons: [nvmen.render.MeshData], look: LavaLook = LavaLook(), name: String = "lava") {
         var all: [Float] = []
         for ribbon in ribbons {
-            let s = numen.effects.stream(ribbon)
+            let s = nvmen.effects.stream(ribbon)
             all.append(contentsOf: s)
         }
         stream = all
@@ -135,7 +135,7 @@ public final class Lava: Feature {
         self.name = name
     }
 
-    public var vertexCount: Int { stream.count / Int(numen.effects.kStreamFloats) }
+    public var vertexCount: Int { stream.count / Int(nvmen.effects.kStreamFloats) }
     public var slots: Set<FeatureSlot> { [.opaque] }
     public var metalSource: String { EffectsShading.metal(EffectsShading.glow, EffectsShading.lavaBody, EffectsShading.ribbonMetal) }
     public var glslSource: String { EffectsShading.glsl(EffectsShading.glow, EffectsShading.lavaBody, EffectsShading.ribbonGLSL) }
@@ -145,7 +145,7 @@ public final class Lava: Feature {
     public func encode(_ slot: FeatureSlot, _ context: FeatureContext) {
         guard vertexCount > 0 else { return }
         let source = stream
-        let state = context.state(name, floatsPerItem: Int(numen.effects.kStreamFloats), items: vertexCount) { pointer in
+        let state = context.state(name, floatsPerItem: Int(nvmen.effects.kStreamFloats), items: vertexCount) { pointer in
             source.withUnsafeBufferPointer { pointer.update(from: $0.baseAddress!, count: source.count) }
         }
         let l = look
@@ -171,22 +171,22 @@ public struct StrikeSchedule {
 
 public final class Lightning: Feature {
     private let streams: [[Float]]
-    public let bolts: [numen.effects.Bolt]
+    public let bolts: [nvmen.effects.Bolt]
     public var schedule: StrikeSchedule
     public var forced: (index: Int, brightness: Float)?
     private let current = Locked<(index: Int, brightness: Float)>((-1, 0))
     private let name: String
 
     public init(_ recipes: [BoltRecipe], schedule: StrikeSchedule = StrikeSchedule(), name: String = "lightning") {
-        bolts = recipes.map { numen.effects.bolt($0) }
-        streams = bolts.map { Array(numen.effects.stream(numen.effects.boltMesh($0, numen.Vec3(x: 1, y: 1, z: 1)))) }
+        bolts = recipes.map { nvmen.effects.bolt($0) }
+        streams = bolts.map { Array(nvmen.effects.stream(nvmen.effects.boltMesh($0, nvmen.Vec3(x: 1, y: 1, z: 1)))) }
         self.schedule = schedule
         self.name = name
     }
 
     public func strike(at time: Double) -> (index: Int, since: Float, brightness: Float) {
         guard !bolts.isEmpty else { return (-1, 0, 0) }
-        let s = numen.effects.strike(schedule.seed, Float(time), schedule.interval, schedule.jitter)
+        let s = nvmen.effects.strike(schedule.seed, Float(time), schedule.interval, schedule.jitter)
         guard s.index >= 0 else { return (-1, 0, 0) }
         let which = Int(s.seed % UInt32(bolts.count))
         return (which, s.since, s.brightness)
@@ -210,7 +210,7 @@ public final class Lightning: Feature {
         guard now.index >= 0, now.brightness > 0.001 else { return }
         let source = streams[now.index]
         guard !source.isEmpty else { return }
-        let state = context.state("\(name)-\(now.index)", floatsPerItem: Int(numen.effects.kStreamFloats), items: source.count / Int(numen.effects.kStreamFloats)) { pointer in
+        let state = context.state("\(name)-\(now.index)", floatsPerItem: Int(nvmen.effects.kStreamFloats), items: source.count / Int(nvmen.effects.kStreamFloats)) { pointer in
             source.withUnsafeBufferPointer { pointer.update(from: $0.baseAddress!, count: source.count) }
         }
         var rows = [Float](repeating: 0, count: EffectsShading.rows * 4)
@@ -218,7 +218,7 @@ public final class Lightning: Feature {
         rows[1] = schedule.branchDim
         rows[4] = schedule.colour.x; rows[5] = schedule.colour.y; rows[6] = schedule.colour.z
         let pipeline = context.pipeline(vertex: "fx_bolt_vertex", fragment: "fx_bolt_fragment", blend: .additive, depthTest: true, depthWrite: false)
-        context.draw(pipeline, vertexCount: source.count / Int(numen.effects.kStreamFloats), instanceCount: 1, bytes: [block(context, rows)], states: [state])
+        context.draw(pipeline, vertexCount: source.count / Int(nvmen.effects.kStreamFloats), instanceCount: 1, bytes: [block(context, rows)], states: [state])
     }
 }
 

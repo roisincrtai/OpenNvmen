@@ -13,8 +13,8 @@
 #include <unordered_set>
 #include <vector>
 
-using namespace numen;
-using numen::testing::check;
+using namespace nvmen;
+using nvmen::testing::check;
 
 namespace {
 
@@ -289,5 +289,5 @@ int main() {
     smallVectorLifetimes();
     slotMaps();
     ringBuffers();
-    return numen::testing::finish("containers");
+    return nvmen::testing::finish("containers");
 }

@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::light {
+namespace nvmen::light {
 
 void buildCornell(World &world, const CornellOptions &options) {
     Material white;
@@ -60,7 +60,7 @@ void buildCornell(World &world, const CornellOptions &options) {
 }
 
 
-namespace numen::light {
+namespace nvmen::light {
 
 namespace {
 

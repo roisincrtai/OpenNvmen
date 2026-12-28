@@ -3,7 +3,7 @@
 #include <string>
 #include <string_view>
 
-namespace numen::control {
+namespace nvmen::control {
 
 class Socket {
 public:

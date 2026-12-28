@@ -1,6 +1,6 @@
 #include "asset/base64.hpp"
 
-namespace numen::asset {
+namespace nvmen::asset {
 
 namespace {
 

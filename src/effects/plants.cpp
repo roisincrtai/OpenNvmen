@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 render::MeshData pine(const PineRecipe &r) {
     render::MeshData mesh;

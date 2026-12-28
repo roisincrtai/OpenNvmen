@@ -49,10 +49,10 @@ constexpr float kFarWide = 96, kFarHigh = 18;
 constexpr float kMidWide = 72, kMidHigh = 16;
 constexpr float kNearWide = 60, kNearHigh = 14;
 
-void paintTiles(numen::render::Atlas &atlas, Frames &frames);
-void paintProps(numen::render::Atlas &atlas, Frames &frames);
-void paintActors(numen::render::Atlas &atlas, Frames &frames);
-void paintHero(numen::render::Atlas &atlas, Frames &frames);
-void paintScenery(numen::render::Atlas &atlas, Frames &frames, int level);
+void paintTiles(nvmen::render::Atlas &atlas, Frames &frames);
+void paintProps(nvmen::render::Atlas &atlas, Frames &frames);
+void paintActors(nvmen::render::Atlas &atlas, Frames &frames);
+void paintHero(nvmen::render::Atlas &atlas, Frames &frames);
+void paintScenery(nvmen::render::Atlas &atlas, Frames &frames, int level);
 
 }

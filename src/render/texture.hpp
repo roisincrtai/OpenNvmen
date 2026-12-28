@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::render {
+namespace nvmen::render {
 
 enum class Encoding : std::uint8_t { Srgb, Linear, Normal };
 

@@ -22,12 +22,12 @@ Lighting form() {
     return l;
 }
 
-int frameOf(numen::render::Atlas &atlas, float w, float h, float density) {
+int frameOf(nvmen::render::Atlas &atlas, float w, float h, float density) {
     int f = atlas.add(int(std::lround(w * density)), int(std::lround(h * density)));
     return f < 0 ? atlas.white() : f;
 }
 
-int store(numen::render::Atlas &atlas, const Pixels &px, float w, float h, float density = kActor) {
+int store(nvmen::render::Atlas &atlas, const Pixels &px, float w, float h, float density = kActor) {
     int f = frameOf(atlas, w, h, density);
     if (f != atlas.white()) px.commit(atlas, f);
     return f;
@@ -209,7 +209,7 @@ std::vector<Pose> runPoses(int count, float amount) {
     return out;
 }
 
-void paintHeroFrames(numen::render::Atlas &atlas, Frames &frames) {
+void paintHeroFrames(nvmen::render::Atlas &atlas, Frames &frames) {
     auto make = [&](const Pose &p) {
         Pixels px(int(1.8f * kActor), int(2.1f * kActor), kActor);
         paintHero(px, p);
@@ -347,7 +347,7 @@ void paintHeroFrames(numen::render::Atlas &atlas, Frames &frames) {
     for (int k = 0; k < 8; ++k) frames.swing.push_back(make(blend(swingKeys[0], swingKeys[1], float(k) / 7)));
 }
 
-void paintCrab(numen::render::Atlas &atlas, Frames &frames) {
+void paintCrab(nvmen::render::Atlas &atlas, Frames &frames) {
     const Lighting light = form();
     auto make = [&](float phase, int mode) {
         Pixels px(int(1.8f * kActor), int(1.2f * kActor), kActor);
@@ -409,7 +409,7 @@ void paintCrab(numen::render::Atlas &atlas, Frames &frames) {
     frames.crabDead = make(0, 2);
 }
 
-void paintEel(numen::render::Atlas &atlas, Frames &frames) {
+void paintEel(nvmen::render::Atlas &atlas, Frames &frames) {
     const Lighting light = form();
     for (int f = 0; f < 4; ++f) {
         Pixels px(int(2.4f * kActor), int(0.8f * kActor), kActor);
@@ -453,7 +453,7 @@ void paintEel(numen::render::Atlas &atlas, Frames &frames) {
     }
 }
 
-void paintWhelk(numen::render::Atlas &atlas, Frames &frames) {
+void paintWhelk(nvmen::render::Atlas &atlas, Frames &frames) {
     const Lighting light = form();
     Stuff iron = stuff(hex(0x4a4038), 0.45f, 40, 0.1f, 30, 0.6f, 41);
     Stuff piston = stuff(hex(0x8a8a84), 0.8f, 70, 0.02f, 30, 0.5f, 42);
@@ -483,7 +483,7 @@ void paintWhelk(numen::render::Atlas &atlas, Frames &frames) {
             if (band > 0.45f) col = scale(col, 0.6f);
             for (float a = -1.4f; a <= 1.41f; a += 0.2f) {
                 Vec2 rv = c + v2(std::sin(a) * 0.5f, std::cos(a) * 0.5f);
-                if (numen::length(p - rv) < 0.025f) col = scale(col, 1.3f);
+                if (nvmen::length(p - rv) < 0.025f) col = scale(col, 1.3f);
             }
             return shadeWith(stuff(col, 0.5f * (1 - rust), 45, 0.08f, 40, 0.65f), n, p, light);
         }, 0.06f, 0.45f);
@@ -496,7 +496,7 @@ void paintWhelk(numen::render::Atlas &atlas, Frames &frames) {
     }
     Pixels port(int(0.5f * kActor), int(0.5f * kActor), kActor);
     port.fill([&](Vec2 p) {
-        float d = numen::length(p - v2(0.25f, 0.25f)) / 0.16f;
+        float d = nvmen::length(p - v2(0.25f, 0.25f)) / 0.16f;
         if (d > 1) return Rgba{0, 0, 0, 0};
         float flick = fbm(p * 20.0f, 3, 47);
         return Rgba{1.0f, 0.55f + 0.3f * flick, 0.2f, (1 - d * d) * (0.7f + 0.3f * flick)};
@@ -504,7 +504,7 @@ void paintWhelk(numen::render::Atlas &atlas, Frames &frames) {
     frames.whelkPort = store(atlas, port, 0.5f, 0.5f);
 }
 
-void paintMoth(numen::render::Atlas &atlas, Frames &frames) {
+void paintMoth(nvmen::render::Atlas &atlas, Frames &frames) {
     const Lighting light = form();
     for (int f = 0; f < 4; ++f) {
         Pixels px(int(1.6f * kActor), int(1.2f * kActor), kActor);
@@ -522,9 +522,9 @@ void paintMoth(numen::render::Atlas &atlas, Frames &frames) {
                 Rgba col = mix(hex(0x5a4a3a), hex(0x8a7a62), mott);
                 if (vein < 0.08f) col = scale(col, 0.7f);
                 Vec2 spot = c + v2(s * 0.42f, 0.14f + lift);
-                float d = numen::length(p - spot);
+                float d = nvmen::length(p - spot);
                 if (d < 0.08f) col = d < 0.04f ? hex(0x1a1410) : hex(0xc0a070);
-                Vec3 nn = numen::normalize(v3(n.x * 0.3f, n.y * 0.3f + stroke * 0.3f, 1));
+                Vec3 nn = nvmen::normalize(v3(n.x * 0.3f, n.y * 0.3f + stroke * 0.3f, 1));
                 Rgba out = shadeWith(stuff(col, 0.05f, 10, 0.15f, 80, 0.1f), nn, p, light);
                 out.a = 0.97f;
                 return out;
@@ -542,7 +542,7 @@ void paintMoth(numen::render::Atlas &atlas, Frames &frames) {
     }
 }
 
-void paintBoss(numen::render::Atlas &atlas, Frames &frames) {
+void paintBoss(nvmen::render::Atlas &atlas, Frames &frames) {
     const Lighting light = form();
     const float density = 64;
     auto rusty = [&](Vec2 p, Vec3 n, std::uint32_t seed, Rgba base) {
@@ -576,7 +576,7 @@ void paintBoss(numen::render::Atlas &atlas, Frames &frames) {
         }
         lit.region(v2(0.6f, 1.2f), v2(2.8f, 3.4f), [&](Vec2 p) {
             float coals = fbm(p * 5.0f, 4, 67);
-            float d = numen::length(v2((p.x - 1.6f) / 1.1f, (p.y - 2.2f) / 1.0f));
+            float d = nvmen::length(v2((p.x - 1.6f) / 1.1f, (p.y - 2.2f) / 1.0f));
             if (d > 1) return Rgba{0, 0, 0, 0};
             float bars = std::fabs(std::fmod(p.x * 2.5f + 10, 1.0f) - 0.5f) < 0.12f ? 0.35f : 1.0f;
             return Rgba{1.0f, 0.4f + 0.35f * coals, 0.1f + 0.1f * coals, (1 - d) * (0.5f + 0.5f * coals) * bars};
@@ -615,7 +615,7 @@ void paintBoss(numen::render::Atlas &atlas, Frames &frames) {
     {
         Pixels px(int(1.6f * density), int(1.6f * density), density);
         px.fill([&](Vec2 p) {
-            float d = numen::length(p - v2(0.8f, 0.8f)) / 0.75f;
+            float d = nvmen::length(p - v2(0.8f, 0.8f)) / 0.75f;
             if (d > 1) return Rgba{0, 0, 0, 0};
             float coals = fbm(p * 6.0f, 4, 83);
             return Rgba{1.0f, 0.5f + 0.4f * coals, 0.15f + 0.3f * coals * (1 - d), (1 - d * d) * (0.6f + 0.4f * coals)};
@@ -624,7 +624,7 @@ void paintBoss(numen::render::Atlas &atlas, Frames &frames) {
     }
 }
 
-void paintItems(numen::render::Atlas &atlas, Frames &frames) {
+void paintItems(nvmen::render::Atlas &atlas, Frames &frames) {
     const Lighting light = form();
     {
         Pixels px(int(0.4f * kActor), int(0.6f * kActor), kActor);
@@ -658,7 +658,7 @@ void paintItems(numen::render::Atlas &atlas, Frames &frames) {
         Stuff rope = stuff(hex(0x8a7a5a), 0.05f, 10, 0.3f, 120, 0.4f, 93);
         for (int i = 0; i < 4; ++i)
             draw(px, blob(v2(0.42f, 0.32f + float(i) * 0.02f), v2(0.32f - float(i) * 0.02f, 0.2f - float(i) * 0.01f)), [&](Vec2 p, Vec3 n) {
-                float d = numen::length(v2((p.x - 0.42f) / 0.3f, (p.y - 0.33f) / 0.18f));
+                float d = nvmen::length(v2((p.x - 0.42f) / 0.3f, (p.y - 0.33f) / 0.18f));
                 if (d < 0.6f) return Rgba{0, 0, 0, 0};
                 float twist = std::fabs(std::sin(std::atan2(p.y - 0.33f, p.x - 0.42f) * 40.0f));
                 return shadeWith(stuff(scale(rope.colour, 0.7f + 0.4f * twist), 0.05f, 10, 0.2f, 120, 0.4f), n, p, light);
@@ -682,7 +682,7 @@ void paintItems(numen::render::Atlas &atlas, Frames &frames) {
         draw(px, rectShape(v2(0.12f, 0.02f), v2(0.58f, 0.18f), 0.04f), tin, light);
         draw(px, blob(v2(0.35f, 0.44f), v2(0.2f, 0.26f)), [&](Vec2 p, Vec3 n) {
             Rgba out = shadeWith(stuff(hex(0xd8c090), 0.9f, 90, 0, 1, 0.5f), n, p, light);
-            float d = numen::length(v2((p.x - 0.35f) / 0.08f, (p.y - 0.4f) / 0.14f));
+            float d = nvmen::length(v2((p.x - 0.35f) / 0.08f, (p.y - 0.4f) / 0.14f));
             out = add(out, scale(hex(0xffb050), std::exp(-d * d) * 0.8f));
             out.a = 0.85f;
             return out;
@@ -690,7 +690,7 @@ void paintItems(numen::render::Atlas &atlas, Frames &frames) {
         for (float x : {0.15f, 0.55f}) draw(px, limb(v2(x, 0.16f), v2(x, 0.72f), 0.018f, 0.018f), tin, light);
         draw(px, poly({{0.1f, 0.7f}, {0.6f, 0.7f}, {0.35f, 0.86f}}, 0.03f), tin, light);
         draw(px, blob(v2(0.35f, 0.9f), v2(0.12f, 0.08f)), [&](Vec2 p, Vec3 n) {
-            if (numen::length(v2((p.x - 0.35f) / 0.12f, (p.y - 0.9f) / 0.08f)) < 0.6f) return Rgba{0, 0, 0, 0};
+            if (nvmen::length(v2((p.x - 0.35f) / 0.12f, (p.y - 0.9f) / 0.08f)) < 0.6f) return Rgba{0, 0, 0, 0};
             return shadeWith(tin, n, p, light);
         });
         frames.lantern = store(atlas, px, 0.7f, 1.0f);
@@ -699,7 +699,7 @@ void paintItems(numen::render::Atlas &atlas, Frames &frames) {
         Pixels px(int(0.5f * kActor), int(0.6f * kActor), kActor);
         px.fill([&](Vec2 p) {
             Vec2 q{(p.x - 0.25f) / 0.12f, (p.y - 0.25f) / 0.25f};
-            float shape = q.y < 0 ? numen::length(q) : numen::length(v2(q.x / std::max(0.05f, 1 - q.y), q.y * 0.3f));
+            float shape = q.y < 0 ? nvmen::length(q) : nvmen::length(v2(q.x / std::max(0.05f, 1 - q.y), q.y * 0.3f));
             if (shape > 1 || q.y > 1) return Rgba{0, 0, 0, 0};
             float core = std::exp(-(q.x * q.x * 4 + (q.y + 0.2f) * (q.y + 0.2f) * 2));
             return Rgba{1.0f, 0.6f + 0.35f * core, 0.2f + 0.6f * core, std::min(1.0f, (1 - shape) * 2.5f)};
@@ -708,11 +708,11 @@ void paintItems(numen::render::Atlas &atlas, Frames &frames) {
     }
 }
 
-void paintParticles(numen::render::Atlas &atlas, Frames &frames) {
+void paintParticles(nvmen::render::Atlas &atlas, Frames &frames) {
     auto radial = [&](float size, float density, float falloff) {
         Pixels px(int(size * density), int(size * density), density);
         px.fill([&](Vec2 p) {
-            float d = numen::length(p - v2(size / 2, size / 2)) / (size / 2);
+            float d = nvmen::length(p - v2(size / 2, size / 2)) / (size / 2);
             if (d >= 1) return Rgba{1, 1, 1, 0};
             return Rgba{1, 1, 1, std::pow(1 - d, falloff)};
         });
@@ -725,7 +725,7 @@ void paintParticles(numen::render::Atlas &atlas, Frames &frames) {
         Pixels px(16, 48, 96);
         px.fill([&](Vec2 p) {
             Vec2 q{(p.x - 0.0833f) / 0.06f, (p.y - 0.25f) / 0.23f};
-            float d = numen::length(q);
+            float d = nvmen::length(q);
             return Rgba{1, 1, 1, d < 1 ? (1 - d) * (0.4f + 0.6f * smooth(1.0f, -1.0f, q.y)) : 0};
         });
         frames.drop = store(atlas, px, 16.0f / 96, 48.0f / 96, 96);
@@ -742,7 +742,7 @@ void paintParticles(numen::render::Atlas &atlas, Frames &frames) {
     {
         Pixels px(128, 128, 128);
         px.fill([&](Vec2 p) {
-            float d = numen::length(p - v2(0.5f, 0.5f)) / 0.5f;
+            float d = nvmen::length(p - v2(0.5f, 0.5f)) / 0.5f;
             float n = fbm(p * 5.0f, 5, 301);
             float a = std::max(0.0f, 1 - d * (0.7f + 0.6f * n));
             return Rgba{1, 1, 1, a * a * (0.6f + 0.4f * n)};
@@ -753,7 +753,7 @@ void paintParticles(numen::render::Atlas &atlas, Frames &frames) {
         Pixels px(256, 128, 64);
         px.fill([&](Vec2 p) {
             Vec2 q{(p.x - 2.0f) / 2.0f, (p.y - 1.0f) / 1.0f};
-            float d = numen::length(q);
+            float d = nvmen::length(q);
             float n = fbm(p * 1.6f, 5, 311);
             float a = std::max(0.0f, 1 - d * (0.8f + 0.5f * n));
             return Rgba{1, 1, 1, a * a * (0.5f + 0.5f * n)};
@@ -764,7 +764,7 @@ void paintParticles(numen::render::Atlas &atlas, Frames &frames) {
         Pixels px(32, 32, 96);
         px.fill([&](Vec2 p) {
             Vec2 q = p - v2(16.0f / 96, 16.0f / 96);
-            float d = numen::length(q) / (16.0f / 96);
+            float d = nvmen::length(q) / (16.0f / 96);
             float cross = std::max(0.0f, 1 - std::min(std::fabs(q.x), std::fabs(q.y)) * 60) * std::max(0.0f, 1 - d);
             float core = std::pow(std::max(0.0f, 1 - d), 3.0f);
             return Rgba{1, 1, 1, std::min(1.0f, core + cross * 0.6f)};
@@ -786,7 +786,7 @@ void paintParticles(numen::render::Atlas &atlas, Frames &frames) {
         Pixels px(128, 48, 128);
         px.fill([&](Vec2 p) {
             Vec2 q{(p.x - 0.5f) / 0.5f, (p.y - 0.1875f) / 0.1875f};
-            float d = numen::length(q);
+            float d = nvmen::length(q);
             return Rgba{0, 0, 0, d < 1 ? std::pow(1 - d, 1.3f) : 0};
         });
         frames.shadow = store(atlas, px, 1, 0.375f, 128);
@@ -874,7 +874,7 @@ std::vector<Pen> pens(const std::vector<Stroke> &strokes, Vec2 origin, Vec2 unit
     auto place = [&](Vec2 g) { return v2(origin.x + g.x * unit.x, origin.y + g.y * unit.y); };
     auto width = [&](Vec2 a, Vec2 b) {
         Vec2 d = b - a;
-        float l = numen::length(d);
+        float l = nvmen::length(d);
         if (l < 1e-5f) return thick * 1.35f;
         float vertical = std::fabs(d.y) / l;
         return thin + (thick - thin) * std::pow(vertical, 1.4f);
@@ -888,7 +888,7 @@ std::vector<Pen> pens(const std::vector<Stroke> &strokes, Vec2 origin, Vec2 unit
         for (int end = 0; end < 2; ++end) {
             Vec2 g = end == 0 ? s.front() : s.back(), h = end == 0 ? s[1] : s[s.size() - 2];
             Vec2 d = g - h;
-            float l = numen::length(d);
+            float l = nvmen::length(d);
             if (l < 1e-5f || std::fabs(d.y) / l < 0.6f) continue;
             if (g.y > 0.05f && g.y < 5.95f) continue;
             Vec2 p = place(g);
@@ -903,9 +903,9 @@ float inkDistance(const std::vector<Pen> &list, Vec2 p) {
     float best = 1e9f;
     for (const Pen &s : list) {
         Vec2 ab = s.b - s.a;
-        float l2 = numen::dot(ab, ab);
-        float t = l2 > 1e-10f ? std::clamp(numen::dot(p - s.a, ab) / l2, 0.0f, 1.0f) : 0.0f;
-        float d = numen::length(p - (s.a + ab * t)) - s.width * 0.5f;
+        float l2 = nvmen::dot(ab, ab);
+        float t = l2 > 1e-10f ? std::clamp(nvmen::dot(p - s.a, ab) / l2, 0.0f, 1.0f) : 0.0f;
+        float d = nvmen::length(p - (s.a + ab * t)) - s.width * 0.5f;
         best = std::min(best, d);
     }
     return best;
@@ -923,7 +923,7 @@ void ink(Pixels &px, const std::vector<Pen> &list, float outline, const std::fun
             float body = clamp01(0.5f - d * px.scale());
             if (shade <= 0 && rim <= 0) continue;
             float gx = inkDistance(list, p + v2(e, 0)) - d, gy = inkDistance(list, p + v2(0, e)) - d;
-            Vec3 n = numen::normalize(v3(-gx / e * 0.6f, -gy / e * 0.6f, 1));
+            Vec3 n = nvmen::normalize(v3(-gx / e * 0.6f, -gy / e * 0.6f, 1));
             if (d > -0.004f) n = v3(0, 0, 1);
             Rgba under = Rgba{edge.r, edge.g, edge.b, std::max(rim * edge.a, shade * edge.a)};
             Rgba top = fill(p, d);
@@ -938,7 +938,7 @@ void ink(Pixels &px, const std::vector<Pen> &list, float outline, const std::fun
         }
 }
 
-void paintType(numen::render::Atlas &atlas, Frames &frames) {
+void paintType(nvmen::render::Atlas &atlas, Frames &frames) {
     const char *letters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-:!/.,'x";
     const float density = 112;
     for (const char *c = letters; *c; ++c) {
@@ -982,12 +982,12 @@ void paintType(numen::render::Atlas &atlas, Frames &frames) {
 
 }
 
-void paintHero(numen::render::Atlas &atlas, Frames &frames) {
+void paintHero(nvmen::render::Atlas &atlas, Frames &frames) {
     frames.white = atlas.white();
     paintHeroFrames(atlas, frames);
 }
 
-void paintActors(numen::render::Atlas &atlas, Frames &frames) {
+void paintActors(nvmen::render::Atlas &atlas, Frames &frames) {
     frames.white = atlas.white();
     paintBoss(atlas, frames);
     paintWhelk(atlas, frames);

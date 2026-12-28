@@ -11,10 +11,10 @@
 
 namespace tidewick {
 
-using numen::Vec2;
-using Rgba = numen::procedural::Rgba;
-namespace phys = numen::physics;
-namespace rnd = numen::render;
+using nvmen::Vec2;
+using Rgba = nvmen::procedural::Rgba;
+namespace phys = nvmen::physics;
+namespace rnd = nvmen::render;
 
 enum class Phase { Title, Playing, Paused, Dying, Cleared, Over, Ending };
 enum class Power { Coat, Hook, Lantern, None };

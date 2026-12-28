@@ -1,6 +1,6 @@
 # Control
 
-Every program built with Open Numen can be driven from outside while its window is shown. This is how the tests play and check a program, and how tools and scripts automate it.
+Every program built with Open Nvmen can be driven from outside while its window is shown. This is how the tests play and check a program, and how tools and scripts automate it.
 
 ## Focus
 
@@ -10,7 +10,7 @@ Every program has a Dock icon and shows its window at the normal level. Whoever 
 
 - A program starts as a named session, `--session NAME`; the name is 1 to 40 letters, digits, `-`, `_` or `.`. The default is `default`.
 - A program always shows its window: it comes to the front at the normal level and becomes the active app. Input for tests comes through control commands.
-- The program listens on a Unix domain socket at `$TMPDIR/open-numen-UID/NAME.sock`. The folder and the socket can be opened only by the user who started the program.
+- The program listens on a Unix domain socket at `$TMPDIR/open-nvmen-UID/NAME.sock`. The folder and the socket can be opened only by the user who started the program.
 - Two programs cannot share a session. A socket file left by a program that ended is replaced.
 
 ## Requests and answers
@@ -120,7 +120,7 @@ Every other scene answers `light` too, for the traced passes of its scene render
 
 ## Audio commands
 
-A program that plays sound through `numen::audio::Engine` answers `audio` by handing its arguments to `Engine::answer` (see [audio.md](audio.md)). Buses are `master`, `music`, `effects`, `voice` and `ambience`.
+A program that plays sound through `nvmen::audio::Engine` answers `audio` by handing its arguments to `Engine::answer` (see [audio.md](audio.md)). Buses are `master`, `music`, `effects`, `voice` and `ambience`.
 
 | Command | Answer |
 |---|---|
@@ -138,15 +138,15 @@ A missing sound or bus, or a word where a number belongs, is an error. The sound
 
 `host.mouse` is a `Mouse`. It answers `position` (points from the top-left), `ndc`, `buttons`, `inside` and the current `drag` (`button`, `start`, `current`, `delta` since the last move, `total`), and calls `onMove`, `onDown`, `onUp`, `onDragStart`, `onDrag`, `onDragEnd`, `onScroll` and `onZoom`. A press becomes a drag once the pointer moves three points. `mouse.ray(scene)` is the ray from the scene's camera through the pointer, for picking in 3D; `mouse.point(on: layer)` is the pointer in a canvas layer's own coordinates. Real events and the `mouse` commands go through the same path, so a test drives a program exactly as a hand would.
 
-## The numen tool
+## The nvmen tool
 
 ```
-numen [--session NAME] COMMAND [ARGUMENT...]
-numen sessions
+nvmen [--session NAME] COMMAND [ARGUMENT...]
+nvmen sessions
 ```
 
-It prints the answer. Its exit status is 0 when the answer is ok, 1 when the answer is an error, 2 when no program runs as the session, and 3 when the program gave no answer. `numen sessions` lists the sessions that answer.
+It prints the answer. Its exit status is 0 when the answer is ok, 1 when the answer is an error, 2 when no program runs as the session, and 3 when the program gave no answer. `nvmen sessions` lists the sessions that answer.
 
 ## Recording
 
-`numen record start [PATH]` films the window to an MP4 (HEVC picture at the window's own pixels, AAC sound), `numen record stop` finishes the file, and `numen record` reports its path, length and dropped frames. A program started with `--record PATH` films from the start, and `--record off` keeps a program that records by itself from doing so. Film is written in fragments of five seconds, so a program that ends early leaves a playable file.
+`nvmen record start [PATH]` films the window to an MP4 (HEVC picture at the window's own pixels, AAC sound), `nvmen record stop` finishes the file, and `nvmen record` reports its path, length and dropped frames. A program started with `--record PATH` films from the start, and `--record off` keeps a program that records by itself from doing so. Film is written in fragments of five seconds, so a program that ends early leaves a playable file.

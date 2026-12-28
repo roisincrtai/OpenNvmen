@@ -1,13 +1,13 @@
 import Foundation
-import NumenHost
-import NumenProcedural
-import NumenRender
-import NumenAudio
-import NumenSound
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
+import NvmenAudio
+import NvmenSound
 
-func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
+func v3(_ x: Float, _ y: Float, _ z: Float) -> nvmen.Vec3 { nvmen.Vec3(x: x, y: y, z: z) }
 
-func placed(_ position: numen.Vec3, _ rotation: numen.Quat = numen.Quat(), _ scale: Float = 1) -> Transform {
+func placed(_ position: nvmen.Vec3, _ rotation: nvmen.Quat = nvmen.Quat(), _ scale: Float = 1) -> Transform {
     var t = Transform()
     t.position = position
     t.rotation = rotation
@@ -15,7 +15,7 @@ func placed(_ position: numen.Vec3, _ rotation: numen.Quat = numen.Quat(), _ sca
     return t
 }
 
-func looked(_ kind: numen.render.LookKind, _ setup: (inout Look) -> Void) -> Material {
+func looked(_ kind: nvmen.render.LookKind, _ setup: (inout Look) -> Void) -> Material {
     var material = Material()
     material.look.kind = kind
     setup(&material.look)
@@ -56,7 +56,7 @@ scene.space.flare.threshold = 2
 scene.environment.shadows.enabled = false
 scene.environment.tone.exposure = 0.75
 
-let star = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 1), material: looked(.Star) {
+let star = scene.add(nvmen.render.icosphere(1, 6, v3(1, 1, 1), 1), material: looked(.Star) {
     $0.primary = v3(1.0, 0.64, 0.32)
     $0.secondary = v3(0.62, 0.14, 0.05)
     $0.accent = v3(1.0, 0.86, 0.6)
@@ -66,10 +66,10 @@ let star = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 1), material: loo
     $0.speed = 1
     $0.pulse = 0.08
 })
-star.transform = placed(v3(0, 0, 0), numen.Quat(), starRadius)
+star.transform = placed(v3(0, 0, 0), nvmen.Quat(), starRadius)
 star.castsShadow = false
 
-let corona = scene.add(numen.render.billboard(starRadius * 3.4, v3(1, 1, 1)), material: looked(.Corona) {
+let corona = scene.add(nvmen.render.billboard(starRadius * 3.4, v3(1, 1, 1)), material: looked(.Corona) {
     $0.primary = v3(1.0, 0.62, 0.34)
     $0.secondary = v3(0.85, 0.28, 0.55)
     $0.emission = 2.2
@@ -82,17 +82,17 @@ let corona = scene.add(numen.render.billboard(starRadius * 3.4, v3(1, 1, 1)), ma
 
 var prominences: [Mesh] = []
 for index in 0..<7 {
-    let h = numen.procedural.hash(UInt32(index * 31 + 7))
-    let a = numen.procedural.unit(h) * 2 * .pi
-    let z = numen.procedural.unit(numen.procedural.hash(h + 1)) * 1.6 - 0.8
+    let h = nvmen.procedural.hash(UInt32(index * 31 + 7))
+    let a = nvmen.procedural.unit(h) * 2 * .pi
+    let z = nvmen.procedural.unit(nvmen.procedural.hash(h + 1)) * 1.6 - 0.8
     let s = sqrt(1 - z * z)
     let d = v3(s * cos(a), z, s * sin(a))
-    let side = numen.normalize(numen.cross(d, v3(0.3, 1, 0.2)))
-    let spread = 0.08 + 0.1 * numen.procedural.unit(numen.procedural.hash(h + 2))
-    let from = numen.normalize(d - side * spread) * (starRadius * 0.99)
-    let to = numen.normalize(d + side * spread) * (starRadius * 0.99)
-    let lift = d * (starRadius * (0.22 + 0.25 * numen.procedural.unit(numen.procedural.hash(h + 3))))
-    let loop = scene.add(numen.render.arc(from, to, lift, 28, 34, 8, v3(1, 1, 1)), material: looked(.Plasma) {
+    let side = nvmen.normalize(nvmen.cross(d, v3(0.3, 1, 0.2)))
+    let spread = 0.08 + 0.1 * nvmen.procedural.unit(nvmen.procedural.hash(h + 2))
+    let from = nvmen.normalize(d - side * spread) * (starRadius * 0.99)
+    let to = nvmen.normalize(d + side * spread) * (starRadius * 0.99)
+    let lift = d * (starRadius * (0.22 + 0.25 * nvmen.procedural.unit(nvmen.procedural.hash(h + 3))))
+    let loop = scene.add(nvmen.render.arc(from, to, lift, 28, 34, 8, v3(1, 1, 1)), material: looked(.Plasma) {
         $0.primary = v3(1.0, 0.38, 0.16)
         $0.accent = v3(1.0, 0.78, 0.42)
         $0.emission = 3.2
@@ -104,8 +104,8 @@ for index in 0..<7 {
     prominences.append(loop)
 }
 
-let giantTilt = numen.Quat.axisAngle(v3(0, 0, 1), -0.42)
-let giant = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material: looked(.GasGiant) {
+let giantTilt = nvmen.Quat.axisAngle(v3(0, 0, 1), -0.42)
+let giant = scene.add(nvmen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material: looked(.GasGiant) {
     $0.primary = v3(0.50, 0.72, 0.74)
     $0.secondary = v3(0.20, 0.30, 0.52)
     $0.accent = v3(0.86, 0.80, 0.64)
@@ -119,7 +119,7 @@ let giant = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material: 
     $0.density = 0.8
     $0.hazeDensity = 60
 })
-let ring = scene.add(numen.render.annulus(1.35, 2.4, 256, v3(1, 1, 1)), material: looked(.Ring) {
+let ring = scene.add(nvmen.render.annulus(1.35, 2.4, 256, v3(1, 1, 1)), material: looked(.Ring) {
     $0.primary = v3(0.78, 0.70, 0.60)
     $0.secondary = v3(0.46, 0.40, 0.40)
     $0.radius = 1.35
@@ -130,7 +130,7 @@ let ring = scene.add(numen.render.annulus(1.35, 2.4, 256, v3(1, 1, 1)), material
 })
 ring.castsShadow = false
 
-let moon = scene.add(numen.render.icosphere(1, 5, v3(1, 1, 1), 0.9), material: looked(.Rocky) {
+let moon = scene.add(nvmen.render.icosphere(1, 5, v3(1, 1, 1), 0.9), material: looked(.Rocky) {
     $0.primary = v3(0.56, 0.53, 0.50)
     $0.secondary = v3(0.42, 0.40, 0.39)
     $0.accent = v3(0.24, 0.23, 0.25)
@@ -144,15 +144,15 @@ for group in 0..<12 {
     var rocks = MeshData()
     for k in 0..<48 {
         let id = UInt32(group * 48 + k)
-        let h = numen.procedural.hash(id &* 2654435761 &+ 17)
-        let angle = (Float(group) + numen.procedural.unit(h)) / 12 * 2 * .pi
-        let distance = 15600 + 2600 * numen.procedural.unit(numen.procedural.hash(h + 1))
-        let lift = (numen.procedural.unit(numen.procedural.hash(h + 2)) - 0.5) * 420
-        let size = 6 + 46 * pow(numen.procedural.unit(numen.procedural.hash(h + 3)), 3)
-        let tone = 0.75 + 0.5 * numen.procedural.unit(numen.procedural.hash(h + 4))
-        let spin = numen.Quat.axisAngle(numen.normalize(v3(numen.procedural.unit(h + 5) - 0.5, 1, 0.3)), numen.procedural.unit(numen.procedural.hash(h + 6)) * 6.28)
-        let piece = numen.render.rock(size, 2, id, 0.45, v3(tone, tone * 0.96, tone * 0.92), 0.95)
-        numen.render.append(&rocks, piece, placed(v3(cos(angle) * distance, lift, sin(angle) * distance), spin))
+        let h = nvmen.procedural.hash(id &* 2654435761 &+ 17)
+        let angle = (Float(group) + nvmen.procedural.unit(h)) / 12 * 2 * .pi
+        let distance = 15600 + 2600 * nvmen.procedural.unit(nvmen.procedural.hash(h + 1))
+        let lift = (nvmen.procedural.unit(nvmen.procedural.hash(h + 2)) - 0.5) * 420
+        let size = 6 + 46 * pow(nvmen.procedural.unit(nvmen.procedural.hash(h + 3)), 3)
+        let tone = 0.75 + 0.5 * nvmen.procedural.unit(nvmen.procedural.hash(h + 4))
+        let spin = nvmen.Quat.axisAngle(nvmen.normalize(v3(nvmen.procedural.unit(h + 5) - 0.5, 1, 0.3)), nvmen.procedural.unit(nvmen.procedural.hash(h + 6)) * 6.28)
+        let piece = nvmen.render.rock(size, 2, id, 0.45, v3(tone, tone * 0.96, tone * 0.92), 0.95)
+        nvmen.render.append(&rocks, piece, placed(v3(cos(angle) * distance, lift, sin(angle) * distance), spin))
     }
     let belt = scene.add(rocks, material: looked(.Rocky) {
         $0.primary = v3(0.42, 0.38, 0.35)
@@ -166,12 +166,12 @@ for group in 0..<12 {
     belts.append(belt)
 }
 
-func giantCentre(_ t: Float) -> numen.Vec3 {
+func giantCentre(_ t: Float) -> nvmen.Vec3 {
     let a = 0.6 + t * 0.0015
     return v3(cos(a) * giantOrbit, 0, sin(a) * giantOrbit)
 }
 
-func moonCentre(_ t: Float) -> numen.Vec3 {
+func moonCentre(_ t: Float) -> nvmen.Vec3 {
     let a = 2.1 + t * 0.05
     let offset = giantTilt.rotate(v3(cos(a) * moonOrbit, 0, sin(a) * moonOrbit))
     return giantCentre(t) + offset
@@ -184,44 +184,44 @@ rig.verticalFov = 0.9
 
 scene.update = { scene in
     let t = Float(scene.time)
-    star.transform.rotation = numen.Quat.axisAngle(up, t * 0.004)
+    star.transform.rotation = nvmen.Quat.axisAngle(up, t * 0.004)
     for (index, loop) in prominences.enumerated() {
         let breathe = 1 + 0.025 * sin(t * 0.21 + Float(index) * 1.7)
-        loop.transform = placed(v3(0, 0, 0), numen.Quat.axisAngle(up, t * 0.004), breathe)
+        loop.transform = placed(v3(0, 0, 0), nvmen.Quat.axisAngle(up, t * 0.004), breathe)
     }
     let g = giantCentre(t)
-    giant.transform = placed(g, giantTilt * numen.Quat.axisAngle(up, t * 0.03), giantRadius)
+    giant.transform = placed(g, giantTilt * nvmen.Quat.axisAngle(up, t * 0.03), giantRadius)
     ring.transform = placed(g, giantTilt, giantRadius)
-    moon.transform = placed(moonCentre(t), numen.Quat.axisAngle(up, t * 0.05), moonRadius)
+    moon.transform = placed(moonCentre(t), nvmen.Quat.axisAngle(up, t * 0.05), moonRadius)
     for (index, belt) in belts.enumerated() {
-        belt.transform.rotation = numen.Quat.axisAngle(up, t * (0.0011 + 0.00004 * Float(index)))
+        belt.transform.rotation = nvmen.Quat.axisAngle(up, t * (0.0011 + 0.00004 * Float(index)))
     }
     let b = -0.5 + 0.3 * sin(t * 2 * .pi / 240)
-    let toStar = numen.normalize(v3(0, 0, 0) - g)
-    let side = numen.normalize(numen.cross(toStar, up))
+    let toStar = nvmen.normalize(v3(0, 0, 0) - g)
+    let side = nvmen.normalize(nvmen.cross(toStar, up))
     let around = side * cos(b) + toStar * sin(b)
     let height = 1300 + 600 * sin(t * 2 * .pi / 170)
-    rig.position = g + numen.normalize(around) * 6200 + v3(0, height, 0)
-    let toGiant = numen.normalize(g - rig.position)
-    let toSun = numen.normalize(v3(0, 0, 0) - rig.position)
-    rig.target = rig.position + numen.normalize(toGiant * 1.3 + toSun) * 1000
+    rig.position = g + nvmen.normalize(around) * 6200 + v3(0, height, 0)
+    let toGiant = nvmen.normalize(g - rig.position)
+    let toSun = nvmen.normalize(v3(0, 0, 0) - rig.position)
+    rig.target = rig.position + nvmen.normalize(toGiant * 1.3 + toSun) * 1000
     rig.verticalFov = 0.95 + 0.08 * sin(t * 2 * .pi / 200)
 }
 scene.cameraRig = { _ in rig }
 scene.camera = rig
 
 let sound = Soundtrack()
-sound.endless("deep", volume: 0.35) { numen.audio.drone(sound.rate, 16, 33, $0) }
-sound.endless("plasma", volume: 0.2) { numen.audio.mixed(numen.audio.rumble(sound.rate, 12, $0), numen.audio.crackle(sound.rate, 12, $0 &+ 1), 0.7, 0.25) }
+sound.endless("deep", volume: 0.35) { nvmen.audio.drone(sound.rate, 16, 33, $0) }
+sound.endless("plasma", volume: 0.2) { nvmen.audio.mixed(nvmen.audio.rumble(sound.rate, 12, $0), nvmen.audio.crackle(sound.rate, 12, $0 &+ 1), 0.7, 0.25) }
 sound.music(sound.mood(.Space, root: 45, minor: false, tempo: 62, bars: 16, energy: 0.3, seed: 4), volume: 0.2)
-sound.endless("ring", volume: 0.5, fade: 3, drift: 0.2, bus: "effects", at: giantCentre(0), near: 400, far: 9000) { numen.audio.hum(sound.rate, 10, 55, $0) }
+sound.endless("ring", volume: 0.5, fade: 3, drift: 0.2, bus: "effects", at: giantCentre(0), near: 400, far: 9000) { nvmen.audio.hum(sound.rate, 10, 55, $0) }
 sound.follow(scene) { scene in
     sound.move("ring", to: giantCentre(Float(scene.time)))
-    let toStar = numen.length(scene.view.position)
+    let toStar = nvmen.length(scene.view.position)
     sound.level("plasma", 0.2 + 0.4 * max(0, 1 - toStar / 9000))
 }
 
-let host = Host(title: "Alien Star - Open Numen", scene: scene)
+let host = Host(title: "Alien Star - Open Nvmen", scene: scene)
 sound.attach(to: host)
 let viewer = Viewer(scene, host: host)
 host.run()

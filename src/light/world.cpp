@@ -8,7 +8,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace numen::light {
+namespace nvmen::light {
 
 namespace {
 

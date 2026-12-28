@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 float meadowHeight(const Meadow &m, Vec2 xz) {
     float layer = static_cast<float>(m.seed & 255u) * 7.31f;

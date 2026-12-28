@@ -36,7 +36,7 @@ void relief(Pixels &px, const std::function<Texel(Vec2)> &f, float strength, con
             Texel t = f(p);
             if (t.colour.a <= 0) continue;
             float hx = f(p + v2(e, 0)).height, hy = f(p + v2(0, e)).height;
-            Vec3 n = numen::normalize(v3(-(hx - t.height) / e * strength, -(hy - t.height) / e * strength, 1));
+            Vec3 n = nvmen::normalize(v3(-(hx - t.height) / e * strength, -(hy - t.height) / e * strength, 1));
             Stuff s;
             s.colour = t.colour;
             s.shine = t.shine;
@@ -50,12 +50,12 @@ void relief(Pixels &px, const std::function<Texel(Vec2)> &f, float strength, con
         }
 }
 
-int frameOf(numen::render::Atlas &atlas, float w, float h, float density) {
+int frameOf(nvmen::render::Atlas &atlas, float w, float h, float density) {
     int f = atlas.add(int(std::lround(w * density)), int(std::lround(h * density)));
     return f < 0 ? atlas.white() : f;
 }
 
-void commit(numen::render::Atlas &atlas, int frame, const Pixels &px, bool extrude) {
+void commit(nvmen::render::Atlas &atlas, int frame, const Pixels &px, bool extrude) {
     if (frame == atlas.white()) return;
     px.commit(atlas, frame);
     if (extrude) atlas.extrude(frame);
@@ -76,7 +76,7 @@ Cells periodic(Vec2 p, int count, float jitter, std::uint32_t seed, float rowShi
             float jx = (hash01(w, r, seed) - 0.5f) * jitter, jy = (hash01(w, r, seed + 7) - 0.5f) * jitter;
             Vec2 centre{float(c) + 0.5f + jx + shift, float(r) + 0.5f + jy};
             Vec2 d = p - centre;
-            float dist = numen::length(d);
+            float dist = nvmen::length(d);
             if (dist < out.first) {
                 out.second = out.first;
                 out.first = dist;
@@ -172,7 +172,7 @@ Texel cobbles(Vec2 p, float bandLow, std::uint32_t seed) {
     return t;
 }
 
-void paintCobble(numen::render::Atlas &atlas, TileFrames &tf) {
+void paintCobble(nvmen::render::Atlas &atlas, TileFrames &tf) {
     const Lighting light = neutral();
     std::vector<Course> topCourses = {{0.5f, 0.74f, {0.1f, 0.62f}}, {0.0f, 0.5f, {0.0f, 0.55f}}, {-0.5f, 0.0f, {0.25f, 0.8f}}};
     std::vector<Course> innerCourses = {{0.5f, 1.0f, {0.25f, 0.8f}}, {0.0f, 0.5f, {0.0f, 0.55f}}};
@@ -212,7 +212,7 @@ void paintCobble(numen::render::Atlas &atlas, TileFrames &tf) {
     }
 }
 
-void paintWood(numen::render::Atlas &atlas, TileFrames &tf) {
+void paintWood(nvmen::render::Atlas &atlas, TileFrames &tf) {
     const Lighting light = neutral();
     auto grain = [](Vec2 p, std::uint32_t seed, Rgba base) {
         float g = wrapNoise(v2(p.x * 1.5f, p.y * 40.0f), 1.5f, 3, seed);
@@ -243,7 +243,7 @@ void paintWood(numen::render::Atlas &atlas, TileFrames &tf) {
                 float local = (p.y - 0.5f) / 0.36f;
                 t.colour = grain(v2(p.x, p.y), seed + 50, hex(0x4e3f33));
                 t.height = std::sin(local * 3.14159f) * 0.05f;
-                float bolt = numen::length(v2(std::fmod(p.x + 10, 0.5f) - 0.25f, p.y - 0.68f));
+                float bolt = nvmen::length(v2(std::fmod(p.x + 10, 0.5f) - 0.25f, p.y - 0.68f));
                 if (bolt < 0.035f) {
                     t.colour = hex(0x3a2c24);
                     t.height += (0.035f - bolt) * 1.2f;
@@ -313,7 +313,7 @@ void paintWood(numen::render::Atlas &atlas, TileFrames &tf) {
     }
 }
 
-void paintSlate(numen::render::Atlas &atlas, TileFrames &tf) {
+void paintSlate(nvmen::render::Atlas &atlas, TileFrames &tf) {
     const Lighting light = neutral();
     auto slates = [](Vec2 p, std::uint32_t seed, float wet) {
         Texel t;
@@ -375,7 +375,7 @@ void paintSlate(numen::render::Atlas &atlas, TileFrames &tf) {
     }
 }
 
-void paintBrick(numen::render::Atlas &atlas, TileFrames &tf) {
+void paintBrick(nvmen::render::Atlas &atlas, TileFrames &tf) {
     const Lighting light = neutral();
     auto bricks = [](Vec2 p, std::uint32_t seed, float soot) {
         Texel t;
@@ -437,7 +437,7 @@ void paintBrick(numen::render::Atlas &atlas, TileFrames &tf) {
     }
 }
 
-void paintMetal(numen::render::Atlas &atlas, TileFrames &tf) {
+void paintMetal(nvmen::render::Atlas &atlas, TileFrames &tf) {
     const Lighting light = neutral();
     auto plate = [](Vec2 p, std::uint32_t seed, float wet) {
         Texel t;
@@ -455,7 +455,7 @@ void paintMetal(numen::render::Atlas &atlas, TileFrames &tf) {
         t.height += tex * 0.006f * r;
         for (float rx : {0.06f, 0.25f, 0.44f})
             for (float ry : {0.06f, 0.44f}) {
-                float d = numen::length(v2(px - rx, py - ry));
+                float d = nvmen::length(v2(px - rx, py - ry));
                 if (d < 0.025f) {
                     t.height += std::sqrt(0.025f * 0.025f - d * d) * 1.4f;
                     c = scale(c, 1.05f);
@@ -495,7 +495,7 @@ void paintMetal(numen::render::Atlas &atlas, TileFrames &tf) {
     }
 }
 
-void paintRock(numen::render::Atlas &atlas, TileFrames &tf) {
+void paintRock(nvmen::render::Atlas &atlas, TileFrames &tf) {
     const Lighting light = neutral();
     auto rock = [](Vec2 p, std::uint32_t seed) {
         Texel t;
@@ -546,7 +546,7 @@ void paintRock(numen::render::Atlas &atlas, TileFrames &tf) {
     }
 }
 
-void paintEdges(numen::render::Atlas &atlas, TileFrames &tf, Rgba highlight) {
+void paintEdges(nvmen::render::Atlas &atlas, TileFrames &tf, Rgba highlight) {
     for (int side = 0; side < 3; ++side) {
         Pixels px(side < 2 ? 24 : int(kTile), side < 2 ? int(kTile) : 24, kTile);
         px.fill([&](Vec2 p) {
@@ -571,7 +571,7 @@ void paintEdges(numen::render::Atlas &atlas, TileFrames &tf, Rgba highlight) {
 
 }
 
-void paintTiles(numen::render::Atlas &atlas, Frames &frames) {
+void paintTiles(nvmen::render::Atlas &atlas, Frames &frames) {
     frames.white = atlas.white();
     paintCobble(atlas, frames.tiles[Cobble]);
     paintWood(atlas, frames.tiles[Wood]);

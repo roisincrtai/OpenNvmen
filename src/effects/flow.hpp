@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 struct FlowRecipe {
     std::uint32_t seed = 1;

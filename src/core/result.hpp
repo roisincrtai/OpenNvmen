@@ -8,7 +8,7 @@
 #include <utility>
 #include <variant>
 
-namespace numen {
+namespace nvmen {
 
 enum class Errc {
     Failed,
@@ -56,7 +56,7 @@ inline Error fail(std::string message) { return Error(Errc::Failed, std::move(me
 inline Error fail(Errc code, std::string message) { return Error(code, std::move(message)); }
 
 [[noreturn]] inline void resultFatal(const Error &error) {
-    std::fprintf(stderr, "numen: a result holding an error was used as a value: %s\n", error.message.c_str());
+    std::fprintf(stderr, "nvmen: a result holding an error was used as a value: %s\n", error.message.c_str());
     std::abort();
 }
 

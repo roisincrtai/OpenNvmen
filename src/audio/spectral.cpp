@@ -5,7 +5,7 @@
 #include <numbers>
 #include <stdexcept>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 SpectralResynthesis::SpectralResynthesis() : work_(size), roots_(size / 2), reversed_(size), window_(size) {
     for (int i = 0; i < size; ++i) {

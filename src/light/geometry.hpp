@@ -2,14 +2,14 @@
 
 #include "math.hpp"
 
-namespace numen::light {
+namespace nvmen::light {
 
-using numen::Bounds3;
-using numen::Mat4;
-using numen::Quat;
-using numen::Ray;
-using numen::Vec3;
-using numen::Vec4;
+using nvmen::Bounds3;
+using nvmen::Mat4;
+using nvmen::Quat;
+using nvmen::Ray;
+using nvmen::Vec3;
+using nvmen::Vec4;
 
 inline float component(Vec3 v, int axis) { return axis == 0 ? v.x : axis == 1 ? v.y : v.z; }
 

@@ -4,7 +4,7 @@
 #include <memory>
 #include <string>
 
-namespace numen::control {
+namespace nvmen::control {
 
 struct Pending {
     std::uint64_t id = 0;

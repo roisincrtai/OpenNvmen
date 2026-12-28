@@ -13,8 +13,8 @@
 #include <string>
 #include <vector>
 
-using namespace numen;
-using numen::testing::check;
+using namespace nvmen;
+using nvmen::testing::check;
 
 namespace {
 
@@ -132,5 +132,5 @@ int main() {
     double parse = best(3, [&] { (void)json::parse(text); });
     within(std::format("parse {:.1f} MB of JSON", double(text.size()) / 1e6), parse, 1000);
 
-    return numen::testing::finish("budget");
+    return nvmen::testing::finish("budget");
 }

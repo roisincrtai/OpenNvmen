@@ -15,7 +15,7 @@
 
 namespace saltmere {
 
-namespace physics = numen::physics;
+namespace physics = nvmen::physics;
 
 namespace {
 
@@ -23,7 +23,7 @@ constexpr double kStep = 1.0 / 60.0;
 constexpr float kDay = 900;
 constexpr float kWalk = 1.45f;
 constexpr float kRun = 4.6f;
-constexpr float kDegree = numen::kPi / 180;
+constexpr float kDegree = nvmen::kPi / 180;
 
 float smooth(float a, float b, float x) {
     float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
@@ -31,8 +31,8 @@ float smooth(float a, float b, float x) {
 }
 
 float wrapAngle(float a) {
-    while (a > numen::kPi) a -= 2 * numen::kPi;
-    while (a < -numen::kPi) a += 2 * numen::kPi;
+    while (a > nvmen::kPi) a -= 2 * nvmen::kPi;
+    while (a < -nvmen::kPi) a += 2 * nvmen::kPi;
     return a;
 }
 
@@ -88,7 +88,7 @@ struct Game::State {
     float tilt = 0.28f;
     float distance = 5.5f;
     float idleCamera = 10;
-    numen::render::Camera view;
+    nvmen::render::Camera view;
     Vec3 eye;
     Vec3 look;
     bool cameraReady = false;
@@ -96,7 +96,7 @@ struct Game::State {
     float messageUntil = 0;
     int revision = 0;
     std::string hudKey;
-    numen::render::MeshData hud;
+    nvmen::render::MeshData hud;
     struct Burst {
         Vec3 at;
         float time;
@@ -137,7 +137,7 @@ struct Game::State {
             world.createBody(trunk);
         }
         for (int k = 0; k < 14; ++k) {
-            float a = float(k) / 14 * 2 * numen::kPi;
+            float a = float(k) / 14 * 2 * nvmen::kPi;
             physics::BodySettings stone;
             stone.type = physics::BodyType::Static;
             stone.shape = physics::Shape::sphere(0.3f);
@@ -164,7 +164,7 @@ struct Game::State {
         played = 0;
         velocity = {};
         heading = island.landingHeading;
-        orbit = heading + numen::kPi;
+        orbit = heading + nvmen::kPi;
         tilt = 0.28f;
         distance = 5.5f;
         speed = 0;
@@ -259,7 +259,7 @@ struct Game::State {
         float bestScore = -1e30f, best = want;
         float here = island.height(Vec2{at.x, at.z});
         for (int k = 0; k < 32; ++k) {
-            float a = want + (float(k) - 15.5f) / 16 * numen::kPi;
+            float a = want + (float(k) - 15.5f) / 16 * nvmen::kPi;
             Vec3 d{std::sin(a), 0, std::cos(a)};
             float score = std::cos(a - want) * 2 + std::cos(a - steerHeading) * 0.4f;
             for (float reach : {2.5f, 5.0f, 9.0f}) {
@@ -298,10 +298,10 @@ struct Game::State {
                 if (left < 2) wish = wish * 0.5f;
                 jump = speed < 0.4f && detour > 0 && body->grounded() && std::fmod(float(clock), 1.5f) < dt;
             } else {
-                Vec3 forward{std::sin(orbit + numen::kPi), 0, std::cos(orbit + numen::kPi)};
+                Vec3 forward{std::sin(orbit + nvmen::kPi), 0, std::cos(orbit + nvmen::kPi)};
                 Vec3 right{-forward.z, 0, forward.x};
                 wish = right * c.right + forward * c.forward;
-                float l = numen::length(wish);
+                float l = nvmen::length(wish);
                 if (l > 1) wish = wish / l;
             }
         }
@@ -309,7 +309,7 @@ struct Game::State {
         float depth = -island.height(Vec2{at.x, at.z});
         if (depth > 0.5f) top *= 0.45f;
         Vec3 desired = wish * top;
-        if (numen::length(wish) > 0.01f) {
+        if (nvmen::length(wish) > 0.01f) {
             Vec3 ahead = at + normalize(wish) * 1.5f;
             float grade = (island.height(Vec2{ahead.x, ahead.z}) - island.height(Vec2{at.x, at.z})) / 1.5f;
             desired = desired * std::clamp(1 - std::max(grade, 0.0f) * 0.7f, 0.45f, 1.0f);
@@ -388,7 +388,7 @@ struct Game::State {
     }
 
     void updateCamera(float dt, const Controls &c) {
-        numen::render::Camera camera;
+        nvmen::render::Camera camera;
         camera.nearPlane = 0.1f;
         camera.farPlane = 40000;
         camera.verticalFov = 0.82f;
@@ -430,7 +430,7 @@ struct Game::State {
         distance = std::clamp(distance * (1 + c.zoom), 2.2f, 16.0f);
         idleCamera = manual ? 0 : idleCamera + dt;
         if (idleCamera > 1.5f && speed > 0.6f) {
-            float behind = heading + numen::kPi;
+            float behind = heading + nvmen::kPi;
             orbit += wrapAngle(behind - orbit) * (1 - std::exp(-dt * (demo ? 1.2f : 0.6f)));
         }
         Vec3 target = foot() + Vec3{0, 1.45f, 0};
@@ -468,34 +468,34 @@ struct Game::State {
         if (key == hudKey) return;
         hudKey = key;
         ++revision;
-        numen::render::MeshData m;
+        nvmen::render::MeshData m;
         if (phase == Phase::Title) {
-            numen::games::addText(m, "SALTMERE", Vec2{0, 0.42f}, 0.2f, 0.5f, white);
-            numen::games::addText(m, "GATHER THE TEN GLASS FLOATS THE TIDE LEFT ON THE ISLAND", Vec2{0, 0.25f}, 0.04f, 0.5f, dim);
-            numen::games::addText(m, "AND LIGHT THE SUMMIT BEACON BEFORE NIGHT FALLS", Vec2{0, 0.19f}, 0.04f, 0.5f, dim);
-            numen::games::addText(m, "PRESS RETURN TO START", Vec2{0, -0.45f}, 0.055f, 0.5f, gold);
-            numen::games::addText(m, "WASD MOVE   SHIFT RUN   SPACE JUMP   ARROWS OR MOUSE DRAG CAMERA   SCROLL ZOOM   P PAUSE",
+            nvmen::games::addText(m, "SALTMERE", Vec2{0, 0.42f}, 0.2f, 0.5f, white);
+            nvmen::games::addText(m, "GATHER THE TEN GLASS FLOATS THE TIDE LEFT ON THE ISLAND", Vec2{0, 0.25f}, 0.04f, 0.5f, dim);
+            nvmen::games::addText(m, "AND LIGHT THE SUMMIT BEACON BEFORE NIGHT FALLS", Vec2{0, 0.19f}, 0.04f, 0.5f, dim);
+            nvmen::games::addText(m, "PRESS RETURN TO START", Vec2{0, -0.45f}, 0.055f, 0.5f, gold);
+            nvmen::games::addText(m, "WASD MOVE   SHIFT RUN   SPACE JUMP   ARROWS OR MOUSE DRAG CAMERA   SCROLL ZOOM   P PAUSE",
                                   Vec2{0, -0.62f}, 0.03f, 0.5f, dim);
         } else {
-            numen::games::addText(m, "FLOATS " + std::to_string(found) + "/" + std::to_string(island.floats.size()), Vec2{-a + 0.08f, 0.86f},
+            nvmen::games::addText(m, "FLOATS " + std::to_string(found) + "/" + std::to_string(island.floats.size()), Vec2{-a + 0.08f, 0.86f},
                                   0.05f, 0, white);
-            numen::games::addText(m, "SCORE " + numen::games::padded(score, 5), Vec2{-a + 0.08f, 0.77f}, 0.05f, 0, white);
-            numen::games::addText(m, "SUNSET " + numen::games::clock(remaining()), Vec2{a - 0.08f, 0.86f}, 0.05f, 1,
+            nvmen::games::addText(m, "SCORE " + nvmen::games::padded(score, 5), Vec2{-a + 0.08f, 0.77f}, 0.05f, 0, white);
+            nvmen::games::addText(m, "SUNSET " + nvmen::games::clock(remaining()), Vec2{a - 0.08f, 0.86f}, 0.05f, 1,
                                   remaining() < 90 ? gold : white);
-            if (demo) numen::games::addText(m, "DEMO", Vec2{a - 0.08f, 0.77f}, 0.04f, 1, gold);
+            if (demo) nvmen::games::addText(m, "DEMO", Vec2{a - 0.08f, 0.77f}, 0.04f, 1, gold);
             if (phase == Phase::Playing) {
-                numen::games::addArrow(m, Vec2{0, 0.82f}, 0.035f, -bearing, gold);
-                numen::games::addText(m, std::to_string(int(dist)) + " M", Vec2{0, 0.72f}, 0.035f, 0.5f, white);
+                nvmen::games::addArrow(m, Vec2{0, 0.82f}, 0.035f, -bearing, gold);
+                nvmen::games::addText(m, std::to_string(int(dist)) + " M", Vec2{0, 0.72f}, 0.035f, 0.5f, white);
             }
-            if (showMessage) numen::games::addText(m, message, Vec2{0, -0.7f}, 0.05f, 0.5f, gold);
+            if (showMessage) nvmen::games::addText(m, message, Vec2{0, -0.7f}, 0.05f, 0.5f, gold);
             if (phase == Phase::Won) {
-                numen::games::addText(m, "SCORE " + std::to_string(score), Vec2{0, 0.25f}, 0.09f, 0.5f, white);
-                numen::games::addText(m, "PRESS RETURN TO PLAY AGAIN", Vec2{0, 0.12f}, 0.04f, 0.5f, dim);
+                nvmen::games::addText(m, "SCORE " + std::to_string(score), Vec2{0, 0.25f}, 0.09f, 0.5f, white);
+                nvmen::games::addText(m, "PRESS RETURN TO PLAY AGAIN", Vec2{0, 0.12f}, 0.04f, 0.5f, dim);
             }
             if (phase == Phase::Lost) {
-                numen::games::addText(m, std::to_string(found) + " OF " + std::to_string(island.floats.size()) + " FLOATS FOUND",
+                nvmen::games::addText(m, std::to_string(found) + " OF " + std::to_string(island.floats.size()) + " FLOATS FOUND",
                                       Vec2{0, 0.25f}, 0.06f, 0.5f, white);
-                numen::games::addText(m, "PRESS RETURN TO TRY AGAIN", Vec2{0, 0.12f}, 0.04f, 0.5f, dim);
+                nvmen::games::addText(m, "PRESS RETURN TO TRY AGAIN", Vec2{0, 0.12f}, 0.04f, 0.5f, dim);
             }
         }
         hud = m;
@@ -508,7 +508,7 @@ struct Game::State {
         l.hiker = foot();
         l.altitude = std::max(view.position.y, 0.0f);
         l.shore = island.nearestShore(Vec2{l.position.x, l.position.z});
-        l.shoreDistance = numen::length(l.shore - Vec2{l.position.x, l.position.z});
+        l.shoreDistance = nvmen::length(l.shore - Vec2{l.position.x, l.position.z});
         l.daylight = daylight();
         l.urgency = phase == Phase::Playing ? smooth(150, 20, remaining()) : 0.0f;
         l.progress = float(found) / float(island.floats.size());
@@ -545,7 +545,7 @@ struct Game::State {
             still.aspect = c.aspect;
             updateCamera(float(kStep), steps == 1 ? c : still);
         }
-        numen::Transform place;
+        nvmen::Transform place;
         place.position = foot();
         place.rotation = Quat::axisAngle(Vec3{0, 1, 0}, heading);
         hiker.pose(place, [this](Vec2 xz) { return island.height(xz); }, [this](Vec2 xz) { return island.normal(xz); },
@@ -556,30 +556,30 @@ struct Game::State {
 
 Game::Game() : state_(std::make_shared<State>()) {}
 
-std::vector<numen::render::MeshData> Game::terrain() const { return terrainMeshes(state_->island); }
-std::vector<numen::render::MeshData> Game::ground(int layer) const { return groundMeshes(state_->island, layer); }
-numen::render::MeshData Game::tuft(int variant, int variants) const { return tuftMesh(variant, variants); }
-std::vector<numen::Transform> Game::tufts(int variant, int variants) const { return tuftPlaces(state_->island, variant, variants); }
-numen::render::MeshData Game::pebble(int variant) const { return pebbleShape(variant); }
-std::vector<numen::Transform> Game::pebbles(int variant) const { return pebblePlaces(state_->island, variant); }
-numen::render::MeshData Game::seabed() const { return seabedMesh(state_->island); }
-numen::render::MeshData Game::boulders() const { return boulderMesh(state_->island); }
-numen::render::MeshData Game::stacks() const { return stackMesh(state_->island); }
-numen::render::MeshData Game::pines(int part, int parts) const { return pineMesh(state_->island, part, parts); }
-numen::render::MeshData Game::floatShape() const { return floatMesh(); }
-numen::render::MeshData Game::beacon() const { return beaconMesh(); }
-numen::render::MeshData Game::firewood() const { return firewoodMesh(); }
-numen::Vec3 Game::beaconPosition() const { return state_->island.summit; }
+std::vector<nvmen::render::MeshData> Game::terrain() const { return terrainMeshes(state_->island); }
+std::vector<nvmen::render::MeshData> Game::ground(int layer) const { return groundMeshes(state_->island, layer); }
+nvmen::render::MeshData Game::tuft(int variant, int variants) const { return tuftMesh(variant, variants); }
+std::vector<nvmen::Transform> Game::tufts(int variant, int variants) const { return tuftPlaces(state_->island, variant, variants); }
+nvmen::render::MeshData Game::pebble(int variant) const { return pebbleShape(variant); }
+std::vector<nvmen::Transform> Game::pebbles(int variant) const { return pebblePlaces(state_->island, variant); }
+nvmen::render::MeshData Game::seabed() const { return seabedMesh(state_->island); }
+nvmen::render::MeshData Game::boulders() const { return boulderMesh(state_->island); }
+nvmen::render::MeshData Game::stacks() const { return stackMesh(state_->island); }
+nvmen::render::MeshData Game::pines(int part, int parts) const { return pineMesh(state_->island, part, parts); }
+nvmen::render::MeshData Game::floatShape() const { return floatMesh(); }
+nvmen::render::MeshData Game::beacon() const { return beaconMesh(); }
+nvmen::render::MeshData Game::firewood() const { return firewoodMesh(); }
+nvmen::Vec3 Game::beaconPosition() const { return state_->island.summit; }
 int Game::floatCount() const { return int(state_->island.floats.size()); }
 
-numen::Transform Game::floatTransform(int index) const {
+nvmen::Transform Game::floatTransform(int index) const {
     const Vec3 &p = state_->island.floats[std::size_t(index)];
-    numen::Transform t;
+    nvmen::Transform t;
     t.position = p;
     Vec3 n = state_->island.normal(Vec2{p.x, p.z});
     Vec3 axis{n.z, 0, -n.x};
     float tilt = std::acos(std::clamp(n.y, -1.0f, 1.0f));
-    Quat lean = numen::length(axis) > 1e-5f ? Quat::axisAngle(normalize(axis), tilt) : Quat{};
+    Quat lean = nvmen::length(axis) > 1e-5f ? Quat::axisAngle(normalize(axis), tilt) : Quat{};
     t.rotation = lean * Quat::axisAngle(Vec3{0, 1, 0}, float(index) * 1.7f);
     return t;
 }
@@ -587,23 +587,23 @@ numen::Transform Game::floatTransform(int index) const {
 bool Game::floatTaken(int index) const { return state_->taken[std::size_t(index)]; }
 
 void Game::advance(double time, const Controls &controls) { state_->advance(time, controls); }
-numen::render::MeshData Game::hiker(int group) const { return state_->hiker.mesh(group); }
-numen::render::Camera Game::camera() const { return state_->view; }
+nvmen::render::MeshData Game::hiker(int group) const { return state_->hiker.mesh(group); }
+nvmen::render::Camera Game::camera() const { return state_->view; }
 
-numen::render::Sun Game::sun() const {
-    numen::render::Sun s;
+nvmen::render::Sun Game::sun() const {
+    nvmen::render::Sun s;
     s.azimuth = state_->sunAzimuth();
     s.elevation = state_->sunElevation();
     return s;
 }
 
-numen::render::MeshData Game::hud() const { return state_->hud; }
-numen::Transform Game::hudTransform() const { return numen::games::hudPlacement(state_->view, 0.2f); }
+nvmen::render::MeshData Game::hud() const { return state_->hud; }
+nvmen::Transform Game::hudTransform() const { return nvmen::games::hudPlacement(state_->view, 0.2f); }
 int Game::hudRevision() const { return state_->revision; }
 bool Game::fireLit() const { return state_->fire; }
 float Game::fireTime() const { return state_->fireAt; }
 int Game::burstCount() const { return int(state_->bursts.size()); }
-numen::Vec3 Game::burstPosition(int index) const { return state_->bursts[std::size_t(index)].at; }
+nvmen::Vec3 Game::burstPosition(int index) const { return state_->bursts[std::size_t(index)].at; }
 float Game::burstTime(int index) const { return state_->bursts[std::size_t(index)].time; }
 float Game::daylight() const { return state_->daylight(); }
 bool Game::title() const { return state_->phase == Phase::Title; }

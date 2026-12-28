@@ -6,8 +6,8 @@
 #include <cmath>
 #include <cstring>
 
-using numen::testing::check;
-using namespace numen::testing::programs;
+using nvmen::testing::check;
+using namespace nvmen::testing::programs;
 
 namespace {
 
@@ -76,11 +76,11 @@ double held(const std::string &status, const std::string &bus) {
 }
 
 struct Program {
-    std::string numen, session;
+    std::string nvmen, session;
     pid_t pid = 0;
 
     Ran ask(std::vector<std::string> words) const {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words);
     }
 
@@ -250,12 +250,12 @@ Route playLevelOne(const Program &p, double stopAt = 1e9) {
     return route;
 }
 
-int play(const std::string &program, const std::string &numen, const std::string &graphics) {
-    Program p{numen, "platformer-" + graphics + "-" + std::to_string(::getpid())};
+int play(const std::string &program, const std::string &nvmen, const std::string &graphics) {
+    Program p{nvmen, "platformer-" + graphics + "-" + std::to_string(::getpid())};
     check(p.ask({"ping"}).status == 2, "no program runs as the session before the start");
     bool up = p.start(program, graphics);
     check(up, "the platformer starts and answers ping through its socket");
-    if (!up) return numen::testing::finish(("platformer " + graphics).c_str());
+    if (!up) return nvmen::testing::finish(("platformer " + graphics).c_str());
 
     Ran status = p.waitFrames(30);
     check(status.out.find("\"graphics\":\"" + graphics + "\"") != std::string::npos, "status names the graphics: " + status.out);
@@ -340,7 +340,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     Image cave = p.shot("cave");
     check(!cave.empty(), "the cave can be pictured");
     p.ask({"step", "2.2"});
-    keepPicture(numen, p.session, "platformer-cave", graphics);
+    keepPicture(nvmen, p.session, "platformer-cave", graphics);
 
     p.level("1");
     p.ask({"key", "down", "right"});
@@ -375,7 +375,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"key", "release"});
     p.level("1");
     p.ask({"step", "3"});
-    keepPicture(numen, p.session, "platformer", graphics);
+    keepPicture(nvmen, p.session, "platformer", graphics);
 
     check(p.ask({"key", "down", "nosuchkey"}).status == 1, "an unknown key is an error");
     check(p.ask({"step", "-1"}).status == 1, "a negative step is an error");
@@ -411,7 +411,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     p.ask({"step", "0.8"});
     check(!p.shot("ruin").empty(), "the ruin by night can be pictured");
     p.ask({"step", "2.2"});
-    keepPicture(numen, p.session, "platformer-ruin", graphics);
+    keepPicture(nvmen, p.session, "platformer-ruin", graphics);
     check(p.ask({"finish"}).status == 0 && p.phase() == "cleared", "finish clears the last level");
     p.ask({"step", "3.5"});
     check(p.phase() == "ending", "clearing the last level shows the ending: " + p.phase());
@@ -432,11 +432,11 @@ int play(const std::string &program, const std::string &numen, const std::string
 
     auto code = p.stop();
     check(code.has_value() && *code == 0, "the program ends by itself after quit");
-    return numen::testing::finish(("platformer " + graphics).c_str());
+    return nvmen::testing::finish(("platformer " + graphics).c_str());
 }
 
-Image capture(const std::string &program, const std::string &numen, const std::string &graphics) {
-    Program p{numen, "platformer-match-" + graphics + "-" + std::to_string(::getpid())};
+Image capture(const std::string &program, const std::string &nvmen, const std::string &graphics) {
+    Program p{nvmen, "platformer-match-" + graphics + "-" + std::to_string(::getpid())};
     Image image;
     bool up = p.start(program, graphics);
     check(up, graphics + " starts");
@@ -454,25 +454,25 @@ Image capture(const std::string &program, const std::string &numen, const std::s
     return image;
 }
 
-int match(const std::string &program, const std::string &numen) {
-    Image metal = capture(program, numen, "metal");
-    Image opengl = capture(program, numen, "opengl");
+int match(const std::string &program, const std::string &nvmen) {
+    Image metal = capture(program, nvmen, "metal");
+    Image opengl = capture(program, nvmen, "opengl");
     check(!metal.empty() && !opengl.empty(), "both back ends give a screenshot");
     Difference d = compare(metal, opengl);
     std::printf("platformer metal against opengl: mean absolute difference r %.3f g %.3f b %.3f, %.4f%% of pixels differ by more than 16, largest %d\n",
                 d.channel[0], d.channel[1], d.channel[2], d.outliers * 100, d.largest);
     check(d.channel[0] <= 1.5 && d.channel[1] <= 1.5 && d.channel[2] <= 1.5, "Metal and OpenGL agree within 1.5 levels per channel on average");
     check(d.outliers <= 0.01, "fewer than 1% of pixels differ by more than 16 levels between Metal and OpenGL");
-    return numen::testing::finish("platformer match");
+    return nvmen::testing::finish("platformer match");
 }
 
 }
 
-int shoot(const std::string &program, const std::string &numen, const std::string &graphics, const std::string &path) {
-    Program p{numen, "platformer-shoot-" + graphics + "-" + std::to_string(::getpid())};
+int shoot(const std::string &program, const std::string &nvmen, const std::string &graphics, const std::string &path) {
+    Program p{nvmen, "platformer-shoot-" + graphics + "-" + std::to_string(::getpid())};
     bool up = p.start(program, graphics);
     check(up, graphics + " starts");
-    if (!up) return numen::testing::finish("platformer shoot");
+    if (!up) return nvmen::testing::finish("platformer shoot");
     p.waitFrames(10);
     p.ask({"pause"});
     p.ask({"overlay", "off"});
@@ -482,13 +482,13 @@ int shoot(const std::string &program, const std::string &numen, const std::strin
     check(answer.status == 0, "the screenshot is written: " + answer.out);
     auto code = p.stop();
     check(code.has_value() && *code == 0, graphics + " ends after quit");
-    return numen::testing::finish("platformer shoot");
+    return nvmen::testing::finish("platformer shoot");
 }
 
 int main(int argc, char **argv) {
     if (argc == 6 && std::strcmp(argv[1], "--shoot") == 0) return shoot(argv[2], argv[3], argv[4], argv[5]);
     if (argc == 4 && std::strcmp(argv[1], "--match") == 0) return match(argv[2], argv[3]);
     if (argc == 4) return play(argv[1], argv[2], argv[3]);
-    std::fprintf(stderr, "usage: platformer_tests PROGRAM NUMEN GRAPHICS | platformer_tests --match PROGRAM NUMEN | platformer_tests --shoot PROGRAM NUMEN GRAPHICS PATH\n");
+    std::fprintf(stderr, "usage: platformer_tests PROGRAM NVMEN GRAPHICS | platformer_tests --match PROGRAM NVMEN | platformer_tests --shoot PROGRAM NVMEN GRAPHICS PATH\n");
     return 2;
 }

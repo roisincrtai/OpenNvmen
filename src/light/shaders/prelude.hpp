@@ -3,7 +3,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace numen::light::kernel {
+namespace nvmen::light::kernel {
 
 using uint = std::uint32_t;
 

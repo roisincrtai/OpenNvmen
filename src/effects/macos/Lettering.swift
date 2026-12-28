@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
-import NumenEffectsCore
-import NumenHost
+import NvmenEffectsCore
+import NvmenHost
 
 public final class Lettering: Feature {
     public struct Style {
@@ -92,15 +92,15 @@ public final class Lettering: Feature {
     }
 
     public func add(_ id: String, inscription text: String, height: Double, colour: NSColor, centre: SIMD2<Float>, tracking: Double = 0.2, depth: Double = 0.55, spacing: Double = 1.5, style: Style = Style()) {
-        var recipe = numen.effects.InscriptionRecipe()
+        var recipe = nvmen.effects.InscriptionRecipe()
         recipe.height = Float(height)
         recipe.tracking = Float(tracking)
         recipe.depth = Float(depth)
         let letters = std.string(text), below = height * 0.25, margin = height * 0.1 + 4
-        let wide = Double(numen.effects.inscribedWidth(letters, recipe))
+        let wide = Double(nvmen.effects.inscribedWidth(letters, recipe))
         let colour = colour.usingColorSpace(.sRGB) ?? colour
         add(id, size: SIMD2(wide + 2 * margin, height + 2 * below) / Self.referenceHeight, centre: centre, spacing: spacing, style: style) { _ in
-            for facet in numen.effects.inscribe(letters, recipe) {
+            for facet in nvmen.effects.inscribe(letters, recipe) {
                 let path = NSBezierPath(), light = CGFloat(facet.light)
                 for (k, p) in facet.outline.enumerated() {
                     let at = NSPoint(x: margin + Double(p.x), y: below + Double(p.y))

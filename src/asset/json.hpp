@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace numen::asset {
+namespace nvmen::asset {
 
 class Json {
 public:

@@ -14,9 +14,9 @@
 #include <cmath>
 #include <set>
 
-using namespace numen;
-using namespace numen::effects;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::effects;
+using nvmen::testing::check;
 
 namespace {
 
@@ -485,7 +485,7 @@ void plants() {
 }
 
 void inscriptions() {
-    check(romanised("Open Numen \xC2\xA9") == "OPEN NVMEN @", "a Roman spells with V for U, in capitals");
+    check(romanised("Open Nvmen \xC2\xA9") == "OPEN NVMEN @", "a Roman spells with V for U, in capitals");
     check(romanised("juwel") == "IVVVEL", "J becomes I and W becomes VV");
     InscriptionRecipe recipe;
     recipe.height = 100;
@@ -669,5 +669,5 @@ int main() {
     volumes();
     lightning();
     flows();
-    return numen::testing::finish("effects");
+    return nvmen::testing::finish("effects");
 }

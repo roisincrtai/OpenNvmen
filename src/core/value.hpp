@@ -10,7 +10,7 @@
 #include <variant>
 #include <vector>
 
-namespace numen {
+namespace nvmen {
 
 struct Member;
 

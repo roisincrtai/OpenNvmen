@@ -7,7 +7,7 @@
 #include <format>
 #include <pthread.h>
 
-namespace numen {
+namespace nvmen {
 
 namespace {
 
@@ -457,7 +457,7 @@ JobSystem::~JobSystem() {
 }
 
 JobSystem &JobSystem::engine() {
-    static JobSystem system(JobOptions{-1, 1024, "numen"});
+    static JobSystem system(JobOptions{-1, 1024, "nvmen"});
     return system;
 }
 

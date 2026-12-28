@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-namespace numen {
+namespace nvmen {
 
 struct MemoryCounters {
     std::string name;

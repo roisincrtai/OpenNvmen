@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <unordered_map>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 namespace {
 

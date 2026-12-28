@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-using namespace numen;
-using namespace numen::physics;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::physics;
+using nvmen::testing::check;
 
 namespace {
 
@@ -110,5 +110,5 @@ int main() {
         Run shorter = simulate(correction, 599);
         check(!identical(first, shorter), "the comparison would notice a difference of one step");
     }
-    return numen::testing::finish("physics determinism");
+    return nvmen::testing::finish("physics determinism");
 }

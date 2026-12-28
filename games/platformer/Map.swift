@@ -1,6 +1,6 @@
 import Foundation
-import NumenProcedural
-import NumenRender
+import NvmenProcedural
+import NvmenRender
 
 let mapSize = v(16, 9)
 let mapNodes: [V2] = [v(2.6, 2.0), v(6.0, 4.2), v(9.9, 3.3), v(13.0, 6.5), v(14.7, 7.9)]

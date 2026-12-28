@@ -5,8 +5,8 @@
 #include <cstring>
 #include <map>
 
-using numen::testing::check;
-using namespace numen::testing::programs;
+using nvmen::testing::check;
+using namespace nvmen::testing::programs;
 
 namespace {
 
@@ -14,11 +14,11 @@ const std::vector<std::string> kTimes = {"12", "25", "38", "51"};
 constexpr double kChanged = 0.0001;
 
 struct Program {
-    std::string numen, session;
+    std::string nvmen, session;
     pid_t pid = 0;
 
     Ran ask(std::vector<std::string> words) const {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words);
     }
 
@@ -73,9 +73,9 @@ struct Seen {
     double changed = 0;
 };
 
-std::map<std::string, Seen> look(const std::string &program, const std::string &numen, const std::string &graphics) {
+std::map<std::string, Seen> look(const std::string &program, const std::string &nvmen, const std::string &graphics) {
     std::map<std::string, Seen> seen;
-    Program p{numen, "features-" + graphics + "-" + std::to_string(::getpid())};
+    Program p{nvmen, "features-" + graphics + "-" + std::to_string(::getpid())};
     bool up = p.start(program, graphics);
     check(up, graphics + ": the program starts and answers ping");
     if (!up) return seen;
@@ -111,14 +111,14 @@ std::map<std::string, Seen> look(const std::string &program, const std::string &
     return seen;
 }
 
-int play(const std::string &program, const std::string &numen, const std::string &graphics) {
-    look(program, numen, graphics);
-    return numen::testing::finish(("features " + graphics).c_str());
+int play(const std::string &program, const std::string &nvmen, const std::string &graphics) {
+    look(program, nvmen, graphics);
+    return nvmen::testing::finish(("features " + graphics).c_str());
 }
 
-int match(const std::string &program, const std::string &numen) {
-    auto metal = look(program, numen, "metal");
-    auto opengl = look(program, numen, "opengl");
+int match(const std::string &program, const std::string &nvmen) {
+    auto metal = look(program, nvmen, "metal");
+    auto opengl = look(program, nvmen, "opengl");
     check(!metal.empty() && metal.size() == opengl.size(), "both back ends list the same features");
     for (const auto &[name, m] : metal) {
         auto found = opengl.find(name);
@@ -135,7 +135,7 @@ int match(const std::string &program, const std::string &numen) {
             check(d.mean <= 3 && d.outliers <= 0.03, name + ": Metal and OpenGL draw the same picture with it, within 3 levels on average");
         }
     }
-    return numen::testing::finish("features match");
+    return nvmen::testing::finish("features match");
 }
 
 }
@@ -143,6 +143,6 @@ int match(const std::string &program, const std::string &numen) {
 int main(int argc, char **argv) {
     if (argc == 4 && std::strcmp(argv[1], "--match") == 0) return match(argv[2], argv[3]);
     if (argc == 4) return play(argv[1], argv[2], argv[3]);
-    std::fprintf(stderr, "usage: feature_tests PROGRAM NUMEN GRAPHICS | feature_tests --match PROGRAM NUMEN\n");
+    std::fprintf(stderr, "usage: feature_tests PROGRAM NVMEN GRAPHICS | feature_tests --match PROGRAM NVMEN\n");
     return 2;
 }

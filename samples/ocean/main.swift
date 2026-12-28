@@ -1,9 +1,9 @@
 import Foundation
-import NumenHost
-import NumenProcedural
-import NumenRender
-import NumenAudio
-import NumenSound
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
+import NvmenAudio
+import NvmenSound
 
 let scene = Scene()
 scene.environment.sun.azimuth = .pi * 1.06
@@ -13,11 +13,11 @@ scene.environment.fog.density = 0.00004
 scene.environment.fog.falloff = 0.0015
 scene.environment.clouds.coverage = 0.42
 scene.environment.clouds.altitude = 1500
-scene.environment.clouds.wind = numen.Vec2(x: 9, y: 3)
+scene.environment.clouds.wind = nvmen.Vec2(x: 9, y: 3)
 scene.environment.shadows.radius = 120
 scene.environment.tone.exposure = 0.9
 
-var sea = numen.procedural.Sea()
+var sea = nvmen.procedural.Sea()
 sea.seed = 11
 sea.windAngle = -.pi * 0.5 + 0.25
 sea.windSpeed = 10
@@ -25,18 +25,18 @@ sea.count = 28
 sea.shortest = 0.35
 sea.spread = 1.1
 sea.choppiness = 0.95
-scene.water.waves = numen.procedural.windWaves(sea)
+scene.water.waves = nvmen.procedural.windWaves(sea)
 scene.water.displacedWaves = 12
 scene.water.ripple = 0.5
 scene.water.rippleScale = 0.6
-scene.water.wind = numen.Vec2(x: 2, y: -5)
+scene.water.wind = nvmen.Vec2(x: 2, y: -5)
 scene.water.roughness = 0.05
 
 var water = Material()
 water.shading = .Water
 water.followsCamera = true
 water.snap = 4
-scene.add(numen.render.ocean(0.6, 30000, 256, 1.06), material: water)
+scene.add(nvmen.render.ocean(0.6, 30000, 256, 1.06), material: water)
 
 let fleet: [Ship] = [
     Ship(designs[1], scene: scene, centre: v2(-140, -430), radius: 260, speed: 2.4, phase: 0.6),
@@ -45,11 +45,11 @@ let fleet: [Ship] = [
     Ship(designs[2], scene: scene, centre: v2(260, -700), radius: 320, speed: 2.6, phase: 5.1),
 ]
 
-func surfaceHeight(_ at: numen.Vec2, _ time: Float) -> Float {
-    numen.procedural.gerstner(scene.water.waves, at, time, 14).displacement.y
+func surfaceHeight(_ at: nvmen.Vec2, _ time: Float) -> Float {
+    nvmen.procedural.gerstner(scene.water.waves, at, time, 14).displacement.y
 }
 
-func headingOf(_ ship: Ship, _ time: Float) -> (numen.Vec2, numen.Vec2) {
+func headingOf(_ ship: Ship, _ time: Float) -> (nvmen.Vec2, nvmen.Vec2) {
     let angle = ship.phase + ship.speed * time / ship.radius
     let at = v2(ship.centre.x + ship.radius * cos(angle), ship.centre.y + ship.radius * sin(angle))
     return (at, v2(-sin(angle), cos(angle)))
@@ -68,7 +68,7 @@ func float(_ ship: Ship, _ time: Float) {
     let yaw = atan2(ahead.x, ahead.y)
     var transform = Transform()
     transform.position = v3(at.x, heave - 0.15, at.y)
-    transform.rotation = numen.Quat.axisAngle(v3(0, 1, 0), yaw) * numen.Quat.axisAngle(v3(1, 0, 0), -pitch) * numen.Quat.axisAngle(v3(0, 0, 1), -roll)
+    transform.rotation = nvmen.Quat.axisAngle(v3(0, 1, 0), yaw) * nvmen.Quat.axisAngle(v3(1, 0, 0), -pitch) * nvmen.Quat.axisAngle(v3(0, 0, 1), -roll)
     ship.transform = transform
     ship.surface = middle
 }
@@ -94,8 +94,8 @@ scene.update = { scene in
             var local = Transform()
             local.position = top
             let wind = atan2(scene.water.wind.x, scene.water.wind.y)
-            let yaw = numen.Quat.axisAngle(v3(0, 1, 0), 0.25 * sin(t * 2.3 + ship.phase + top.z))
-            local.rotation = numen.Quat.axisAngle(v3(0, 1, 0), wind - atan2(ship.transform.rotation.rotate(v3(0, 0, 1)).x, ship.transform.rotation.rotate(v3(0, 0, 1)).z)) * yaw
+            let yaw = nvmen.Quat.axisAngle(v3(0, 1, 0), 0.25 * sin(t * 2.3 + ship.phase + top.z))
+            local.rotation = nvmen.Quat.axisAngle(v3(0, 1, 0), wind - atan2(ship.transform.rotation.rotate(v3(0, 0, 1)).x, ship.transform.rotation.rotate(v3(0, 0, 1)).z)) * yaw
             flag.transform = compose(ship.transform, local)
         }
         for mesh in ship.meshes { mesh.visible = fleetShown }
@@ -105,9 +105,9 @@ scene.update = { scene in
     }
 }
 
-func list(_ v: numen.Vec3) -> String { String(format: "[%.3f,%.3f,%.3f]", v.x, v.y, v.z) }
+func list(_ v: nvmen.Vec3) -> String { String(format: "[%.3f,%.3f,%.3f]", v.x, v.y, v.z) }
 
-func fittedNormal(_ ship: Ship, _ time: Float) -> numen.Vec3 {
+func fittedNormal(_ ship: Ship, _ time: Float) -> nvmen.Vec3 {
     let (at, ahead) = headingOf(ship, time)
     let side = v2(ahead.y, -ahead.x)
     var sx: Float = 0, sz: Float = 0, sxx: Float = 0, szz: Float = 0
@@ -123,17 +123,17 @@ func fittedNormal(_ ship: Ship, _ time: Float) -> numen.Vec3 {
     }
     let gradAhead = sx / sxx, gradSide = sz / szz
     let gradient = ahead * gradAhead + side * gradSide
-    return numen.normalize(v3(-gradient.x, 1, -gradient.y))
+    return nvmen.normalize(v3(-gradient.x, 1, -gradient.y))
 }
 
 let sound = Soundtrack()
-sound.endless("surf", volume: 0.55) { numen.audio.surf(sound.rate, 16, $0) }
-sound.endless("wind", volume: 0.22) { numen.audio.wind(sound.rate, 12, 0.45, $0) }
-sound.variants("gull", count: 12, voices: 4) { numen.audio.gull(sound.rate, $0) }
-sound.variants("creak", count: 10, voices: 6) { numen.audio.creak(sound.rate, $0) }
+sound.endless("surf", volume: 0.55) { nvmen.audio.surf(sound.rate, 16, $0) }
+sound.endless("wind", volume: 0.22) { nvmen.audio.wind(sound.rate, 12, 0.45, $0) }
+sound.variants("gull", count: 12, voices: 4) { nvmen.audio.gull(sound.rate, $0) }
+sound.variants("creak", count: 10, voices: 6) { nvmen.audio.creak(sound.rate, $0) }
 for (index, ship) in fleet.enumerated() {
     sound.endless("wash\(index)", takes: 2, volume: 0.6, fade: 1.5, drift: 0.35, bus: "effects", at: ship.transform.position, near: 6, far: 240) {
-        numen.audio.stream(sound.rate, 6, $0)
+        nvmen.audio.stream(sound.rate, 6, $0)
     }
 }
 var gulls = Cue(5, 13, seed: 3)
@@ -145,7 +145,7 @@ sound.follow(scene) { scene in
         sound.level("wash\(index)", fleetShown ? 0.6 : 0)
     }
     if gulls.due(scene.time) {
-        let at = view.position + numen.Vec3(x: gulls.range(-70, 70), y: gulls.range(20, 55), z: gulls.range(-90, 10))
+        let at = view.position + nvmen.Vec3(x: gulls.range(-70, 70), y: gulls.range(20, 55), z: gulls.range(-90, 10))
         sound.call("gull", at: at, volume: 0.7, near: 8, far: 400, pitch: 0.85...1.15)
     }
     if creaks.due(scene.time), fleetShown, !fleet.isEmpty {
@@ -154,7 +154,7 @@ sound.follow(scene) { scene in
     }
 }
 
-let host = Host(title: "Ocean - Open Numen", scene: scene)
+let host = Host(title: "Ocean - Open Nvmen", scene: scene)
 sound.attach(to: host)
 host.handle("ships") { arguments in
     if arguments == ["hide"] || arguments == ["show"] {
@@ -174,14 +174,14 @@ host.handle("ships") { arguments in
 scene.camera.farPlane = 40000
 scene.camera.nearPlane = 0.3
 scene.camera.verticalFov = 0.75
-scene.camera.position = numen.Vec3(x: 0, y: 7, z: 0)
-scene.camera.target = numen.Vec3(x: 0, y: 2, z: -100)
+scene.camera.position = nvmen.Vec3(x: 0, y: 7, z: 0)
+scene.camera.target = nvmen.Vec3(x: 0, y: 2, z: -100)
 scene.path.duration = 160
-scene.path.add(numen.Vec3(x: 0, y: 6, z: 0), numen.Vec3(x: 10, y: 1, z: -100), 0.75)
-scene.path.add(numen.Vec3(x: 22, y: 4, z: -10), numen.Vec3(x: 8, y: 0.5, z: -42), 0.7)
-scene.path.add(numen.Vec3(x: 30, y: 9, z: -70), numen.Vec3(x: -20, y: 0, z: -110), 0.75)
-scene.path.add(numen.Vec3(x: 5, y: 3.5, z: -100), numen.Vec3(x: 36, y: 0.5, z: -130), 0.7)
-scene.path.add(numen.Vec3(x: -30, y: 14, z: -60), numen.Vec3(x: 10, y: 0, z: -200), 0.8)
+scene.path.add(nvmen.Vec3(x: 0, y: 6, z: 0), nvmen.Vec3(x: 10, y: 1, z: -100), 0.75)
+scene.path.add(nvmen.Vec3(x: 22, y: 4, z: -10), nvmen.Vec3(x: 8, y: 0.5, z: -42), 0.7)
+scene.path.add(nvmen.Vec3(x: 30, y: 9, z: -70), nvmen.Vec3(x: -20, y: 0, z: -110), 0.75)
+scene.path.add(nvmen.Vec3(x: 5, y: 3.5, z: -100), nvmen.Vec3(x: 36, y: 0.5, z: -130), 0.7)
+scene.path.add(nvmen.Vec3(x: -30, y: 14, z: -60), nvmen.Vec3(x: 10, y: 0, z: -200), 0.8)
 
 let viewer = Viewer(scene, host: host)
 host.run()

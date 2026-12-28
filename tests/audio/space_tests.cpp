@@ -13,9 +13,9 @@
 #include <string>
 #include <vector>
 
-using namespace numen;
-using namespace numen::audio;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::audio;
+using nvmen::testing::check;
 
 namespace {
 
@@ -511,5 +511,5 @@ int main() {
     attachments();
     rooms();
     thunders();
-    return numen::testing::finish("audio.space");
+    return nvmen::testing::finish("audio.space");
 }

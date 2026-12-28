@@ -1,6 +1,6 @@
 #include "physics/tree.hpp"
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 int DynamicTree::allocate() {
     if (freeList_ == none) {

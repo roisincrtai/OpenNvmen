@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 float Light::distanceAttenuation(float distance) const {
     if (kind == LightKind::Directional) return 1;

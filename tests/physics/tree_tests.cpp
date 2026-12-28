@@ -5,9 +5,9 @@
 #include <random>
 #include <set>
 
-using namespace numen;
-using namespace numen::physics;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::physics;
+using nvmen::testing::check;
 
 namespace {
 
@@ -121,5 +121,5 @@ void pairCache() {
 int main() {
     dynamicTree();
     pairCache();
-    return numen::testing::finish("physics broad phase");
+    return nvmen::testing::finish("physics broad phase");
 }

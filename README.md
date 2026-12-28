@@ -1,10 +1,12 @@
 <p align="center"><b>Demo video:</b> <a href="https://youtu.be/LwQSCOnUaLA">https://youtu.be/LwQSCOnUaLA</a></p>
 
-<p align="center"><img src="logos/01.svg" alt="Open Numen" width="200"></p>
+<p align="center"><b>English</b> | <a href="README.fr.md">Français</a> | <a href="README.zh-Hans.md">简体中文</a> | <a href="README.zh-Hant.md">繁體中文</a> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a></p>
 
-# Open Numen
+<p align="center"><img src="logos/01.svg" alt="Open Nvmen" width="200"></p>
 
-Open Numen is a general-purpose, open-source engine for 2D and 3D games, written from scratch in C++20 with a Swift host on macOS.
+# Open Nvmen
+
+Open Nvmen is a general-purpose, open-source engine for 2D and 3D games, written from scratch in C++20 with a Swift host on macOS.
 
 ## The demo and what it tests
 
@@ -31,7 +33,7 @@ You stand in a ruined, flooded Roman temple among eight giant drums, and leave i
 | <img src="doc/screenshots/resonance-falling-galaxy.jpg" width="400" alt="A galaxy and meteors fall over the temple in the rain"> | <img src="doc/screenshots/resonance-storm.jpg" width="400" alt="Lightning over a stormy sea"> |
 | <img src="doc/screenshots/resonance-moonlit-sea.jpg" width="400" alt="The sea by moonlight"> | <img src="doc/screenshots/resonance-dawn.jpg" width="400" alt="Dawn over the mountains"> |
 
-What stands behind it: `numen.sample.resonance.sound` renders the whole piece without a device and checks its loudness, that every movement is complete and that the sound follows the turn of the head. The pictures have been judged by eye, on Metal. The demo has not been checked on OpenGL yet, and its program tests, `numen.sample.resonance.metal` and `.opengl`, have not been run yet. To play it, build the engine and open `build/unsigned/Resonance.app`.
+What stands behind it: `nvmen.sample.resonance.sound` renders the whole piece without a device and checks its loudness, that every movement is complete and that the sound follows the turn of the head. The pictures have been judged by eye, on Metal. The demo has not been checked on OpenGL yet, and its program tests, `nvmen.sample.resonance.metal` and `.opengl`, have not been run yet. To play it, build the engine and open `build/unsigned/Resonance.app`.
 
 ## What the engine holds
 
@@ -39,7 +41,7 @@ One codebase holds:
 
 - **Two graphics back ends**: Metal and OpenGL 4.1 behind one interface, plus a processor tracer that every GPU picture is checked against.
 - **Real-time rendering**: physically based shading with textured surfaces (albedo, normal, ORM and emissive maps with sRGB-correct mipmaps and anisotropic filtering, loaded with ImageIO or computed in code for twelve materials), image-based lighting from the baked sky, point, spot, rectangle and disc lights with blackbody colours in a clustered light grid, four-cascade sun shadows with soft PCSS penumbrae, and spot and cube shadows for local lights, identical on Metal and OpenGL ([doc/render.md](doc/render.md)).
-- **Light tracing**: raster, hybrid (traced shadows, reflections, refraction and one bounce of indirect light) and full path tracing. It uses its own bounding volume hierarchies, Metal hardware ray tracing where the GPU has it, and a spatiotemporal denoiser. Any 3D scene can turn it on with `scene.tracing` or the `light` command, on Metal and OpenGL: soft sun and lamp shadows, ambient occlusion, one bounce of indirect light with a cache of light probes, and reflections, all denoised inside the normal frame, or a path-traced picture of the whole scene. `numen.light.tracing` checks the traced shadows, occlusion, colour bleeding and reflections against a processor reference, and the GPU tests compare both back ends with it; in their last runs its processor and OpenGL tests passed, and two checks of the Metal test failed ([doc/light.md](doc/light.md)).
+- **Light tracing**: raster, hybrid (traced shadows, reflections, refraction and one bounce of indirect light) and full path tracing. It uses its own bounding volume hierarchies, Metal hardware ray tracing where the GPU has it, and a spatiotemporal denoiser. Any 3D scene can turn it on with `scene.tracing` or the `light` command, on Metal and OpenGL: soft sun and lamp shadows, ambient occlusion, one bounce of indirect light with a cache of light probes, and reflections, all denoised inside the normal frame, or a path-traced picture of the whole scene. `nvmen.light.tracing` checks the traced shadows, occlusion, colour bleeding and reflections against a processor reference, and the GPU tests compare both back ends with it; in their last runs its processor and OpenGL tests passed, and two checks of the Metal test failed ([doc/light.md](doc/light.md)).
 - **Procedural worlds and effects**: terrain, wind waves, water, clouds, atmosphere and space scenes, with lava, particles, volumes, lightning, heat haze and galaxy mergers computed from small recipes; northern lights, falling galaxies, flames, rain that rings the water, trees of eight kinds grown from seeds, and words that gather out of embers ([doc/effects.md](doc/effects.md)).
 - **Particle systems**: GPU spawning and recycling, force fields (attractors, vortices, curl noise, wind volumes, drag), colour, size and spin over life, sub-emitters on death and collision, collisions with planes, spheres, boxes, distance fields and the scene depth, depth-sorted soft lit smoke with self-shadowing, motion-blurred sparks, position-based fluids with a screen-space surface, N-body gravity and flocking, on Metal and OpenGL.
 - **Physics**: rigid bodies with contacts, friction and sleeping; compound shapes of any convex parts; cone-twist and six-axis joints with limits, drives and friction; breakable joints that report the force that broke them; ragdolls built from an animation skeleton that can go limp or follow an animation; ray, shape-cast and overlap queries, triggers and a capsule character; parallel island solving on the job system, bit for bit the same as single-threaded, and debug-draw lines for bodies, contacts and joints ([doc/physics.md](doc/physics.md)).
@@ -54,13 +56,13 @@ One codebase holds:
 - **Large scenes**: terrain in tiles that grow coarser with distance, and thousands of plants or stones drawn as instances, with simpler shapes far away and, on Metal, only the groups that each view and each shadow map can see ([doc/effects.md](doc/effects.md)).
 - **Recording**: any program can film itself to an MP4, HEVC picture at the window's own pixels with its finished sound ([doc/control.md](doc/control.md)).
 - **Scenes and assets**: entities, components, transform hierarchies, prefabs, level streaming, and a glTF 2.0 reader with its own JSON reader ([doc/scene.md](doc/scene.md), [doc/assets.md](doc/assets.md)).
-- **Control over a local socket**: every program can be driven, inspected and screenshotted from the `numen` command-line tool. This is how the tests play every sample and game ([doc/control.md](doc/control.md)).
+- **Control over a local socket**: every program can be driven, inspected and screenshotted from the `nvmen` command-line tool. This is how the tests play every sample and game ([doc/control.md](doc/control.md)).
 
-Nothing is borrowed. Open Numen uses standard C++20, the platform's own system frameworks, and code written for this project. Multimedia decoding comes from nxmpeg, a companion framework included as a git submodule. No sample stores a mesh, texture or sound file: every shape, picture and sound is computed when the program starts.
+Nothing is borrowed. Open Nvmen uses standard C++20, the platform's own system frameworks, and code written for this project. Multimedia decoding comes from nxmpeg, a companion framework included as a git submodule. No sample stores a mesh, texture or sound file: every shape, picture and sound is computed when the program starts.
 
 ## Building
 
-Open Numen builds with CMake alone. It requires CMake 3.25 and a C++20 compiler, and on macOS also Xcode with Swift 5.9 or later. macOS is the first platform; Windows and Linux will follow the same interfaces. Clone with `--recursive`, or run `git submodule update --init` in an existing clone, so that `submodules/nxmpeg` is present. Then:
+Open Nvmen builds with CMake alone. It requires CMake 3.25 and a C++20 compiler, and on macOS also Xcode with Swift 5.9 or later. macOS is the first platform; Windows and Linux will follow the same interfaces. Clone with `--recursive`, or run `git submodule update --init` in an existing clone, so that `submodules/nxmpeg` is present. Then:
 
 ```
 cmake --preset default
@@ -75,15 +77,15 @@ ctest --preset default
 | `cmake --build --preset debug` | builds the Debug configuration |
 | `ctest --preset default` | runs every unit, picture and program test of the Release build |
 
-The samples and the `numen` tool are put in `build/unsigned` (the `NUMEN_RUNNABLE_DIRECTORY` cache variable moves them). Open Numen also builds inside another project with `add_subdirectory`.
+The samples and the `nvmen` tool are put in `build/unsigned` (the `NVMEN_RUNNABLE_DIRECTORY` cache variable moves them). Open Nvmen also builds inside another project with `add_subdirectory`.
 
 The program tests open real windows. Each sample is started, driven and checked through its control socket, on Metal and on OpenGL.
 
 ## Samples
 
-Every sample is a windowed program that runs live: each frame is simulated and drawn again. Each starts on Metal, or on OpenGL with `--graphics opengl`. The pictures below are `numen screenshot`s taken by the program tests, Metal on the left and OpenGL on the right, from a scene paused at the same instant on both back ends; those of Resonance stand at the top of this page.
+Every sample is a windowed program that runs live: each frame is simulated and drawn again. Each starts on Metal, or on OpenGL with `--graphics opengl`. The pictures below are `nvmen screenshot`s taken by the program tests, Metal on the left and OpenGL on the right, from a scene paused at the same instant on both back ends; those of Resonance stand at the top of this page.
 
-Every sample plays sound computed at start-up; nothing is recorded. Ambient beds are endless rather than loops: random takes crossfade under slow random swells, and every call has 8 to 12 variants. In the 3D samples (ocean, lake, mountains, volcano, alien-star, battle-station, machine-world and star-battle), dragging with the left button orbits the camera around what it looks at while it keeps following its path. Scrolling or pinching zooms, and a right-click resets the view. `numen view` reports the turn, and `numen view reset` resets it. The sounds have tests of their own, which pass.
+Every sample plays sound computed at start-up; nothing is recorded. Ambient beds are endless rather than loops: random takes crossfade under slow random swells, and every call has 8 to 12 variants. In the 3D samples (ocean, lake, mountains, volcano, alien-star, battle-station, machine-world and star-battle), dragging with the left button orbits the camera around what it looks at while it keeps following its path. Scrolling or pinching zooms, and a right-click resets the view. `nvmen view` reports the turn, and `nvmen view reset` resets it. The sounds have tests of their own, which pass.
 
 | Sample | Metal | OpenGL |
 |---|---|---|
@@ -106,7 +108,7 @@ Every sample plays sound computed at start-up; nothing is recorded. Ambient beds
 
 ### Light tracing
 
-The palace and pharaoh samples draw the same scene in three ways, picked with `numen light mode`: raster (first hit, no shadows), hybrid (traced shadows, reflections and one bounce, denoised) and path (full path tracing, converging over frames).
+The palace and pharaoh samples draw the same scene in three ways, picked with `nvmen light mode`: raster (first hit, no shadows), hybrid (traced shadows, reflections and one bounce, denoised) and path (full path tracing, converging over frames).
 
 | | Raster | Hybrid | Path |
 |---|---|---|---|
@@ -115,9 +117,9 @@ The palace and pharaoh samples draw the same scene in three ways, picked with `n
 | pharaoh hall, Metal | <img src="doc/screenshots/light-pharaoh-hall-raster-metal.png" width="260"> | <img src="doc/screenshots/light-pharaoh-hall-hybrid-metal.png" width="260"> | <img src="doc/screenshots/light-pharaoh-hall-path-metal.png" width="260"> |
 | pharaoh outside, Metal | <img src="doc/screenshots/pharaoh-metal.png" width="260"> | <img src="doc/screenshots/light-pharaoh-outside-hybrid-metal.png" width="260"> | <img src="doc/screenshots/light-pharaoh-outside-path-metal.png" width="260"> |
 
-Each window shows its frame rate in its top-left corner. `numen overlay off` hides it, and it never appears in a screenshot.
+Each window shows its frame rate in its top-left corner. `nvmen overlay off` hides it, and it never appears in a screenshot.
 
-Live frame rate on a 60 Hz display, read from `numen status` (`fps` and `gpu_ms`) on an Apple M4 Mac shared with other work. Resonance was measured on 24 December 2026 at 1250x703 points (2500x1406 pixels), the others on 23 December 2026 at 1280x720 points:
+Live frame rate on a 60 Hz display, read from `nvmen status` (`fps` and `gpu_ms`) on an Apple M4 Mac shared with other work. Resonance was measured on 24 December 2026 at 1250x703 points (2500x1406 pixels), the others on 23 December 2026 at 1280x720 points:
 
 | Sample | Metal | OpenGL |
 |---|---|---|
@@ -138,21 +140,21 @@ The demo games show what the engine can do in a whole game: play, physics, effec
 | <img src="games/saltmere/icon.svg" width="48" align="left"> **Saltmere** (`games/saltmere`, Saltmere.app, in progress: its newest version has not been run yet): a third-person island game. A skinned hiker with foot inverse kinematics and a physics character controller roams a 700 m procedural island to gather ten glass fishing floats and light the summit beacon before sunset. The island has a wind-wave sea with shore foam, a sun that moves from afternoon to dusk with stars after dark, and fire, smoke and ember particles. The coast is textured sand, turf and cracked, lichen-crusted rock, with grass tufts and beach pebbles, and the hiker wears ripstop cloth with folds. All its sound is computed: surf at the nearest shore, wind that rises with altitude, birds by day and crickets at dusk, footsteps on sand, grass, rock or water, glass clinks and adaptive music. It answers `game`, `game start` and `game demo on` or `off` | W, A, S and D move; shift runs; space jumps; return starts; the arrows turn and tilt the camera; P pauses. Dragging orbits the camera, and scrolling or pinching zooms | <img src="doc/screenshots/saltmere-metal.png" width="300"> | <img src="doc/screenshots/saltmere-opengl.png" width="300"> |
 | <img src="games/dustline/icon.svg" width="48" align="left"> **Dustline** (`games/dustline`, Dustline.app, in progress: it runs, and some of its checks still fail): a gravel rally stage. Two laps through an old limestone quarry against a six-minute clock, in a four-wheel-drive hatchback on the ray-cast vehicle (suspension, tyre slip, six-speed gearbox). Straw bales, oil drums, pallets and post-and-rail fences are rigid bodies on breakable joints, and knocking them down scores. Dust, gravel spray, sparks and splinters are GPU particles. The engine, gearbox whine, gravel and impacts are synthesized | W throttles; S brakes and reverses; A and D steer; space is the handbrake; R recovers the car; C changes the camera; return starts; P pauses. Dragging orbits the camera, and scrolling zooms | *screenshot to come* | *screenshot to come* |
 | <img src="games/farlight/icon.svg" width="48" align="left"> **Farlight** (`games/farlight`, Farlight.app, in progress: it runs, and some of its checks still fail): space combat. You defend a spinning ring station above an ocean planet from five waves of raider skiffs and missile-firing lancers. The raiders fly on the navigation steering; wrecks break into rigid bodies that bounce off the ring in zero gravity; explosions are GPU fire, smoke and sparks with a point light each. All sound is synthesized and placed in space. Shadows are raster, not ray traced | the arrows pitch and yaw; A and D roll; W and S set the throttle; space fires the cannon; X fires a missile; Z picks the next target; C changes the view; return starts; P pauses. Dragging orbits the camera, and scrolling zooms | *screenshot to come* | *screenshot to come* |
-| <img src="games/tidewick/icon.svg" width="48" align="left"> **Tidewick** (`games/tidewick`, Tidewick.app, in progress: it runs, and some of its checks still fail): a lamplighter crosses a rain-soaked harbour town on a stormy night, over five nights: The Quay, The Slate Roofs, The Cannery, The Cliff Stair and The Lighthouse. He has a glide coat, a grapnel line and a revealing lantern. Gas lamps are checkpoints, oil vials score (every 100 gives an extra life), and shore crabs, leaping drain eels, iron diving-bell walkers and lampmoths stand in the way, until the Dredgemaw boss, whose stuck claw is stomped four times. All art, music and sound are computed in code; the only file is its icon. Its tests are `numen.game.tidewick.metal` and `.opengl` | the arrows or A and D move; space or Z jumps, and holding it in the air glides; shift runs; X or C throws the grapnel, up or W and down or S shorten and lengthen the line, and jumping lets go; P or escape pauses; return confirms; a gamepad stick also moves. In play a left click throws the grapnel toward the pointer or lets go; in the menus, hovering selects and clicking chooses | *screenshot to come* | *screenshot to come* |
+| <img src="games/tidewick/icon.svg" width="48" align="left"> **Tidewick** (`games/tidewick`, Tidewick.app, in progress: it runs, and some of its checks still fail): a lamplighter crosses a rain-soaked harbour town on a stormy night, over five nights: The Quay, The Slate Roofs, The Cannery, The Cliff Stair and The Lighthouse. He has a glide coat, a grapnel line and a revealing lantern. Gas lamps are checkpoints, oil vials score (every 100 gives an extra life), and shore crabs, leaping drain eels, iron diving-bell walkers and lampmoths stand in the way, until the Dredgemaw boss, whose stuck claw is stomped four times. All art, music and sound are computed in code; the only file is its icon. Its tests are `nvmen.game.tidewick.metal` and `.opengl` | the arrows or A and D move; space or Z jumps, and holding it in the air glides; shift runs; X or C throws the grapnel, up or W and down or S shorten and lengthen the line, and jumping lets go; P or escape pauses; return confirms; a gamepad stick also moves. In play a left click throws the grapnel toward the pointer or lets go; in the menus, hovering selects and clicking chooses | *screenshot to come* | *screenshot to come* |
 | <img src="games/platformer/icon.svg" width="48" align="left"> **Sorrel** (`games/platformer`, Platformer.app, in progress: it runs, and some of its checks still fail): a red fox's four-level journey home through a dusk forest, a crystal cave, a mountain stream and a torch-lit ruin with a boar at the end, with a trail map, checkpoints, an ending and credits. Everything is painted and sounded in code | left and right or A and D move; shift or X runs; space, up, W or Z jumps; escape or P pauses; R restarts. The mouse clicks the buttons on the title, map, pause and credits screens | *screenshot to come* | *screenshot to come* |
 
 Each new game under `games/` will be listed here with its controls and screenshots.
 
 ## Driving a program from the command line
 
-Every program built with Open Numen listens on a local Unix socket named by its session, and the `numen` tool talks to it. A request is one line of text and the answer is one line of JSON. Every program answers `status`, `screenshot`, `pixel`, `resize`, `key` and `quit`. Scenes also answer `pause`, `resume`, `time`, `step`, `camera`, `sun` and `features`, canvases answer `pause`, `resume`, `time` and `step`, and the light-traced samples answer `light`.
+Every program built with Open Nvmen listens on a local Unix socket named by its session, and the `nvmen` tool talks to it. A request is one line of text and the answer is one line of JSON. Every program answers `status`, `screenshot`, `pixel`, `resize`, `key` and `quit`. Scenes also answer `pause`, `resume`, `time`, `step`, `camera`, `sun` and `features`, canvases answer `pause`, `resume`, `time` and `step`, and the light-traced samples answer `light`.
 
 ```
 build/unsigned/Ocean.app/Contents/MacOS/Ocean --session demo --graphics opengl &
-build/unsigned/numen --session demo status
-build/unsigned/numen --session demo pause
-build/unsigned/numen --session demo screenshot ocean.png
-build/unsigned/numen --session demo quit
+build/unsigned/nvmen --session demo status
+build/unsigned/nvmen --session demo pause
+build/unsigned/nvmen --session demo screenshot ocean.png
+build/unsigned/nvmen --session demo quit
 ```
 
 Programs take `--session NAME`, `--graphics metal|opengl`, `--size WIDTHxHEIGHT`, `--resolution points|retina` and `--render-scale full|adaptive`. The commands, options and answers are described in [doc/control.md](doc/control.md).
@@ -168,7 +170,7 @@ games/              the demo games, each with its own icon
 tests/              unit, picture and program tests
 doc/                design, guides and the screenshots
 logos/              the engine's logo, on its own; its name in carved Roman capitals is a separate file
-scripts/macos/      deploy.sh, which signs and packs the built apps (cmake targets numen_sign and numen_deploy)
+scripts/macos/      deploy.sh, which signs and packs the built apps (cmake targets nvmen_sign and nvmen_deploy)
 submodules/nxmpeg   the multimedia framework that audio decodes with
 ```
 
@@ -187,7 +189,7 @@ submodules/nxmpeg   the multimedia framework that audio decodes with
 | [light.md](doc/light.md) | ray tracing, path tracing, the denoiser and the palace and pharaoh samples |
 | [effects.md](doc/effects.md) | natural phenomena computed from recipes, lettering, trees and particle systems |
 | [audio.md](doc/audio.md) | the mixer, sounds, music, spatial and binaural sound, reverb and the score of Resonance |
-| [control.md](doc/control.md) | sessions, the control socket, every command, recording and the `numen` tool |
+| [control.md](doc/control.md) | sessions, the control socket, every command, recording and the `nvmen` tool |
 
 ## License
 

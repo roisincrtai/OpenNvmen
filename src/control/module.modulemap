@@ -1,4 +1,4 @@
-module NumenControl {
+module NvmenControl {
     header "message.hpp"
     header "server.hpp"
     requires cplusplus

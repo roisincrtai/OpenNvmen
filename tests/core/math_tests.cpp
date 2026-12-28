@@ -1,8 +1,8 @@
 #include "../check.hpp"
 #include "math.hpp"
 
-using namespace numen;
-using numen::testing::check;
+using namespace nvmen;
+using nvmen::testing::check;
 
 namespace {
 
@@ -93,5 +93,5 @@ int main() {
     matrices();
     projection();
     bounds();
-    return numen::testing::finish("math");
+    return nvmen::testing::finish("math");
 }

@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <unistd.h>
 
-namespace numen::control {
+namespace nvmen::control {
 
 Request parse(const std::string &line) {
     Request request;
@@ -103,7 +103,7 @@ std::string socketFolder() {
     const char *temporary = std::getenv("TMPDIR");
     std::string folder = temporary && *temporary ? temporary : "/tmp";
     if (!folder.ends_with('/')) folder += '/';
-    return folder + "open-numen-" + std::to_string(::getuid());
+    return folder + "open-nvmen-" + std::to_string(::getuid());
 }
 
 std::string socketPath(const std::string &session) { return socketFolder() + "/" + session + ".sock"; }

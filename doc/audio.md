@@ -1,6 +1,6 @@
 # Audio
 
-The audio module, `src/audio` (library `numen_audio`), plays a game's sound: a mixer with buses and effects, preloaded sounds with voice limits, streamed music with crossfades and loops, 3D positional sound and reverb zones. Every file is read, decoded and resampled by nxmpeg, the engine's multimedia framework, and the sound reaches the speakers through nxmpeg's `audiotoolbox` output device. The mixer can also render into a buffer without any device, so tests compare exact numbers.
+The audio module, `src/audio` (library `nvmen_audio`), plays a game's sound: a mixer with buses and effects, preloaded sounds with voice limits, streamed music with crossfades and loops, 3D positional sound and reverb zones. Every file is read, decoded and resampled by nxmpeg, the engine's multimedia framework, and the sound reaches the speakers through nxmpeg's `audiotoolbox` output device. The mixer can also render into a buffer without any device, so tests compare exact numbers.
 
 ## nxmpeg
 
@@ -10,17 +10,17 @@ nxmpeg is a git submodule at `submodules/nxmpeg`, built by `src/audio/CMakeLists
 |---|---|
 | `nxformat` | demuxing: `wav`, `mov` (MP4, M4A), `avi`, `mid`, `bink` |
 | `nxcodec` | decoding: `pcm_*`, `aac`, `midi`, `binkaudio` |
-| `nxresample` | sample rate, format and channel conversion; numen uses its Kaiser-windowed sinc filter |
+| `nxresample` | sample rate, format and channel conversion; nvmen uses its Kaiser-windowed sinc filter |
 | `nxdevice` | `audiotoolbox` (Core Audio, macOS) and `anull` outputs, in pull mode |
 
-Demuxers and decoders are plugins (`libnx*_*.so`). `numen_audio` depends on the `nxmpeg_plugins` target, so they are built with it, and loads them once, the first time a sound is decoded, from the first folder that holds them:
+Demuxers and decoders are plugins (`libnx*_*.so`). `nvmen_audio` depends on the `nxmpeg_plugins` target, so they are built with it, and loads them once, the first time a sound is decoded, from the first folder that holds them:
 
-1. the folder named by the environment variable `NUMEN_NXMPEG_PLUGINS`;
+1. the folder named by the environment variable `NVMEN_NXMPEG_PLUGINS`;
 2. `../PlugIns/nxmpeg` beside the executable, as in an app bundle;
 3. `nxmpeg/plugins` beside the executable;
 4. the build's own plugin folder, `NXMPEG_PLUGIN_DIRECTORY`, compiled in.
 
-`numen::audio::pluginFolder()` says which one was used.
+`nvmen::audio::pluginFolder()` says which one was used.
 
 ## Pieces
 
@@ -32,11 +32,11 @@ Demuxers and decoders are plugins (`libnx*_*.so`). `numen_audio` depends on the 
 | `audio/spatial.hpp` | `Listener`, `Emitter`, distance models and curves, facing cones, air absorption, equal-power panning, Doppler, occlusion, line, area and path sources, `ReverbZone` blending and early reflections |
 | `audio/binaural.hpp` | the computed head: interaural delay, head shadow and pinna notch per ear (`Ears`) |
 | `audio/space.hpp` | `Space`: voices attached to anything that moves, a listener that follows the camera, occlusion by a callback |
-| `audio/world.hpp` | `numen_audio_world`: `Space` adapters for scene nodes, entities, lights, the active camera, particle emitters, bolts and physics rays |
+| `audio/world.hpp` | `nvmen_audio_world`: `Space` adapters for scene nodes, entities, lights, the active camera, particle emitters, bolts and physics rays |
 | `audio/thunder.hpp` | thunder synthesized from a bolt's channel, and the direction its roll is heard from |
 | `audio/queue.hpp` | `Queue<T>`: a single-reader, single-writer lock-free ring |
 | `audio/mixer.hpp` | `Mixer`: voices, buses, music decks, reverb, meters, scheduling |
-| `audio/engine.hpp` | `Engine`: a device, a mixer and named sounds; the `audio` control command. Swift imports it as `NumenAudio` |
+| `audio/engine.hpp` | `Engine`: a device, a mixer and named sounds; the `audio` control command. Swift imports it as `NvmenAudio` |
 
 ## Threads
 
@@ -48,11 +48,11 @@ Demuxers and decoders are plugins (`libnx*_*.so`). `numen_audio` depends on the 
 ## Mixer
 
 ```cpp
-numen::audio::Mixer mixer({.sampleRate = 48000, .maxVoices = 64, .blockSize = 256});
-auto boom = numen::audio::decode("boom.wav", mixer.sampleRate());
+nvmen::audio::Mixer mixer({.sampleRate = 48000, .maxVoices = 64, .blockSize = 256});
+auto boom = nvmen::audio::decode("boom.wav", mixer.sampleRate());
 boom->maxVoices = 4;
-numen::audio::PlayOptions o;
-o.bus = numen::audio::Bus::Effects;
+nvmen::audio::PlayOptions o;
+o.bus = nvmen::audio::Bus::Effects;
 o.emitter.enabled = true;
 o.emitter.position = {3, 0, -10};
 auto id = mixer.play(boom, o);
@@ -126,7 +126,7 @@ A `ReverbZone` with a `room` (half-sizes of a box) and a `reflectivity` adds the
 
 `Space` owns the attachments. `attach(voice, follow, emitter, attachment)` takes a `Follow`, any function that returns the object's `Pose` (position, forward, up) or nothing once the object is gone. Each `update(seconds)` asks every follow for its pose, takes the velocity from the motion (smoothed, and ignored above `teleport` metres per second), turns the attachment's `offset` with the object, and sends the emitter. When an object is gone, `Lost::Stop` fades its voice out and `Lost::Stay` leaves it where it was; `detach` leaves it playing where it is. `listen(follow)` makes the listener follow the camera the same way, and `setOcclusion(occluder)` asks an occluder for each voice's occlusion, smoothed.
 
-`numen_audio_world` connects it to the engine:
+`nvmen_audio_world` connects it to the engine:
 
 ```cpp
 Space space(mixer);
@@ -149,7 +149,7 @@ A `Generator` (`audio/generator.hpp`) makes sound live: the mixer calls its `ren
 
 ### Engine and Swift
 
-The engine drives a `Space` in `update()`. Game code makes targets and poses them, or lets `SoundSpace` (in `NumenSound`) pose them from meshes and closures:
+The engine drives a `Space` in `update()`. Game code makes targets and poses them, or lets `SoundSpace` (in `NvmenSound`) pose them from meshes and closures:
 
 ```swift
 let t = audio.target()
@@ -185,16 +185,16 @@ The compressor is feed-forward on the louder side, with threshold, ratio, soft k
 
 ## Engine
 
-`numen::audio::Engine` opens a device (by default `audiotoolbox`, else `anull`) at the hardware's rate, makes a mixer at that rate, keeps named sounds and music, and answers the `audio` control command (see [control.md](control.md)). Its methods take plain numbers and strings so Swift can call it:
+`nvmen::audio::Engine` opens a device (by default `audiotoolbox`, else `anull`) at the hardware's rate, makes a mixer at that rate, keeps named sounds and music, and answers the `audio` control command (see [control.md](control.md)). Its methods take plain numbers and strings so Swift can call it:
 
 ```swift
-import NumenAudio
-var audio = numen.audio.Engine()
+import NvmenAudio
+var audio = nvmen.audio.Engine()
 audio.start(std.string(""), 0, 256)
 audio.load(std.string("chime"), std.string(path), 6)
 let voice = audio.playAt(std.string("chime"), std.string("effects"), 1, x, 0, z, false)
 host.handle("audio") { arguments in
-    var words = numen.audio.Words()
+    var words = nvmen.audio.Words()
     for word in arguments { words.push_back(std.string(word)) }
     return String(audio.answer(words))
 }
@@ -208,7 +208,7 @@ host.handle("audio") { arguments in
 
 ### Silent mode
 
-`Engine::setSilent(true)`, or the environment variable `NUMEN_AUDIO_SILENT=1` when the engine starts, keeps the device running and the mixer, its meters and its clock going, but sends zeros to the device from its first buffer, whatever volumes are set later. `audio status` then reports `"silent":true,"output":0`. Every test runs silent: CTest sets the variable for the audio tests, and the soundscape test starts the example with it and checks it. A person running the example hears it.
+`Engine::setSilent(true)`, or the environment variable `NVMEN_AUDIO_SILENT=1` when the engine starts, keeps the device running and the mixer, its meters and its clock going, but sends zeros to the device from its first buffer, whatever volumes are set later. `audio status` then reports `"silent":true,"output":0`. Every test runs silent: CTest sets the variable for the audio tests, and the soundscape test starts the example with it and checks it. A person running the example hears it.
 
 ## The soundscape example
 
@@ -216,14 +216,14 @@ host.handle("audio") { arguments in
 
 ```
 build/unsigned/Soundscape.app/Contents/MacOS/Soundscape --session sound &
-build/unsigned/numen --session sound audio status
-build/unsigned/numen --session sound audio play chime voice
-build/unsigned/numen --session sound scene
+build/unsigned/nvmen --session sound audio status
+build/unsigned/nvmen --session sound audio play chime voice
+build/unsigned/nvmen --session sound scene
 ```
 
 ## The resonance example
 
-`samples/resonance` plays a written score of 254 bars, about 12,000 cues, through the spatial engine. `plan.hpp` holds the timeline in bars, `piece.cpp` the score, `instruments.cpp` the synthesized instruments, and `show.cpp` schedules each cue early enough for its sound to travel and still land on the beat. `numen.sample.resonance.sound` renders the whole piece without a device and checks its peak and loudness, that each movement builds to a climax, ends on its home note and rings down before the next, that nothing is cut off, that the sound carries across each change of scene, that the opening fanfare builds to its hit and dies away before the count, that no rain, lightning or drum is left in the last movement, and that turning the head moves a drum to the other ear.
+`samples/resonance` plays a written score of 254 bars, about 12,000 cues, through the spatial engine. `plan.hpp` holds the timeline in bars, `piece.cpp` the score, `instruments.cpp` the synthesized instruments, and `show.cpp` schedules each cue early enough for its sound to travel and still land on the beat. `nvmen.sample.resonance.sound` renders the whole piece without a device and checks its peak and loudness, that each movement builds to a climax, ends on its home note and rings down before the next, that nothing is cut off, that the sound carries across each change of scene, that the opening fanfare builds to its hit and dies away before the count, that no rain, lightning or drum is left in the last movement, and that turning the head moves a drum to the other ear.
 
 ## The storm example
 
@@ -233,17 +233,17 @@ build/unsigned/numen --session sound scene
 
 | Test | What it checks |
 |---|---|
-| `numen.audio` | the queue; exact sums and gains; scheduling on exact frames; biquad response at known frequencies, computed and measured; 44.1 to 48 kHz resampling of a 1 kHz sine above 90 dB SNR (about 115 dB); the panning law; distance models; Doppler measured by zero crossings within 0.1%; occlusion; loop points for sounds and streams; linear and equal-power crossfades; voice stealing by age, loudness, refusal and priority; the reverb's decay, zones and their blending; compressor curve and limiter ceiling; ducking; meters; decoding a WAV and an AAC file the test writes (the AAC through AudioToolbox, read back by nxmpeg's mov and aac plugins); commands sent while another thread renders; the `audio` command; the real `audiotoolbox` device opened silent, pulling frames while the meters respond |
-| `numen.audio.space` | a sound 0.1 s and 1 s away is first heard on that frame, with and without delay lines, and a far voice stopped keeps sounding until its last sound arrives; Doppler from the delay is 1111.1 and 909.1 Hz for a 1 kHz source at 34.33 m/s; curves, cones and air absorption; Woodworth's delay, head shadow, pinna notch and the rendered interaural delay; line, area and bolt sources heard from their nearest point with their spread; attached voices follow position, velocity and turning offsets, the listener follows its camera, lost objects fade or stay, occlusion; room reflections; thunder that is repeatable by seed, different between strikes, as long as its roll, that cracks near and rumbles far, and whose roll moves along the bolt |
-| `numen.audio.budget` | 64 moving voices with Doppler, occlusion, reverb sends, a compressor, a limiter and ducking, rendered in 256-frame blocks for ten seconds; the processor time must stay under a quarter of one core |
-| `numen.sample.storm` | starts the storm silent and keeps its picture; for each strike its thunder is a delayed voice attached to the bolt, heard first from the bolt's nearest point, silent with the flash, arriving after the nearest distance over the speed of sound, on the bolt's side, and moving across the sky as the roll arrives |
-| `numen.sample.soundscape` | starts the example silent, with its window shown at the normal level; `audio status` reports `output` 0 throughout; the device runs and plays frames; the meters of the wind and music move; the voice bus is silent until `audio play chime voice`, then its meter rises and later falls; a muted bus meters silence; the drone moves; the listener is drawn |
+| `nvmen.audio` | the queue; exact sums and gains; scheduling on exact frames; biquad response at known frequencies, computed and measured; 44.1 to 48 kHz resampling of a 1 kHz sine above 90 dB SNR (about 115 dB); the panning law; distance models; Doppler measured by zero crossings within 0.1%; occlusion; loop points for sounds and streams; linear and equal-power crossfades; voice stealing by age, loudness, refusal and priority; the reverb's decay, zones and their blending; compressor curve and limiter ceiling; ducking; meters; decoding a WAV and an AAC file the test writes (the AAC through AudioToolbox, read back by nxmpeg's mov and aac plugins); commands sent while another thread renders; the `audio` command; the real `audiotoolbox` device opened silent, pulling frames while the meters respond |
+| `nvmen.audio.space` | a sound 0.1 s and 1 s away is first heard on that frame, with and without delay lines, and a far voice stopped keeps sounding until its last sound arrives; Doppler from the delay is 1111.1 and 909.1 Hz for a 1 kHz source at 34.33 m/s; curves, cones and air absorption; Woodworth's delay, head shadow, pinna notch and the rendered interaural delay; line, area and bolt sources heard from their nearest point with their spread; attached voices follow position, velocity and turning offsets, the listener follows its camera, lost objects fade or stay, occlusion; room reflections; thunder that is repeatable by seed, different between strikes, as long as its roll, that cracks near and rumbles far, and whose roll moves along the bolt |
+| `nvmen.audio.budget` | 64 moving voices with Doppler, occlusion, reverb sends, a compressor, a limiter and ducking, rendered in 256-frame blocks for ten seconds; the processor time must stay under a quarter of one core |
+| `nvmen.sample.storm` | starts the storm silent and keeps its picture; for each strike its thunder is a delayed voice attached to the bolt, heard first from the bolt's nearest point, silent with the flash, arriving after the nearest distance over the speed of sound, on the bolt's side, and moving across the sky as the roll arrives |
+| `nvmen.sample.soundscape` | starts the example silent, with its window shown at the normal level; `audio status` reports `output` 0 throughout; the device runs and plays frames; the meters of the wind and music move; the voice bus is silent until `audio play chime voice`, then its meter rises and later falls; a muted bus meters silence; the drone moves; the listener is drawn |
 
 The library is compiled with `-O2` in every build type, so the mixer keeps up with the device in a debug build too.
 
 ## Speed and latency
 
-On an Apple M4, `numen.audio.budget` takes about 4.4% of one core for 64 voices (about 230 µs of processor time per 5.3 ms block). The mixer adds no latency of its own beyond the device's buffer, except a limiter's 1.5 ms look-ahead (72 frames at 48 kHz): with 256-frame buffers that is 6.8 ms before the device's own latency, which `audio status` reports (a few milliseconds for built-in speakers, much more for Bluetooth).
+On an Apple M4, `nvmen.audio.budget` takes about 4.4% of one core for 64 voices (about 230 µs of processor time per 5.3 ms block). The mixer adds no latency of its own beyond the device's buffer, except a limiter's 1.5 ms look-ahead (72 frames at 48 kHz): with 256-frame buffers that is 6.8 ms before the device's own latency, which `audio status` reports (a few milliseconds for built-in speakers, much more for Bluetooth).
 
 ## Not done yet
 

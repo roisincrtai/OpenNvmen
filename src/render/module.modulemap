@@ -1,4 +1,4 @@
-module NumenRender {
+module NvmenRender {
     header "camera.hpp"
     header "light.hpp"
     header "mesh.hpp"

@@ -1,30 +1,30 @@
 import Foundation
-import NumenAudio
-import NumenHost
+import NvmenAudio
+import NvmenHost
 
 public final class SoundSpace {
-    public var engine: numen.audio.Engine
-    public var occlusion: ((numen.Vec3, numen.Vec3) -> Float)?
-    public private(set) var listener = numen.Vec3()
+    public var engine: nvmen.audio.Engine
+    public var occlusion: ((nvmen.Vec3, nvmen.Vec3) -> Float)?
+    public private(set) var listener = nvmen.Vec3()
     public var drives = true
     private let ear: UInt32
-    private var hearing: (() -> (position: numen.Vec3, forward: numen.Vec3)?)?
+    private var hearing: (() -> (position: nvmen.Vec3, forward: nvmen.Vec3)?)?
     private var items: [UInt32: Item] = [:]
 
     private final class Item {
         weak var mesh: Mesh?
-        let follow: (() -> numen.Vec3?)?
-        let offset: numen.Vec3
+        let follow: (() -> nvmen.Vec3?)?
+        let offset: nvmen.Vec3
         var voices: [UInt32] = []
 
-        init(mesh: Mesh?, follow: (() -> numen.Vec3?)?, offset: numen.Vec3) {
+        init(mesh: Mesh?, follow: (() -> nvmen.Vec3?)?, offset: nvmen.Vec3) {
             self.mesh = mesh
             self.follow = follow
             self.offset = offset
         }
     }
 
-    public init(_ engine: numen.audio.Engine, scene: Scene? = nil) {
+    public init(_ engine: nvmen.audio.Engine, scene: Scene? = nil) {
         var shared = engine
         let id = shared.target()
         shared.listenTo(id)
@@ -60,33 +60,33 @@ public final class SoundSpace {
         }
     }
 
-    public func listen(_ follow: @escaping () -> (position: numen.Vec3, forward: numen.Vec3)?) {
+    public func listen(_ follow: @escaping () -> (position: nvmen.Vec3, forward: nvmen.Vec3)?) {
         hearing = follow
     }
 
     @discardableResult
-    public func attach(_ voice: UInt32, to mesh: Mesh, offset: numen.Vec3 = numen.Vec3()) -> UInt32 {
+    public func attach(_ voice: UInt32, to mesh: Mesh, offset: nvmen.Vec3 = nvmen.Vec3()) -> UInt32 {
         add(voice, Item(mesh: mesh, follow: nil, offset: offset))
     }
 
     @discardableResult
-    public func attach(_ voice: UInt32, follow: @escaping () -> numen.Vec3?) -> UInt32 {
-        add(voice, Item(mesh: nil, follow: follow, offset: numen.Vec3()))
+    public func attach(_ voice: UInt32, follow: @escaping () -> nvmen.Vec3?) -> UInt32 {
+        add(voice, Item(mesh: nil, follow: follow, offset: nvmen.Vec3()))
     }
 
     @discardableResult
     public func carry(_ name: String, to mesh: Mesh, volume: Float = 1, loop: Bool = true, near: Float = 1, far: Float = 10000,
                       bus: String = "effects") -> UInt32 {
-        let target = add(0, Item(mesh: mesh, follow: nil, offset: numen.Vec3()))
+        let target = add(0, Item(mesh: mesh, follow: nil, offset: nvmen.Vec3()))
         let voice = engine.carry(std.string(name), std.string(bus), volume, target, loop, near, far)
         items[target]?.voices.append(voice)
         return voice
     }
 
     @discardableResult
-    public func carry(_ name: String, follow: @escaping () -> numen.Vec3?, volume: Float = 1, loop: Bool = true, near: Float = 1,
+    public func carry(_ name: String, follow: @escaping () -> nvmen.Vec3?, volume: Float = 1, loop: Bool = true, near: Float = 1,
                       far: Float = 10000, bus: String = "effects") -> UInt32 {
-        let target = add(0, Item(mesh: nil, follow: follow, offset: numen.Vec3()))
+        let target = add(0, Item(mesh: nil, follow: follow, offset: nvmen.Vec3()))
         let voice = engine.carry(std.string(name), std.string(bus), volume, target, loop, near, far)
         items[target]?.voices.append(voice)
         return voice
@@ -98,8 +98,8 @@ public final class SoundSpace {
     }
 
     @discardableResult
-    public func thunder(_ points: [numen.Vec3], seed: UInt32, volume: Float = 1) -> UInt32 {
-        var flat = numen.audio.Samples()
+    public func thunder(_ points: [nvmen.Vec3], seed: UInt32, volume: Float = 1) -> UInt32 {
+        var flat = nvmen.audio.Samples()
         for p in points {
             flat.push_back(p.x)
             flat.push_back(p.y)
@@ -141,8 +141,8 @@ public final class SoundSpace {
         return target
     }
 
-    private func locate(_ item: Item) -> (position: numen.Vec3, forward: numen.Vec3)? {
-        var ahead = numen.Vec3()
+    private func locate(_ item: Item) -> (position: nvmen.Vec3, forward: nvmen.Vec3)? {
+        var ahead = nvmen.Vec3()
         ahead.z = -1
         if let follow = item.follow {
             guard let p = follow() else { return nil }

@@ -13,8 +13,8 @@
 
 namespace resonance {
 
-using numen::Vec3;
-using numen::audio::Bus;
+using nvmen::Vec3;
+using nvmen::audio::Bus;
 
 inline constexpr double kBar = 8.0 / 3.0;
 inline constexpr double kBeat = kBar / 4.0;

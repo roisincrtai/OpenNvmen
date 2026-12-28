@@ -6,7 +6,7 @@
 #include <span>
 #include <vector>
 
-namespace numen::light {
+namespace nvmen::light {
 
 struct TraceHit {
     float t = INFINITY;

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <functional>
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 struct Entity {
     static constexpr std::uint32_t kNoIndex = 0xffffffffu;
@@ -20,8 +20,8 @@ inline constexpr Entity kNoEntity{};
 
 }
 
-template <> struct std::hash<numen::scene::Entity> {
-    std::size_t operator()(numen::scene::Entity e) const noexcept {
+template <> struct std::hash<nvmen::scene::Entity> {
+    std::size_t operator()(nvmen::scene::Entity e) const noexcept {
         return (static_cast<std::size_t>(e.generation) << 32) ^ static_cast<std::size_t>(e.index);
     }
 };

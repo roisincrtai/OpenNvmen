@@ -35,54 +35,54 @@ class Game {
 public:
     Game();
 
-    numen::render::MeshData frame(int part) const;
-    numen::render::MeshData ring(int part) const;
-    numen::render::MeshData windows() const;
-    numen::render::MeshData arrays() const;
-    numen::render::MeshData ice() const;
-    numen::render::MeshData fighter(int part) const;
-    numen::render::MeshData raider(int kind, int part) const;
-    numen::render::SurfaceMaps hull() const;
+    nvmen::render::MeshData frame(int part) const;
+    nvmen::render::MeshData ring(int part) const;
+    nvmen::render::MeshData windows() const;
+    nvmen::render::MeshData arrays() const;
+    nvmen::render::MeshData ice() const;
+    nvmen::render::MeshData fighter(int part) const;
+    nvmen::render::MeshData raider(int kind, int part) const;
+    nvmen::render::SurfaceMaps hull() const;
     void noteFireballs(int spawned, int active);
-    numen::render::MeshData rocket() const;
-    numen::render::MeshData shard(int kind) const;
+    nvmen::render::MeshData rocket() const;
+    nvmen::render::MeshData shard(int kind) const;
 
-    numen::Transform ringTransform() const;
-    numen::Transform playerTransform() const;
+    nvmen::Transform ringTransform() const;
+    nvmen::Transform playerTransform() const;
     bool playerShown() const;
     int raiderCount() const;
     int raiderKind(int index) const;
     bool raiderShown(int index) const;
-    numen::Transform raiderTransform(int index) const;
+    nvmen::Transform raiderTransform(int index) const;
     int rocketCount() const;
     bool rocketShown(int index) const;
-    numen::Transform rocketTransform(int index) const;
+    nvmen::Transform rocketTransform(int index) const;
     int shardCount() const;
     int shardKind(int index) const;
     bool shardShown(int index) const;
-    numen::Transform shardTransform(int index) const;
+    nvmen::Transform shardTransform(int index) const;
 
-    numen::render::MeshData bolts(int team) const;
-    numen::render::MeshData glows() const;
-    numen::render::MeshData trails() const;
+    nvmen::render::MeshData bolts(int team) const;
+    nvmen::render::MeshData glows() const;
+    nvmen::render::MeshData trails() const;
 
     int lightCount() const;
-    numen::Vec3 lightPosition(int index) const;
-    numen::Vec3 lightColour(int index) const;
+    nvmen::Vec3 lightPosition(int index) const;
+    nvmen::Vec3 lightColour(int index) const;
     float lightIntensity(int index) const;
     float lightRange(int index) const;
 
     int takeBursts();
     int burstKind(int index) const;
-    numen::Vec3 burstPosition(int index) const;
-    numen::Vec3 burstVelocity(int index) const;
+    nvmen::Vec3 burstPosition(int index) const;
+    nvmen::Vec3 burstVelocity(int index) const;
     int burstSize(int index) const;
 
     void advance(double time, const Controls &controls);
-    numen::render::Camera camera() const;
-    numen::Vec3 sunDirection() const;
-    numen::render::MeshData hud() const;
-    numen::Transform hudTransform() const;
+    nvmen::render::Camera camera() const;
+    nvmen::Vec3 sunDirection() const;
+    nvmen::render::MeshData hud() const;
+    nvmen::Transform hudTransform() const;
     int hudRevision() const;
     bool title() const;
     std::string status() const;

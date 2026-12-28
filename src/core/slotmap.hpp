@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace numen {
+namespace nvmen {
 
 template <class Tag = void>
 struct Handle {
@@ -169,8 +169,8 @@ private:
 }
 
 template <class Tag>
-struct std::hash<numen::Handle<Tag>> {
-    std::size_t operator()(const numen::Handle<Tag> &handle) const noexcept {
+struct std::hash<nvmen::Handle<Tag>> {
+    std::size_t operator()(const nvmen::Handle<Tag> &handle) const noexcept {
         return std::hash<std::uint64_t>{}(handle.bits());
     }
 };

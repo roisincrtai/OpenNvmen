@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 class PathCorridor {
 public:

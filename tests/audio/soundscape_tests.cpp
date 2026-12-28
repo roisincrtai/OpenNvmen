@@ -14,7 +14,7 @@
 #include <unistd.h>
 #include <vector>
 
-using numen::testing::check;
+using nvmen::testing::check;
 using namespace std::chrono_literals;
 
 namespace {
@@ -104,13 +104,13 @@ bool alike(const std::vector<double> &rgba, const std::vector<double> &expected)
 
 int main(int argc, char **argv) {
     if (argc != 3) {
-        std::fprintf(stderr, "usage: soundscape_tests PROGRAM NUMEN\n");
+        std::fprintf(stderr, "usage: soundscape_tests PROGRAM NVMEN\n");
         return 2;
     }
-    const std::string program = argv[1], numen = argv[2];
+    const std::string program = argv[1], nvmen = argv[2];
     const std::string session = "test-soundscape-" + std::to_string(::getpid());
     auto ask = [&](std::vector<std::string> words) {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words);
     };
 
@@ -118,18 +118,18 @@ int main(int argc, char **argv) {
     std::vector<char *> list;
     for (auto &w : words) list.push_back(w.data());
     list.push_back(nullptr);
-    std::vector<std::string> environment{"NUMEN_AUDIO_SILENT=1"};
+    std::vector<std::string> environment{"NVMEN_AUDIO_SILENT=1"};
     for (char **e = *_NSGetEnviron(); *e != nullptr; ++e)
-        if (std::string(*e).rfind("NUMEN_AUDIO_SILENT=", 0) != 0) environment.emplace_back(*e);
+        if (std::string(*e).rfind("NVMEN_AUDIO_SILENT=", 0) != 0) environment.emplace_back(*e);
     std::vector<char *> envp;
     for (auto &e : environment) envp.push_back(e.data());
     envp.push_back(nullptr);
     pid_t pid = 0;
     if (posix_spawn(&pid, list[0], nullptr, nullptr, list.data(), envp.data()) != 0) {
         check(false, "the soundscape starts");
-        return numen::testing::finish("soundscape");
+        return nvmen::testing::finish("soundscape");
     }
-    numen::testing::programs::waitForTurn(pid);
+    nvmen::testing::programs::waitForTurn(pid);
     bool up = false;
     const auto deadline = std::chrono::steady_clock::now() + 30s;
     while (std::chrono::steady_clock::now() < deadline) {
@@ -151,7 +151,7 @@ int main(int argc, char **argv) {
         check(shown.out.find("\"visible\":true") != std::string::npos, "the window is shown: " + shown.out);
         check(number(shown.out, "frames").value_or(0) >= 10, "the soundscape draws frames");
         check(number(shown.out, "level").value_or(-1) == 0, "the soundscape's window is shown at the normal level");
-        numen::testing::programs::keepPicture(numen, session, "soundscape", "metal");
+        nvmen::testing::programs::keepPicture(nvmen, session, "soundscape", "metal");
 
         Ran first = ask({"audio", "status"});
         std::printf("%s\n", first.out.c_str());
@@ -211,5 +211,5 @@ int main(int argc, char **argv) {
         ::kill(pid, SIGKILL);
         ::waitpid(pid, nullptr, 0);
     }
-    return numen::testing::finish("soundscape");
+    return nvmen::testing::finish("soundscape");
 }

@@ -7,9 +7,9 @@
 #include <cstdio>
 #include <map>
 
-using namespace numen;
-using namespace numen::light;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::light;
+using nvmen::testing::check;
 
 namespace {
 
@@ -316,5 +316,5 @@ int main() {
     reflections();
     edges();
     mirror();
-    return numen::testing::finish("numen.light.tracing");
+    return nvmen::testing::finish("nvmen.light.tracing");
 }

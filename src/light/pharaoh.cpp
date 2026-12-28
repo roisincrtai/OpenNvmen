@@ -6,7 +6,7 @@
 #include <cmath>
 #include <functional>
 
-namespace numen::light {
+namespace nvmen::light {
 
 namespace {
 

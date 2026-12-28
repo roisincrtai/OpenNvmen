@@ -3,9 +3,9 @@
 
 #include <string>
 
-using namespace numen;
-using namespace numen::physics2d;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::physics2d;
+using nvmen::testing::check;
 
 namespace {
 
@@ -525,5 +525,5 @@ int main() {
     queries();
     character();
     determinism();
-    return numen::testing::finish("physics world2d");
+    return nvmen::testing::finish("physics world2d");
 }

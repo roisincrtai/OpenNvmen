@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 void Blackboard::set(std::string_view key, Value value) {
     values_[std::string(key)] = std::move(value);

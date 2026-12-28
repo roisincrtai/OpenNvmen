@@ -1,15 +1,15 @@
 import Foundation
-import NumenEffects
-import NumenEffectsCore
-import NumenHost
-import NumenProcedural
-import NumenRender
-import NumenAudio
-import NumenSound
+import NvmenEffects
+import NvmenEffectsCore
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
+import NvmenAudio
+import NvmenSound
 
-func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
-func v2(_ x: Float, _ y: Float) -> numen.Vec2 { numen.Vec2(x: x, y: y) }
-func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> numen.Vec4 { numen.Vec4(x: x, y: y, z: z, w: w) }
+func v3(_ x: Float, _ y: Float, _ z: Float) -> nvmen.Vec3 { nvmen.Vec3(x: x, y: y, z: z) }
+func v2(_ x: Float, _ y: Float) -> nvmen.Vec2 { nvmen.Vec2(x: x, y: y) }
+func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> nvmen.Vec4 { nvmen.Vec4(x: x, y: y, z: z, w: w) }
 func smooth(_ a: Float, _ b: Float, _ x: Float) -> Float {
     let t = min(max((x - a) / (b - a), 0), 1)
     return t * t * (3 - 2 * t)
@@ -17,23 +17,23 @@ func smooth(_ a: Float, _ b: Float, _ x: Float) -> Float {
 
 let summit: Float = 1900
 let craterRadius: Float = 280
-let noise = numen.procedural.Noise(41)
+let noise = nvmen.procedural.Noise(41)
 
 func landform(_ x: Float, _ z: Float) -> Float {
     let r = (x * x + z * z).squareRoot()
-    var hills = numen.procedural.Fractal()
+    var hills = nvmen.procedural.Fractal()
     hills.octaves = 7
     hills.frequency = 1.0 / 1800
     let warped = noise.warp(v2(x, z), hills, 500)
     let shoreline = 6400 + 700 * noise.fbm(v2(x * 0.7, z * 0.7), hills)
     let land = 1 - smooth(shoreline - 1400, shoreline + 600, (warped.x * warped.x + warped.y * warped.y).squareRoot())
     let cone = summit * pow(max(1 - r / 6200, 0), 1.75)
-    var gullies = numen.procedural.Fractal()
+    var gullies = nvmen.procedural.Fractal()
     gullies.octaves = 5
     gullies.frequency = 1.0 / 260
     let around = r > 1 ? v2(x / r * 2400 + x * 0.12, z / r * 2400 + z * 0.12) : v2(0, 0)
     let carve = noise.ridged(around, gullies) * 130 * smooth(300, 1400, r) * (1 - smooth(4200, 6200, r))
-    var rough = numen.procedural.Fractal()
+    var rough = nvmen.procedural.Fractal()
     rough.octaves = 8
     rough.frequency = 1.0 / 900
     let lumps = noise.fbm(v2(x + 3100, z - 700), rough) * (60 + 90 * smooth(5000, 9000, r))
@@ -47,7 +47,7 @@ func landform(_ x: Float, _ z: Float) -> Float {
 
 let resolution: Int32 = 865
 let span: Float = 24000
-var field = numen.procedural.Heightfield(resolution, resolution, span / Float(resolution - 1), v2(-span / 2, -span / 2))
+var field = nvmen.procedural.Heightfield(resolution, resolution, span / Float(resolution - 1), v2(-span / 2, -span / 2))
 for row in 0..<field.rows {
     for column in 0..<field.columns {
         let p = field.position(column, row)
@@ -94,11 +94,11 @@ ground.palette.detailScale = 0.05
 ground.palette.layerFade = 12000
 ground.palette.macro = 0.6
 ground.palette.macroScale = 260
-for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 12) {
+for tile in nvmen.render.terrainTiles(field, v3(0, 1, 0), 12) {
     scene.add(tile, material: ground).dressTerrain(rock: .computed(.Asphalt, seed: 11), ground: .computed(.Earth, seed: 12), shore: .computed(.Sand, seed: 13), snow: .computed(.Snow))
 }
 
-var sea = numen.procedural.Sea()
+var sea = nvmen.procedural.Sea()
 sea.seed = 9
 sea.windAngle = 0.6
 sea.windSpeed = 7
@@ -106,7 +106,7 @@ sea.count = 20
 sea.shortest = 0.4
 sea.spread = 1.0
 sea.choppiness = 0.7
-scene.water.waves = numen.procedural.windWaves(sea)
+scene.water.waves = nvmen.procedural.windWaves(sea)
 scene.water.displacedWaves = 6
 scene.water.level = 0
 scene.water.ripple = 0.4
@@ -121,17 +121,17 @@ scene.water.absorption = v3(0.5, 0.12, 0.08)
 
 var water = Material()
 water.shading = .Water
-let surface = withUnsafePointer(to: field) { numen.render.water($0, 0, v2(0, 0), v2(60000, 60000), 480, 480, v3(0, 1, 0)) }
+let surface = withUnsafePointer(to: field) { nvmen.render.water($0, 0, v2(0, 0), v2(60000, 60000), 480, 480, v3(0, 1, 0)) }
 scene.add(surface, material: water)
 
 let wind = v3(9, 0, 3)
 let craterFloor = field.sample(v2(0, 0))
 let vents: [(Float, UInt32, Float)] = [(0.35, 3, 1.0), (1.55, 5, 0.85), (2.6, 8, 0.7), (3.9, 11, 0.9), (5.1, 13, 0.6)]
 var flows: [MeshData] = []
-var mouths: [numen.Vec3] = []
-var middles: [numen.Vec3] = []
+var mouths: [nvmen.Vec3] = []
+var middles: [nvmen.Vec3] = []
 for (angle, seed, size) in vents {
-    var recipe = numen.effects.FlowRecipe()
+    var recipe = nvmen.effects.FlowRecipe()
     recipe.seed = seed
     let start = craterRadius + 40
     recipe.start = v2(cos(angle) * start, sin(angle) * start)
@@ -140,8 +140,8 @@ for (angle, seed, size) in vents {
     recipe.inertia = 0.82
     recipe.meander = 0.35
     recipe.stopBelow = -3
-    let path = withUnsafePointer(to: field) { numen.effects.downhill($0.pointee, recipe) }
-    var look = numen.effects.RibbonRecipe()
+    let path = withUnsafePointer(to: field) { nvmen.effects.downhill($0.pointee, recipe) }
+    var look = nvmen.effects.RibbonRecipe()
     look.width = 80 * size
     look.widthEnd = 260 * size
     look.across = 10
@@ -149,7 +149,7 @@ for (angle, seed, size) in vents {
     look.bulge = 3
     look.albedo = v3(0.035, 0.03, 0.028)
     look.roughness = 0.9
-    flows.append(withUnsafePointer(to: field) { numen.effects.ribbon($0.pointee, path, look) })
+    flows.append(withUnsafePointer(to: field) { nvmen.effects.ribbon($0.pointee, path, look) })
     if let last = path.last, last.y < 8 {
         mouths.append(v3(last.x, 0, last.z))
     }
@@ -171,7 +171,7 @@ fountain.seed = 21
 fountain.count = 3500
 fountain.lifetime = 5
 fountain.lifetimeSpread = 0.4
-fountain.shape = numen.effects.Shape.Disc
+fountain.shape = nvmen.effects.Shape.Disc
 fountain.origin = v3(0, craterFloor + 10, 0)
 fountain.extent = v3(70, 6, 70)
 fountain.spread = 0.32
@@ -207,7 +207,7 @@ var embers = Emitter()
 embers.seed = 23
 embers.count = 5000
 embers.lifetime = 16
-embers.shape = numen.effects.Shape.Disc
+embers.shape = nvmen.effects.Shape.Disc
 embers.origin = v3(0, craterFloor + 60, 0)
 embers.extent = v3(200, 40, 200)
 embers.spread = 0.6
@@ -257,7 +257,7 @@ let top = craterFloor + 6800
 let drift = v3(lean.x * 6800, 0, lean.z * 6800)
 var vent = Emitter()
 vent.seed = 90
-vent.shape = numen.effects.Shape.Disc
+vent.shape = nvmen.effects.Shape.Disc
 vent.origin = v3(0, craterFloor + 30, 0)
 vent.extent = v3(180, 10, 180)
 vent.direction = v3(0, 1, 0)
@@ -271,7 +271,7 @@ vent.lifetime = 110
 vent.lifetimeSpread = 0.25
 vent.fadeIn = 0.03
 vent.lit = true
-vent.blend = numen.effects.Blend.Alpha
+vent.blend = nvmen.effects.Blend.Alpha
 var ash = ParticleSystem(vent)
 ash.capacity = 8192
 ash.rate = 75
@@ -290,13 +290,13 @@ ash.addColour(0, v4(0.10, 0.09, 0.085, 0.95))
 ash.addColour(0.35, v4(0.20, 0.19, 0.18, 0.75))
 ash.addColour(0.8, v4(0.30, 0.29, 0.28, 0.35))
 ash.addColour(1, v4(0.34, 0.33, 0.32, 0))
-var lobes = numen.effects.ForceField()
+var lobes = nvmen.effects.ForceField()
 lobes.kind = .Noise
 lobes.strength = 35
 lobes.scale = 1.0 / 700
 lobes.rate = 0.04
 ash.addField(lobes)
-var umbrella = numen.effects.ForceField()
+var umbrella = nvmen.effects.ForceField()
 umbrella.kind = .Attractor
 umbrella.position = v3(drift.x, top, drift.z)
 umbrella.strength = -2.0e4
@@ -304,29 +304,29 @@ umbrella.falloff = 1
 umbrella.scale = 900
 umbrella.radius = 6000
 ash.addField(umbrella)
-var cap = numen.effects.ForceField()
+var cap = nvmen.effects.ForceField()
 cap.kind = .Wind
 cap.position = v3(drift.x, top + 400, drift.z)
 cap.extent = v3(30000, 1400, 30000)
-cap.axis = numen.normalize(v3(wind.x, 0, wind.z))
+cap.axis = nvmen.normalize(v3(wind.x, 0, wind.z))
 cap.strength = 18
 cap.scale = 0.25
 cap.radius = 600
 ash.addField(cap)
-var ceiling = numen.effects.ForceField()
+var ceiling = nvmen.effects.ForceField()
 ceiling.kind = .Drag
 ceiling.position = v3(drift.x, top + 1500, drift.z)
 ceiling.extent = v3(30000, 1200, 30000)
 ceiling.strength = 0.6
 ceiling.radius = 400
 ash.addField(ceiling)
-var glow = numen.effects.PointLight()
+var glow = nvmen.effects.PointLight()
 glow.position = v3(0, craterFloor + 60, 0)
 glow.colour = v3(1.0, 0.38, 0.09)
 glow.intensity = 5.0e6
 glow.range = 3500
 ash.addLight(glow)
-var flash = numen.effects.PointLight()
+var flash = nvmen.effects.PointLight()
 flash.position = v3(0, top, 0)
 flash.colour = v3(0.75, 0.8, 1.0)
 flash.intensity = 0
@@ -336,7 +336,7 @@ var columns = [ash]
 for (i, mouth) in mouths.enumerated() {
     var source = Emitter()
     source.seed = UInt32(40 + i)
-    source.shape = numen.effects.Shape.Disc
+    source.shape = nvmen.effects.Shape.Disc
     source.origin = mouth
     source.extent = v3(60, 2, 60)
     source.direction = v3(0, 1, 0)
@@ -350,7 +350,7 @@ for (i, mouth) in mouths.enumerated() {
     source.lifetimeSpread = 0.3
     source.fadeIn = 0.1
     source.lit = true
-    source.blend = numen.effects.Blend.Alpha
+    source.blend = nvmen.effects.Blend.Alpha
     var steam = ParticleSystem(source)
     steam.capacity = 768
     steam.rate = 24
@@ -368,7 +368,7 @@ for (i, mouth) in mouths.enumerated() {
     steam.addColour(0.1, v4(0.92, 0.92, 0.93, 0.28))
     steam.addColour(0.6, v4(0.88, 0.89, 0.91, 0.12))
     steam.addColour(1, v4(0.86, 0.87, 0.9, 0))
-    var curl = numen.effects.ForceField()
+    var curl = nvmen.effects.ForceField()
     curl.kind = .Noise
     curl.strength = 3
     curl.scale = 1.0 / 90
@@ -428,15 +428,15 @@ for k in 0..<orbit {
 }
 
 let sound = Soundtrack()
-sound.endless("rumble", volume: 0.6) { numen.audio.rumble(sound.rate, 16, $0) }
-sound.endless("wind", volume: 0.25) { numen.audio.wind(sound.rate, 12, 0.6, $0) }
-sound.variants("blast", count: 6, voices: 4) { numen.audio.blast(sound.rate, 1.6, $0) }
+sound.endless("rumble", volume: 0.6) { nvmen.audio.rumble(sound.rate, 16, $0) }
+sound.endless("wind", volume: 0.25) { nvmen.audio.wind(sound.rate, 12, 0.6, $0) }
+sound.variants("blast", count: 6, voices: 4) { nvmen.audio.blast(sound.rate, 1.6, $0) }
 sound.endless("bubbling", volume: 1, fade: 2, drift: 0.4, bus: "effects", at: v3(0, craterFloor + 10, 0), near: 300, far: 14000) {
-    numen.audio.bubbling(sound.rate, 10, $0)
+    nvmen.audio.bubbling(sound.rate, 10, $0)
 }
 for (index, m) in middles.prefix(6).enumerated() {
     sound.endless("crackle\(index)", takes: 2, volume: 0.8, fade: 2, drift: 0.4, bus: "effects", at: m, near: 120, far: 5000) {
-        numen.audio.crackle(sound.rate, 10, $0)
+        nvmen.audio.crackle(sound.rate, 10, $0)
     }
 }
 let space = SoundSpace(sound, scene: scene)
@@ -447,7 +447,7 @@ sound.follow(scene) { scene in
     let s = lightning.strike(at: time)
     if s.index >= 0, s.brightness > 0.2, time - Double(s.since) > lastStrike + 0.5 {
         lastStrike = time - Double(s.since)
-        var points: [numen.Vec3] = []
+        var points: [nvmen.Vec3] = []
         let segments = bolts[s.index].segments
         for k in 0..<Int(segments.size()) where segments[k].level == 0 {
             if points.isEmpty { points.append(segments[k].a) }
@@ -460,7 +460,7 @@ sound.follow(scene) { scene in
     }
 }
 
-let host = Host(title: "Volcano - Open Numen", scene: scene)
+let host = Host(title: "Volcano - Open Nvmen", scene: scene)
 sound.attach(to: host)
 let viewer = Viewer(scene, host: host)
 host.run()

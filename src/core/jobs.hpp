@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace numen {
+namespace nvmen {
 
 enum class Priority : std::uint8_t { High, Normal, Low };
 constexpr int kPriorityCount = 3;
@@ -175,7 +175,7 @@ private:
 struct JobOptions {
     int workers = -1;
     std::size_t queueCapacity = 1024;
-    std::string name = "numen";
+    std::string name = "nvmen";
 };
 
 struct JobStats {

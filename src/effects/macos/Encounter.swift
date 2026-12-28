@@ -1,8 +1,8 @@
 import Foundation
-import NumenEffectsCore
-import NumenHost
+import NvmenEffectsCore
+import NvmenHost
 
-public typealias Encounter = numen.effects.Encounter
+public typealias Encounter = nvmen.effects.Encounter
 
 public struct EncounterLook {
     public var starSize: Float = 45
@@ -15,7 +15,7 @@ public struct EncounterLook {
 
 public final class GalaxyEncounter: Feature {
     public let encounter: Encounter
-    public let orbit: numen.effects.Orbit
+    public let orbit: nvmen.effects.Orbit
     public var look: EncounterLook
     public var spacing: Float = 0.5
     private let target = Locked<(step: Int, time: Float)>((0, 0))
@@ -24,7 +24,7 @@ public final class GalaxyEncounter: Feature {
 
     public init(_ encounter: Encounter, look: EncounterLook = EncounterLook(), name: String = "encounter") {
         self.encounter = encounter
-        orbit = numen.effects.trace(encounter)
+        orbit = nvmen.effects.trace(encounter)
         self.look = look
         self.name = name
     }
@@ -37,7 +37,7 @@ public final class GalaxyEncounter: Feature {
         return Float(min(t, Double(encounter.duration)))
     }
 
-    public func cores(at time: Double) -> numen.effects.Cores {
+    public func cores(at time: Double) -> nvmen.effects.Cores {
         orbit.at(simulatedTime(time))
     }
 
@@ -47,13 +47,13 @@ public final class GalaxyEncounter: Feature {
 
     public func prepare(_ time: Double) {
         let t = simulatedTime(time)
-        target.store((Int(numen.effects.stepsBetween(encounter, 0, t)), t))
+        target.store((Int(nvmen.effects.stepsBetween(encounter, 0, t)), t))
     }
 
     private func block(_ context: FeatureContext, first: Int, last: Int, time: Float) -> (FeatureBytes, Int) {
-        let b = numen.effects.stepBlock(encounter, orbit, Int32(first), Int32(last), spacing, time)
+        let b = nvmen.effects.stepBlock(encounter, orbit, Int32(first), Int32(last), spacing, time)
         let l = look
-        let floats = Int(numen.effects.kEncounterRows) * 4
+        let floats = Int(nvmen.effects.kEncounterRows) * 4
         let bytes = context.bytes(floats * 4) { pointer in
             let out = pointer.bindMemory(to: Float.self, capacity: floats)
             for i in 0..<floats { out[i] = b.rows[i] }

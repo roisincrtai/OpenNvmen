@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 enum class Cell : std::uint8_t { Empty, Solid, OneWay, Hazard };
 

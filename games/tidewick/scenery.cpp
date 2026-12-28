@@ -16,7 +16,7 @@ struct Building {
     std::uint32_t seed;
 };
 
-int frameOf(numen::render::Atlas &atlas, float w, float h, float density) {
+int frameOf(nvmen::render::Atlas &atlas, float w, float h, float density) {
     int f = atlas.add(int(std::lround(w * density)), int(std::lround(h * density)));
     return f < 0 ? atlas.white() : f;
 }
@@ -202,7 +202,7 @@ void clouds(Pixels &px, std::uint32_t seed, Vec2 moon, float storm) {
         float big = wrapped(v2(p.x * 0.09f, p.y * 0.16f), period * 0.09f, 6, seed);
         float detail = wrapped(v2(p.x * 0.35f, p.y * 0.6f), period * 0.35f, 5, seed + 3);
         float mass = smooth(0.42f - storm * 0.12f, 0.72f, big + (detail - 0.5f) * 0.35f);
-        float toMoon = numen::length(v2((p.x - moon.x) * 0.6f, p.y - moon.y));
+        float toMoon = nvmen::length(v2((p.x - moon.x) * 0.6f, p.y - moon.y));
         float moonLight = std::exp(-toMoon * toMoon * 0.012f);
         Rgba cloudDark = hex(0x1c2230), cloudLit = hex(0x9aa6ba);
         float edgeLight = smooth(0.55f, 0.2f, mass) * moonLight;
@@ -255,7 +255,7 @@ void masts(Pixels &px, Dice &dice, int count, float base, Rgba colour) {
     }
 }
 
-void paintStrips(numen::render::Atlas &atlas, Frames &frames, int level) {
+void paintStrips(nvmen::render::Atlas &atlas, Frames &frames, int level) {
     std::uint32_t seed = 5000 + std::uint32_t(level) * 101;
     Dice dice(seed);
     float storm = 0.5f + 0.12f * float(level);
@@ -399,6 +399,6 @@ void paintStrips(numen::render::Atlas &atlas, Frames &frames, int level) {
 
 }
 
-void paintScenery(numen::render::Atlas &atlas, Frames &frames, int level) { paintStrips(atlas, frames, std::clamp(level, 0, 4)); }
+void paintScenery(nvmen::render::Atlas &atlas, Frames &frames, int level) { paintStrips(atlas, frames, std::clamp(level, 0, 4)); }
 
 }

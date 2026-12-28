@@ -1,6 +1,6 @@
 #include "look.hpp"
 
-namespace numen::render {
+namespace nvmen::render {
 
 namespace {
 

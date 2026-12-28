@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::animation {
+namespace nvmen::animation {
 
 namespace {
 

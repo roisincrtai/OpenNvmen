@@ -107,8 +107,8 @@ public:
     Game();
 
     int atlasCount() const;
-    numen::render::Atlas atlas(int index) const;
-    numen::render::Atlas normalAtlas(int index) const;
+    nvmen::render::Atlas atlas(int index) const;
+    nvmen::render::Atlas normalAtlas(int index) const;
     void dropImages();
     int sceneryVersion() const;
 
@@ -121,10 +121,10 @@ public:
     Tint ambient() const;
     ShadowArea shadowArea() const;
     int maskVersion() const;
-    numen::render::Atlas mask() const;
+    nvmen::render::Atlas mask() const;
 
     void tick(const Controls &controls);
-    void draw(int layer, float aspect, numen::render::SpriteBatch &batch);
+    void draw(int layer, float aspect, nvmen::render::SpriteBatch &batch);
     std::array<float, 6> view(int layer, float aspect) const;
 
     std::vector<Cue> cues();

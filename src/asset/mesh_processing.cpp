@@ -10,7 +10,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace numen::asset {
+namespace nvmen::asset {
 
 Bounds3 computeBounds(const std::vector<Vec3> &positions) {
     Bounds3 b;

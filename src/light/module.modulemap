@@ -1,4 +1,4 @@
-module NumenLightCore {
+module NvmenLightCore {
     header "world.hpp"
     header "scenes.hpp"
     header "sources.hpp"
@@ -8,7 +8,7 @@ module NumenLightCore {
     export *
 }
 
-module NumenLightScene {
+module NvmenLightScene {
     header "mirror.hpp"
     requires cplusplus
     export *

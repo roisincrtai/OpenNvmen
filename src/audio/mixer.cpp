@@ -4,7 +4,7 @@
 #include <chrono>
 #include <cmath>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 namespace {
 

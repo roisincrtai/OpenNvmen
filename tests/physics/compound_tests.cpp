@@ -3,9 +3,9 @@
 
 #include <string>
 
-using namespace numen;
-using namespace numen::physics;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::physics;
+using nvmen::testing::check;
 
 namespace {
 
@@ -212,5 +212,5 @@ int main() {
     resting();
     meshes();
     collisions();
-    return numen::testing::finish("physics compound");
+    return nvmen::testing::finish("physics compound");
 }

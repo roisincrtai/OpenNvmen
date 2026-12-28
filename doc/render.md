@@ -1,6 +1,6 @@
 # Render
 
-The render module draws scenes in real time. `numen_render` in `src/render` holds the processor side: meshes, cameras, the sun and sky, textures, the light list, the shadow cascades and the per-frame constants. `NumenHost` in `src/host/macos` draws them on Metal and on OpenGL 4.1. Both back ends share one shader source, written once with a few macros and compiled as Metal Shading Language and as GLSL 4.10, so every feature looks the same on both.
+The render module draws scenes in real time. `nvmen_render` in `src/render` holds the processor side: meshes, cameras, the sun and sky, textures, the light list, the shadow cascades and the per-frame constants. `NvmenHost` in `src/host/macos` draws them on Metal and on OpenGL 4.1. Both back ends share one shader source, written once with a few macros and compiled as Metal Shading Language and as GLSL 4.10, so every feature looks the same on both.
 
 ## Meshes and surfaces
 
@@ -74,7 +74,7 @@ It never scales the sun or local lights. So that nothing is darkened twice:
 Surfaces are lit with a GGX microfacet specular lobe (height-correlated Smith visibility, Schlick Fresnel) and a Lambertian diffuse lobe.
 
 - **Image-based light.** The sky, with its sun and clouds, is baked into a 128-pixel cube map whenever it changes, and every 32 frames while clouds drift. A drifting-cloud bake is spread over 4 frames (faces, sharp levels, rough levels, irradiance), so no frame pays for all of it. Six levels are prefiltered for GGX roughness: the sharpest is copied, and the others are filtered by importance sampling with 48 samples, and a 32-pixel irradiance cube is made with 96 cosine samples. Ambient light uses the split-sum approximation with specular occlusion and a horizon fade. `scene.rendering.image` sets its strength or turns it off. Space scenes keep their own ambient light.
-- **Local lights.** `scene.lights` takes `SceneLight.point`, `.spot` and `.area` (rectangle or disc, one or two sided) lights, built on `numen.scene.Light`. Their colour may come from `SceneLight.colour(kelvin:)`, a blackbody computed from Planck's law and the CIE colour matching functions. Lights fall off with the inverse square of distance and are windowed to their range. Area lights use the representative-point method for both lobes, and spot lights have a smooth cone between their inner and outer angles.
+- **Local lights.** `scene.lights` takes `SceneLight.point`, `.spot` and `.area` (rectangle or disc, one or two sided) lights, built on `nvmen.scene.Light`. Their colour may come from `SceneLight.colour(kelvin:)`, a blackbody computed from Planck's law and the CIE colour matching functions. Lights fall off with the inverse square of distance and are windowed to their range. Area lights use the representative-point method for both lobes, and spot lights have a smooth cone between their inner and outer angles.
 - **Clusters.** Each frame the view is divided into 16 x 9 x 24 clusters, with exponentially spaced depth slices, and every light is listed in the clusters its sphere reaches (up to 96 a cluster, 1024 in all). Pixels read only their own cluster's list: buffers on Metal, texture buffers on OpenGL.
 
 ## Shadows
@@ -104,7 +104,7 @@ Temporal anti-aliasing is on by default (`scene.rendering.post.antiAliasing = .T
 - **Reprojection.** For each pixel the resolve takes the nearest depth in its 3 x 3 neighbourhood, rebuilds the world position, and projects it with the previous frame's view, which gives the motion vector of the camera.
 - **History clipping.** The previous result is sampled there and clipped to the neighbourhood's colour box in YCoCg (mean plus or minus 1.25 standard deviations). So a moving object or a newly uncovered surface leaves no ghost.
 - **Blend.** The clipped history is blended with the new frame (`taaBlend`, 0.1 by default), each weighted by `1 / (1 + 0.1 * brightness)`. That keeps tiny bright highlights from flickering without darkening edges.
-- **Screenshots.** A still edge settles to its true coverage without shimmer, which `numen.render.surfaces` checks with the processor version of the same resolve. Screenshots are drawn without jitter or history, so they are exact and the same on both back ends.
+- **Screenshots.** A still edge settles to its true coverage without shimmer, which `nvmen.render.surfaces` checks with the processor version of the same resolve. Screenshots are drawn without jitter or history, so they are exact and the same on both back ends.
 - **MSAA.** `post.multisamples = 2` or `4` draws the sky, opaque surfaces and water with that many samples per pixel and resolves colour and the nearest depth before blended surfaces, features and tone. Temporal anti-aliasing is then off. Scenes with a space backdrop, looks or bloom draw one sample.
 - **FXAA.** `antiAliasing = .Fxaa` smooths edges in the tone pass instead: it finds each edge's direction and ends from the graded brightness, then samples the picture across the edge by the pixel's distance along it. With `.None`, the tone pass only softens single-pixel steps.
 
@@ -118,7 +118,7 @@ Each frame measures the GPU time of its passes: sky, cascades, local shadows, sh
 
 ## Settings
 
-`scene.rendering` (`numen.render.Rendering`) gathers the render settings: `image`, `cascades`, `clusters`, `localShadows`, `post` and `volumetric`. Defaults suit an outdoor scene at full Retina resolution. Settings for features that are not drawn yet (screen-space occlusion and reflections, depth of field, motion blur, auto-exposure, volumetric fog) are already in place. Changing them has no effect until those features are drawn.
+`scene.rendering` (`nvmen.render.Rendering`) gathers the render settings: `image`, `cascades`, `clusters`, `localShadows`, `post` and `volumetric`. Defaults suit an outdoor scene at full Retina resolution. Settings for features that are not drawn yet (screen-space occlusion and reflections, depth of field, motion blur, auto-exposure, volumetric fog) are already in place. Changing them has no effect until those features are drawn.
 
 ## Lit sprites
 
@@ -128,4 +128,4 @@ A canvas layer can be lit per pixel on both back ends. Set `layer.normals` to a 
 
 ## Tests
 
-`numen.render` and `numen.render.surfaces` check meshes, tangents, mipmaps, sRGB averaging, computed surfaces, the light grid, the shadow atlas, the cascades, jitter, exposure and the tone curve. The program tests compare every sample's picture on Metal and OpenGL.
+`nvmen.render` and `nvmen.render.surfaces` check meshes, tangents, mipmaps, sRGB averaging, computed surfaces, the light grid, the shadow atlas, the cascades, jitter, exposure and the tone curve. The program tests compare every sample's picture on Metal and OpenGL.

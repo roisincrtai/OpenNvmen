@@ -5,7 +5,7 @@
 #include <charconv>
 #include <cmath>
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 void TextWriter::separate() {
     if (!out.empty() && out.back() != '\n') out += ' ';

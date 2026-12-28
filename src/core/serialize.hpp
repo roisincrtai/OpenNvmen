@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-namespace numen {
+namespace nvmen {
 
 struct LoadReport {
     std::vector<std::string> unknown;

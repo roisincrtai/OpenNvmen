@@ -1,7 +1,7 @@
 import AppKit
 import Metal
 import MetalKit
-import NumenRender
+import NvmenRender
 
 final class MetalSurface: MTKView {
     var retina = true
@@ -504,7 +504,7 @@ final class MetalScenery {
     private func buffers(for mesh: Mesh) -> (vertices: MTLBuffer, indices: MTLBuffer)? {
         let key = ObjectIdentifier(mesh)
         if let found = buffers[key], found.revision == mesh.revision { return (found.vertices, found.indices) }
-        guard let vertices = device.makeBuffer(length: max(mesh.vertexCount * Int(numen.render.kVertexFloats) * 4, 16), options: .storageModeShared),
+        guard let vertices = device.makeBuffer(length: max(mesh.vertexCount * Int(nvmen.render.kVertexFloats) * 4, 16), options: .storageModeShared),
               let indices = device.makeBuffer(length: max(mesh.indexCount * 4, 16), options: .storageModeShared) else { return nil }
         mesh.copyVertices(into: vertices.contents().assumingMemoryBound(to: Float.self))
         mesh.copyIndices(into: indices.contents().assumingMemoryBound(to: UInt32.self))
@@ -644,13 +644,13 @@ final class MetalScenery {
         lighting?.traced = scene.tracing.inFrame
             ? sceneTrace()?.encode(scene, commands: commands, width: width, height: height, environment: lighting?.environment) : nil
         if let traced = lighting?.traced {
-            let at = Int(numen.render.kFrameFloats) - 4
+            let at = Int(nvmen.render.kFrameFloats) - 4
             frame[at] = traced.flags.x
             frame[at + 1] = traced.flags.y
             frame[at + 2] = traced.flags.z
             frame[at + 3] = traced.flags.w
         }
-        let occlusionAt = Int(numen.render.kFrameFloats) - 8
+        let occlusionAt = Int(nvmen.render.kFrameFloats) - 8
         let occluded = frame[occlusionAt] > 0.5 && (lighting?.traced?.flags.y ?? 0) < 0.5
             && encodeOcclusion(scene, &frame, width: width, height: height, on: commands)
         if !occluded { frame[occlusionAt] = 0 }

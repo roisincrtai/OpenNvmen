@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::procedural {
+namespace nvmen::procedural {
 
 constexpr float kGravity = 9.81f;
 

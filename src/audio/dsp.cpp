@@ -4,7 +4,7 @@
 #include <cmath>
 #include <complex>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 namespace {
 

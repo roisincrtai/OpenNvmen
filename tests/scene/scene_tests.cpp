@@ -6,9 +6,9 @@
 #include <cstring>
 #include <string>
 
-using namespace numen;
-using namespace numen::scene;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::scene;
+using nvmen::testing::check;
 
 namespace {
 
@@ -378,14 +378,14 @@ void prefabs() {
     check(!plain.load(saved, &error) && error.find("unknown component health") != std::string::npos,
           "loading without a component's codec says which one");
     check(plain.size() == 0, "and leaves nothing half made");
-    check(!readPrefab("numen-scene 2\n", &error) && error == "line 1: unknown version 2", "versions are checked");
-    check(!readPrefab("numen-scene 1\nnode \"a\" 3\nend\n", &error) && error.find("line 2") == 0,
+    check(!readPrefab("nvmen-scene 2\n", &error) && error == "line 1: unknown version 2", "versions are checked");
+    check(!readPrefab("nvmen-scene 1\nnode \"a\" 3\nend\n", &error) && error.find("line 2") == 0,
           "parents must come first");
-    check(!readPrefab("numen-scene 1\nnode \"a\" -1\ntransform 1 2\nend\n", &error) && error.find("line 3") == 0,
+    check(!readPrefab("nvmen-scene 1\nnode \"a\" -1\ntransform 1 2\nend\n", &error) && error.find("line 3") == 0,
           "short transforms are refused");
-    check(!readPrefab("numen-scene 1\nnode \"a\" -1\n", &error) && error.find("no end") != std::string::npos,
+    check(!readPrefab("nvmen-scene 1\nnode \"a\" -1\n", &error) && error.find("no end") != std::string::npos,
           "an unfinished node is refused");
-    std::optional<Prefab> commented = readPrefab("# a comment\nnumen-scene 1\n\nnode \"x\" -1\nend\n");
+    std::optional<Prefab> commented = readPrefab("# a comment\nnvmen-scene 1\n\nnode \"x\" -1\nend\n");
     check(commented && commented->nodes.size() == 1 && sameTransform(commented->nodes[0].transform, Transform{}),
           "comments and blank lines are skipped and the transform defaults to identity");
 }
@@ -488,5 +488,5 @@ int main() {
     text();
     prefabs();
     streaming();
-    return numen::testing::finish("scene");
+    return nvmen::testing::finish("scene");
 }

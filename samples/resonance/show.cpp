@@ -19,12 +19,12 @@ namespace resonance {
 
 namespace {
 
-using numen::audio::Mixer;
-using numen::audio::PlayOptions;
-using numen::audio::Rendering;
-using numen::audio::Sound;
-using numen::audio::Time;
-using numen::audio::VoiceId;
+using nvmen::audio::Mixer;
+using nvmen::audio::PlayOptions;
+using nvmen::audio::Rendering;
+using nvmen::audio::Sound;
+using nvmen::audio::Time;
+using nvmen::audio::VoiceId;
 
 constexpr double kAhead = 0.2;
 constexpr int kGrid = 384;
@@ -51,7 +51,7 @@ struct Bank {
                     if (k >= order.size()) return;
                     const auto i = static_cast<std::size_t>(order[k]);
                     const Samples samples = piece.recipes[i].make();
-                    auto sound = numen::audio::makeSound(kRate, 1, samples);
+                    auto sound = nvmen::audio::makeSound(kRate, 1, samples);
                     if (sound) sound->name = piece.recipes[i].name;
                     sounds[i] = std::move(sound);
                     ready[i].store(true, std::memory_order_release);
@@ -72,7 +72,7 @@ struct Bank {
 };
 
 void furnish(Mixer &mixer) {
-    using numen::audio::ReverbZone;
+    using nvmen::audio::ReverbZone;
     ReverbZone hall;
     hall.centre = {0, 18, 0};
     hall.inner = 60;
@@ -248,7 +248,7 @@ struct Show::State {
     std::atomic<int> opening{0};
     Piece piece;
     Bank bank{piece};
-    numen::audio::Engine engine;
+    nvmen::audio::Engine engine;
     std::unique_ptr<Director> director;
     mutable std::mutex lock;
     std::thread maker, runner;
@@ -405,7 +405,7 @@ void Show::setLatency(double seconds) { state_->latency.store(std::clamp(seconds
 
 void Show::setHead(float yaw, float pitch) {
     if (Mixer *mixer = state_->engine.mixer()) {
-        numen::audio::Listener ear;
+        nvmen::audio::Listener ear;
         ear.position = {0, kHead, 0};
         ear.forward = {std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch)};
         ear.up = {-std::sin(yaw) * std::sin(pitch), std::cos(pitch), std::cos(yaw) * std::sin(pitch)};
@@ -595,7 +595,7 @@ float Show::rain() const {
 }
 
 int Show::dropCount() const { return static_cast<int>(state_->piece.drops.size()); }
-numen::Vec3 Show::dropPlace(int index) const { return state_->piece.drops[static_cast<std::size_t>(index)].place; }
+nvmen::Vec3 Show::dropPlace(int index) const { return state_->piece.drops[static_cast<std::size_t>(index)].place; }
 double Show::dropTime(int index) const { return state_->piece.drops[static_cast<std::size_t>(index)].at; }
 void Show::record(double seconds) const { state_->engine.record(seconds); }
 int Show::recorded(float *samples, int frames) const { return state_->engine.recorded(samples, frames); }
@@ -627,7 +627,7 @@ std::string Show::command(const Words &words) {
         return "{\"ok\":false,\"error\":\"usage: show status | show go 1-8 | show bar N | show at SECONDS | show pause | show resume | show drum 1-8 | show bell 1-5 | "
                "show headphones | show speakers\"}";
     }
-    numen::audio::MixerStatus m;
+    nvmen::audio::MixerStatus m;
     if (const Mixer *mixer = state_->engine.mixer()) m = mixer->status();
     char text[512];
     std::snprintf(text, sizeof text,
@@ -644,11 +644,11 @@ int drums() { return kDrums; }
 int bells() { return kBells; }
 int bowls() { return kBowls; }
 int tongues() { return kTongues; }
-numen::Vec3 drumAt(int drum) { return drumPlace(drum); }
-numen::Vec3 bellAt(int bell) { return bellPlace(bell); }
-numen::Vec3 bowlAt(int bowl) { return bowlPlace(bowl); }
+nvmen::Vec3 drumAt(int drum) { return drumPlace(drum); }
+nvmen::Vec3 bellAt(int bell) { return bellPlace(bell); }
+nvmen::Vec3 bowlAt(int bowl) { return bowlPlace(bowl); }
 float censerTilt(int censer, double time) { return censerAngle(censer, time); }
-numen::Vec3 censerAt(int censer, double time) { return censerPlace(censer, time); }
+nvmen::Vec3 censerAt(int censer, double time) { return censerPlace(censer, time); }
 float pivotHeight() { return kPivot; }
 float headHeight() { return kHead; }
 double barAt(double index) { return index * kBar; }
@@ -703,7 +703,7 @@ std::pair<const Piece &, Bank &> offline() {
 
 std::vector<float> performHerald() {
     const auto [piece, bank] = offline();
-    numen::audio::MixerSettings settings;
+    nvmen::audio::MixerSettings settings;
     settings.maxVoices = kVoices;
     settings.delayLines = kLines;
     settings.maxDelay = kLongest;
@@ -711,7 +711,7 @@ std::vector<float> performHerald() {
     settings.rendering = Rendering::Binaural;
     Mixer mixer(settings);
     furnish(mixer);
-    numen::audio::Listener ear;
+    nvmen::audio::Listener ear;
     ear.position = {0, kHead, 0};
     ear.forward = {0, 0, -1};
     mixer.setListener(ear);
@@ -724,7 +724,7 @@ std::vector<float> performHerald() {
 std::vector<float> perform(double from, double to, bool headphones, float yaw) {
     const Piece &piece = offline().first;
     const Bank &bank = offline().second;
-    numen::audio::MixerSettings settings;
+    nvmen::audio::MixerSettings settings;
     settings.maxVoices = kVoices;
     settings.delayLines = kLines;
     settings.maxDelay = kLongest;
@@ -732,7 +732,7 @@ std::vector<float> perform(double from, double to, bool headphones, float yaw) {
     settings.rendering = headphones ? Rendering::Binaural : Rendering::Stereo;
     Mixer mixer(settings);
     furnish(mixer);
-    numen::audio::Listener ear;
+    nvmen::audio::Listener ear;
     ear.position = {0, kHead, 0};
     ear.forward = {std::sin(yaw), 0, -std::cos(yaw)};
     mixer.setListener(ear);

@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 struct PineRecipe {
     std::uint32_t seed = 1;

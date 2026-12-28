@@ -11,13 +11,13 @@ namespace farlight {
 
 namespace {
 
-using numen::render::MeshData;
+using nvmen::render::MeshData;
 
-float unit(std::uint32_t bits) { return numen::procedural::unit(numen::procedural::hash(bits)); }
-std::uint32_t mixed(std::uint32_t a, std::uint32_t b) { return numen::procedural::hash(a * 2654435761u + b); }
+float unit(std::uint32_t bits) { return nvmen::procedural::unit(nvmen::procedural::hash(bits)); }
+std::uint32_t mixed(std::uint32_t a, std::uint32_t b) { return nvmen::procedural::hash(a * 2654435761u + b); }
 
-numen::Transform placed(Vec3 position, Quat rotation = {}, Vec3 scale = {1, 1, 1}) {
-    numen::Transform t;
+nvmen::Transform placed(Vec3 position, Quat rotation = {}, Vec3 scale = {1, 1, 1}) {
+    nvmen::Transform t;
     t.position = position;
     t.rotation = rotation;
     t.scale = scale;
@@ -73,7 +73,7 @@ const Finish kNozzleDark{{0.03f, 0.03f, 0.035f}, 0.6f, 0};
 
 MeshData finished(MeshData m, const Finish &f) {
     for (std::size_t i = 0; i < m.vertexCount(); ++i) {
-        float *v = &m.vertices[i * numen::render::kVertexFloats];
+        float *v = &m.vertices[i * nvmen::render::kVertexFloats];
         v[6] = f.albedo.x;
         v[7] = f.albedo.y;
         v[8] = f.albedo.z;
@@ -83,8 +83,8 @@ MeshData finished(MeshData m, const Finish &f) {
     return m;
 }
 
-MeshData box(Vec3 size) { return numen::render::box(size, {1, 1, 1}, 0.5f); }
-MeshData cylinderZ(float r, float length, int segments) { return numen::render::cylinder(r, length, segments, {1, 1, 1}, 0.5f); }
+MeshData box(Vec3 size) { return nvmen::render::box(size, {1, 1, 1}, 0.5f); }
+MeshData cylinderZ(float r, float length, int segments) { return nvmen::render::cylinder(r, length, segments, {1, 1, 1}, 0.5f); }
 
 
 struct Section {
@@ -99,7 +99,7 @@ MeshData loft(const std::vector<Section> &sections, int around) {
     for (std::size_t i = 0; i < rings; ++i) {
         const Section &c = sections[i];
         for (std::size_t j = 0; j < cols; ++j) {
-            float t = float(j) / float(around) * 2 * numen::kPi;
+            float t = float(j) / float(around) * 2 * nvmen::kPi;
             float ct = std::cos(t), st = std::sin(t);
             float ex = 2 / c.p;
             float x = c.w * (ct < 0 ? -1.0f : 1.0f) * std::pow(std::fabs(ct), ex);
@@ -109,7 +109,7 @@ MeshData loft(const std::vector<Section> &sections, int around) {
     }
     std::vector<float> arc(rings * cols, 0.0f);
     for (std::size_t i = 0; i < rings; ++i)
-        for (std::size_t j = 1; j < cols; ++j) arc[i * cols + j] = arc[i * cols + j - 1] + numen::length(grid[i * cols + j] - grid[i * cols + j - 1]);
+        for (std::size_t j = 1; j < cols; ++j) arc[i * cols + j] = arc[i * cols + j - 1] + nvmen::length(grid[i * cols + j] - grid[i * cols + j - 1]);
     for (std::size_t i = 0; i < rings; ++i)
         for (std::size_t j = 0; j < cols; ++j) {
             std::size_t jp = j + 1 < cols ? j + 1 : 1, jm = j > 0 ? j - 1 : cols - 2;
@@ -117,13 +117,13 @@ MeshData loft(const std::vector<Section> &sections, int around) {
             Vec3 a = grid[i * cols + jp] - grid[i * cols + jm];
             Vec3 b = grid[ip * cols + j] - grid[im * cols + j];
             Vec3 n = cross(a, b);
-            float l = numen::length(n);
-            numen::render::Vertex v;
+            float l = nvmen::length(n);
+            nvmen::render::Vertex v;
             v.position = grid[i * cols + j];
             v.normal = l > 1e-8f ? n / l : Vec3{0, 0, sections[i].z < sections[rings / 2].z ? -1.0f : 1.0f};
-            v.uv = numen::Vec2{arc[i * cols + j], sections[i].z};
-            Vec3 tangent = numen::length(a) > 1e-8f ? normalize(a) : Vec3{1, 0, 0};
-            v.tangent = numen::Vec4{tangent.x, tangent.y, tangent.z, 1};
+            v.uv = nvmen::Vec2{arc[i * cols + j], sections[i].z};
+            Vec3 tangent = nvmen::length(a) > 1e-8f ? normalize(a) : Vec3{1, 0, 0};
+            v.tangent = nvmen::Vec4{tangent.x, tangent.y, tangent.z, 1};
             out.add(v);
         }
     for (std::size_t i = 0; i + 1 < rings; ++i)
@@ -138,15 +138,15 @@ MeshData loft(const std::vector<Section> &sections, int around) {
         Vec3 centre{sections[i].x, sections[i].y, sections[i].z};
         Vec3 n{0, 0, end == 0 ? -1.0f : 1.0f};
         std::uint32_t first = std::uint32_t(out.vertexCount());
-        numen::render::Vertex v;
+        nvmen::render::Vertex v;
         v.normal = n;
-        v.tangent = numen::Vec4{1, 0, 0, 1};
+        v.tangent = nvmen::Vec4{1, 0, 0, 1};
         v.position = centre;
-        v.uv = numen::Vec2{0, 0};
+        v.uv = nvmen::Vec2{0, 0};
         out.add(v);
         for (std::size_t j = 0; j < cols; ++j) {
             v.position = grid[i * cols + j];
-            v.uv = numen::Vec2{v.position.x - centre.x, v.position.y - centre.y};
+            v.uv = nvmen::Vec2{v.position.x - centre.x, v.position.y - centre.y};
             out.add(v);
         }
         for (std::uint32_t j = 0; j + 1 < std::uint32_t(cols); ++j) {
@@ -175,7 +175,7 @@ struct Kit {
 };
 
 void put(MeshData &out, MeshData part, const Finish &f, Vec3 at, Quat rotation = {}, Vec3 scale = {1, 1, 1}) {
-    numen::render::append(out, finished(std::move(part), f), placed(at, rotation, scale));
+    nvmen::render::append(out, finished(std::move(part), f), placed(at, rotation, scale));
 }
 
 void put(Kit &kit, MeshData part, const Finish &f, Vec3 at, Quat rotation = {}, Vec3 scale = {1, 1, 1}) {
@@ -195,7 +195,7 @@ void greebles(Kit &kit, Vec3 origin, Vec3 u, Vec3 v, float width, float height, 
         Vec3 at = origin + normalize(u) * a + normalize(v) * b + n * (sz.y * 0.5f);
         const Finish &f = *finishes[s % 4u];
         if (unit(s + 5) < 0.25f)
-            put(kit, cylinderZ(sz.x * 0.35f, sz.z, 10), f, at, frame * turned({1, 0, 0}, numen::kPi * 0.5f));
+            put(kit, cylinderZ(sz.x * 0.35f, sz.z, 10), f, at, frame * turned({1, 0, 0}, nvmen::kPi * 0.5f));
         else
             put(kit, box(sz), f, at, frame);
     }
@@ -207,8 +207,8 @@ void greebles(Kit &kit, Vec3 origin, Vec3 u, Vec3 v, float width, float height, 
 
 MeshData interceptor(int part) {
     Kit m;
-    Quat back = turned({1, 0, 0}, numen::kPi * 0.5f);
-    Quat ahead = turned({1, 0, 0}, -numen::kPi * 0.5f);
+    Quat back = turned({1, 0, 0}, nvmen::kPi * 0.5f);
+    Quat ahead = turned({1, 0, 0}, -nvmen::kPi * 0.5f);
     std::vector<Section> body = {
         {-6.2f, 0.03f, 0.03f, 0, -0.05f, 2}, {-5.6f, 0.3f, 0.24f, 0, -0.03f, 2.1f}, {-4.6f, 0.62f, 0.46f, 0, 0.02f, 2.3f},
         {-3.4f, 0.9f, 0.66f, 0, 0.08f, 2.6f},  {-2.0f, 1.08f, 0.76f, 0, 0.1f, 2.9f},  {-0.4f, 1.16f, 0.78f, 0, 0.08f, 3.2f},
@@ -224,62 +224,62 @@ MeshData interceptor(int part) {
     greebles(m, {0, 0.8f, 2.6f}, {1, 0, 0}, {0, 0, 1}, 1.2f, 3.0f, 0.2f, 16, 501);
     greebles(m, {0, -0.74f, 0.6f}, {-1, 0, 0}, {0, 0, 1}, 1.4f, 7.0f, 0.22f, 18, 502);
     put(m, cylinderZ(0.03f, 1.1f, 6), kSteel, {0.35f, 1.3f, 3.4f}, turned({1, 0, 0}, 0.3f));
-    put(m, numen::render::sphere(0.22f, 12, 8, {1, 1, 1}, 0.5f), kWhite, {-0.4f, 0.8f, 3.6f});
+    put(m, nvmen::render::sphere(0.22f, 12, 8, {1, 1, 1}, 0.5f), kWhite, {-0.4f, 0.8f, 3.6f});
     for (float side : {-1.0f, 1.0f}) {
-        Quat outward = turned({0, 1, 0}, side * numen::kPi * 0.5f);
+        Quat outward = turned({0, 1, 0}, side * nvmen::kPi * 0.5f);
         put(m, wing(4.4f, 3.2f, 1.1f, 0.3f, -side * 1.5f, 20), kPaint, {side * 0.9f, -0.15f, 2.0f}, outward);
         put(m, box({0.9f, 0.26f, 0.7f}), kOrange, {side * 4.9f, -0.15f, 3.55f});
         std::vector<Section> pod = {{-2.6f, 0.45f, 0.45f, 0, 0, 2}, {-2.3f, 0.6f, 0.6f, 0, 0, 2}, {0.8f, 0.64f, 0.64f, 0, 0, 2},
                                     {3.4f, 0.62f, 0.62f, 0, 0, 2}, {4.2f, 0.7f, 0.7f, 0, 0, 2}};
         put(m, loft(pod, 20), kPanel, {side * 1.55f, -0.2f, 2.6f});
-        put(m, numen::render::torus(0.5f, 0.07f, 20, 6, {1, 1, 1}, 0.5f), kSteel, {side * 1.55f, -0.2f, -0.02f});
+        put(m, nvmen::render::torus(0.5f, 0.07f, 20, 6, {1, 1, 1}, 0.5f), kSteel, {side * 1.55f, -0.2f, -0.02f});
         put(m, cylinderZ(0.72f, 0.7f, 20), kNozzle, {side * 1.55f, -0.2f, 6.75f}, back);
-        put(m, numen::render::cylinder(0.6f, 0.02f, 20, {1, 1, 1}, 0.5f), kNozzleDark, {side * 1.55f, -0.2f, 7.46f}, back);
-        put(m, numen::render::cylinder(0.32f, 0.02f, 16, {1, 1, 1}, 0.5f), kEngine, {side * 1.55f, -0.2f, 7.48f}, back);
+        put(m, nvmen::render::cylinder(0.6f, 0.02f, 20, {1, 1, 1}, 0.5f), kNozzleDark, {side * 1.55f, -0.2f, 7.46f}, back);
+        put(m, nvmen::render::cylinder(0.32f, 0.02f, 16, {1, 1, 1}, 0.5f), kEngine, {side * 1.55f, -0.2f, 7.48f}, back);
         put(m, box({0.14f, 1.7f, 1.7f}), kPaint, {side * 1.25f, 1.05f, 4.4f}, turned({0, 0, 1}, side * -0.3f) * turned({1, 0, 0}, -0.35f));
         put(m, cylinderZ(0.08f, 2.0f, 8), kSteel, {side * 0.62f, -0.45f, -3.9f}, ahead);
         for (float z : {-4.2f, 4.9f})
             for (float k : {-1.0f, 1.0f}) put(m, box({0.1f, 0.1f, 0.1f}), kNozzle, {side * 1.08f, k * 0.4f, z});
-        put(m, numen::render::sphere(0.08f, 8, 6, {1, 1, 1}, 0.5f), side < 0 ? kRed : kGreen, {side * 5.33f, -0.15f, 3.7f});
+        put(m, nvmen::render::sphere(0.08f, 8, 6, {1, 1, 1}, 0.5f), side < 0 ? kRed : kGreen, {side * 5.33f, -0.15f, 3.7f});
     }
-    put(m, numen::render::sphere(0.08f, 8, 6, {1, 1, 1}, 0.5f), kFlood, {0, 1.95f, 5.0f});
+    put(m, nvmen::render::sphere(0.08f, 8, 6, {1, 1, 1}, 0.5f), kFlood, {0, 1.95f, 5.0f});
     return m.part(part);
 }
 
 MeshData skiff(int part) {
     Kit m;
-    put(m, numen::render::sphere(1.6f, 22, 14, {1, 1, 1}, 0.5f), kGunmetal, {});
-    put(m, numen::render::torus(1.62f, 0.12f, 32, 6, {1, 1, 1}, 0.5f), kHazard, {}, turned({1, 0, 0}, numen::kPi * 0.5f));
-    put(m, numen::render::sphere(0.45f, 14, 10, {1, 1, 1}, 0.5f), kGlass, {0, 0, -1.45f});
-    put(m, numen::render::torus(0.47f, 0.05f, 20, 6, {1, 1, 1}, 0.5f), kPanel, {0, 0, -1.47f});
+    put(m, nvmen::render::sphere(1.6f, 22, 14, {1, 1, 1}, 0.5f), kGunmetal, {});
+    put(m, nvmen::render::torus(1.62f, 0.12f, 32, 6, {1, 1, 1}, 0.5f), kHazard, {}, turned({1, 0, 0}, nvmen::kPi * 0.5f));
+    put(m, nvmen::render::sphere(0.45f, 14, 10, {1, 1, 1}, 0.5f), kGlass, {0, 0, -1.45f});
+    put(m, nvmen::render::torus(0.47f, 0.05f, 20, 6, {1, 1, 1}, 0.5f), kPanel, {0, 0, -1.47f});
     for (int k = 0; k < 10; ++k) {
-        float a = float(k) / 10 * 2 * numen::kPi;
+        float a = float(k) / 10 * 2 * nvmen::kPi;
         Vec3 d{std::cos(a), std::sin(a), 0};
         put(m, box({0.14f, 0.14f, 0.05f}), kPort, d * 1.12f + Vec3{0, 0, -1.12f}, turned({0, 0, 1}, a));
     }
     for (int k = 0; k < 3; ++k) {
-        float a = float(k) / 3 * 2 * numen::kPi + 0.5f;
+        float a = float(k) / 3 * 2 * nvmen::kPi + 0.5f;
         Vec3 d{std::cos(a), std::sin(a), 0};
-        Quat q = turned({0, 0, 1}, a - numen::kPi * 0.5f);
+        Quat q = turned({0, 0, 1}, a - nvmen::kPi * 0.5f);
         put(m, box({0.4f, 2.4f, 0.6f}), kGunmetal, d * 2.2f, q);
         put(m, box({0.42f, 0.08f, 0.62f}), kHazard, d * 2.6f, q);
-        put(m, cylinderZ(0.42f, 1.4f, 12), kNozzle, d * 3.3f + Vec3{0, 0, 0.2f}, turned({1, 0, 0}, numen::kPi * 0.5f));
-        put(m, numen::render::cylinder(0.34f, 0.02f, 12, {1, 1, 1}, 0.5f), kEngine, d * 3.3f + Vec3{0, 0, 0.91f}, turned({1, 0, 0}, numen::kPi * 0.5f));
+        put(m, cylinderZ(0.42f, 1.4f, 12), kNozzle, d * 3.3f + Vec3{0, 0, 0.2f}, turned({1, 0, 0}, nvmen::kPi * 0.5f));
+        put(m, nvmen::render::cylinder(0.34f, 0.02f, 12, {1, 1, 1}, 0.5f), kEngine, d * 3.3f + Vec3{0, 0, 0.91f}, turned({1, 0, 0}, nvmen::kPi * 0.5f));
         Vec3 u = normalize(cross(d, Vec3{0, 0, 1}));
         greebles(m, d * 1.45f + Vec3{0, 0, 0.5f}, u, Vec3{0, 0, 1}, 0.8f, 0.9f, 0.16f, 6, 600 + std::uint32_t(k));
     }
-    put(m, cylinderZ(0.12f, 1.8f, 8), kSteel, {0, -0.9f, -1.2f}, turned({1, 0, 0}, -numen::kPi * 0.5f));
+    put(m, cylinderZ(0.12f, 1.8f, 8), kSteel, {0, -0.9f, -1.2f}, turned({1, 0, 0}, -nvmen::kPi * 0.5f));
     put(m, cylinderZ(0.02f, 1.4f, 6), kSteel, {0.6f, 1.6f, 0.3f}, turned({0, 0, 1}, -0.3f));
-    put(m, numen::render::sphere(0.07f, 8, 6, {1, 1, 1}, 0.5f), kRed, {0.8f, 2.25f, 0.3f});
+    put(m, nvmen::render::sphere(0.07f, 8, 6, {1, 1, 1}, 0.5f), kRed, {0.8f, 2.25f, 0.3f});
     return m.part(part);
 }
 
 MeshData lancer(int part) {
     Kit m;
-    Quat ahead = turned({1, 0, 0}, -numen::kPi * 0.5f);
-    Quat back = turned({1, 0, 0}, numen::kPi * 0.5f);
+    Quat ahead = turned({1, 0, 0}, -nvmen::kPi * 0.5f);
+    Quat back = turned({1, 0, 0}, nvmen::kPi * 0.5f);
     put(m, box({3.2f, 2.4f, 12}), kGunmetal, {});
-    put(m, numen::render::cone(1.7f, 5, 16, {1, 1, 1}, 0.5f), kGunmetal, {0, 0, -6}, ahead);
+    put(m, nvmen::render::cone(1.7f, 5, 16, {1, 1, 1}, 0.5f), kGunmetal, {0, 0, -6}, ahead);
     put(m, box({3.25f, 0.4f, 1.0f}), kHazard, {0, 0.2f, -3});
     put(m, box({3.25f, 0.4f, 1.0f}), kHazard, {0, 0.2f, 3});
     put(m, box({2.4f, 0.9f, 3.0f}), kPaint, {0, 1.6f, -2.6f});
@@ -288,23 +288,23 @@ MeshData lancer(int part) {
         for (int k = 0; k < 5; ++k) put(m, box({0.05f, 0.14f, 0.28f}), kCold, {side * 1.21f, 1.7f, -3.6f + float(k) * 0.4f});
         put(m, box({3.6f, 0.3f, 5.0f}), kGunmetal, {side * 3.2f, 0, 2.5f});
         put(m, cylinderZ(0.9f, 3.2f, 14), kNozzle, {side * 4.8f, 0, 3.4f}, back);
-        put(m, numen::render::cylinder(0.75f, 0.02f, 14, {1, 1, 1}, 0.5f), kEngine, {side * 4.8f, 0, 5.01f}, back);
+        put(m, nvmen::render::cylinder(0.75f, 0.02f, 14, {1, 1, 1}, 0.5f), kEngine, {side * 4.8f, 0, 5.01f}, back);
         put(m, cylinderZ(0.16f, 4.0f, 8), kSteel, {side * 1.1f, -1.3f, -6.5f}, ahead);
         for (int f = 0; f < 6; ++f) put(m, box({0.05f, 1.2f, 0.5f}), kSteel, {side * 1.65f, -0.2f, -1.5f + float(f) * 0.7f});
         greebles(m, {side * 1.6f, 0, 2.5f}, {0, 0, 1}, {0, side, 0}, 6.0f, 1.8f, 0.35f, 14, 700 + std::uint32_t(side + 1));
-        put(m, numen::render::sphere(0.12f, 8, 6, {1, 1, 1}, 0.5f), side < 0 ? kRed : kGreen, {side * 5.0f, 0.2f, 0.2f});
+        put(m, nvmen::render::sphere(0.12f, 8, 6, {1, 1, 1}, 0.5f), side < 0 ? kRed : kGreen, {side * 5.0f, 0.2f, 0.2f});
     }
     greebles(m, {0, 1.2f, 3.0f}, {1, 0, 0}, {0, 0, 1}, 2.8f, 5.5f, 0.4f, 22, 703);
     greebles(m, {0, -1.2f, 0}, {-1, 0, 0}, {0, 0, 1}, 2.8f, 10.0f, 0.4f, 18, 704);
-    put(m, numen::render::sphere(0.7f, 14, 10, {1, 1, 1}, 0.5f), kGlass, {0, 1.2f, -4});
+    put(m, nvmen::render::sphere(0.7f, 14, 10, {1, 1, 1}, 0.5f), kGlass, {0, 1.2f, -4});
     return m.part(part);
 }
 
-numen::render::SurfaceMaps hullMaps() {
+nvmen::render::SurfaceMaps hullMaps() {
     const int size = 512;
     const float metres = 4;
     const float texel = metres / float(size);
-    numen::render::HeightMap height;
+    nvmen::render::HeightMap height;
     height.width = size;
     height.height = size;
     height.texelMetres = texel;
@@ -312,7 +312,7 @@ numen::render::SurfaceMaps hullMaps() {
     std::vector<std::uint8_t> albedo(std::size_t(size * size * 4)), orm(std::size_t(size * size * 4));
     const int cells = 8;
     const int cell = size / cells;
-    numen::procedural::Noise noise(41);
+    nvmen::procedural::Noise noise(41);
     auto srgb = [](float c) {
         c = std::clamp(c, 0.0f, 1.0f);
         float e = c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1 / 2.4f) - 0.055f;
@@ -360,8 +360,8 @@ numen::render::SurfaceMaps hullMaps() {
             bool hatch = unit(id + 7) < 0.08f;
             if (hatch && edge > 10 && edge < 11.5f) hgt -= 0.0008f;
             float u = float(x) / float(size), v = float(y) / float(size);
-            float grime = 0.5f + 0.5f * noise.value(numen::Vec2{u * 24, v * 5}, 2);
-            float fleck = 0.5f + 0.5f * noise.value(numen::Vec2{u * 160, v * 160}, 3);
+            float grime = 0.5f + 0.5f * noise.value(nvmen::Vec2{u * 24, v * 5}, 2);
+            float fleck = 0.5f + 0.5f * noise.value(nvmen::Vec2{u * 160, v * 160}, 3);
             hgt += 0.00006f * (fleck - 0.5f);
             height.values[std::size_t(y * size + x)] = hgt;
             float tone = 0.8f + 0.2f * unit(id) - 0.15f * grime * fade(12.0f, 0.0f, edge) - 0.3f * seam;
@@ -378,44 +378,44 @@ numen::render::SurfaceMaps hullMaps() {
             orm[k + 2] = 0;
             orm[k + 3] = 255;
         }
-    numen::render::SurfaceMaps maps;
-    maps.normal = numen::render::normalsFromHeight(height, 2.0f);
-    maps.albedo = numen::render::makeTexture(size, size, numen::render::Encoding::Srgb, albedo);
-    maps.orm = numen::render::makeTexture(size, size, numen::render::Encoding::Linear, orm);
+    nvmen::render::SurfaceMaps maps;
+    maps.normal = nvmen::render::normalsFromHeight(height, 2.0f);
+    maps.albedo = nvmen::render::makeTexture(size, size, nvmen::render::Encoding::Srgb, albedo);
+    maps.orm = nvmen::render::makeTexture(size, size, nvmen::render::Encoding::Linear, orm);
     maps.metresPerTile = metres;
     return maps;
 }
 
 MeshData missile() {
     MeshData m;
-    put(m, cylinderZ(0.17f, 2.6f, 12), kWhite, {0, 0, 1.3f}, turned({1, 0, 0}, -numen::kPi * 0.5f));
-    put(m, numen::render::cone(0.17f, 0.5f, 12, {1, 1, 1}, 0.5f), kOrange, {0, 0, -1.3f}, turned({1, 0, 0}, -numen::kPi * 0.5f));
+    put(m, cylinderZ(0.17f, 2.6f, 12), kWhite, {0, 0, 1.3f}, turned({1, 0, 0}, -nvmen::kPi * 0.5f));
+    put(m, nvmen::render::cone(0.17f, 0.5f, 12, {1, 1, 1}, 0.5f), kOrange, {0, 0, -1.3f}, turned({1, 0, 0}, -nvmen::kPi * 0.5f));
     for (int k = 0; k < 4; ++k) {
-        float a = float(k) * numen::kPi * 0.5f;
-        put(m, box({0.03f, 0.5f, 0.5f}), kPanel, Vec3{std::cos(a), std::sin(a), 0} * 0.3f + Vec3{0, 0, 1.1f}, turned({0, 0, 1}, a - numen::kPi * 0.5f));
+        float a = float(k) * nvmen::kPi * 0.5f;
+        put(m, box({0.03f, 0.5f, 0.5f}), kPanel, Vec3{std::cos(a), std::sin(a), 0} * 0.3f + Vec3{0, 0, 1.1f}, turned({0, 0, 1}, a - nvmen::kPi * 0.5f));
     }
     return m;
 }
 
 MeshData chunk(std::uint32_t seed) {
-    MeshData m = numen::render::rock(1, 1, seed, 0.6f, {1, 1, 1}, 0.5f);
+    MeshData m = nvmen::render::rock(1, 1, seed, 0.6f, {1, 1, 1}, 0.5f);
     return finished(std::move(m), unit(seed) < 0.5f ? kGunmetal : kPanel);
 }
 
 MeshData stationFrame(int part) {
     Kit m;
-    Quat alongZ = turned({1, 0, 0}, numen::kPi * 0.5f);
+    Quat alongZ = turned({1, 0, 0}, nvmen::kPi * 0.5f);
     put(m, cylinderZ(9, 270, 32), kWhite, {0, 0, -135}, alongZ);
     for (float z : {-110.0f, -60.0f, 60.0f, 100.0f}) put(m, cylinderZ(9.4f, 8, 32), kFoil, {0, 0, z - 4}, alongZ);
-    put(m, numen::render::sphere(24, 32, 20, {1, 1, 1}, 0.5f), kWhite, {});
-    put(m, numen::render::torus(24.3f, 1.2f, 48, 8, {1, 1, 1}, 0.5f), kSteel, {}, alongZ);
+    put(m, nvmen::render::sphere(24, 32, 20, {1, 1, 1}, 0.5f), kWhite, {});
+    put(m, nvmen::render::torus(24.3f, 1.2f, 48, 8, {1, 1, 1}, 0.5f), kSteel, {}, alongZ);
     put(m, cylinderZ(6.5f, 22, 24), kFoil, {0, 0, 135}, alongZ);
-    put(m, numen::render::torus(7.5f, 1.1f, 32, 8, {1, 1, 1}, 0.5f), kSteel, {0, 0, 157}, alongZ);
+    put(m, nvmen::render::torus(7.5f, 1.1f, 32, 8, {1, 1, 1}, 0.5f), kSteel, {0, 0, 157}, alongZ);
     for (int k = 0; k < 6; ++k) {
-        float a = float(k) / 6 * 2 * numen::kPi;
+        float a = float(k) / 6 * 2 * nvmen::kPi;
         Vec3 d{std::cos(a), std::sin(a), 0};
         put(m, box({7, 7, 16}), k % 2 ? kFoil : kWhite, d * 14 + Vec3{0, 0, 80}, turned({0, 0, 1}, a));
-        put(m, cylinderZ(3.2f, 10, 16), kWhite, d * 9 + Vec3{0, 0, -30}, turned({0, 0, 1}, a - numen::kPi * 0.5f));
+        put(m, cylinderZ(3.2f, 10, 16), kWhite, d * 9 + Vec3{0, 0, -30}, turned({0, 0, 1}, a - nvmen::kPi * 0.5f));
         put(m, cylinderZ(0.6f, 240, 8), kSteel, d * 9.3f + Vec3{0, 0, -125}, alongZ);
         Vec3 u = normalize(cross(Vec3{0, 0, 1}, d));
         greebles(m, d * 9.0f + Vec3{0, 0, 20}, u, Vec3{0, 0, 1}, 4.5f, 70, 1.6f, 26, 800 + std::uint32_t(k));
@@ -432,31 +432,31 @@ MeshData stationFrame(int part) {
         put(m, box({1.2f, 70, 26}), kWhite, {0, side * 45, -30});
         put(m, box({1.0f, 4, 30}), kSteel, {0, side * 10, -30});
         for (int r = 0; r < 6; ++r) put(m, box({1.3f, 0.4f, 25}), kSteel, {0, side * (16 + float(r) * 11), -30});
-        put(m, numen::render::sphere(0.6f, 8, 6, {1, 1, 1}, 0.5f), side < 0 ? kRed : kGreen, {0, side * 80.5f, -30});
-        put(m, numen::render::sphere(0.6f, 8, 6, {1, 1, 1}, 0.5f), side < 0 ? kRed : kGreen, {side * 186, 0, -90});
+        put(m, nvmen::render::sphere(0.6f, 8, 6, {1, 1, 1}, 0.5f), side < 0 ? kRed : kGreen, {0, side * 80.5f, -30});
+        put(m, nvmen::render::sphere(0.6f, 8, 6, {1, 1, 1}, 0.5f), side < 0 ? kRed : kGreen, {side * 186, 0, -90});
     }
     put(m, cylinderZ(0.3f, 18, 6), kSteel, {0, 24, 0}, turned({0, 0, 1}, 0));
-    put(m, numen::render::cone(5, 2.5f, 20, {1, 1, 1}, 0.5f), kWhite, {0, 0, -142}, turned({1, 0, 0}, numen::kPi * 0.5f));
-    put(m, numen::render::sphere(0.5f, 8, 6, {1, 1, 1}, 0.5f), kFlood, {0, 0, -145});
+    put(m, nvmen::render::cone(5, 2.5f, 20, {1, 1, 1}, 0.5f), kWhite, {0, 0, -142}, turned({1, 0, 0}, nvmen::kPi * 0.5f));
+    put(m, nvmen::render::sphere(0.5f, 8, 6, {1, 1, 1}, 0.5f), kFlood, {0, 0, -145});
     return m.part(part);
 }
 
 MeshData stationRing(int part) {
     Kit m;
-    Quat inPlane = turned({1, 0, 0}, numen::kPi * 0.5f);
-    put(m, numen::render::torus(kRingRadius, kRingTube, 160, 24, {1, 1, 1}, 0.5f), kWhite, {}, inPlane);
+    Quat inPlane = turned({1, 0, 0}, nvmen::kPi * 0.5f);
+    put(m, nvmen::render::torus(kRingRadius, kRingTube, 160, 24, {1, 1, 1}, 0.5f), kWhite, {}, inPlane);
     for (int k = 0; k < 24; ++k) {
-        float a = float(k) / 24 * 2 * numen::kPi;
+        float a = float(k) / 24 * 2 * nvmen::kPi;
         Vec3 d{std::cos(a), std::sin(a), 0};
-        put(m, numen::render::torus(kRingTube + 0.4f, 0.7f, 32, 6, {1, 1, 1}, 0.5f), kSteel, d * kRingRadius, turned({0, 0, 1}, a));
+        put(m, nvmen::render::torus(kRingTube + 0.4f, 0.7f, 32, 6, {1, 1, 1}, 0.5f), kSteel, d * kRingRadius, turned({0, 0, 1}, a));
         Vec3 out = d * (kRingRadius + kRingTube);
         Vec3 u{0, 0, 1};
         greebles(m, out, u, normalize(cross(Vec3{0, 0, 1}, d)), 8, 22, 1.4f, 9, 900 + std::uint32_t(k));
     }
     for (int k = 0; k < 4; ++k) {
-        float a = float(k) / 4 * 2 * numen::kPi + 0.3f;
+        float a = float(k) / 4 * 2 * nvmen::kPi + 0.3f;
         Vec3 d{std::cos(a), std::sin(a), 0};
-        put(m, cylinderZ(2.6f, kRingRadius - 26, 16), kWhite, d * 22, turned({0, 0, 1}, a - numen::kPi * 0.5f));
+        put(m, cylinderZ(2.6f, kRingRadius - 26, 16), kWhite, d * 22, turned({0, 0, 1}, a - nvmen::kPi * 0.5f));
         put(m, box({8, 8, 10}), kFoil, d * 66, turned({0, 0, 1}, a));
     }
     return m.part(part);
@@ -466,12 +466,12 @@ MeshData stationWindows() {
     MeshData m;
     for (int k = 0; k < 96; ++k) {
         if (unit(std::uint32_t(k + 900)) < 0.25f) continue;
-        float a = (float(k) + 0.5f) / 96 * 2 * numen::kPi;
+        float a = (float(k) + 0.5f) / 96 * 2 * nvmen::kPi;
         Vec3 d{std::cos(a), std::sin(a), 0};
         for (float side : {-1.0f, 1.0f}) {
             Vec3 at = d * kRingRadius + Vec3{0, 0, side * (kRingTube + 0.05f)};
             float warm = 0.7f + 0.3f * unit(std::uint32_t(k * 3 + int(side + 1)));
-            put(m, box({2.6f, 1.4f, 0.1f}), Finish{{1.0f * warm, 0.72f * warm, 0.42f * warm}, 0.2f, 0}, at, turned({0, 0, 1}, a + numen::kPi * 0.5f));
+            put(m, box({2.6f, 1.4f, 0.1f}), Finish{{1.0f * warm, 0.72f * warm, 0.42f * warm}, 0.2f, 0}, at, turned({0, 0, 1}, a + nvmen::kPi * 0.5f));
         }
     }
     return m;
@@ -499,20 +499,20 @@ MeshData ice(std::vector<Obstacle> &rocks, std::uint32_t seed) {
     while (rocks.size() < 70) {
         ++s;
         float r = 380 + 1500 * unit(mixed(s, 1));
-        float a = unit(mixed(s, 2)) * 2 * numen::kPi;
+        float a = unit(mixed(s, 2)) * 2 * nvmen::kPi;
         float y = (unit(mixed(s, 3)) - 0.5f) * 260;
         Vec3 c{std::cos(a) * r, y, std::sin(a) * r - 200};
         float radius = 4 + 34 * std::pow(unit(mixed(s, 4)), 3.0f);
         bool clear = true;
         for (const Obstacle &o : rocks)
-            if (numen::length(o.centre - c) < o.radius + radius + 20) clear = false;
+            if (nvmen::length(o.centre - c) < o.radius + radius + 20) clear = false;
         if (!clear) continue;
         rocks.push_back({c, radius});
         float tone = 0.75f + 0.2f * unit(mixed(s, 5));
         Vec3 albedo = unit(mixed(s, 6)) < 0.6f ? Vec3{0.62f, 0.66f, 0.7f} * tone : Vec3{0.3f, 0.28f, 0.26f} * tone;
-        MeshData piece = numen::render::rock(radius, 3, mixed(s, 7), 0.42f, albedo, unit(mixed(s, 6)) < 0.6f ? 0.35f : 0.85f);
+        MeshData piece = nvmen::render::rock(radius, 3, mixed(s, 7), 0.42f, albedo, unit(mixed(s, 6)) < 0.6f ? 0.35f : 0.85f);
         Quat spin = turned({unit(mixed(s, 8)) - 0.5f, 1, unit(mixed(s, 9)) - 0.5f}, unit(mixed(s, 10)) * 6.28f);
-        numen::render::append(m, piece, placed(c, spin, {1.0f, 0.8f + 0.3f * unit(mixed(s, 11)), 1.1f}));
+        nvmen::render::append(m, piece, placed(c, spin, {1.0f, 0.8f + 0.3f * unit(mixed(s, 11)), 1.1f}));
     }
     return m;
 }
@@ -522,7 +522,7 @@ std::vector<Obstacle> stationObstacles() {
     out.push_back({{0, 0, 0}, 30});
     for (float z = -130; z <= 160; z += 20) out.push_back({{0, 0, z}, 12});
     for (int k = 0; k < 28; ++k) {
-        float a = float(k) / 28 * 2 * numen::kPi;
+        float a = float(k) / 28 * 2 * nvmen::kPi;
         out.push_back({Vec3{std::cos(a), std::sin(a), 0} * kRingRadius, kRingTube + 2});
     }
     for (float side : {-1.0f, 1.0f})

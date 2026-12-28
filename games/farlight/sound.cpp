@@ -9,7 +9,7 @@
 
 namespace farlight {
 
-namespace audio = numen::audio;
+namespace audio = nvmen::audio;
 
 namespace {
 
@@ -119,7 +119,7 @@ audio::Samples launch(int rate, std::uint32_t seed) {
     for (std::size_t i = 0; i < out.size(); ++i) {
         float t = float(i) / r;
         float centre = 300 + 2400 * std::min(1.0f, t / 0.9f);
-        float f = 2 * std::sin(numen::kPi * centre / r);
+        float f = 2 * std::sin(nvmen::kPi * centre / r);
         low += f * band;
         float high = dice.white() - low - 0.6f * band;
         band += f * high;

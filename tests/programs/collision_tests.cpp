@@ -7,8 +7,8 @@
 #include <cstring>
 #include <functional>
 
-using numen::testing::check;
-using namespace numen::testing::programs;
+using nvmen::testing::check;
+using namespace nvmen::testing::programs;
 
 namespace {
 
@@ -151,11 +151,11 @@ Difference coarse(const Image &a, const Image &b, long size) {
 }
 
 struct Program {
-    std::string numen, session;
+    std::string nvmen, session;
     pid_t pid = 0;
 
     Ran ask(std::vector<std::string> words) const {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words);
     }
 
@@ -294,12 +294,12 @@ void mouse(const Program &p) {
     check(std::fabs(decimal(after, "zoom").value_or(0) - 1) < 1e-3 && std::fabs(decimal(after, "yaw").value_or(1)) < 1e-3, "the reset brings the camera back");
 }
 
-int play(const std::string &program, const std::string &numen, const std::string &graphics) {
-    Program p{numen, "collision-" + graphics.substr(0, 1) + std::to_string(::getpid())};
+int play(const std::string &program, const std::string &nvmen, const std::string &graphics) {
+    Program p{nvmen, "collision-" + graphics.substr(0, 1) + std::to_string(::getpid())};
     check(p.ask({"ping"}).status == 2, "no program runs as the session before the start");
     bool up = p.start(program, graphics);
     check(up, "the program starts and answers ping through its socket");
-    if (!up) return numen::testing::finish(("collision " + graphics).c_str());
+    if (!up) return nvmen::testing::finish(("collision " + graphics).c_str());
 
     Ran status = p.waitFrames(30);
     check(status.out.find("\"graphics\":\"" + graphics + "\"") != std::string::npos, "status names the graphics: " + status.out);
@@ -358,7 +358,7 @@ int play(const std::string &program, const std::string &numen, const std::string
     check(first.disc > 0 && first.core > 2.5 * first.disc, "the core stands far above the disc: " + std::to_string(first.core) + " against " + std::to_string(first.disc));
     check(first.samples > 50 && first.lanes > 0.02, "dark dust lanes cut through the bright disc: " + std::to_string(first.lanes));
     check(compare(encounter, p.shot("again")).largest <= 1, "a paused merger draws the same picture twice");
-    keepPicture(numen, p.session, "collision", graphics);
+    keepPicture(nvmen, p.session, "collision", graphics);
 
     double before1 = p.merger("loose");
     p.reach(115);
@@ -375,11 +375,11 @@ int play(const std::string &program, const std::string &numen, const std::string
     auto code = p.stop();
     check(code.has_value() && *code == 0, "the program ends by itself after quit");
     check(p.ask({"ping"}).status == 2, "the session is gone after the program ends");
-    return numen::testing::finish(("collision " + graphics).c_str());
+    return nvmen::testing::finish(("collision " + graphics).c_str());
 }
 
-Image capture(const std::string &program, const std::string &numen, const std::string &graphics, double at, const std::string &keep) {
-    Program p{numen, "collision-m" + graphics.substr(0, 1) + std::to_string(::getpid())};
+Image capture(const std::string &program, const std::string &nvmen, const std::string &graphics, double at, const std::string &keep) {
+    Program p{nvmen, "collision-m" + graphics.substr(0, 1) + std::to_string(::getpid())};
     Image image;
     bool up = p.start(program, graphics);
     check(up, graphics + " starts");
@@ -396,9 +396,9 @@ Image capture(const std::string &program, const std::string &numen, const std::s
     return image;
 }
 
-int match(const std::string &program, const std::string &numen) {
-    Image metal = capture(program, numen, "metal", 40, "");
-    Image opengl = capture(program, numen, "opengl", 40, "");
+int match(const std::string &program, const std::string &nvmen) {
+    Image metal = capture(program, nvmen, "metal", 40, "");
+    Image opengl = capture(program, nvmen, "opengl", 40, "");
     check(!metal.empty() && !opengl.empty(), "both back ends give a screenshot");
     Difference d = coarse(metal, opengl, std::max(8L, metal.height / 90));
     std::printf("collision metal against opengl, in blocks: mean absolute difference r %.3f g %.3f b %.3f, %.3f%% of blocks differ by more than 16, largest %d\n",
@@ -407,13 +407,13 @@ int match(const std::string &program, const std::string &numen) {
     check(d.outliers <= 0.02, "fewer than 2% of blocks differ by more than 16 levels between Metal and OpenGL");
     double a = share(metal, [](Pixel x) { return x.brightest() > 60; }), b = share(opengl, [](Pixel x) { return x.brightest() > 60; });
     check(std::fabs(a - b) <= 0.15 * std::max(a, b), "Metal and OpenGL light the same area of galaxy: " + std::to_string(a) + " and " + std::to_string(b));
-    return numen::testing::finish("collision match");
+    return nvmen::testing::finish("collision match");
 }
 
-int shoot(const std::string &program, const std::string &numen, const std::string &graphics, const std::string &path) {
-    Image image = capture(program, numen, graphics, 60, path);
+int shoot(const std::string &program, const std::string &nvmen, const std::string &graphics, const std::string &path) {
+    Image image = capture(program, nvmen, graphics, 60, path);
     check(!image.empty(), "the screenshot is written");
-    return numen::testing::finish("collision shoot");
+    return nvmen::testing::finish("collision shoot");
 }
 
 }
@@ -422,6 +422,6 @@ int main(int argc, char **argv) {
     if (argc == 4 && std::strcmp(argv[1], "--match") == 0) return match(argv[2], argv[3]);
     if (argc == 6 && std::strcmp(argv[1], "--shoot") == 0) return shoot(argv[2], argv[3], argv[4], argv[5]);
     if (argc == 4) return play(argv[1], argv[2], argv[3]);
-    std::fprintf(stderr, "usage: collision_tests PROGRAM NUMEN GRAPHICS | --match PROGRAM NUMEN | --shoot PROGRAM NUMEN GRAPHICS PATH\n");
+    std::fprintf(stderr, "usage: collision_tests PROGRAM NVMEN GRAPHICS | --match PROGRAM NVMEN | --shoot PROGRAM NVMEN GRAPHICS PATH\n");
     return 2;
 }

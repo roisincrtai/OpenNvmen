@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace numen {
+namespace nvmen {
 
 class JobSystem;
 

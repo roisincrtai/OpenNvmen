@@ -5,7 +5,7 @@
 
 #include <chrono>
 
-namespace numen::control {
+namespace nvmen::control {
 
 Outcome request(const std::string &session, const std::string &line, std::string &reply, int milliseconds) {
     reply.clear();

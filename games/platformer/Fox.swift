@@ -1,6 +1,6 @@
 import Foundation
-import NumenProcedural
-import NumenRender
+import NvmenProcedural
+import NvmenRender
 
 let foxBack = hex(0x9c4216), foxSide = hex(0xd2692a), foxBright = hex(0xeb8f45), foxGlow = hex(0xf7b878)
 let foxCream = hex(0xf1e3cc), foxBelly = hex(0xd9c9b4), foxStocking = hex(0x2b1a12), foxGrizzle = hex(0xbfae9c)

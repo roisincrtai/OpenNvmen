@@ -9,7 +9,7 @@
 
 namespace saltmere {
 
-namespace audio = numen::audio;
+namespace audio = nvmen::audio;
 
 namespace {
 
@@ -255,7 +255,7 @@ void Soundscape::update(const Listening &l, float dt) {
         gullClock_ = 5 + 12 * dice.unit();
         if (l.daylight > 0.25f) {
             Vec2 out = l.shore - Vec2{l.hiker.x, l.hiker.z};
-            float d = std::max(numen::length(out), 1.0f);
+            float d = std::max(nvmen::length(out), 1.0f);
             Vec2 at = l.shore + out * (1 / d) * (20 + 60 * dice.unit()) + Vec2{dice.white() * 40, dice.white() * 40};
             engine_.emit(dice.unit() < 0.5f ? "gull.a" : "gull.b", "ambience", 0.7f, at.x, 18 + 20 * dice.unit(), at.y, false, 10, 250);
             ++effects_;

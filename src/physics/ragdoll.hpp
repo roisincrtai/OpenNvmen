@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 struct RagdollBone {
     std::string joint;

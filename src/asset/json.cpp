@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace numen::asset {
+namespace nvmen::asset {
 
 namespace {
 

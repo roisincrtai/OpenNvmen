@@ -8,7 +8,7 @@
 
 namespace dustline {
 
-class Motor : public numen::audio::Generator {
+class Motor : public nvmen::audio::Generator {
 public:
     void set(float rpm, float load, float whineHz, float whine);
     void render(float *mono, int frames, int sampleRate) override;

@@ -4,7 +4,7 @@
 #include <numeric>
 #include <stdexcept>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 TriangleMesh::TriangleMesh(std::vector<Vec3> vertices, std::vector<Triangle> triangles)
     : vertices_(std::move(vertices)), triangles_(std::move(triangles)) {

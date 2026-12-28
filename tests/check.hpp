@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <string>
 
-namespace numen::testing {
+namespace nvmen::testing {
 
 inline int failures = 0;
 inline int checks = 0;

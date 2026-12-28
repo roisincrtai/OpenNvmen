@@ -1,14 +1,14 @@
 import Foundation
-import NumenHost
-import NumenProcedural
-import NumenRender
-import NumenAudio
-import NumenSound
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
+import NvmenAudio
+import NvmenSound
 
-func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
-func v2(_ x: Float, _ y: Float) -> numen.Vec2 { numen.Vec2(x: x, y: y) }
+func v3(_ x: Float, _ y: Float, _ z: Float) -> nvmen.Vec3 { nvmen.Vec3(x: x, y: y, z: z) }
+func v2(_ x: Float, _ y: Float) -> nvmen.Vec2 { nvmen.Vec2(x: x, y: y) }
 
-var recipe = numen.procedural.TerrainRecipe()
+var recipe = nvmen.procedural.TerrainRecipe()
 recipe.seed = 23
 recipe.resolution = 577
 recipe.size = 9000
@@ -23,21 +23,21 @@ recipe.octaves = 10
 recipe.warp = 300
 recipe.warpScale = 2600
 recipe.peakSharpness = 1.35
-var basin = numen.procedural.Basin()
+var basin = nvmen.procedural.Basin()
 basin.centre = v2(0, 0)
 basin.radius = 2000
 basin.floor = -30
 basin.rim = 0.35
 basin.shape = 5
 recipe.basins.push_back(basin)
-var inlet = numen.procedural.Basin()
+var inlet = nvmen.procedural.Basin()
 inlet.centre = v2(1300, -1500)
 inlet.radius = 800
 inlet.floor = -10
 inlet.rim = 0.4
 inlet.shape = 4
 recipe.basins.push_back(inlet)
-let field = numen.procedural.generate(recipe)
+let field = nvmen.procedural.generate(recipe)
 
 var distantRecipe = recipe
 distantRecipe.resolution = 257
@@ -45,7 +45,7 @@ distantRecipe.size = 60000
 distantRecipe.octaves = 7
 
 distantRecipe.basins.clear()
-var distant = numen.procedural.generate(distantRecipe)
+var distant = nvmen.procedural.generate(distantRecipe)
 for row in 0..<distant.rows {
     for column in 0..<distant.columns {
         let p = distant.position(column, row)
@@ -87,16 +87,16 @@ ground.palette.waterLevel = 0
 ground.palette.detail = 1
 ground.palette.detailScale = 0.08
 ground.palette.macro = 0.4
-for tile in numen.render.terrainTiles(field, v3(0, 1, 0), 8) {
+for tile in nvmen.render.terrainTiles(field, v3(0, 1, 0), 8) {
     scene.add(tile, material: ground).dressTerrain(rock: .computed(.Rock, seed: 4), ground: .computed(.Grass, seed: 5), shore: .computed(.Sand, seed: 6), snow: .computed(.Snow))
 }
 var far = ground
 far.detail = 0
-for tile in numen.render.terrainTiles(distant, v3(0, 1, 0), 4) {
+for tile in nvmen.render.terrainTiles(distant, v3(0, 1, 0), 4) {
     scene.add(tile, material: far).castsShadow = false
 }
 
-var sea = numen.procedural.Sea()
+var sea = nvmen.procedural.Sea()
 sea.seed = 5
 sea.windAngle = 0.4
 sea.windSpeed = 2.6
@@ -105,7 +105,7 @@ sea.fetch = 1500
 sea.shortest = 0.08
 sea.spread = 2.0
 sea.choppiness = 0.5
-scene.water.waves = numen.procedural.windWaves(sea)
+scene.water.waves = nvmen.procedural.windWaves(sea)
 scene.water.displacedWaves = 0
 scene.water.level = 0
 scene.water.planarReflection = true
@@ -125,7 +125,7 @@ scene.water.absorption = v3(0.5, 0.16, 0.12)
 
 var water = Material()
 water.shading = .Water
-let surface = withUnsafePointer(to: field) { numen.render.water($0, 0, v2(200, -250), v2(3600, 3600), 240, 240, v3(0, 1, 0)) }
+let surface = withUnsafePointer(to: field) { nvmen.render.water($0, 0, v2(200, -250), v2(3600, 3600), 240, 240, v3(0, 1, 0)) }
 scene.add(surface, material: water)
 
 func boat() -> MeshData {
@@ -134,13 +134,13 @@ func boat() -> MeshData {
     let paint = v3(0.7, 0.68, 0.6)
     var place = Transform()
     place.position = v3(0, -0.05, 0)
-    numen.render.append(&mesh, numen.render.box(v3(1.4, 0.5, 4.2), wood, 0.7), place)
+    nvmen.render.append(&mesh, nvmen.render.box(v3(1.4, 0.5, 4.2), wood, 0.7), place)
     place.position = v3(0, 0.22, 0)
-    numen.render.append(&mesh, numen.render.box(v3(1.46, 0.08, 4.26), paint, 0.5), place)
+    nvmen.render.append(&mesh, nvmen.render.box(v3(1.46, 0.08, 4.26), paint, 0.5), place)
     place.position = v3(0, 0.3, -0.4)
-    numen.render.append(&mesh, numen.render.box(v3(1.2, 0.08, 0.35), wood, 0.7), place)
+    nvmen.render.append(&mesh, nvmen.render.box(v3(1.2, 0.08, 0.35), wood, 0.7), place)
     place.position = v3(0, 0.3, 0.9)
-    numen.render.append(&mesh, numen.render.box(v3(1.2, 0.08, 0.35), wood, 0.7), place)
+    nvmen.render.append(&mesh, nvmen.render.box(v3(1.2, 0.08, 0.35), wood, 0.7), place)
     return mesh
 }
 
@@ -166,7 +166,7 @@ scene.update = { scene in
     transform.position = v3(drift.x, bob - 0.05, drift.y)
     let yaw = 0.6 + 0.25 * sin(t * 0.05)
     let roll = 0.025 * sin(t * 1.3)
-    transform.rotation = numen.Quat.axisAngle(v3(0, 1, 0), yaw) * numen.Quat.axisAngle(v3(0, 0, 1), roll)
+    transform.rotation = nvmen.Quat.axisAngle(v3(0, 1, 0), yaw) * nvmen.Quat.axisAngle(v3(0, 0, 1), roll)
     rowing.transform = transform
     let speed = abs(0.05 * 1.7 * cos(t * 1.7) + 0.03 * 2.9 * cos(t * 2.9 + 1))
     scene.water.setBody(0, drift, 2.4, 0.06 + speed * 0.9)
@@ -200,14 +200,14 @@ key(500, -600, 16, -400, 700, 60, 0.9)
 key(400, 400, 8, -120, 160, 2, 0.8)
 
 let sound = Soundtrack()
-sound.endless("lapping", volume: 0.45) { numen.audio.lapping(sound.rate, 12, $0) }
-sound.endless("birds", volume: 0.4) { numen.audio.birds(sound.rate, 20, $0) }
-sound.endless("breeze", volume: 0.16) { numen.audio.wind(sound.rate, 12, 0.2, $0) }
-sound.endless("rain", volume: 0) { numen.audio.rain(sound.rate, 10, 0.7, $0) }
-sound.variants("knock", count: 10, voices: 3) { numen.audio.creak(sound.rate, $0) }
-sound.variants("chirp", count: 10, voices: 4) { numen.audio.chirp(sound.rate, $0) }
+sound.endless("lapping", volume: 0.45) { nvmen.audio.lapping(sound.rate, 12, $0) }
+sound.endless("birds", volume: 0.4) { nvmen.audio.birds(sound.rate, 20, $0) }
+sound.endless("breeze", volume: 0.16) { nvmen.audio.wind(sound.rate, 12, 0.2, $0) }
+sound.endless("rain", volume: 0) { nvmen.audio.rain(sound.rate, 10, 0.7, $0) }
+sound.variants("knock", count: 10, voices: 3) { nvmen.audio.creak(sound.rate, $0) }
+sound.variants("chirp", count: 10, voices: 4) { nvmen.audio.chirp(sound.rate, $0) }
 sound.endless("hull", takes: 2, volume: 0.5, fade: 1.5, drift: 0.4, bus: "effects", at: rowing.transform.position, near: 2, far: 60) {
-    numen.audio.lapping(sound.rate, 6, $0)
+    nvmen.audio.lapping(sound.rate, 6, $0)
 }
 var knocks = Cue(3, 8, seed: 5)
 var calls = Cue(4, 11, seed: 8)
@@ -223,7 +223,7 @@ sound.follow(scene) { scene in
     }
 }
 
-let host = Host(title: "Lake - Open Numen", scene: scene)
+let host = Host(title: "Lake - Open Nvmen", scene: scene)
 sound.attach(to: host)
 let viewer = Viewer(scene, host: host)
 host.run()

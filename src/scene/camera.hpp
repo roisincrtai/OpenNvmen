@@ -5,7 +5,7 @@
 
 #include <cmath>
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 enum class Projection { Perspective, Orthographic };
 

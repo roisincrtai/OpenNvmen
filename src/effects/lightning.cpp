@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 namespace {
 

@@ -259,8 +259,8 @@ Samples shime(std::uint32_t seed) {
 }
 
 Samples pulse(float level, std::uint32_t seed) {
-    Samples out = numen::audio::instrument(numen::audio::Instrument::Kick, 36, 0, 1, kRate, seed);
-    const Samples click = numen::audio::instrument(numen::audio::Instrument::Snare, 38, 0, 1, kRate, seed + 1);
+    Samples out = nvmen::audio::instrument(nvmen::audio::Instrument::Kick, 36, 0, 1, kRate, seed);
+    const Samples click = nvmen::audio::instrument(nvmen::audio::Instrument::Snare, 38, 0, 1, kRate, seed + 1);
     for (std::size_t i = 0; i < out.size(); ++i) {
         const float t = static_cast<float>(i) * kStep;
         if (i < click.size()) out[i] += click[i] * 0.4f * level * std::exp(-t / 0.02f);
@@ -272,7 +272,7 @@ Samples pulse(float level, std::uint32_t seed) {
 }
 
 Samples snare(std::uint32_t seed) {
-    Samples out = numen::audio::instrument(numen::audio::Instrument::Snare, 38, 0, 1, kRate, seed);
+    Samples out = nvmen::audio::instrument(nvmen::audio::Instrument::Snare, 38, 0, 1, kRate, seed);
     for (float &x : out) x = saturate(x, 1.3f);
     scaleTo(out, 0.95f);
     fadeEnds(out, 0.0002f, 0.06f);
@@ -280,7 +280,7 @@ Samples snare(std::uint32_t seed) {
 }
 
 Samples hat(std::uint32_t seed) {
-    Samples out = numen::audio::instrument(numen::audio::Instrument::Hat, 42, 0, 1, kRate, seed);
+    Samples out = nvmen::audio::instrument(nvmen::audio::Instrument::Hat, 42, 0, 1, kRate, seed);
     scaleTo(out, 0.9f);
     fadeEnds(out, 0.0002f, 0.03f);
     return out;

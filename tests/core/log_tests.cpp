@@ -9,8 +9,8 @@
 #include <unistd.h>
 #include <vector>
 
-using namespace numen;
-using numen::testing::check;
+using namespace nvmen;
+using nvmen::testing::check;
 
 namespace {
 
@@ -69,7 +69,7 @@ void records() {
 }
 
 void files() {
-    auto path = std::filesystem::temp_directory_path() / std::format("numen-log-{}.txt", ::getpid());
+    auto path = std::filesystem::temp_directory_path() / std::format("nvmen-log-{}.txt", ::getpid());
     {
         auto sink = FileSink::open(path, false);
         check(sink.ok(), "a file sink opens");
@@ -83,7 +83,7 @@ void files() {
     contents << in.rdbuf();
     check(contents.str().find("saved slot 3") != std::string::npos, "a file sink writes lines");
     std::filesystem::remove(path);
-    auto bad = FileSink::open("/nonexistent-folder-for-numen/log.txt");
+    auto bad = FileSink::open("/nonexistent-folder-for-nvmen/log.txt");
     check(!bad && bad.error().code == Errc::Io, "a file sink in a missing folder fails");
 }
 
@@ -124,5 +124,5 @@ int main() {
     logger().setLevel(LogLevel::Info);
     logInfo("test", "the global logger writes to the console {}", 1);
     check(logger().written(LogLevel::Info) >= 1, "the global logger counts lines");
-    return numen::testing::finish("log");
+    return nvmen::testing::finish("log");
 }

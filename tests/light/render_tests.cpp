@@ -9,9 +9,9 @@
 #include <random>
 #include <string>
 
-using namespace numen;
-using namespace numen::light;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::light;
+using nvmen::testing::check;
 
 namespace {
 
@@ -163,7 +163,7 @@ int main() {
     {
         for (float tilt : {0.0f, 0.6f}) {
             double measured = slab(tilt);
-            float r = numen::light::sampling::fresnel(std::cos(tilt), 1.5f);
+            float r = nvmen::light::sampling::fresnel(std::cos(tilt), 1.5f);
             double expected = (1 - r) / (1 + r);
             std::printf("  glass slab at %.2f rad: transmittance %.4f, analytic %.4f\n", tilt, measured, expected);
             check(std::fabs(measured - expected) < 0.006, "a glass slab transmits (1-R)/(1+R) at " + std::to_string(tilt) + " rad");
@@ -331,5 +331,5 @@ int main() {
         check(rays.size() / closest / 1000 > 5, "the processor traces more than five million rays a second");
     }
 
-    return numen::testing::finish("light.render");
+    return nvmen::testing::finish("light.render");
 }

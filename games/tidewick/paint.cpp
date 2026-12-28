@@ -87,19 +87,19 @@ Cells cells(Vec2 p, Vec2 spacing, float jitter, std::uint32_t seed, float rowShi
 }
 
 Rgba shadeWith(const Stuff &s, Vec3 n, Vec2 p, const Lighting &l, float occlusion) {
-    n = numen::normalize(n);
-    Vec3 key = numen::normalize(l.key);
+    n = nvmen::normalize(n);
+    Vec3 key = nvmen::normalize(l.key);
     float grain = 1;
     if (s.grain > 0) grain = 1 + s.grain * (fbm(p * s.grainScale, 3, s.seed) - 0.5f) * 2.2f;
     Rgba base = scale(s.colour, grain * (1 - 0.32f * s.wet));
-    float diffuse = std::max(0.0f, (numen::dot(n, key) + 0.25f) / 1.25f);
+    float diffuse = std::max(0.0f, (nvmen::dot(n, key) + 0.25f) / 1.25f);
     float up = clamp01(n.y * 0.5f + 0.5f);
-    Vec3 rimDir = numen::normalize(v3(l.rim.x, l.rim.y, 0));
+    Vec3 rimDir = nvmen::normalize(v3(l.rim.x, l.rim.y, 0));
     float edge = 1 - clamp01(n.z);
     float rim = edge * edge * std::max(0.0f, n.x * rimDir.x + n.y * rimDir.y);
-    Vec3 half = numen::normalize(key + v3(0, 0, 1));
-    float spec = std::pow(std::max(0.0f, numen::dot(n, half)), s.gloss) * s.shine;
-    float wetSpec = s.wet > 0 ? std::pow(std::max(0.0f, numen::dot(n, half)), 60.0f) * s.wet * 0.9f : 0;
+    Vec3 half = nvmen::normalize(key + v3(0, 0, 1));
+    float spec = std::pow(std::max(0.0f, nvmen::dot(n, half)), s.gloss) * s.shine;
+    float wetSpec = s.wet > 0 ? std::pow(std::max(0.0f, nvmen::dot(n, half)), 60.0f) * s.wet * 0.9f : 0;
     float fres = std::pow(edge, 3.0f) * s.wet;
     Rgba out;
     float amb = occlusion * (0.75f + 0.5f * up);
@@ -141,7 +141,7 @@ void Pixels::over(int x, int y, Rgba c) {
     Rgba &d = at(x, y);
     Vec3 &dn = normals_[std::size_t(y) * std::size_t(width_) + std::size_t(x)];
     Vec3 blended = n * a + dn * (d.a * (1 - a));
-    float bl = numen::length(blended);
+    float bl = nvmen::length(blended);
     dn = bl > 1e-5f ? blended * (1 / bl) : n;
     float outA = a + d.a * (1 - a);
     if (outA <= 1e-6f) return;
@@ -181,9 +181,9 @@ void Pixels::darken(Vec2 low, Vec2 high, const std::function<float(Vec2)> &k) {
 namespace {
 
 std::mutex normalLock;
-std::map<const numen::render::Atlas *, std::vector<std::uint8_t>> normalStore;
+std::map<const nvmen::render::Atlas *, std::vector<std::uint8_t>> normalStore;
 
-std::vector<std::uint8_t> *normalsFor(const numen::render::Atlas &atlas) {
+std::vector<std::uint8_t> *normalsFor(const nvmen::render::Atlas &atlas) {
     std::lock_guard<std::mutex> hold(normalLock);
     auto &bytes = normalStore[&atlas];
     std::size_t size = std::size_t(atlas.width()) * std::size_t(atlas.height()) * 4;
@@ -202,7 +202,7 @@ std::uint8_t unit8(float v) { return std::uint8_t(std::lround(clamp01(v) * 255))
 
 }
 
-std::vector<std::uint8_t> takeNormals(const numen::render::Atlas &atlas) {
+std::vector<std::uint8_t> takeNormals(const nvmen::render::Atlas &atlas) {
     std::lock_guard<std::mutex> hold(normalLock);
     auto found = normalStore.find(&atlas);
     if (found == normalStore.end()) return {};
@@ -211,15 +211,15 @@ std::vector<std::uint8_t> takeNormals(const numen::render::Atlas &atlas) {
     return out;
 }
 
-void forgetNormals(const numen::render::Atlas &atlas) {
+void forgetNormals(const nvmen::render::Atlas &atlas) {
     std::lock_guard<std::mutex> hold(normalLock);
     normalStore.erase(&atlas);
 }
 
-void Pixels::commit(numen::render::Atlas &atlas, int frame) const {
+void Pixels::commit(nvmen::render::Atlas &atlas, int frame) const {
     if (frame < 0 || frame >= atlas.frames()) return;
-    const numen::render::AtlasFrame &f = atlas.frame(frame);
-    numen::procedural::Image &image = atlas.image();
+    const nvmen::render::AtlasFrame &f = atlas.frame(frame);
+    nvmen::procedural::Image &image = atlas.image();
     int w = std::min(f.width, width_), h = std::min(f.height, height_);
     std::vector<std::uint8_t> &normals = *normalsFor(atlas);
     for (int y = 0; y < h; ++y)
@@ -314,16 +314,16 @@ float distance(const Shape &s, Vec2 p, Vec3 *normal) {
     switch (s.kind) {
     case Shape::Limb: {
         Vec2 ab = s.b - s.a;
-        float l2 = std::max(numen::dot(ab, ab), 1e-9f);
-        float t = clamp01(numen::dot(p - s.a, ab) / l2);
+        float l2 = std::max(nvmen::dot(ab, ab), 1e-9f);
+        float t = clamp01(nvmen::dot(p - s.a, ab) / l2);
         float r = mixf(s.ra, s.rb, t);
         Vec2 c = s.a + ab * t;
         Vec2 d = p - c;
-        float len = numen::length(d);
+        float len = nvmen::length(d);
         if (normal) {
             Vec2 q = d * (1.0f / std::max(r, 1e-6f));
-            float l = std::min(numen::length(q), 1.0f);
-            if (numen::length(q) > 1) q = q * (1.0f / numen::length(q));
+            float l = std::min(nvmen::length(q), 1.0f);
+            if (nvmen::length(q) > 1) q = q * (1.0f / nvmen::length(q));
             *normal = v3(q.x, q.y, std::sqrt(std::max(0.0f, 1 - l * l)) + s.flatness);
         }
         return len - r;
@@ -332,9 +332,9 @@ float distance(const Shape &s, Vec2 p, Vec3 *normal) {
         Vec2 q = rotate(p - s.a, -s.angle);
         float rx = std::max(s.radii.x, 1e-6f), ry = std::max(s.radii.y, 1e-6f);
         Vec2 u{q.x / rx, q.y / ry};
-        float L = numen::length(u);
+        float L = nvmen::length(u);
         Vec2 g{q.x / (rx * rx), q.y / (ry * ry)};
-        float gl = numen::length(g);
+        float gl = nvmen::length(g);
         float d = L > 1e-6f && gl > 1e-9f ? (L - 1) * L / gl : -std::min(rx, ry);
         if (normal) {
             Vec2 w = L > 1 ? u * (1.0f / L) : u;
@@ -354,9 +354,9 @@ float distance(const Shape &s, Vec2 p, Vec3 *normal) {
         for (std::size_t i = 0, j = n - 1; i < n; j = i++) {
             Vec2 a = pts[j], b = pts[i];
             Vec2 e = b - a;
-            float t = clamp01(numen::dot(p - a, e) / std::max(numen::dot(e, e), 1e-9f));
+            float t = clamp01(nvmen::dot(p - a, e) / std::max(nvmen::dot(e, e), 1e-9f));
             Vec2 c = a + e * t;
-            float d = numen::length(p - c);
+            float d = nvmen::length(p - c);
             if (d < best) {
                 best = d;
                 closest = c;
@@ -366,12 +366,12 @@ float distance(const Shape &s, Vec2 p, Vec3 *normal) {
         float sd = inside ? -best : best;
         if (normal) {
             Vec2 dir = closest - p;
-            float l = numen::length(dir);
+            float l = nvmen::length(dir);
             dir = l > 1e-6f ? dir * (1.0f / l) : v2(0, 0);
             if (!inside) dir = dir * -1.0f;
             float t = clamp01(-sd / std::max(s.bevel, 1e-5f));
             float tilt = (1 - t) * 0.85f;
-            *normal = numen::normalize(v3(dir.x * tilt, dir.y * tilt, 0.45f + t + s.flatness));
+            *normal = nvmen::normalize(v3(dir.x * tilt, dir.y * tilt, 0.45f + t + s.flatness));
         }
         return sd;
     }
@@ -438,7 +438,7 @@ void draw(Pixels &px, const Shape &shape, const Stuff &stuff, const Lighting &li
 
 void glow(Pixels &px, Vec2 centre, float radius, Rgba colour, float falloff) {
     px.region(centre - v2(radius, radius), centre + v2(radius, radius), [&](Vec2 p) {
-        float d = numen::length(p - centre) / radius;
+        float d = nvmen::length(p - centre) / radius;
         if (d >= 1) return Rgba{0, 0, 0, 0};
         return fade(colour, colour.a * std::pow(1 - d, falloff) / std::max(colour.a, 1e-6f));
     });

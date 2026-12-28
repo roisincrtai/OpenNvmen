@@ -16,8 +16,8 @@ constexpr int kColumns = 321;
 constexpr Vec2 kQuarry{60, 40};
 constexpr float kQuarryRadius = 118;
 
-const numen::procedural::Noise &noise() {
-    static const numen::procedural::Noise n(4127);
+const nvmen::procedural::Noise &noise() {
+    static const nvmen::procedural::Noise n(4127);
     return n;
 }
 
@@ -26,12 +26,12 @@ float smooth(float a, float b, float x) {
     return t * t * (3 - 2 * t);
 }
 
-float unit(std::uint32_t bits) { return numen::procedural::unit(numen::procedural::hash(bits)); }
+float unit(std::uint32_t bits) { return nvmen::procedural::unit(nvmen::procedural::hash(bits)); }
 
-std::uint32_t mixed(std::uint32_t a, std::uint32_t b) { return numen::procedural::hash(a * 2654435761u + b); }
+std::uint32_t mixed(std::uint32_t a, std::uint32_t b) { return nvmen::procedural::hash(a * 2654435761u + b); }
 
-numen::Transform placed(Vec3 position, Quat rotation = {}, Vec3 scale = {1, 1, 1}) {
-    numen::Transform t;
+nvmen::Transform placed(Vec3 position, Quat rotation = {}, Vec3 scale = {1, 1, 1}) {
+    nvmen::Transform t;
     t.position = position;
     t.rotation = rotation;
     t.scale = scale;
@@ -43,17 +43,17 @@ Quat yawAlong(Vec3 tangent) { return Quat::axisAngle(Vec3{0, 1, 0}, std::atan2(-
 float natural(float x, float z) {
     const auto &n = noise();
     float r = std::sqrt(x * x + z * z);
-    Vec2 warped = n.warp(Vec2{x, z}, numen::procedural::Fractal{3, 1.0f / 420, 2, 0.5f}, 60);
-    float rolling = n.fbm(warped, numen::procedural::Fractal{5, 1.0f / 320, 2.0f, 0.5f}) * 18;
-    float hummocks = n.fbm(Vec2{x + 77, z - 31}, numen::procedural::Fractal{4, 1.0f / 70, 2.1f, 0.5f}) * 3.2f;
-    float ridges = n.ridged(Vec2{x - 210, z + 150}, numen::procedural::Fractal{5, 1.0f / 260, 2.0f, 0.5f}) * 14;
+    Vec2 warped = n.warp(Vec2{x, z}, nvmen::procedural::Fractal{3, 1.0f / 420, 2, 0.5f}, 60);
+    float rolling = n.fbm(warped, nvmen::procedural::Fractal{5, 1.0f / 320, 2.0f, 0.5f}) * 18;
+    float hummocks = n.fbm(Vec2{x + 77, z - 31}, nvmen::procedural::Fractal{4, 1.0f / 70, 2.1f, 0.5f}) * 3.2f;
+    float ridges = n.ridged(Vec2{x - 210, z + 150}, nvmen::procedural::Fractal{5, 1.0f / 260, 2.0f, 0.5f}) * 14;
     float rim = 34 * smooth(310, 400, r) +
-                10 * smooth(250, 330, r) * n.fbm(Vec2{x * 0.7f, z * 0.7f}, numen::procedural::Fractal{3, 1.0f / 150, 2, 0.5f});
-    float grit = n.fbm(Vec2{x * 1.3f, z * 1.3f}, numen::procedural::Fractal{3, 1.0f / 9, 2, 0.5f}) * 0.25f;
+                10 * smooth(250, 330, r) * n.fbm(Vec2{x * 0.7f, z * 0.7f}, nvmen::procedural::Fractal{3, 1.0f / 150, 2, 0.5f});
+    float grit = n.fbm(Vec2{x * 1.3f, z * 1.3f}, nvmen::procedural::Fractal{3, 1.0f / 9, 2, 0.5f}) * 0.25f;
     float base = rolling + hummocks + ridges * smooth(60, 200, r) + rim + grit;
     Vec2 q{x - kQuarry.x, z - kQuarry.y};
     float qr = std::sqrt(q.x * q.x + q.y * q.y);
-    float wobble = 9 * n.fbm(Vec2{std::atan2(q.y, q.x) * 3, 0.5f}, numen::procedural::Fractal{3, 1.0f, 2, 0.5f});
+    float wobble = 9 * n.fbm(Vec2{std::atan2(q.y, q.x) * 3, 0.5f}, nvmen::procedural::Fractal{3, 1.0f, 2, 0.5f});
     float rq = qr + wobble;
     if (rq >= kQuarryRadius + 8) return base;
     float floorLevel = -16;
@@ -63,7 +63,7 @@ float natural(float x, float z) {
     float s2 = smooth(97, 101, rq);
     cut = cut * (1 - s2) + bench2 * s2;
     float s3 = smooth(kQuarryRadius - 4, kQuarryRadius + 2, rq);
-    float rubble = n.fbm(Vec2{x * 0.8f, z * 0.8f}, numen::procedural::Fractal{3, 1.0f / 6, 2, 0.5f}) * 0.35f;
+    float rubble = n.fbm(Vec2{x * 0.8f, z * 0.8f}, nvmen::procedural::Fractal{3, 1.0f / 6, 2, 0.5f}) * 0.35f;
     return std::min(base, cut * (1 - s3) + base * s3 + rubble * (1 - s3));
 }
 
@@ -73,7 +73,7 @@ std::vector<Vec2> controlPoints() {
 }
 
 Vec2 catmull(Vec2 p0, Vec2 p1, Vec2 p2, Vec2 p3, float t) {
-    auto knot = [](float ti, Vec2 a, Vec2 b) { return ti + std::sqrt(std::max(numen::length(b - a), 1e-3f)); };
+    auto knot = [](float ti, Vec2 a, Vec2 b) { return ti + std::sqrt(std::max(nvmen::length(b - a), 1e-3f)); };
     float t0 = 0, t1 = knot(t0, p0, p1), t2 = knot(t1, p1, p2), t3 = knot(t2, p2, p3);
     float u = t1 + (t2 - t1) * t;
     Vec2 a1 = p0 * ((t1 - u) / (t1 - t0)) + p1 * ((u - t0) / (t1 - t0));
@@ -109,7 +109,7 @@ void Course::buildRoad() {
         for (int i = 0; i < 400; ++i) dense.push_back(catmull(p0, p1, p2, p3, float(i) / 400));
     }
     std::vector<float> lengths(dense.size() + 1, 0);
-    for (std::size_t i = 0; i < dense.size(); ++i) lengths[i + 1] = lengths[i] + numen::length(dense[(i + 1) % dense.size()] - dense[i]);
+    for (std::size_t i = 0; i < dense.size(); ++i) lengths[i + 1] = lengths[i] + nvmen::length(dense[(i + 1) % dense.size()] - dense[i]);
     length = lengths.back();
     int count = int(std::floor(length));
     float step = length / float(count);
@@ -141,7 +141,7 @@ void Course::buildRoad() {
         float at = crest * length;
         for (std::size_t i = 0; i < m; ++i) {
             float d = road[i].distance - at;
-            if (std::fabs(d) < 9) h[i] += 1.25f * std::pow(std::cos(d / 9 * numen::kPi * 0.5f), 2.0f);
+            if (std::fabs(d) < 9) h[i] += 1.25f * std::pow(std::cos(d / 9 * nvmen::kPi * 0.5f), 2.0f);
         }
     }
     for (std::size_t i = 0; i < m; ++i) road[i].position.y = h[i];
@@ -390,7 +390,7 @@ void Course::place() {
             Vec3 along = b - a;
             Vec3 flat{along.x, 0, along.z};
             Vec3 t = normalize(flat);
-            Quat rot = yawAlong(t) * Quat::axisAngle(Vec3{0, 0, 1}, std::atan2(along.y, numen::length(flat)));
+            Quat rot = yawAlong(t) * Quat::axisAngle(Vec3{0, 0, 1}, std::atan2(along.y, nvmen::length(flat)));
             Vec3 out = Vec3{t.z, 0, -t.x} * (-sideSign * (pe.z + re.z + 0.005f));
             float groundA = a.y - pe.y + 0.25f, groundB = b.y - pe.y + 0.25f;
             for (float y : {0.55f, 0.95f}) {
@@ -406,10 +406,10 @@ void Course::place() {
         ++seed;
         float x = (unit(mixed(seed, 1)) - 0.5f) * kSpan * 0.95f;
         float z = (unit(mixed(seed, 2)) - 0.5f) * kSpan * 0.95f;
-        float cluster = noise().fbm(Vec2{x, z}, numen::procedural::Fractal{3, 1.0f / 160, 2, 0.5f});
+        float cluster = noise().fbm(Vec2{x, z}, nvmen::procedural::Fractal{3, 1.0f / 160, 2, 0.5f});
         if (cluster < -0.05f) continue;
         Vec2 q{x - kQuarry.x, z - kQuarry.y};
-        if (numen::length(q) < kQuarryRadius + 12) continue;
+        if (nvmen::length(q) < kQuarryRadius + 12) continue;
         Nearest n = nearest(Vec3{x, 0, z});
         if (n.distance < half + 12) continue;
         bool crowded = false;
@@ -449,12 +449,12 @@ void Course::place() {
     }
 }
 
-std::vector<numen::render::MeshData> terrainMeshes(const Course &course) {
-    return numen::render::terrainTiles(course.field, Vec3{0, 1, 0}, 8);
+std::vector<nvmen::render::MeshData> terrainMeshes(const Course &course) {
+    return nvmen::render::terrainTiles(course.field, Vec3{0, 1, 0}, 8);
 }
 
-numen::render::MeshData roadMesh(const Course &course) {
-    numen::render::MeshData out;
+nvmen::render::MeshData roadMesh(const Course &course) {
+    nvmen::render::MeshData out;
     const int across = 13;
     float half = course.width * 0.5f + 0.9f;
     std::size_t m = course.road.size();
@@ -468,7 +468,7 @@ numen::render::MeshData roadMesh(const Course &course) {
             float d = std::fabs(lateral);
             std::uint32_t h = mixed(std::uint32_t(i % m) * 31u + 7u, std::uint32_t(a));
             float grain = 0.9f + 0.2f * unit(h);
-            float patch = noise().fbm(Vec2{p.x * 0.6f, p.z * 0.6f}, numen::procedural::Fractal{3, 0.25f, 2, 0.5f});
+            float patch = noise().fbm(Vec2{p.x * 0.6f, p.z * 0.6f}, nvmen::procedural::Fractal{3, 0.25f, 2, 0.5f});
             Vec3 gravel = Vec3{0.34f, 0.30f, 0.25f} * (grain * (0.92f + 0.12f * patch));
             float rut = std::exp(-std::pow((d - 1.75f) / 0.45f, 2.0f));
             Vec3 packed{0.24f, 0.21f, 0.18f};
@@ -476,7 +476,7 @@ numen::render::MeshData roadMesh(const Course &course) {
             float edge = smooth(half - 1.2f, half, d);
             Vec3 verge{0.14f, 0.13f, 0.09f};
             albedo = albedo * (1 - edge) + verge * edge;
-            numen::render::Vertex v;
+            nvmen::render::Vertex v;
             v.position = p;
             v.normal = course.normal(Vec2{p.x, p.z});
             v.albedo = albedo;
@@ -495,22 +495,22 @@ numen::render::MeshData roadMesh(const Course &course) {
 
 namespace {
 
-void strut(numen::render::MeshData &out, Vec3 a, Vec3 b, float t, Vec3 colour) {
+void strut(nvmen::render::MeshData &out, Vec3 a, Vec3 b, float t, Vec3 colour) {
     Vec3 d = b - a;
-    float len = numen::length(d);
+    float len = nvmen::length(d);
     if (len < 1e-4f) return;
     Vec3 dir = d / len;
     Vec3 axis = cross(Vec3{0, 1, 0}, dir);
-    float l = numen::length(axis);
-    Quat q = l < 1e-5f ? (dir.y > 0 ? Quat{} : Quat::axisAngle(Vec3{1, 0, 0}, numen::kPi)) : Quat::axisAngle(axis / l, std::acos(std::clamp(dir.y, -1.0f, 1.0f)));
-    numen::render::MeshData m = numen::render::box(Vec3{t, len, t}, colour, 0.45f);
-    for (std::size_t i = 0; i < m.vertexCount(); ++i) m.vertices[i * numen::render::kVertexFloats + 10] = 1;
-    numen::render::append(out, m, placed((a + b) * 0.5f, q));
+    float l = nvmen::length(axis);
+    Quat q = l < 1e-5f ? (dir.y > 0 ? Quat{} : Quat::axisAngle(Vec3{1, 0, 0}, nvmen::kPi)) : Quat::axisAngle(axis / l, std::acos(std::clamp(dir.y, -1.0f, 1.0f)));
+    nvmen::render::MeshData m = nvmen::render::box(Vec3{t, len, t}, colour, 0.45f);
+    for (std::size_t i = 0; i < m.vertexCount(); ++i) m.vertices[i * nvmen::render::kVertexFloats + 10] = 1;
+    nvmen::render::append(out, m, placed((a + b) * 0.5f, q));
 }
 
-void truss(numen::render::MeshData &out, Vec3 from, Vec3 to, Vec3 across, Vec3 up, float size, Vec3 colour) {
+void truss(nvmen::render::MeshData &out, Vec3 from, Vec3 to, Vec3 across, Vec3 up, float size, Vec3 colour) {
     Vec3 corner[4] = {across * size + up * size, across * -size + up * size, across * -size + up * -size, across * size + up * -size};
-    float len = numen::length(to - from);
+    float len = nvmen::length(to - from);
     int bays = std::max(1, int(len / (size * 4)));
     for (int c = 0; c < 4; ++c) strut(out, from + corner[c], to + corner[c], 0.045f, colour);
     for (int b = 0; b < bays; ++b) {
@@ -524,8 +524,8 @@ void truss(numen::render::MeshData &out, Vec3 from, Vec3 to, Vec3 across, Vec3 u
 
 }
 
-numen::render::MeshData gateMesh(const Course &course, int gate) {
-    numen::render::MeshData out;
+nvmen::render::MeshData gateMesh(const Course &course, int gate) {
+    nvmen::render::MeshData out;
     const RoadSample &s = course.at(course.gates[std::size_t(gate)]);
     float half = course.width * 0.5f + 1.6f;
     Vec3 steel{0.55f, 0.56f, 0.58f};
@@ -540,10 +540,10 @@ numen::render::MeshData gateMesh(const Course &course, int gate) {
         Vec3 foot = sign < 0 ? left : right;
         float g = sign < 0 ? groundL : groundR;
         truss(out, Vec3{foot.x, g, foot.z}, Vec3{foot.x, beam + 0.2f, foot.z}, s.side, along, 0.16f, steel);
-        numen::render::append(out, numen::render::box(Vec3{0.6f, 0.04f, 0.6f}, Vec3{0.2f, 0.2f, 0.21f}, 0.5f), placed(Vec3{foot.x, g + 0.02f, foot.z}, yaw));
+        nvmen::render::append(out, nvmen::render::box(Vec3{0.6f, 0.04f, 0.6f}, Vec3{0.2f, 0.2f, 0.21f}, 0.5f), placed(Vec3{foot.x, g + 0.02f, foot.z}, yaw));
         for (float k : {-1.0f, 1.0f}) {
             Vec3 bag = Vec3{foot.x, g + 0.1f, foot.z} + along * (k * 0.55f);
-            numen::render::append(out, numen::render::box(Vec3{0.45f, 0.2f, 0.3f}, Vec3{0.12f, 0.12f, 0.1f}, 0.95f), placed(bag, yaw));
+            nvmen::render::append(out, nvmen::render::box(Vec3{0.45f, 0.2f, 0.3f}, Vec3{0.12f, 0.12f, 0.1f}, 0.95f), placed(bag, yaw));
         }
     }
     Vec3 centre{s.position.x, beam, s.position.z};
@@ -559,7 +559,7 @@ numen::render::MeshData gateMesh(const Course &course, int gate) {
             float x = (float(c) + 0.5f) / float(cells) * span - span * 0.5f;
             float sag = 0.07f * (1 - (2 * x / span) * (2 * x / span));
             Vec3 at = centre + s.side * x + Vec3{0, -0.36f - float(r) * 0.34f - sag, 0};
-            numen::render::append(out, numen::render::box(Vec3{span / float(cells), 0.34f, 0.02f}, colour, 0.75f), placed(at, yaw));
+            nvmen::render::append(out, nvmen::render::box(Vec3{span / float(cells), 0.34f, 0.02f}, colour, 0.75f), placed(at, yaw));
         }
     return out;
 }
@@ -569,20 +569,20 @@ namespace {
 Quat towards(Vec3 dir) {
     Vec3 up{0, 1, 0};
     Vec3 axis = cross(up, dir);
-    float l = numen::length(axis);
-    if (l < 1e-5f) return dir.y > 0 ? Quat{} : Quat::axisAngle(Vec3{1, 0, 0}, numen::kPi);
+    float l = nvmen::length(axis);
+    if (l < 1e-5f) return dir.y > 0 ? Quat{} : Quat::axisAngle(Vec3{1, 0, 0}, nvmen::kPi);
     return Quat::axisAngle(axis / l, std::acos(std::clamp(dir.y, -1.0f, 1.0f)));
 }
 
-void limb(numen::render::MeshData &out, Vec3 from, Vec3 to, float r0, float r1, Vec3 bark, int sides) {
+void limb(nvmen::render::MeshData &out, Vec3 from, Vec3 to, float r0, float r1, Vec3 bark, int sides) {
     Vec3 d = to - from;
-    float len = numen::length(d);
+    float len = nvmen::length(d);
     if (len < 1e-4f) return;
-    numen::render::MeshData tube;
+    nvmen::render::MeshData tube;
     for (int k = 0; k <= sides; ++k) {
-        float a = float(k) / float(sides) * 2 * numen::kPi;
+        float a = float(k) / float(sides) * 2 * nvmen::kPi;
         float c = std::cos(a), n = std::sin(a);
-        numen::render::Vertex v;
+        nvmen::render::Vertex v;
         v.normal = normalize(Vec3{c, (r0 - r1) / len, n});
         v.albedo = bark * (0.85f + 0.3f * unit(std::uint32_t(k) * 31 + std::uint32_t(sides)));
         v.roughness = 0.92f;
@@ -598,17 +598,17 @@ void limb(numen::render::MeshData &out, Vec3 from, Vec3 to, float r0, float r1, 
         tube.triangle(i, i + 1, i + 2);
         tube.triangle(i + 1, i + 3, i + 2);
     }
-    numen::render::append(out, tube, placed(from, towards(d / len)));
+    nvmen::render::append(out, tube, placed(from, towards(d / len)));
 }
 
-void clump(numen::render::MeshData &out, Vec3 at, float size, Vec3 colour, std::uint32_t seed, float shade) {
-    numen::render::MeshData c = numen::render::sphere(1, 7, 5, colour, 0.8f);
+void clump(nvmen::render::MeshData &out, Vec3 at, float size, Vec3 colour, std::uint32_t seed, float shade) {
+    nvmen::render::MeshData c = nvmen::render::sphere(1, 7, 5, colour, 0.8f);
     const auto &nz = noise();
     for (std::size_t i = 0; i < c.vertexCount(); ++i) {
-        float *v = &c.vertices[i * numen::render::kVertexFloats];
+        float *v = &c.vertices[i * nvmen::render::kVertexFloats];
         Vec3 n{v[0], v[1], v[2]};
         float bump = 0.75f + 0.5f * unit(mixed(seed, std::uint32_t(i) + 50)) + 0.2f * nz.fbm(Vec2{n.x * 3 + float(seed % 97), n.z * 3 + n.y * 2},
-                                                                                              numen::procedural::Fractal{2, 1, 2, 0.5f});
+                                                                                              nvmen::procedural::Fractal{2, 1, 2, 0.5f});
         Vec3 p = Vec3{n.x * 1.15f, n.y * 0.55f, n.z * 1.15f} * (size * bump);
         Vec3 soft = normalize(n * 0.55f + Vec3{0, 0.75f, 0});
         float under = 0.5f + 0.5f * n.y;
@@ -624,11 +624,11 @@ void clump(numen::render::MeshData &out, Vec3 at, float size, Vec3 colour, std::
         v[8] = colour.z * tone;
         v[12] = std::clamp(shade * (0.45f + 0.55f * under), 0.2f, 1.0f);
     }
-    numen::render::append(out, c, numen::Transform{});
+    nvmen::render::append(out, c, nvmen::Transform{});
 }
 
-numen::render::MeshData stonePine(std::uint32_t seed, float height) {
-    numen::render::MeshData out;
+nvmen::render::MeshData stonePine(std::uint32_t seed, float height) {
+    nvmen::render::MeshData out;
     Vec3 bark{0.13f, 0.09f, 0.065f}, upper{0.26f, 0.15f, 0.09f};
     Vec3 needles = Vec3{0.05f, 0.07f, 0.035f} * (0.85f + 0.3f * unit(mixed(seed, 3)));
     float base = 0.13f + height * 0.012f;
@@ -684,23 +684,23 @@ numen::render::MeshData stonePine(std::uint32_t seed, float height) {
 
 }
 
-numen::render::MeshData treeMesh(const Course &course, int part, int parts) {
-    numen::render::MeshData out;
+nvmen::render::MeshData treeMesh(const Course &course, int part, int parts) {
+    nvmen::render::MeshData out;
     for (std::size_t k = 0; k < course.trees.size(); ++k) {
         if (int(k % std::size_t(parts)) != part) continue;
         const Tree &t = course.trees[k];
-        numen::render::append(out, stonePine(t.seed, t.height), placed(t.root - Vec3{0, 0.3f, 0}, Quat::axisAngle(Vec3{0, 1, 0}, t.turn)));
+        nvmen::render::append(out, stonePine(t.seed, t.height), placed(t.root - Vec3{0, 0.3f, 0}, Quat::axisAngle(Vec3{0, 1, 0}, t.turn)));
     }
     return out;
 }
 
-numen::render::MeshData rockMesh(const Course &course) {
-    numen::render::MeshData out;
+nvmen::render::MeshData rockMesh(const Course &course) {
+    nvmen::render::MeshData out;
     for (const Rock &r : course.rocks) {
         Vec3 albedo = Vec3{0.38f, 0.36f, 0.32f} * (0.75f + 0.35f * unit(r.seed + 1));
-        numen::render::MeshData piece = numen::render::rock(1, 3, r.seed, 0.35f, albedo, 0.85f);
+        nvmen::render::MeshData piece = nvmen::render::rock(1, 3, r.seed, 0.35f, albedo, 0.85f);
         Quat turn = Quat::axisAngle(Vec3{0, 1, 0}, unit(r.seed + 2) * 6.28f);
-        numen::render::append(out, piece, placed(r.centre, turn, Vec3{r.radius * 1.2f, r.radius * 0.8f, r.radius}));
+        nvmen::render::append(out, piece, placed(r.centre, turn, Vec3{r.radius * 1.2f, r.radius * 0.8f, r.radius}));
     }
     return out;
 }
@@ -727,48 +727,48 @@ float propMass(PropKind kind) {
     return 10;
 }
 
-numen::render::MeshData propMesh(PropKind kind) {
-    numen::render::MeshData out;
+nvmen::render::MeshData propMesh(PropKind kind) {
+    nvmen::render::MeshData out;
     Vec3 e = propHalfExtents(kind);
     if (kind == PropKind::Bale) {
         Vec3 straw{0.52f, 0.42f, 0.2f};
-        numen::render::append(out, numen::render::box(e * 2, straw, 0.97f), placed({}));
+        nvmen::render::append(out, nvmen::render::box(e * 2, straw, 0.97f), placed({}));
         for (int k = 0; k < 7; ++k) {
             float y = (float(k) / 6 - 0.5f) * e.y * 1.8f;
             Vec3 tone = straw * (0.85f + 0.25f * unit(std::uint32_t(k + 40)));
-            numen::render::append(out, numen::render::box(Vec3{e.x * 2 + 0.01f, e.y * 0.25f, e.z * 2 + 0.01f}, tone, 0.98f), placed(Vec3{0, y, 0}));
+            nvmen::render::append(out, nvmen::render::box(Vec3{e.x * 2 + 0.01f, e.y * 0.25f, e.z * 2 + 0.01f}, tone, 0.98f), placed(Vec3{0, y, 0}));
         }
         for (float x : {-0.25f, 0.25f})
-            numen::render::append(out, numen::render::box(Vec3{0.012f, e.y * 2 + 0.012f, e.z * 2 + 0.012f}, Vec3{0.35f, 0.08f, 0.05f}, 0.6f),
+            nvmen::render::append(out, nvmen::render::box(Vec3{0.012f, e.y * 2 + 0.012f, e.z * 2 + 0.012f}, Vec3{0.35f, 0.08f, 0.05f}, 0.6f),
                                   placed(Vec3{x, 0, 0}));
     } else if (kind == PropKind::Drum) {
         Vec3 paint{0.05f, 0.16f, 0.32f};
-        numen::render::append(out, numen::render::cylinder(e.x, e.y * 2, 28, paint, 0.42f), placed(Vec3{0, -e.y, 0}));
+        nvmen::render::append(out, nvmen::render::cylinder(e.x, e.y * 2, 28, paint, 0.42f), placed(Vec3{0, -e.y, 0}));
         for (float y : {-e.y + 0.02f, -e.y * 0.33f, e.y * 0.33f, e.y - 0.02f})
-            numen::render::append(out, numen::render::torus(e.x + 0.004f, 0.012f, 32, 6, Vec3{0.06f, 0.15f, 0.3f}, 0.4f), placed(Vec3{0, y, 0}));
-        numen::render::append(out, numen::render::cylinder(e.x * 0.97f, 0.006f, 28, Vec3{0.3f, 0.3f, 0.3f}, 0.35f), placed(Vec3{0, e.y - 0.005f, 0}));
-        numen::render::append(out, numen::render::cylinder(0.03f, 0.012f, 12, Vec3{0.5f, 0.5f, 0.5f}, 0.3f), placed(Vec3{0.14f, e.y, 0.05f}));
+            nvmen::render::append(out, nvmen::render::torus(e.x + 0.004f, 0.012f, 32, 6, Vec3{0.06f, 0.15f, 0.3f}, 0.4f), placed(Vec3{0, y, 0}));
+        nvmen::render::append(out, nvmen::render::cylinder(e.x * 0.97f, 0.006f, 28, Vec3{0.3f, 0.3f, 0.3f}, 0.35f), placed(Vec3{0, e.y - 0.005f, 0}));
+        nvmen::render::append(out, nvmen::render::cylinder(0.03f, 0.012f, 12, Vec3{0.5f, 0.5f, 0.5f}, 0.3f), placed(Vec3{0.14f, e.y, 0.05f}));
     } else if (kind == PropKind::Pallet) {
         Vec3 wood{0.48f, 0.36f, 0.22f};
         for (int k = 0; k < 7; ++k) {
             float z = (float(k) / 6 - 0.5f) * (e.z * 2 - 0.1f);
-            numen::render::append(out, numen::render::box(Vec3{e.x * 2, 0.022f, 0.1f}, wood * (0.85f + 0.3f * unit(std::uint32_t(k + 70))), 0.9f),
+            nvmen::render::append(out, nvmen::render::box(Vec3{e.x * 2, 0.022f, 0.1f}, wood * (0.85f + 0.3f * unit(std::uint32_t(k + 70))), 0.9f),
                                   placed(Vec3{0, e.y - 0.011f, z}));
         }
         for (int k = 0; k < 3; ++k) {
             float x = (float(k) - 1) * (e.x - 0.05f);
-            numen::render::append(out, numen::render::box(Vec3{0.1f, e.y * 2 - 0.044f, e.z * 2}, wood * 0.8f, 0.92f), placed(Vec3{x, 0, 0}));
+            nvmen::render::append(out, nvmen::render::box(Vec3{0.1f, e.y * 2 - 0.044f, e.z * 2}, wood * 0.8f, 0.92f), placed(Vec3{x, 0, 0}));
         }
         for (int k = 0; k < 3; ++k) {
             float z = (float(k) - 1) * (e.z - 0.05f);
-            numen::render::append(out, numen::render::box(Vec3{e.x * 2, 0.022f, 0.1f}, wood * 0.9f, 0.9f), placed(Vec3{0, -e.y + 0.011f, z}));
+            nvmen::render::append(out, nvmen::render::box(Vec3{e.x * 2, 0.022f, 0.1f}, wood * 0.9f, 0.9f), placed(Vec3{0, -e.y + 0.011f, z}));
         }
     } else if (kind == PropKind::Post) {
-        numen::render::append(out, numen::render::box(e * 2, Vec3{0.2f, 0.14f, 0.09f}, 0.88f), placed({}));
-        numen::render::append(out, numen::render::box(Vec3{e.x * 2 + 0.005f, 0.08f, e.z * 2 + 0.005f}, Vec3{0.75f, 0.75f, 0.72f}, 0.7f),
+        nvmen::render::append(out, nvmen::render::box(e * 2, Vec3{0.2f, 0.14f, 0.09f}, 0.88f), placed({}));
+        nvmen::render::append(out, nvmen::render::box(Vec3{e.x * 2 + 0.005f, 0.08f, e.z * 2 + 0.005f}, Vec3{0.75f, 0.75f, 0.72f}, 0.7f),
                               placed(Vec3{0, e.y - 0.1f, 0}));
     } else {
-        numen::render::append(out, numen::render::box(e * 2, Vec3{0.3f, 0.21f, 0.13f}, 0.9f), placed({}));
+        nvmen::render::append(out, nvmen::render::box(e * 2, Vec3{0.3f, 0.21f, 0.13f}, 0.9f), placed({}));
     }
     return out;
 }

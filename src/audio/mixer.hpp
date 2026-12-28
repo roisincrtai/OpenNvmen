@@ -18,7 +18,7 @@
 #include <string_view>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 enum class Bus : std::uint8_t { Master, Music, Effects, Voice, Ambience };
 constexpr int kBuses = 5;

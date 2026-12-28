@@ -6,9 +6,9 @@
 #include <algorithm>
 #include <cmath>
 
-using namespace numen;
-using namespace numen::procedural;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::procedural;
+using nvmen::testing::check;
 
 namespace {
 
@@ -288,5 +288,5 @@ int main() {
     terrain();
     shadows();
     waves();
-    return numen::testing::finish("procedural");
+    return nvmen::testing::finish("procedural");
 }

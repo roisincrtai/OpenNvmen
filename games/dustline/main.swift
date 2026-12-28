@@ -1,14 +1,14 @@
 import Foundation
-import NumenEffects
-import NumenEffectsCore
-import NumenHost
-import NumenProcedural
-import NumenRender
+import NvmenEffects
+import NvmenEffectsCore
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
 import DustlineCore
 
-func v3(_ x: Float, _ y: Float, _ z: Float) -> numen.Vec3 { numen.Vec3(x: x, y: y, z: z) }
-func v2(_ x: Float, _ y: Float) -> numen.Vec2 { numen.Vec2(x: x, y: y) }
-func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> numen.Vec4 { numen.Vec4(x: x, y: y, z: z, w: w) }
+func v3(_ x: Float, _ y: Float, _ z: Float) -> nvmen.Vec3 { nvmen.Vec3(x: x, y: y, z: z) }
+func v2(_ x: Float, _ y: Float) -> nvmen.Vec2 { nvmen.Vec2(x: x, y: y) }
+func v4(_ x: Float, _ y: Float, _ z: Float, _ w: Float) -> nvmen.Vec4 { nvmen.Vec4(x: x, y: y, z: z, w: w) }
 
 var game = dustline.Game()
 
@@ -53,7 +53,7 @@ for tile in game.terrain() {
 var surfaces: [UInt32: SurfaceTextures] = [:]
 func dress(_ mesh: Mesh, _ kind: SurfaceKind, seed: UInt32, scale: Float = 1) {
     if surfaces[seed] == nil {
-        var recipe = numen.render.surfaceRecipe(kind, seed)
+        var recipe = nvmen.render.surfaceRecipe(kind, seed)
         recipe.base = v3(0.5, 0.5, 0.5)
         recipe.second = v3(0.4, 0.4, 0.4)
         surfaces[seed] = SurfaceTextures.computed(recipe)
@@ -116,7 +116,7 @@ var dust = ParticleSystem(Emitter())
 dust.capacity = 4000
 dust.rate = 0
 dust.source.seed = 41
-dust.source.shape = numen.effects.Shape.Disc
+dust.source.shape = nvmen.effects.Shape.Disc
 dust.source.extent = v3(0.9, 0.05, 0.4)
 dust.source.direction = v3(0, 1, 0)
 dust.source.spread = 0.7
@@ -135,7 +135,7 @@ dust.source.colourStart = v4(0.58, 0.52, 0.42, 0.15)
 dust.source.colourEnd = v4(0.62, 0.57, 0.48, 0)
 dust.source.fadeIn = 0.15
 dust.source.lit = true
-dust.source.blend = numen.effects.Blend.Alpha
+dust.source.blend = nvmen.effects.Blend.Alpha
 dust.sprite = .Smoke
 dust.sorted = true
 dust.soft = 0.6
@@ -148,7 +148,7 @@ var gravel = ParticleSystem(Emitter())
 gravel.capacity = 4000
 gravel.rate = 0
 gravel.source.seed = 42
-gravel.source.shape = numen.effects.Shape.Disc
+gravel.source.shape = nvmen.effects.Shape.Disc
 gravel.source.extent = v3(0.7, 0.02, 0.15)
 gravel.source.spread = 0.45
 gravel.source.speed = 6
@@ -165,7 +165,7 @@ gravel.source.colourStart = v4(0.36, 0.31, 0.24, 1)
 gravel.source.colourEnd = v4(0.36, 0.31, 0.24, 1)
 gravel.source.fadeIn = 0.01
 gravel.source.lit = true
-gravel.source.blend = numen.effects.Blend.Alpha
+gravel.source.blend = nvmen.effects.Blend.Alpha
 gravel.sprite = .Round
 gravel.depthCollision = true
 gravel.depthThickness = 0.6
@@ -177,7 +177,7 @@ var sparks = ParticleSystem(Emitter())
 sparks.capacity = 3000
 sparks.rate = 0
 sparks.source.seed = 43
-sparks.source.shape = numen.effects.Shape.Sphere
+sparks.source.shape = nvmen.effects.Shape.Sphere
 sparks.source.extent = v3(0.25, 0.25, 0.25)
 sparks.source.spread = 1.2
 sparks.source.speed = 7
@@ -201,7 +201,7 @@ var debris = ParticleSystem(Emitter())
 debris.capacity = 4000
 debris.rate = 0
 debris.source.seed = 44
-debris.source.shape = numen.effects.Shape.Sphere
+debris.source.shape = nvmen.effects.Shape.Sphere
 debris.source.extent = v3(0.4, 0.3, 0.4)
 debris.source.spread = 1.3
 debris.source.speed = 3.5
@@ -217,7 +217,7 @@ debris.source.sizeEnd = 0.04
 debris.source.colourStart = v4(0.55, 0.45, 0.22, 1)
 debris.source.colourEnd = v4(0.5, 0.42, 0.22, 0)
 debris.source.lit = true
-debris.source.blend = numen.effects.Blend.Alpha
+debris.source.blend = nvmen.effects.Blend.Alpha
 debris.sprite = .Round
 debris.depthCollision = true
 debris.response.bounce = 0.1
@@ -230,7 +230,7 @@ var puff = ParticleSystem(Emitter())
 puff.capacity = 1500
 puff.rate = 0
 puff.source.seed = 45
-puff.source.shape = numen.effects.Shape.Disc
+puff.source.shape = nvmen.effects.Shape.Disc
 puff.source.extent = v3(1.4, 0.1, 1.4)
 puff.source.spread = 1.2
 puff.source.speed = 2.2
@@ -243,7 +243,7 @@ puff.source.sizeEnd = 3.5
 puff.source.colourStart = v4(0.58, 0.52, 0.42, 0.22)
 puff.source.colourEnd = v4(0.62, 0.57, 0.48, 0)
 puff.source.lit = true
-puff.source.blend = numen.effects.Blend.Alpha
+puff.source.blend = nvmen.effects.Blend.Alpha
 puff.sprite = .Smoke
 puff.sorted = true
 puff.soft = 0.6
@@ -251,7 +251,7 @@ puff.soft = 0.6
 let particles = ParticleSystems([dust, gravel, sparks, debris, puff], name: "dustline-particles")
 scene.features.append(particles)
 
-let host = Host(title: "Dustline - Open Numen", scene: scene)
+let host = Host(title: "Dustline - Open Nvmen", scene: scene)
 if host.options.graphics == .opengl {
     scene.rendering.cascades.count = 3
 }

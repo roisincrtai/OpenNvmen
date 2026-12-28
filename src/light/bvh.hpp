@@ -6,7 +6,7 @@
 #include <span>
 #include <vector>
 
-namespace numen::light {
+namespace nvmen::light {
 
 struct Node {
     Vec3 lower;

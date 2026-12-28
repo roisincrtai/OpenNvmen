@@ -1,6 +1,6 @@
 import Foundation
-import NumenProcedural
-import NumenRender
+import NvmenProcedural
+import NvmenRender
 import PlatformerPixels
 
 func lattice(_ x: Int32, _ y: Int32, _ seed: UInt32) -> Float {

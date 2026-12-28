@@ -15,8 +15,8 @@
 #include <thread>
 #include <vector>
 
-using namespace numen;
-using numen::testing::check;
+using namespace nvmen;
+using nvmen::testing::check;
 
 namespace {
 
@@ -280,5 +280,5 @@ int main() {
     linear();
     frames();
     pools();
-    return numen::testing::finish("memory");
+    return nvmen::testing::finish("memory");
 }

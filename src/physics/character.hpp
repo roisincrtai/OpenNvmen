@@ -2,7 +2,7 @@
 
 #include "physics/world.hpp"
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 struct CharacterSettings {
     float radius = 0.3f;

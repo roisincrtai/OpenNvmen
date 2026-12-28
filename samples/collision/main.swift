@@ -1,9 +1,9 @@
 import Foundation
-import NumenAudio
-import NumenEffectsCore
-import NumenHost
+import NvmenAudio
+import NvmenEffectsCore
+import NvmenHost
 
-typealias V3 = numen.Vec3
+typealias V3 = nvmen.Vec3
 
 func v3(_ x: Float, _ y: Float, _ z: Float) -> V3 { V3(x: x, y: y, z: z) }
 func add(_ a: V3, _ b: V3) -> V3 { v3(a.x + b.x, a.y + b.y, a.z + b.z) }
@@ -13,10 +13,10 @@ func dot3(_ a: V3, _ b: V3) -> Float { a.x * b.x + a.y * b.y + a.z * b.z }
 func mixed(_ a: V3, _ b: V3, _ t: Float) -> V3 { add(a, scale(sub(b, a), t)) }
 func list(_ v: V3) -> String { String(format: "[%.3f,%.3f,%.3f]", v.x, v.y, v.z) }
 
-var setup = numen.effects.meeting()
+var setup = nvmen.effects.meeting()
 setup.stars = 1_500_000
 let galaxies = GalaxyMerger(setup, sampled: 48000)
-let massFirst = numen.effects.galaxyMass(setup.first), massSecond = numen.effects.galaxyMass(setup.second)
+let massFirst = nvmen.effects.galaxyMass(setup.first), massSecond = nvmen.effects.galaxyMass(setup.second)
 
 final class Rig {
     let baseYaw: Float = 0.3
@@ -24,9 +24,9 @@ final class Rig {
     var yaw: Float = 0
     var pitch: Float = 0.45
     var zoom: Float = 1
-    var frozen: numen.render.Camera?
+    var frozen: nvmen.render.Camera?
     var thawed: Float = -10
-    var current = numen.render.Camera()
+    var current = nvmen.render.Camera()
 
     func reset() {
         yaw = 0
@@ -36,13 +36,13 @@ final class Rig {
         thawed = -10
     }
 
-    func live(_ merger: numen.effects.Merger, time: Float) -> numen.render.Camera {
+    func live(_ merger: nvmen.effects.Merger, time: Float) -> nvmen.render.Camera {
         let a = merger.core(0), b = merger.core(1)
         let centre = scale(add(scale(a, massFirst), scale(b, massSecond)), 1 / (massFirst + massSecond))
         let focus = mixed(centre, scale(add(a, b), 0.5), 0.6)
         let distance = zoom * (24 + 0.65 * merger.separation())
         let turn = baseYaw + yaw + 0.012 * time
-        var c = numen.render.Camera()
+        var c = nvmen.render.Camera()
         c.target = focus
         c.position = add(focus, v3(cos(pitch) * sin(turn) * distance, sin(pitch) * distance, cos(pitch) * cos(turn) * distance))
         c.verticalFov = 0.75
@@ -51,7 +51,7 @@ final class Rig {
         return c
     }
 
-    func update(_ merger: numen.effects.Merger, time: Float) {
+    func update(_ merger: nvmen.effects.Merger, time: Float) {
         let target = live(merger, time: time)
         if let frozen {
             current = frozen
@@ -99,13 +99,13 @@ scene.features.append(galaxies)
 scene.cameraRig = { _ in rig.current }
 rig.update(galaxies.merger, time: 0)
 
-var audio = numen.audio.Engine()
+var audio = nvmen.audio.Engine()
 if !audio.start(std.string(""), 0, 512) {
     FileHandle.standardError.write("collision: no audio device: \(String(audio.error()))\n".data(using: .utf8)!)
 }
 let rate = audio.sampleRate() > 0 ? audio.sampleRate() : 48000
-_ = audio.store(std.string("deep"), numen.audio.mixed(numen.audio.drone(rate, 24, 36.71, 3), numen.audio.rumble(rate, 24, 5), 0.8, 0.35), 1)
-_ = audio.store(std.string("swell"), numen.audio.mixed(numen.audio.drone(rate, 20, 73.42, 9), numen.audio.drone(rate, 20, 110.0, 13), 0.7, 0.45), 1)
+_ = audio.store(std.string("deep"), nvmen.audio.mixed(nvmen.audio.drone(rate, 24, 36.71, 3), nvmen.audio.rumble(rate, 24, 5), 0.8, 0.35), 1)
+_ = audio.store(std.string("swell"), nvmen.audio.mixed(nvmen.audio.drone(rate, 20, 73.42, 9), nvmen.audio.drone(rate, 20, 110.0, 13), 0.7, 0.45), 1)
 audio.setBusVolume(std.string("master"), 0.6)
 audio.setBusVolume(std.string("ambience"), 0.7)
 audio.setBusVolume(std.string("effects"), 0.8)
@@ -130,7 +130,7 @@ func restart(at time: Double) {
     orbiting = false
 }
 
-let host = Host(title: "Galaxy Collision - Open Numen", stage: .scene(scene))
+let host = Host(title: "Galaxy Collision - Open Nvmen", stage: .scene(scene))
 
 scene.update = { scene in
     let r = host.input.isDown("r")
@@ -167,22 +167,22 @@ scene.update = { scene in
     audio.update()
 }
 
-func ndc(_ at: MousePoint) -> numen.Vec2 {
-    numen.Vec2(x: Float(at.x / max(host.mouse.width, 1) * 2 - 1), y: Float(1 - at.y / max(host.mouse.height, 1) * 2))
+func ndc(_ at: MousePoint) -> nvmen.Vec2 {
+    nvmen.Vec2(x: Float(at.x / max(host.mouse.width, 1) * 2 - 1), y: Float(1 - at.y / max(host.mouse.height, 1) * 2))
 }
 
-func pointer(_ at: MousePoint) -> numen.Ray { rig.current.ray(ndc(at), galaxies.aspect) }
+func pointer(_ at: MousePoint) -> nvmen.Ray { rig.current.ray(ndc(at), galaxies.aspect) }
 
 func pick(_ at: MousePoint) -> Int {
     let vp = rig.current.viewProjection(galaxies.aspect, .ZeroToOne)
-    let up = numen.normalize(rig.current.trueUp())
+    let up = nvmen.normalize(rig.current.trueUp())
     let spot = ndc(at)
     var best = -1
     var score: Float = 1
     for which in 0...1 {
         let c = galaxies.merger.core(Int32(which))
         let extent = which == 0 ? setup.first.extent : setup.second.extent
-        let centre = numen.effects.projected(vp, c), edge = numen.effects.projected(vp, add(c, scale(up, 0.55 * extent)))
+        let centre = nvmen.effects.projected(vp, c), edge = nvmen.effects.projected(vp, add(c, scale(up, 0.55 * extent)))
         guard centre.z > 1e-4, edge.z > 1e-4 else { continue }
         let reach = max(abs(edge.y - centre.y), 0.06)
         let dx = (spot.x - centre.x) * galaxies.aspect, dy = spot.y - centre.y
@@ -195,7 +195,7 @@ func pick(_ at: MousePoint) -> Int {
     return best
 }
 
-func onPlane(_ ray: numen.Ray) -> V3? {
+func onPlane(_ ray: nvmen.Ray) -> V3? {
     let facing = dot3(ray.direction, dragPlane.normal)
     guard abs(facing) > 1e-4 else { return nil }
     let t = dot3(sub(dragPlane.point, ray.origin), dragPlane.normal) / facing
@@ -208,7 +208,7 @@ host.mouse.onDragStart = { drag in
     if which >= 0 {
         dragging = which
         let c = galaxies.merger.core(Int32(which))
-        dragPlane = (c, numen.normalize(sub(rig.current.target, rig.current.position)))
+        dragPlane = (c, nvmen.normalize(sub(rig.current.target, rig.current.position)))
         rig.freeze()
         galaxies.merger.grab(Int32(which), c)
     } else {
@@ -241,7 +241,7 @@ host.mouse.onZoom = { factor in
 }
 
 func screen(_ p: V3) -> String {
-    let c = numen.effects.projected(rig.current.viewProjection(galaxies.aspect, .ZeroToOne), p)
+    let c = nvmen.effects.projected(rig.current.viewProjection(galaxies.aspect, .ZeroToOne), p)
     guard c.z > 1e-4 else { return "null" }
     return String(format: "[%.4f,%.4f]", c.x, c.y)
 }
@@ -249,10 +249,10 @@ func screen(_ p: V3) -> String {
 func disc(_ which: Int) -> String {
     let c = galaxies.merger.core(Int32(which))
     let g = which == 0 ? setup.first : setup.second
-    let up = numen.normalize(numen.cross(numen.cross(sub(rig.current.target, rig.current.position), v3(0, 1, 0)), sub(rig.current.target, rig.current.position)))
+    let up = nvmen.normalize(nvmen.cross(nvmen.cross(sub(rig.current.target, rig.current.position), v3(0, 1, 0)), sub(rig.current.target, rig.current.position)))
     let edge = add(c, scale(up, 2 * g.starScale))
     let vp = rig.current.viewProjection(galaxies.aspect, .ZeroToOne)
-    let a = numen.effects.projected(vp, c), b = numen.effects.projected(vp, edge)
+    let a = nvmen.effects.projected(vp, c), b = nvmen.effects.projected(vp, edge)
     guard a.z > 1e-4, b.z > 1e-4 else { return "0" }
     return String(format: "%.4f", abs(b.y - a.y))
 }
@@ -285,12 +285,12 @@ host.handle("merger") { _ in
         ("yaw", String(format: "%.4f", rig.yaw)),
         ("pitch", String(format: "%.4f", rig.pitch)),
         ("zoom", String(format: "%.4f", rig.zoom)),
-        ("distance", String(format: "%.3f", numen.length(sub(rig.current.position, rig.current.target)))),
+        ("distance", String(format: "%.3f", nvmen.length(sub(rig.current.position, rig.current.target)))),
     ])
 }
 
 host.handle("audio") { arguments in
-    var words = numen.audio.Words()
+    var words = nvmen.audio.Words()
     for a in arguments { words.push_back(std.string(a)) }
     return String(audio.answer(words))
 }

@@ -6,7 +6,7 @@
 #include <array>
 #include <chrono>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 MusicStream::MusicStream() : ring_(kCapacity * 2, 0.0f) {}
 

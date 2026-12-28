@@ -1,6 +1,6 @@
 #include "stream.hpp"
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 std::vector<float> stream(const render::MeshData &mesh) {
     std::vector<float> out;

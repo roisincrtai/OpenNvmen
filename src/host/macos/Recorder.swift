@@ -34,7 +34,7 @@ final class Recorder {
     private let adaptor: AVAssetWriterInputPixelBufferAdaptor
     private var audio: AVAssetWriterInput?
     private let sound: SoundTap?
-    private let queue = DispatchQueue(label: "org.opennumen.recorder", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "org.opennvmen.recorder", qos: .userInitiated)
     private var timer: DispatchSourceTimer?
     private let began = CACurrentMediaTime()
     private var cache: CVMetalTextureCache?

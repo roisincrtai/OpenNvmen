@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace numen::animation {
+namespace nvmen::animation {
 
 struct Motion {
     enum class Kind { Clip, Blend1D, Blend2D };

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 namespace {
 
@@ -240,7 +240,7 @@ void pack(const Emitter &e, float *out) {
 
 #include "volume.hpp"
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 namespace {
 

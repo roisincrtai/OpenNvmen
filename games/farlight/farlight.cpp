@@ -15,10 +15,10 @@
 
 namespace farlight {
 
-namespace physics = numen::physics;
-namespace nav = numen::navigation;
-using numen::render::MeshData;
-using numen::Vec2;
+namespace physics = nvmen::physics;
+namespace nav = nvmen::navigation;
+using nvmen::render::MeshData;
+using nvmen::Vec2;
 
 namespace {
 
@@ -32,10 +32,10 @@ constexpr float kHostileSpeed = 650;
 constexpr float kMaxSpeed = 170;
 constexpr float kArena = 2600;
 
-float unit(std::uint32_t bits) { return numen::procedural::unit(numen::procedural::hash(bits)); }
+float unit(std::uint32_t bits) { return nvmen::procedural::unit(nvmen::procedural::hash(bits)); }
 
 Vec3 safeNormal(Vec3 v, Vec3 fallback) {
-    float l = numen::length(v);
+    float l = nvmen::length(v);
     return l > 1e-5f ? v / l : fallback;
 }
 
@@ -48,8 +48,8 @@ std::string number(float v, int places = 3) {
 std::string vector(Vec3 v) { return "[" + number(v.x, 2) + "," + number(v.y, 2) + "," + number(v.z, 2) + "]"; }
 std::string quoted(const std::string &s) { return "\"" + s + "\""; }
 
-numen::Transform placed(Vec3 p, Quat r = {}, Vec3 s = {1, 1, 1}) {
-    numen::Transform t;
+nvmen::Transform placed(Vec3 p, Quat r = {}, Vec3 s = {1, 1, 1}) {
+    nvmen::Transform t;
     t.position = p;
     t.rotation = r;
     t.scale = s;
@@ -61,7 +61,7 @@ bool segmentHits(Vec3 a, Vec3 b, Vec3 centre, float radius) {
     float l2 = dot(d, d);
     float t = l2 > 0 ? std::clamp(dot(centre - a, d) / l2, 0.0f, 1.0f) : 0.0f;
     Vec3 c = a + d * t;
-    return numen::length(c - centre) < radius;
+    return nvmen::length(c - centre) < radius;
 }
 
 enum class Phase { Title, Briefing, Playing, Cleared, Won, Lost };
@@ -191,7 +191,7 @@ struct Game::State {
     std::vector<Shard> shards = std::vector<Shard>(std::size_t(kShards));
     int nextShard = 0;
     std::vector<Event> pending, taken;
-    numen::render::Camera view3;
+    nvmen::render::Camera view3;
     Vec3 eye, look, eyeUp{0, 1, 0};
     bool cameraReady = false;
     float orbit = 0, tilt = 0, zoom = 1, idle = 10;
@@ -213,7 +213,7 @@ struct Game::State {
         iceMesh = farlight::ice(rocks, 91);
         std::vector<physics::CompoundChild> parts;
         for (int k = 0; k < 28; ++k) {
-            float a = float(k) / 28 * 2 * numen::kPi;
+            float a = float(k) / 28 * 2 * nvmen::kPi;
             physics::CompoundChild c;
             c.shape = physics::Shape::sphere(kRingTube);
             c.pose.position = Vec3{std::cos(a), std::sin(a), 0} * kRingRadius;
@@ -226,7 +226,7 @@ struct Game::State {
         ringBody = world.createBody(ring);
         for (std::size_t k = 0; k < station.size(); ++k) {
             const Obstacle &o = station[k];
-            if (std::fabs(numen::length(Vec3{o.centre.x, o.centre.y, 0}) - kRingRadius) < 1 && std::fabs(o.centre.z) < 1) continue;
+            if (std::fabs(nvmen::length(Vec3{o.centre.x, o.centre.y, 0}) - kRingRadius) < 1 && std::fabs(o.centre.z) < 1) continue;
             physics::BodySettings b;
             b.type = physics::BodyType::Static;
             b.shape = physics::Shape::sphere(o.radius * 0.8f);
@@ -247,7 +247,7 @@ struct Game::State {
 
     float random() { return unit(seed++); }
     Vec3 randomDirection() {
-        float z = random() * 2 - 1, a = random() * 2 * numen::kPi;
+        float z = random() * 2 - 1, a = random() * 2 * nvmen::kPi;
         float s = std::sqrt(std::max(0.0f, 1 - z * z));
         return Vec3{s * std::cos(a), s * std::sin(a), z};
     }
@@ -356,7 +356,7 @@ struct Game::State {
         Quat q = ringRotation();
         for (const Obstacle &o : station) {
             Vec3 c = o.centre;
-            if (std::fabs(c.z) < 1 && std::fabs(numen::length(Vec3{c.x, c.y, 0}) - kRingRadius) < 1) c = q.rotate(c);
+            if (std::fabs(c.z) < 1 && std::fabs(nvmen::length(Vec3{c.x, c.y, 0}) - kRingRadius) < 1) c = q.rotate(c);
             if (segmentHits(a, b, c, o.radius * 0.85f)) return true;
         }
         return false;
@@ -413,7 +413,7 @@ struct Game::State {
             const Raider &r = raiders[i];
             if (!r.alive) continue;
             Vec3 d = r.agent.position - ship.position;
-            float l = numen::length(d);
+            float l = nvmen::length(d);
             float c = dot(d / std::max(l, 1.0f), f);
             float s = l * (2 - c) * (r.kind == 1 ? 0.8f : 1.0f);
             if (s < bestScore) {
@@ -439,18 +439,18 @@ struct Game::State {
         }
         for (const Obstacle &o : station) {
             Vec3 d = ship.position - o.centre;
-            float l = numen::length(d);
+            float l = nvmen::length(d);
             if (l < o.radius + 60) aim = aim + d / std::max(l, 1.0f) * 400;
         }
         Vec3 d = aim - ship.position;
-        float dist = numen::length(d);
+        float dist = nvmen::length(d);
         Vec3 dir = safeNormal(d, forward());
         float x = dot(dir, right()), y = dot(dir, up()), z = dot(dir, forward());
         float angle = std::atan2(std::sqrt(x * x + y * y), z);
         c.pitch = std::clamp(y * 3, -1.0f, 1.0f);
         c.yaw = std::clamp(-x * 2.5f, -1.0f, 1.0f);
         c.roll = std::clamp(-x * 2.0f * (angle > 0.3f ? 1.0f : 0.3f), -1.0f, 1.0f);
-        float want = dist > 900 ? kMaxSpeed : std::clamp(numen::length(tv) + 15, 50.0f, 140.0f);
+        float want = dist > 900 ? kMaxSpeed : std::clamp(nvmen::length(tv) + 15, 50.0f, 140.0f);
         c.throttle = std::clamp((want - ship.speed) / 30, -1.0f, 1.0f);
         c.fire = t >= 0 && angle < 0.05f + 20 / std::max(dist, 1.0f) && dist < 1100;
         c.missile = ship.lock >= 0.8f && t >= 0 && raiders[std::size_t(t)].kind == 1 && ship.missiles > 0;
@@ -471,11 +471,11 @@ struct Game::State {
         Vec3 wantRate{c.pitch * 1.3f, c.yaw * 0.75f, c.roll * 2.4f};
         Vec3 dw = wantRate - ship.spin;
         float most = 4.5f * dt;
-        float l = numen::length(dw);
+        float l = nvmen::length(dw);
         if (l > most) dw = dw * (most / l);
         ship.spin = ship.spin + dw;
-        float angle = numen::length(ship.spin) * dt;
-        if (angle > 1e-6f) ship.rotation = (ship.rotation * Quat::axisAngle(ship.spin / numen::length(ship.spin), angle)).normalized();
+        float angle = nvmen::length(ship.spin) * dt;
+        if (angle > 1e-6f) ship.rotation = (ship.rotation * Quat::axisAngle(ship.spin / nvmen::length(ship.spin), angle)).normalized();
         ship.speed = std::clamp(ship.speed + c.throttle * 55 * dt, 0.0f, kMaxSpeed);
         Vec3 f = forward();
         Vec3 want = f * ship.speed;
@@ -484,7 +484,7 @@ struct Game::State {
         Vec3 side = delta - f * along;
         float main = std::clamp(along, -18 * dt, 38 * dt);
         float rcsLimit = 22 * dt;
-        float sl = numen::length(side);
+        float sl = nvmen::length(side);
         if (sl > rcsLimit) side = side * (rcsLimit / sl);
         ship.velocity = ship.velocity + f * main + side;
         ship.thrust = std::clamp(main / (38 * dt), 0.0f, 1.0f) * 0.8f + std::min(0.2f, ship.speed / kMaxSpeed * 0.2f);
@@ -501,7 +501,7 @@ struct Game::State {
             return;
         }
         ship.position = next;
-        if (numen::length(ship.position) > kArena) {
+        if (nvmen::length(ship.position) > kArena) {
             Vec3 back = normalize(ship.position) * -1.0f;
             ship.velocity = ship.velocity + back * (30 * dt);
         }
@@ -525,7 +525,7 @@ struct Game::State {
         if (ship.target >= 0) {
             const Raider &r = raiders[std::size_t(ship.target)];
             Vec3 d = r.agent.position - ship.position;
-            float dist = numen::length(d);
+            float dist = nvmen::length(d);
             float cone = dot(d / std::max(dist, 1.0f), f);
             if (dist < 2000 && cone > 0.94f) ship.lock = std::min(1.0f, ship.lock + dt / 0.8f);
             else ship.lock = std::max(0.0f, ship.lock - dt * 2);
@@ -562,7 +562,7 @@ struct Game::State {
         nav::Agent &a = r.agent;
         Vec3 force;
         Vec3 toShip = ship.position - a.position;
-        float shipDist = numen::length(toShip);
+        float shipDist = nvmen::length(toShip);
         r.timer -= dt;
         r.cooldown -= dt;
         Vec3 target;
@@ -573,10 +573,10 @@ struct Game::State {
             }
             switch (r.mode) {
             case Mode::Approach: {
-                float a0 = unit(r.seed) * 2 * numen::kPi;
+                float a0 = unit(r.seed) * 2 * nvmen::kPi;
                 r.aim = Vec3{std::cos(a0) * 70, std::sin(a0) * 70, (unit(r.seed + 1) - 0.5f) * 200};
                 force = nav::seek(a, r.aim * 3);
-                if (numen::length(a.position - r.aim) < 520) {
+                if (nvmen::length(a.position - r.aim) < 520) {
                     r.mode = Mode::Strafe;
                     r.timer = 5;
                 }
@@ -586,7 +586,7 @@ struct Game::State {
             case Mode::Strafe:
                 force = nav::seek(a, r.aim);
                 target = r.aim;
-                if (numen::length(a.position - r.aim) < 160 || r.timer <= 0) {
+                if (nvmen::length(a.position - r.aim) < 160 || r.timer <= 0) {
                     r.mode = Mode::Extend;
                     r.timer = 7;
                 }
@@ -639,7 +639,7 @@ struct Game::State {
         }
         for (const Obstacle &o : station) force = force + nav::avoid(a, o.centre, o.radius + 25, 120) * 2.0f;
         for (const Obstacle &o : rocks)
-            if (numen::length(o.centre - a.position) < o.radius + 300) force = force + nav::avoid(a, o.centre, o.radius + 20, 150) * 2.0f;
+            if (nvmen::length(o.centre - a.position) < o.radius + 300) force = force + nav::avoid(a, o.centre, o.radius + 20, 150) * 2.0f;
         for (const Raider &other : raiders)
             if (&other != &r && other.alive) force = force + nav::separate(a, other.agent.position, 60) * 1.5f;
         force = force + nav::contain(a, Vec3{}, kArena, 300);
@@ -649,12 +649,12 @@ struct Game::State {
         Vec3 acceleration = (a.velocity - before) / dt;
         r.up = nav::bank(r.up, a.velocity, acceleration, r.kind == 0 ? 0.6f : 0.2f, dt);
         r.rotation = nav::orientation(safeNormal(a.velocity, Vec3{0, 0, -1}), r.up);
-        if (numen::length(target) > 0 || r.mode == Mode::Strafe) {
+        if (nvmen::length(target) > 0 || r.mode == Mode::Strafe) {
             Vec3 aimAt = target;
-            Vec3 aimVel = numen::length(target - ship.position) < 1 ? ship.velocity : Vec3{};
+            Vec3 aimVel = nvmen::length(target - ship.position) < 1 ? ship.velocity : Vec3{};
             Vec3 lead = nav::intercept(a.position, a.velocity, aimAt, aimVel, kHostileSpeed);
             Vec3 d = lead - a.position;
-            float dist = numen::length(d);
+            float dist = nvmen::length(d);
             Vec3 heading = safeNormal(a.velocity, Vec3{0, 0, -1});
             if (r.cooldown <= 0 && dist < 900 && dot(d / std::max(dist, 1.0f), heading) > 0.97f) {
                 r.cooldown = (r.kind == 0 ? 0.32f : 0.7f) * (r.mode == Mode::Dogfight ? 1.0f : 1.8f);
@@ -662,7 +662,7 @@ struct Game::State {
                 Vec3 dir = safeNormal(d / std::max(dist, 1.0f) + spread, heading);
                 bolts.push_back({a.position + heading * 5, a.velocity + dir * kHostileSpeed, 1, 1.6f});
                 ++hostileShots;
-                if (numen::length(a.position - view3.position) < 900) sound.cue(Cue::Hostile, a.position, 0.4f);
+                if (nvmen::length(a.position - view3.position) < 900) sound.cue(Cue::Hostile, a.position, 0.4f);
             }
         }
     }
@@ -682,22 +682,22 @@ struct Game::State {
             Quat q = ringRotation();
             float a = float(m.life) * 0.1f;
             aim = q.rotate(Vec3{std::cos(a) * kRingRadius, std::sin(a) * kRingRadius, 0});
-            if (numen::length(m.position - Vec3{0, 0, 0}) < 400) aim = Vec3{0, 0, 0};
+            if (nvmen::length(m.position - Vec3{0, 0, 0}) < 400) aim = Vec3{0, 0, 0};
             locked = true;
         }
         float top = m.team == 0 ? 340.0f : 150.0f;
         float accel = m.team == 0 ? 160.0f : 45.0f;
         Vec3 heading = safeNormal(m.velocity, Vec3{0, 0, -1});
         if (locked) {
-            Vec3 lead = nav::intercept(m.position, m.velocity, aim, aimVel, std::max(numen::length(m.velocity), 60.0f));
+            Vec3 lead = nav::intercept(m.position, m.velocity, aim, aimVel, std::max(nvmen::length(m.velocity), 60.0f));
             Vec3 want = safeNormal(lead - m.position, heading) * top;
             Vec3 d = want - m.velocity;
-            float l = numen::length(d);
+            float l = nvmen::length(d);
             if (l > accel * dt) d = d * (accel * dt / l);
             m.velocity = m.velocity + d;
         } else {
             m.velocity = m.velocity + heading * (accel * dt);
-            if (numen::length(m.velocity) > top) m.velocity = safeNormal(m.velocity, heading) * top;
+            if (nvmen::length(m.velocity) > top) m.velocity = safeNormal(m.velocity, heading) * top;
         }
         Vec3 next = m.position + m.velocity * dt;
         m.trailClock -= dt;
@@ -796,10 +796,10 @@ struct Game::State {
             if (!s.alive) continue;
             s.age += dt;
             Vec3 v = world.linearVelocity(s.body);
-            if (numen::length(v - s.lastVelocity) > 6 && numen::length(world.position(s.body) - view3.position) < 600)
+            if (nvmen::length(v - s.lastVelocity) > 6 && nvmen::length(world.position(s.body) - view3.position) < 600)
                 sound.cue(Cue::Clank, world.position(s.body), 0.5f);
             s.lastVelocity = v;
-            if (s.age > 40 || numen::length(world.position(s.body)) > kArena * 1.5f) {
+            if (s.age > 40 || nvmen::length(world.position(s.body)) > kArena * 1.5f) {
                 world.destroyBody(s.body);
                 s.alive = false;
             }
@@ -858,7 +858,7 @@ struct Game::State {
     }
 
     void updateCamera(float dt, const Controls &c) {
-        numen::render::Camera camera;
+        nvmen::render::Camera camera;
         camera.nearPlane = 0.5f;
         camera.farPlane = 120000;
         camera.verticalFov = 0.95f;
@@ -930,9 +930,9 @@ struct Game::State {
         for (float sx : {-1.0f, 1.0f})
             for (float sy : {-1.0f, 1.0f}) {
                 Vec2 corner{c.x + sx * s, c.y + sy * s};
-                numen::games::addPanel(m, Vec2{std::min(corner.x, corner.x - sx * s * 0.45f), std::min(corner.y, corner.y - sy * w)},
+                nvmen::games::addPanel(m, Vec2{std::min(corner.x, corner.x - sx * s * 0.45f), std::min(corner.y, corner.y - sy * w)},
                                        Vec2{std::max(corner.x, corner.x - sx * s * 0.45f), std::max(corner.y, corner.y - sy * w)}, colour);
-                numen::games::addPanel(m, Vec2{std::min(corner.x, corner.x - sx * w), std::min(corner.y, corner.y - sy * s * 0.45f)},
+                nvmen::games::addPanel(m, Vec2{std::min(corner.x, corner.x - sx * w), std::min(corner.y, corner.y - sy * s * 0.45f)},
                                        Vec2{std::max(corner.x, corner.x - sx * w), std::max(corner.y, corner.y - sy * s * 0.45f)}, colour);
             }
     }
@@ -952,44 +952,44 @@ struct Game::State {
         ++revision;
         MeshData m;
         if (phase == Phase::Title) {
-            numen::games::addText(m, "FARLIGHT", Vec2{0, 0.45f}, 0.2f, 0.5f, white);
-            numen::games::addText(m, "HOLD THE STATION AGAINST FIVE WAVES OF RAIDERS", Vec2{0, 0.28f}, 0.045f, 0.5f, dim);
-            numen::games::addText(m, "SKIFFS STRAFE THE HULL - LANCERS FIRE MISSILES AT IT", Vec2{0, 0.21f}, 0.04f, 0.5f, dim);
-            numen::games::addText(m, "PRESS RETURN TO LAUNCH", Vec2{0, -0.45f}, 0.055f, 0.5f, amber);
-            numen::games::addText(m, "ARROWS PITCH AND YAW   A D ROLL   W S THROTTLE   SPACE CANNON   X MISSILE", Vec2{0, -0.62f}, 0.03f, 0.5f, dim);
-            numen::games::addText(m, "Z NEXT TARGET   C COCKPIT   MOUSE DRAG LOOKS AROUND   SCROLL ZOOMS   P PAUSES", Vec2{0, -0.68f}, 0.03f, 0.5f,
+            nvmen::games::addText(m, "FARLIGHT", Vec2{0, 0.45f}, 0.2f, 0.5f, white);
+            nvmen::games::addText(m, "HOLD THE STATION AGAINST FIVE WAVES OF RAIDERS", Vec2{0, 0.28f}, 0.045f, 0.5f, dim);
+            nvmen::games::addText(m, "SKIFFS STRAFE THE HULL - LANCERS FIRE MISSILES AT IT", Vec2{0, 0.21f}, 0.04f, 0.5f, dim);
+            nvmen::games::addText(m, "PRESS RETURN TO LAUNCH", Vec2{0, -0.45f}, 0.055f, 0.5f, amber);
+            nvmen::games::addText(m, "ARROWS PITCH AND YAW   A D ROLL   W S THROTTLE   SPACE CANNON   X MISSILE", Vec2{0, -0.62f}, 0.03f, 0.5f, dim);
+            nvmen::games::addText(m, "Z NEXT TARGET   C COCKPIT   MOUSE DRAG LOOKS AROUND   SCROLL ZOOMS   P PAUSES", Vec2{0, -0.68f}, 0.03f, 0.5f,
                                   dim);
             hud = m;
             return;
         }
-        numen::games::addText(m, numen::games::padded(score, 6), Vec2{-a + 0.08f, 0.86f}, 0.06f, 0, white);
-        numen::games::addText(m, "WAVE " + std::to_string(std::max(wave, 1)) + "/" + std::to_string(kWaves), Vec2{-a + 0.08f, 0.77f}, 0.04f, 0,
+        nvmen::games::addText(m, nvmen::games::padded(score, 6), Vec2{-a + 0.08f, 0.86f}, 0.06f, 0, white);
+        nvmen::games::addText(m, "WAVE " + std::to_string(std::max(wave, 1)) + "/" + std::to_string(kWaves), Vec2{-a + 0.08f, 0.77f}, 0.04f, 0,
                               dim);
-        numen::games::addText(m, "STATION", Vec2{a - 0.08f, 0.88f}, 0.035f, 1, dim);
-        numen::games::addBar(m, Vec2{a - 0.6f, 0.8f}, Vec2{a - 0.08f, 0.83f}, stationHull / 100,
+        nvmen::games::addText(m, "STATION", Vec2{a - 0.08f, 0.88f}, 0.035f, 1, dim);
+        nvmen::games::addBar(m, Vec2{a - 0.6f, 0.8f}, Vec2{a - 0.08f, 0.83f}, stationHull / 100,
                              stationHull > 50 ? green : stationHull > 25 ? amber : red, Vec3{0.06f, 0.07f, 0.08f});
-        numen::games::addText(m, "HULL", Vec2{a - 0.08f, 0.74f}, 0.035f, 1, dim);
-        numen::games::addBar(m, Vec2{a - 0.6f, 0.66f}, Vec2{a - 0.08f, 0.69f}, std::max(ship.integrity, 0.0f) / 100,
+        nvmen::games::addText(m, "HULL", Vec2{a - 0.08f, 0.74f}, 0.035f, 1, dim);
+        nvmen::games::addBar(m, Vec2{a - 0.6f, 0.66f}, Vec2{a - 0.08f, 0.69f}, std::max(ship.integrity, 0.0f) / 100,
                              ship.integrity > 50 ? green : ship.integrity > 25 ? amber : red, Vec3{0.06f, 0.07f, 0.08f});
         std::string spare;
         for (int k = 0; k < std::max(lives - 1, 0); ++k) spare += "I ";
-        numen::games::addText(m, "SPARES " + spare, Vec2{a - 0.08f, 0.58f}, 0.035f, 1, dim);
-        numen::games::addText(m, std::to_string(int(numen::length(ship.velocity))) + " M/S", Vec2{-a + 0.08f, -0.86f}, 0.05f, 0, white);
-        numen::games::addBar(m, Vec2{-a + 0.08f, -0.76f}, Vec2{-a + 0.5f, -0.74f}, ship.speed / kMaxSpeed, green, Vec3{0.06f, 0.07f, 0.08f});
-        numen::games::addText(m, "MISSILES " + std::to_string(ship.missiles), Vec2{a - 0.08f, -0.86f}, 0.045f, 1, ship.missiles ? white : red);
-        if (demo) numen::games::addText(m, "DEMO", Vec2{-a + 0.08f, 0.69f}, 0.04f, 0, amber);
+        nvmen::games::addText(m, "SPARES " + spare, Vec2{a - 0.08f, 0.58f}, 0.035f, 1, dim);
+        nvmen::games::addText(m, std::to_string(int(nvmen::length(ship.velocity))) + " M/S", Vec2{-a + 0.08f, -0.86f}, 0.05f, 0, white);
+        nvmen::games::addBar(m, Vec2{-a + 0.08f, -0.76f}, Vec2{-a + 0.5f, -0.74f}, ship.speed / kMaxSpeed, green, Vec3{0.06f, 0.07f, 0.08f});
+        nvmen::games::addText(m, "MISSILES " + std::to_string(ship.missiles), Vec2{a - 0.08f, -0.86f}, 0.045f, 1, ship.missiles ? white : red);
+        if (demo) nvmen::games::addText(m, "DEMO", Vec2{-a + 0.08f, 0.69f}, 0.04f, 0, amber);
         if (ship.alive && view == 0) {
             bool shown = false;
             Vec2 aim = project(ship.position + forward() * 400, shown);
             if (shown) {
-                numen::games::addPanel(m, Vec2{aim.x - 0.025f, aim.y - 0.003f}, Vec2{aim.x - 0.008f, aim.y + 0.003f}, green);
-                numen::games::addPanel(m, Vec2{aim.x + 0.008f, aim.y - 0.003f}, Vec2{aim.x + 0.025f, aim.y + 0.003f}, green);
-                numen::games::addPanel(m, Vec2{aim.x - 0.003f, aim.y - 0.025f}, Vec2{aim.x + 0.003f, aim.y - 0.008f}, green);
+                nvmen::games::addPanel(m, Vec2{aim.x - 0.025f, aim.y - 0.003f}, Vec2{aim.x - 0.008f, aim.y + 0.003f}, green);
+                nvmen::games::addPanel(m, Vec2{aim.x + 0.008f, aim.y - 0.003f}, Vec2{aim.x + 0.025f, aim.y + 0.003f}, green);
+                nvmen::games::addPanel(m, Vec2{aim.x - 0.003f, aim.y - 0.025f}, Vec2{aim.x + 0.003f, aim.y - 0.008f}, green);
             }
         }
         if (view == 1 && ship.alive) {
-            numen::games::addPanel(m, Vec2{-0.03f, -0.003f}, Vec2{-0.01f, 0.003f}, green);
-            numen::games::addPanel(m, Vec2{0.01f, -0.003f}, Vec2{0.03f, 0.003f}, green);
+            nvmen::games::addPanel(m, Vec2{-0.03f, -0.003f}, Vec2{-0.01f, 0.003f}, green);
+            nvmen::games::addPanel(m, Vec2{0.01f, -0.003f}, Vec2{0.03f, 0.003f}, green);
         }
         for (std::size_t i = 0; i < raiders.size(); ++i) {
             const Raider &r = raiders[i];
@@ -1001,18 +1001,18 @@ struct Game::State {
                 if (chosen) {
                     Vec3 d = r.agent.position - view3.position;
                     float ang = std::atan2(dot(d, view3.trueUp()), dot(d, view3.right()));
-                    numen::games::addArrow(m, Vec2{std::cos(ang) * 0.55f, std::sin(ang) * 0.55f}, 0.05f, ang, amber);
+                    nvmen::games::addArrow(m, Vec2{std::cos(ang) * 0.55f, std::sin(ang) * 0.55f}, 0.05f, ang, amber);
                 }
                 continue;
             }
-            float dist = numen::length(r.agent.position - view3.position);
+            float dist = nvmen::length(r.agent.position - view3.position);
             float s = std::clamp(40 / dist, 0.018f, 0.08f);
             Vec3 colour = chosen ? (ship.lock >= 1 ? red : amber) : Vec3{0.85f, 0.35f, 0.25f};
             bracket(m, p, s, colour);
             if (chosen) {
-                numen::games::addText(m, std::to_string(int(dist)) + " M", Vec2{p.x, p.y - s - 0.05f}, 0.03f, 0.5f, colour);
+                nvmen::games::addText(m, std::to_string(int(dist)) + " M", Vec2{p.x, p.y - s - 0.05f}, 0.03f, 0.5f, colour);
                 if (ship.lock > 0 && ship.lock < 1) bracket(m, p, s * (2.2f - ship.lock * 1.2f), amber);
-                if (ship.lock >= 1) numen::games::addText(m, "LOCK", Vec2{p.x, p.y + s + 0.02f}, 0.03f, 0.5f, red);
+                if (ship.lock >= 1) nvmen::games::addText(m, "LOCK", Vec2{p.x, p.y + s + 0.02f}, 0.03f, 0.5f, red);
             }
         }
         for (const Rocket &rk : rockets) {
@@ -1022,13 +1022,13 @@ struct Game::State {
             if (shown && std::fabs(p.x) < a && std::fabs(p.y) < 1) bracket(m, p, 0.015f, red);
         }
         if (phase == Phase::Won || phase == Phase::Lost) {
-            numen::games::addText(m, phase == Phase::Won ? "STATION SAVED" : "STATION LOST", Vec2{0, 0.3f}, 0.1f, 0.5f,
+            nvmen::games::addText(m, phase == Phase::Won ? "STATION SAVED" : "STATION LOST", Vec2{0, 0.3f}, 0.1f, 0.5f,
                                   phase == Phase::Won ? green : red);
-            numen::games::addText(m, "SCORE " + std::to_string(score) + "   KILLS " + std::to_string(kills), Vec2{0, 0.16f}, 0.05f, 0.5f, white);
-            numen::games::addText(m, "PRESS RETURN TO FLY AGAIN", Vec2{0, -0.2f}, 0.04f, 0.5f, dim);
+            nvmen::games::addText(m, "SCORE " + std::to_string(score) + "   KILLS " + std::to_string(kills), Vec2{0, 0.16f}, 0.05f, 0.5f, white);
+            nvmen::games::addText(m, "PRESS RETURN TO FLY AGAIN", Vec2{0, -0.2f}, 0.04f, 0.5f, dim);
         }
-        if (showMessage && phase != Phase::Won && phase != Phase::Lost) numen::games::addText(m, message, Vec2{0, 0.55f}, 0.045f, 0.5f, amber);
-        if (alarm > 0 && std::fmod(float(clock), 0.6f) < 0.35f) numen::games::addText(m, "STATION HIT", Vec2{0, 0.45f}, 0.04f, 0.5f, red);
+        if (showMessage && phase != Phase::Won && phase != Phase::Lost) nvmen::games::addText(m, message, Vec2{0, 0.55f}, 0.045f, 0.5f, amber);
+        if (alarm > 0 && std::fmod(float(clock), 0.6f) < 0.35f) nvmen::games::addText(m, "STATION HIT", Vec2{0, 0.45f}, 0.04f, 0.5f, red);
         hud = m;
     }
 
@@ -1039,7 +1039,7 @@ struct Game::State {
         h.ship = ship.position;
         h.velocity = ship.velocity;
         h.thrust = ship.alive ? ship.thrust : 0.0f;
-        h.turning = ship.alive ? numen::length(ship.spin) : 0.0f;
+        h.turning = ship.alive ? nvmen::length(ship.spin) : 0.0f;
         h.locking = ship.lock;
         h.locked = ship.lock >= 1;
         h.title = phase == Phase::Title;
@@ -1049,7 +1049,7 @@ struct Game::State {
         h.alarm = alarm > 0;
         std::vector<std::pair<float, Vec3>> near;
         for (const Raider &r : raiders)
-            if (r.alive) near.push_back({numen::length(r.agent.position - view3.position), r.agent.position});
+            if (r.alive) near.push_back({nvmen::length(r.agent.position - view3.position), r.agent.position});
         std::sort(near.begin(), near.end(), [](const auto &x, const auto &y) { return x.first < y.first; });
         for (std::size_t k = 0; k < 4 && k < near.size(); ++k) {
             h.raiders[k] = near[k].second;
@@ -1092,7 +1092,7 @@ MeshData Game::arrays() const { return solarArrays(); }
 MeshData Game::ice() const { return state_->iceMesh; }
 MeshData Game::fighter(int part) const { return interceptor(part); }
 MeshData Game::raider(int kind, int part) const { return kind == 0 ? skiff(part) : lancer(part); }
-numen::render::SurfaceMaps Game::hull() const { return hullMaps(); }
+nvmen::render::SurfaceMaps Game::hull() const { return hullMaps(); }
 void Game::noteFireballs(int spawned, int active) {
     state_->fireballs = spawned;
     state_->fireballsActive = active;
@@ -1100,14 +1100,14 @@ void Game::noteFireballs(int spawned, int active) {
 MeshData Game::rocket() const { return missile(); }
 MeshData Game::shard(int kind) const { return chunk(std::uint32_t(kind * 7 + 3)); }
 
-numen::Transform Game::ringTransform() const { return placed(Vec3{}, state_->ringRotation()); }
-numen::Transform Game::playerTransform() const { return placed(state_->ship.position, state_->ship.rotation); }
+nvmen::Transform Game::ringTransform() const { return placed(Vec3{}, state_->ringRotation()); }
+nvmen::Transform Game::playerTransform() const { return placed(state_->ship.position, state_->ship.rotation); }
 bool Game::playerShown() const { return state_->ship.alive && !(state_->view == 1 && state_->phase != Phase::Title); }
 int Game::raiderCount() const { return int(state_->raiders.size()); }
 int Game::raiderKind(int index) const { return state_->raiders[std::size_t(index)].kind; }
 bool Game::raiderShown(int index) const { return state_->raiders[std::size_t(index)].alive; }
 
-numen::Transform Game::raiderTransform(int index) const {
+nvmen::Transform Game::raiderTransform(int index) const {
     const Raider &r = state_->raiders[std::size_t(index)];
     return placed(r.agent.position, r.rotation);
 }
@@ -1115,7 +1115,7 @@ numen::Transform Game::raiderTransform(int index) const {
 int Game::rocketCount() const { return kRockets; }
 bool Game::rocketShown(int index) const { return state_->rockets[std::size_t(index)].alive; }
 
-numen::Transform Game::rocketTransform(int index) const {
+nvmen::Transform Game::rocketTransform(int index) const {
     const Rocket &r = state_->rockets[std::size_t(index)];
     return placed(r.position, nav::orientation(safeNormal(r.velocity, Vec3{0, 0, -1}), Vec3{0, 1, 0}));
 }
@@ -1124,7 +1124,7 @@ int Game::shardCount() const { return kShards; }
 int Game::shardKind(int index) const { return index % 4; }
 bool Game::shardShown(int index) const { return state_->shards[std::size_t(index)].alive; }
 
-numen::Transform Game::shardTransform(int index) const {
+nvmen::Transform Game::shardTransform(int index) const {
     const Shard &s = state_->shards[std::size_t(index)];
     if (!s.alive) return placed(Vec3{0, -1e5f, 0});
     physics::Pose p = state_->world.pose(s.body);
@@ -1137,7 +1137,7 @@ MeshData Game::bolts(int team) const {
         if (b.team != team) continue;
         Vec3 d = safeNormal(b.velocity - (team == 0 ? state_->ship.velocity : Vec3{}), Vec3{0, 0, -1});
         Vec3 colour = team == 0 ? Vec3{1.0f, 0.78f, 0.45f} : Vec3{1.0f, 0.3f, 0.12f};
-        numen::render::addStreak(m, b.position - d * 14, b.position, team == 0 ? 0.35f : 0.5f, colour, team == 0 ? 6 : 5);
+        nvmen::render::addStreak(m, b.position - d * 14, b.position, team == 0 ? 0.35f : 0.5f, colour, team == 0 ? 6 : 5);
     }
     return m;
 }
@@ -1149,32 +1149,32 @@ MeshData Game::glows() const {
         for (float side : {-1.0f, 1.0f}) {
             Vec3 at = s.ship.position + s.ship.rotation.rotate(Vec3{side * 1.55f, -0.2f, 7.5f});
             float k = 0.25f + s.ship.thrust;
-            numen::render::addBillboard(m, at, 1.6f + 1.4f * s.ship.thrust, Vec3{0.55f, 0.72f, 1.0f} * (3 * k), 0);
+            nvmen::render::addBillboard(m, at, 1.6f + 1.4f * s.ship.thrust, Vec3{0.55f, 0.72f, 1.0f} * (3 * k), 0);
         }
     }
     for (const Raider &r : s.raiders) {
         if (!r.alive) continue;
         if (r.kind == 0) {
             for (int k = 0; k < 3; ++k) {
-                float a = float(k) / 3 * 2 * numen::kPi + 0.5f;
+                float a = float(k) / 3 * 2 * nvmen::kPi + 0.5f;
                 Vec3 at = r.agent.position + r.rotation.rotate(Vec3{std::cos(a) * 3.3f, std::sin(a) * 3.3f, 1.7f});
-                numen::render::addBillboard(m, at, 1.3f, Vec3{1.0f, 0.45f, 0.2f} * 2.5f, 0);
+                nvmen::render::addBillboard(m, at, 1.3f, Vec3{1.0f, 0.45f, 0.2f} * 2.5f, 0);
             }
         } else {
             for (float side : {-1.0f, 1.0f}) {
                 Vec3 at = r.agent.position + r.rotation.rotate(Vec3{side * 4.8f, 0, 6.8f});
-                numen::render::addBillboard(m, at, 2.6f, Vec3{1.0f, 0.5f, 0.25f} * 2.5f, 0);
+                nvmen::render::addBillboard(m, at, 2.6f, Vec3{1.0f, 0.5f, 0.25f} * 2.5f, 0);
             }
         }
     }
     for (const Rocket &r : s.rockets) {
         if (!r.alive) continue;
         Vec3 d = safeNormal(r.velocity, Vec3{0, 0, -1});
-        numen::render::addBillboard(m, r.position - d * 1.4f, 2.2f, Vec3{1.0f, 0.75f, 0.45f} * 6, 0);
+        nvmen::render::addBillboard(m, r.position - d * 1.4f, 2.2f, Vec3{1.0f, 0.75f, 0.45f} * 6, 0);
     }
     for (const Flash &f : s.flashes) {
         float k = std::exp(-f.age * 4);
-        numen::render::addBillboard(m, f.position, f.size * (14 + 40 * f.age), Vec3{1.0f, 0.75f, 0.5f} * (8 * k), 0);
+        nvmen::render::addBillboard(m, f.position, f.size * (14 + 40 * f.age), Vec3{1.0f, 0.75f, 0.5f} * (8 * k), 0);
     }
     return m;
 }
@@ -1183,10 +1183,10 @@ MeshData Game::trails() const {
     MeshData m;
     for (const Rocket &r : state_->rockets) {
         if (!r.alive || r.trail.size() < 2) continue;
-        numen::render::Path points;
+        nvmen::render::Path points;
         points.push_back(r.position);
         for (const Vec3 &p : r.trail) points.push_back(p);
-        numen::render::addRibbon(m, points, 1.2f, Vec3{0.75f, 0.72f, 0.7f} * 0.5f, 0.6f);
+        nvmen::render::addRibbon(m, points, 1.2f, Vec3{0.75f, 0.72f, 0.7f} * 0.5f, 0.6f);
     }
     return m;
 }
@@ -1231,10 +1231,10 @@ Vec3 Game::burstVelocity(int index) const { return state_->taken[std::size_t(ind
 int Game::burstSize(int index) const { return state_->taken[std::size_t(index)].size; }
 
 void Game::advance(double time, const Controls &controls) { state_->advance(time, controls); }
-numen::render::Camera Game::camera() const { return state_->view3; }
+nvmen::render::Camera Game::camera() const { return state_->view3; }
 Vec3 Game::sunDirection() const { return normalize(Vec3{0.62f, 0.32f, 0.71f}); }
 MeshData Game::hud() const { return state_->hud; }
-numen::Transform Game::hudTransform() const { return numen::games::hudPlacement(state_->view3, 0.6f); }
+nvmen::Transform Game::hudTransform() const { return nvmen::games::hudPlacement(state_->view3, 0.6f); }
 int Game::hudRevision() const { return state_->revision; }
 bool Game::title() const { return state_->phase == Phase::Title; }
 
@@ -1260,7 +1260,7 @@ std::string Game::status() const {
     out += ",\"station_hits\":" + std::to_string(s.stationHits);
     out += ",\"hull\":" + number(s.ship.integrity, 1);
     out += ",\"alive\":" + std::string(s.ship.alive ? "true" : "false");
-    out += ",\"speed\":" + number(numen::length(s.ship.velocity), 2);
+    out += ",\"speed\":" + number(nvmen::length(s.ship.velocity), 2);
     out += ",\"set_speed\":" + number(s.ship.speed, 1);
     out += ",\"position\":" + vector(s.ship.position);
     out += ",\"forward\":" + vector(s.forward());
@@ -1275,7 +1275,7 @@ std::string Game::status() const {
     out += ",\"effects\":" + std::to_string(s.sound.effects());
     out += ",\"fireballs\":" + std::to_string(s.fireballs);
     out += ",\"fireballs_active\":" + std::to_string(s.fireballsActive);
-    out += ",\"ring_angle\":" + number(std::fmod(s.spin, 2 * numen::kPi), 3);
+    out += ",\"ring_angle\":" + number(std::fmod(s.spin, 2 * nvmen::kPi), 3);
     out += ",\"bodies\":" + std::to_string(s.world.bodyCount());
     out += ",\"view\":" + quoted(s.view == 1 ? "cockpit" : "chase");
     out += ",\"camera\":" + vector(s.view3.position);

@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-namespace numen::render {
+namespace nvmen::render {
 
 inline constexpr int kBaseFrameFloats = 188 + 32 * 8;
 inline constexpr int kRenderingFloats = 168;

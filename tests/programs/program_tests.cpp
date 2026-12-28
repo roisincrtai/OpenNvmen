@@ -1,31 +1,31 @@
 #include "../check.hpp"
 #include "driver.hpp"
 
-using numen::testing::check;
-using namespace numen::testing::programs;
+using nvmen::testing::check;
+using namespace nvmen::testing::programs;
 
 int main(int argc, char **argv) {
     if (argc != 4) {
-        std::fprintf(stderr, "usage: program_tests PROGRAM NUMEN GRAPHICS\n");
+        std::fprintf(stderr, "usage: program_tests PROGRAM NVMEN GRAPHICS\n");
         return 2;
     }
-    std::string program = argv[1], numen = argv[2], graphics = argv[3];
+    std::string program = argv[1], nvmen = argv[2], graphics = argv[3];
     std::string session = "test-" + graphics + "-" + std::to_string(::getpid());
     auto ask = [&](std::vector<std::string> words) {
-        words.insert(words.begin(), {numen, "--session", session});
+        words.insert(words.begin(), {nvmen, "--session", session});
         return run(words);
     };
 
     Ran nobody = ask({"ping"});
     check(nobody.status == 2, "the command line says when no program runs as the session");
-    check(run({numen, "--session", "bad/name", "ping"}).status == 2, "the command line refuses a bad session name");
+    check(run({nvmen, "--session", "bad/name", "ping"}).status == 2, "the command line refuses a bad session name");
 
     std::vector<std::string> words{program, "--session", session, "--graphics", graphics, "--size", "320x240"};
     auto argvList = pointers(words);
     pid_t pid = 0;
     if (posix_spawn(&pid, argvList[0], nullptr, nullptr, argvList.data(), *_NSGetEnviron()) != 0) {
         check(false, "the program starts");
-        return numen::testing::finish(graphics.c_str());
+        return nvmen::testing::finish(graphics.c_str());
     }
     waitForTurn(pid);
 
@@ -70,7 +70,7 @@ int main(int argc, char **argv) {
             check(outside.status == 1 && outside.out.find("outside") != std::string::npos, "a pixel outside the picture is an error");
             std::string shot = (std::filesystem::temp_directory_path() / (session + " shot.png")).string();
             Ran screenshot = ask({"screenshot", shot});
-            keepPicture(numen, session, "hello", graphics);
+            keepPicture(nvmen, session, "hello", graphics);
             check(screenshot.status == 0 && pngOf(shot, pixels[0], pixels[1]), "a screenshot is a PNG of the whole picture: " + screenshot.out);
             std::filesystem::remove(shot);
         }
@@ -93,7 +93,7 @@ int main(int argc, char **argv) {
         check(unknown.status == 1 && unknown.out.find("unknown command fly") != std::string::npos, "an unknown command is an error");
         Ran bad = ask({"pixel", "x"});
         check(bad.status == 1, "a command with wrong arguments is an error");
-        Ran listed = run({numen, "sessions"});
+        Ran listed = run({nvmen, "sessions"});
         check(listed.out.find(session) != std::string::npos, "the running program is listed among sessions");
         Ran last = ask({"status"});
         check(shown(last.out), "the window is still shown after every command");
@@ -108,5 +108,5 @@ int main(int argc, char **argv) {
         ::waitpid(pid, nullptr, 0);
     }
     check(ask({"ping"}).status == 2, "the session is gone after the program ends");
-    return numen::testing::finish(graphics.c_str());
+    return nvmen::testing::finish(graphics.c_str());
 }

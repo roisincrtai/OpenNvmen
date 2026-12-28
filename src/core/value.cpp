@@ -6,7 +6,7 @@
 #include <cmath>
 #include <limits>
 
-namespace numen {
+namespace nvmen {
 
 namespace {
 

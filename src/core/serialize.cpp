@@ -10,7 +10,7 @@
 #include <limits>
 #include <unordered_map>
 
-namespace numen {
+namespace nvmen {
 
 void LoadReport::clear() {
     unknown.clear();
@@ -648,7 +648,7 @@ std::vector<std::byte> wrap(std::string_view typeName, std::uint32_t version, co
 
 Result<Header> readHeader(std::span<const std::byte> bytes) {
     if (bytes.size() < 8 || std::memcmp(bytes.data(), kMagic, 4) != 0)
-        return Error(Errc::Corrupt, "the data is not in the Open Numen binary format");
+        return Error(Errc::Corrupt, "the data is not in the Open Nvmen binary format");
     Header header;
     header.format = std::uint16_t(std::uint16_t(bytes[4]) | (std::uint16_t(bytes[5]) << 8));
     if (header.format == 0 || header.format > kFormatVersion)

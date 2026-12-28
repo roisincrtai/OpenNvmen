@@ -5,7 +5,7 @@
 #include <numeric>
 #include <unordered_map>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 namespace {
 

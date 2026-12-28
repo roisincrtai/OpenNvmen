@@ -1,17 +1,17 @@
 import Foundation
-import NumenHost
-import NumenNavigation
-import NumenProcedural
-import NumenRender
-import NumenAudio
-import NumenSound
+import NvmenHost
+import NvmenNavigation
+import NvmenProcedural
+import NvmenRender
+import NvmenAudio
+import NvmenSound
 
-typealias Vec3 = numen.Vec3
+typealias Vec3 = nvmen.Vec3
 
 func v3(_ x: Float, _ y: Float, _ z: Float) -> Vec3 { Vec3(x: x, y: y, z: z) }
-func unit(_ bits: UInt32) -> Float { numen.procedural.unit(numen.procedural.hash(bits)) }
+func unit(_ bits: UInt32) -> Float { nvmen.procedural.unit(nvmen.procedural.hash(bits)) }
 
-func placed(_ position: Vec3, _ rotation: numen.Quat = numen.Quat(), _ scale: Float = 1) -> Transform {
+func placed(_ position: Vec3, _ rotation: nvmen.Quat = nvmen.Quat(), _ scale: Float = 1) -> Transform {
     var t = Transform()
     t.position = position
     t.rotation = rotation
@@ -19,15 +19,15 @@ func placed(_ position: Vec3, _ rotation: numen.Quat = numen.Quat(), _ scale: Fl
     return t
 }
 
-func looked(_ kind: numen.render.LookKind, _ setup: (inout Look) -> Void) -> Material {
+func looked(_ kind: nvmen.render.LookKind, _ setup: (inout Look) -> Void) -> Material {
     var material = Material()
     material.look.kind = kind
     setup(&material.look)
     return material
 }
 
-func vertex(_ p: Vec3, _ n: Vec3, _ albedo: Vec3, _ roughness: Float, _ metalness: Float, _ mask: Float) -> numen.render.Vertex {
-    var v = numen.render.Vertex()
+func vertex(_ p: Vec3, _ n: Vec3, _ albedo: Vec3, _ roughness: Float, _ metalness: Float, _ mask: Float) -> nvmen.render.Vertex {
+    var v = nvmen.render.Vertex()
     v.position = p
     v.normal = n
     v.albedo = albedo
@@ -45,7 +45,7 @@ func addQuad(_ mesh: inout MeshData, _ a: Vec3, _ b: Vec3, _ c: Vec3, _ d: Vec3,
 }
 
 func addBlock(_ mesh: inout MeshData, _ base: Vec3, _ up: Vec3, _ east: Vec3, _ size: Vec3, _ albedo: Vec3, _ mask: Float) {
-    let north = numen.cross(up, east)
+    let north = nvmen.cross(up, east)
     let hx = east * (size.x * 0.5), hz = north * (size.z * 0.5), hy = up * size.y
     let b0 = base - hx - hz, b1 = base + hx - hz, b2 = base + hx + hz, b3 = base - hx + hz
     let t0 = b0 + hy, t1 = b1 + hy, t2 = b2 + hy, t3 = b3 + hy
@@ -57,9 +57,9 @@ func addBlock(_ mesh: inout MeshData, _ base: Vec3, _ up: Vec3, _ east: Vec3, _ 
 }
 
 func tangentFrame(_ up: Vec3) -> (Vec3, Vec3) {
-    let east = numen.normalize(numen.cross(v3(0, 1, 0), up))
-    let safe = numen.length(east) > 0.01 ? east : v3(1, 0, 0)
-    return (safe, numen.cross(up, safe))
+    let east = nvmen.normalize(nvmen.cross(v3(0, 1, 0), up))
+    let safe = nvmen.length(east) > 0.01 ? east : v3(1, 0, 0)
+    return (safe, nvmen.cross(up, safe))
 }
 
 let radius: Float = 1000
@@ -76,15 +76,15 @@ func surfaceRadius(_ latitude: Float) -> Float {
     return radius
 }
 
-let grain = numen.procedural.Noise(17)
+let grain = nvmen.procedural.Noise(17)
 
 func wear(_ d: Vec3) -> Float {
-    var f = numen.procedural.Fractal()
+    var f = nvmen.procedural.Fractal()
     f.octaves = 5
     f.frequency = 1.0 / 90
     let p = d * radius
-    let streak = grain.fbm(numen.Vec2(x: p.x * 0.35 + p.z, y: p.y * 3), f)
-    let patch = grain.fbm(numen.Vec2(x: p.x - 400, y: p.z + p.y * 0.7), f)
+    let streak = grain.fbm(nvmen.Vec2(x: p.x * 0.35 + p.z, y: p.y * 3), f)
+    let patch = grain.fbm(nvmen.Vec2(x: p.x - 400, y: p.z + p.y * 0.7), f)
     return min(max(0.86 + 0.16 * patch - 0.14 * max(streak, 0), 0.55), 1.05)
 }
 
@@ -107,7 +107,7 @@ func wallWork() -> MeshData {
                 let pick = unit(seed &* 5)
                 if pick > 0.55 { continue }
                 let lon = 2 * Float.pi * (Float(s) + unit(seed &* 7)) / Float(steps)
-                let up = numen.normalize(wallPoint(l, lon, 1))
+                let up = nvmen.normalize(wallPoint(l, lon, 1))
                 let east = v3(-sin(lon), 0, cos(lon))
                 let into = v3(0, -sign, 0)
                 let wall = high - low
@@ -133,7 +133,7 @@ func wallWork() -> MeshData {
                 let thick: Float = k == 0 ? 0.8 : 0.5
                 for s in 0..<runs {
                     let lon = 2 * Float.pi * (Float(s) + 0.5) / Float(runs)
-                    let up = numen.normalize(wallPoint(l, lon, 1))
+                    let up = nvmen.normalize(wallPoint(l, lon, 1))
                     let east = v3(-sin(lon), 0, cos(lon))
                     let piece = 2 * Float.pi * (radius - 20) / Float(runs) * 1.02
                     addBlock(&mesh, wallPoint(l, lon, y) + into * (thick * 0.6), east, up, v3(thick, piece, thick), v3(0.5, 0.5, 0.53), 0.6)
@@ -173,7 +173,7 @@ func wallWindows() -> MeshData {
                         if unit(seed &* 13) < 0.22 { continue }
                         let lon = lon0 + Float(c) * 1.6 / radius
                         let centre = wallPoint(l, lon, y) + into * 0.12
-                        let up = numen.normalize(wallPoint(l, lon, 1))
+                        let up = nvmen.normalize(wallPoint(l, lon, 1))
                         let east = v3(-sin(lon), 0, cos(lon))
                         let hx = east * 0.55, hy = up * 0.4
                         let level = 0.7 + 0.5 * unit(seed &* 17)
@@ -257,10 +257,10 @@ func meridianRibs() -> MeshData {
                 for hemisphere: Float in [-1, 1] {
                     let a = l0 * hemisphere, b = l1 * hemisphere
                     let d0 = v3(cos(a) * cos(lon), sin(a), cos(a) * sin(lon)), d1 = v3(cos(b) * cos(lon), sin(b), cos(b) * sin(lon))
-                    let mid = numen.normalize(d0 + d1)
-                    let east = numen.normalize(v3(-sin(lon), 0, cos(lon)))
+                    let mid = nvmen.normalize(d0 + d1)
+                    let east = nvmen.normalize(v3(-sin(lon), 0, cos(lon)))
                     let height: Float = 26 + 6 * sin(Float(k) * 0.37)
-                    let length = numen.length(d1 - d0) * radius
+                    let length = nvmen.length(d1 - d0) * radius
                     addBlock(&mesh, mid * radius, mid, east, v3(9, height, length * 1.02), v3(0.82, 0.83, 0.86), 0.4)
                 }
             }
@@ -311,21 +311,21 @@ func greebles() -> MeshData {
 func crown() -> MeshData {
     var mesh = MeshData()
     let pole = v3(0, 1, 0)
-    numen.render.append(&mesh, numen.render.torus(150, 16, 96, 14, v3(0.75, 0.76, 0.8), 0.4), placed(pole * (radius + 4)))
-    numen.render.append(&mesh, numen.render.torus(92, 9, 96, 10, v3(0.6, 0.6, 0.66), 0.4), placed(pole * (radius + 10)))
+    nvmen.render.append(&mesh, nvmen.render.torus(150, 16, 96, 14, v3(0.75, 0.76, 0.8), 0.4), placed(pole * (radius + 4)))
+    nvmen.render.append(&mesh, nvmen.render.torus(92, 9, 96, 10, v3(0.6, 0.6, 0.66), 0.4), placed(pole * (radius + 10)))
     for k in 0..<6 {
         let a = Float(k) / 6 * 2 * .pi
         let foot = v3(cos(a) * 150, radius + 6, sin(a) * 150)
         let tip = v3(cos(a) * 40, radius + 120, sin(a) * 40)
         let bend = v3(cos(a) * 70, 20, sin(a) * 70)
-        var points = numen.render.Path()
+        var points = nvmen.render.Path()
         for i in 0...20 {
             let t = Float(i) / 20, s = 1 - t
             let mid = (foot + tip) * 0.5 + bend
             points.push_back(foot * (s * s) + mid * (2 * s * t) + tip * (t * t))
         }
-        numen.render.append(&mesh, numen.render.tube(points, 15, 10, v3(0.7, 0.72, 0.78), 0.35), Transform())
-        numen.render.append(&mesh, numen.render.box(v3(40, 18, 40), v3(0.55, 0.55, 0.6), 0.5), placed(foot))
+        nvmen.render.append(&mesh, nvmen.render.tube(points, 15, 10, v3(0.7, 0.72, 0.78), 0.35), Transform())
+        nvmen.render.append(&mesh, nvmen.render.box(v3(40, 18, 40), v3(0.55, 0.55, 0.6), 0.5), placed(foot))
     }
     return mesh
 }
@@ -394,13 +394,13 @@ crownPlating.look.scale = 0.05
 crownPlating.look.seed = 13
 scene.add(crown(), material: crownPlating)
 
-let lens = scene.add(numen.render.cap(radius + 30, v3(0, 1, 0), 0.075, 24, 96, v3(0.5, 0.9, 1.0), 0.2), material: looked(.Emissive) {
+let lens = scene.add(nvmen.render.cap(radius + 30, v3(0, 1, 0), 0.075, 24, 96, v3(0.5, 0.9, 1.0), 0.2), material: looked(.Emissive) {
     $0.emission = 2
 })
 lens.castsShadow = false
-let core = scene.add(numen.render.billboard(80, v3(0.45, 0.85, 1.0)), material: looked(.Glow) { $0.emission = 2 })
+let core = scene.add(nvmen.render.billboard(80, v3(0.45, 0.85, 1.0)), material: looked(.Glow) { $0.emission = 2 })
 core.transform = placed(v3(0, radius + 95, 0))
-let beam = scene.add(numen.render.arc(v3(0, radius + 30, 0), v3(0, radius + 118, 0), v3(0, 0, 0), 16, 28, 12, v3(1, 1, 1)), material: looked(.Plasma) {
+let beam = scene.add(nvmen.render.arc(v3(0, radius + 30, 0), v3(0, radius + 118, 0), v3(0, 0, 0), 16, 28, 12, v3(1, 1, 1)), material: looked(.Plasma) {
     $0.primary = v3(0.3, 0.7, 1.0)
     $0.accent = v3(0.85, 0.95, 1.0)
     $0.emission = 2
@@ -415,7 +415,7 @@ for k in 0..<720 {
     for sign: Float in [-1, 1] {
         let lat = sign * canyonHalf * 0.62
         let d = v3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon))
-        numen.render.addBillboard(&bayLights, d * (radius - canyonDepth * 0.62 + 1.5), 2.4, sign > 0 ? v3(1.0, 0.55, 0.25) : v3(0.4, 0.8, 1.0), Float(k % 12) / 12)
+        nvmen.render.addBillboard(&bayLights, d * (radius - canyonDepth * 0.62 + 1.5), 2.4, sign > 0 ? v3(1.0, 0.55, 0.25) : v3(0.4, 0.8, 1.0), Float(k % 12) / 12)
     }
 }
 for rib in 0..<ribs {
@@ -426,7 +426,7 @@ for rib in 0..<ribs {
             for side: Float in [-1, 1] {
                 let l = lat * hemisphere, o = lon + side * 0.022
                 let d = v3(cos(l) * cos(o), sin(l), cos(l) * sin(o))
-                numen.render.addBillboard(&bayLights, d * (radius + 33), 1.8, v3(1.0, 0.25, 0.15), Float(k % 7) / 7)
+                nvmen.render.addBillboard(&bayLights, d * (radius + 33), 1.8, v3(1.0, 0.25, 0.15), Float(k % 7) / 7)
             }
         }
     }
@@ -437,7 +437,7 @@ scene.add(bayLights, material: looked(.Glow) {
     $0.speed = 2.2
 })
 
-let planet = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material: looked(.Planet) {
+let planet = scene.add(nvmen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material: looked(.Planet) {
     $0.primary = v3(0.32, 0.30, 0.20)
     $0.secondary = v3(0.03, 0.10, 0.20)
     $0.accent = v3(0.55, 0.42, 0.28)
@@ -450,16 +450,16 @@ let planet = scene.add(numen.render.icosphere(1, 6, v3(1, 1, 1), 0.8), material:
     $0.emission = 1.2
     $0.speed = 1
 })
-planet.transform = placed(v3(-22000, -6000, -38000), numen.Quat.axisAngle(v3(0.2, 1, 0), 0.4), 12000)
+planet.transform = placed(v3(-22000, -6000, -38000), nvmen.Quat.axisAngle(v3(0.2, 1, 0), 0.4), 12000)
 planet.castsShadow = false
-let air = scene.add(numen.render.icosphere(1, 5, v3(1, 1, 1), 1), material: looked(.Atmosphere) {
+let air = scene.add(nvmen.render.icosphere(1, 5, v3(1, 1, 1), 1), material: looked(.Atmosphere) {
     $0.primary = v3(0.35, 0.55, 1.0)
     $0.accent = v3(1.0, 0.5, 0.3)
     $0.reach = 1 / 1.03
     $0.hazeDensity = 3
     $0.emission = 0.5
 })
-air.transform = placed(v3(-22000, -6000, -38000), numen.Quat(), 12000 * 1.03)
+air.transform = placed(v3(-22000, -6000, -38000), nvmen.Quat(), 12000 * 1.03)
 air.castsShadow = false
 
 struct Patrol {
@@ -472,16 +472,16 @@ struct Patrol {
 var patrols: [Patrol] = []
 for k in 0..<10 {
     let h = UInt32(k * 97 + 5)
-    let axis = numen.normalize(v3(unit(h) - 0.5, 1, unit(h + 1) - 0.5))
+    let axis = nvmen.normalize(v3(unit(h) - 0.5, 1, unit(h + 1) - 0.5))
     patrols.append(Patrol(axis: axis, height: radius + 90 + 260 * unit(h + 2), phase: unit(h + 3) * 6.28, speed: 0.05 + 0.03 * unit(h + 4)))
 }
 
 func ship() -> MeshData {
     var mesh = MeshData()
-    numen.render.append(&mesh, numen.render.box(v3(5, 3, 18), v3(0.7, 0.7, 0.75), 0.4), Transform())
-    numen.render.append(&mesh, numen.render.box(v3(16, 1, 6), v3(0.6, 0.6, 0.65), 0.4), placed(v3(0, 0, 3)))
-    numen.render.append(&mesh, numen.render.cone(2.6, 8, 12, v3(0.8, 0.8, 0.82), 0.3),
-                        placed(v3(0, 0, -9), numen.Quat.axisAngle(v3(1, 0, 0), -.pi / 2)))
+    nvmen.render.append(&mesh, nvmen.render.box(v3(5, 3, 18), v3(0.7, 0.7, 0.75), 0.4), Transform())
+    nvmen.render.append(&mesh, nvmen.render.box(v3(16, 1, 6), v3(0.6, 0.6, 0.65), 0.4), placed(v3(0, 0, 3)))
+    nvmen.render.append(&mesh, nvmen.render.cone(2.6, 8, 12, v3(0.8, 0.8, 0.82), 0.3),
+                        placed(v3(0, 0, -9), nvmen.Quat.axisAngle(v3(1, 0, 0), -.pi / 2)))
     return mesh
 }
 
@@ -533,20 +533,20 @@ scene.update = { scene in
     var glows = MeshData()
     for (index, p) in patrols.enumerated() {
         let (position, ahead) = patrolPlace(p, t)
-        let up = numen.normalize(position)
-        ships[index].transform = placed(position, numen.navigation.orientation(ahead, up), 1)
-        numen.render.addBillboard(&glows, position - ahead * 10, 6, v3(0.5, 0.8, 1.0), 0)
+        let up = nvmen.normalize(position)
+        ships[index].transform = placed(position, nvmen.navigation.orientation(ahead, up), 1)
+        nvmen.render.addBillboard(&glows, position - ahead * 10, 6, v3(0.5, 0.8, 1.0), 0)
     }
     engines.replace(glows)
 }
 
 let sound = Soundtrack()
-sound.endless("space", volume: 0.25) { numen.audio.drone(sound.rate, 16, 38, $0) }
+sound.endless("space", volume: 0.25) { nvmen.audio.drone(sound.rate, 16, 38, $0) }
 sound.music(sound.mood(.Space, root: 43, minor: true, tempo: 70, bars: 16, energy: 0.35, seed: 6), volume: 0.18)
-sound.endless("reactor", volume: 0.6, fade: 3, drift: 0.1, bus: "effects", at: v3(0, radius + 60, 0), near: 150, far: 6000) { numen.audio.hum(sound.rate, 10, 50, $0) }
+sound.endless("reactor", volume: 0.6, fade: 3, drift: 0.1, bus: "effects", at: v3(0, radius + 60, 0), near: 150, far: 6000) { nvmen.audio.hum(sound.rate, 10, 50, $0) }
 for index in patrols.indices {
     sound.endless("engine\(index)", takes: 2, volume: 0.45, fade: 1.5, drift: 0.15, bus: "effects", at: ships[index].transform.position, near: 15, far: 900) {
-        numen.audio.engine(sound.rate, 6, 1.2, $0)
+        nvmen.audio.engine(sound.rate, 6, 1.2, $0)
     }
 }
 sound.follow(scene) { scene in
@@ -557,7 +557,7 @@ sound.follow(scene) { scene in
     for index in patrols.indices { sound.move("engine\(index)", to: ships[index].transform.position) }
 }
 
-let host = Host(title: "Battle Station - Open Numen", scene: scene)
+let host = Host(title: "Battle Station - Open Nvmen", scene: scene)
 sound.attach(to: host)
 let viewer = Viewer(scene, host: host)
 host.run()

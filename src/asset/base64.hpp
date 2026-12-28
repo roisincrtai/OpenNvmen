@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace numen::asset {
+namespace nvmen::asset {
 
 std::string encodeBase64(const std::vector<std::uint8_t> &bytes);
 std::optional<std::vector<std::uint8_t>> decodeBase64(std::string_view text);

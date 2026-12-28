@@ -10,10 +10,10 @@
 
 namespace dustline {
 
-namespace physics = numen::physics;
-using numen::Quat;
-using numen::Vec2;
-using numen::Vec3;
+namespace physics = nvmen::physics;
+using nvmen::Quat;
+using nvmen::Vec2;
+using nvmen::Vec3;
 
 namespace {
 
@@ -30,8 +30,8 @@ float smooth(float a, float b, float x) {
 
 float mix(float a, float b, float t) { return a + (b - a) * t; }
 
-numen::Transform placed(Vec3 position, Quat rotation = {}, Vec3 scale = {1, 1, 1}) {
-    numen::Transform t;
+nvmen::Transform placed(Vec3 position, Quat rotation = {}, Vec3 scale = {1, 1, 1}) {
+    nvmen::Transform t;
     t.position = position;
     t.rotation = rotation;
     t.scale = scale;
@@ -75,7 +75,7 @@ Station station(float z) {
     float yt;
     if (z > 0.75f) yt = s.ym;
     else if (z > -0.25f) yt = mix(s.ym, 0.9f, std::pow((0.75f - z) / 1.0f, 0.85f));
-    else if (z > -1.5f) yt = 0.9f + 0.012f * std::sin((z + 0.25f) / -1.25f * numen::kPi);
+    else if (z > -1.5f) yt = 0.9f + 0.012f * std::sin((z + 0.25f) / -1.25f * nvmen::kPi);
     else yt = mix(0.9f, s.ym + 0.02f, std::pow(std::min((-1.5f - z) / 0.44f, 1.0f), 1.4f));
     s.yt = std::max(yt, s.ym + 0.02f);
     s.cabin = s.yt - s.ym > 0.06f;
@@ -113,7 +113,7 @@ std::array<Vec2, 16> profile(const Station &s) {
     return p;
 }
 
-void addSmooth(numen::render::MeshData &out, const std::vector<Vec3> &positions, const std::vector<Vec3> &albedo, const std::vector<float> &roughness,
+void addSmooth(nvmen::render::MeshData &out, const std::vector<Vec3> &positions, const std::vector<Vec3> &albedo, const std::vector<float> &roughness,
                const std::vector<std::array<std::uint32_t, 3>> &triangles) {
     std::vector<Vec3> normals(positions.size(), Vec3{});
     for (const auto &t : triangles) {
@@ -122,9 +122,9 @@ void addSmooth(numen::render::MeshData &out, const std::vector<Vec3> &positions,
     }
     std::uint32_t base = std::uint32_t(out.vertexCount());
     for (std::size_t i = 0; i < positions.size(); ++i) {
-        numen::render::Vertex v;
+        nvmen::render::Vertex v;
         v.position = positions[i];
-        float l = numen::length(normals[i]);
+        float l = nvmen::length(normals[i]);
         v.normal = l > 1e-8f ? normals[i] / l : Vec3{0, 1, 0};
         v.albedo = albedo[i];
         v.roughness = roughness[i];
@@ -133,11 +133,11 @@ void addSmooth(numen::render::MeshData &out, const std::vector<Vec3> &positions,
     for (const auto &t : triangles) out.triangle(base + t[0], base + t[1], base + t[2]);
 }
 
-void addBox(numen::render::MeshData &out, Vec3 size, Vec3 at, const Paint &paint, Quat rotation = {}) {
-    numen::render::append(out, numen::render::box(size, paint.albedo, paint.roughness), placed(at, rotation));
+void addBox(nvmen::render::MeshData &out, Vec3 size, Vec3 at, const Paint &paint, Quat rotation = {}) {
+    nvmen::render::append(out, nvmen::render::box(size, paint.albedo, paint.roughness), placed(at, rotation));
 }
 
-void lathe(numen::render::MeshData &out, const std::vector<Vec2> &profile, int segments, const Paint &paint,
+void lathe(nvmen::render::MeshData &out, const std::vector<Vec2> &profile, int segments, const Paint &paint,
            const std::function<float(int, int)> &bump) {
     std::vector<Vec3> positions;
     std::vector<Vec3> albedo;
@@ -145,7 +145,7 @@ void lathe(numen::render::MeshData &out, const std::vector<Vec2> &profile, int s
     std::vector<std::array<std::uint32_t, 3>> triangles;
     int n = int(profile.size());
     for (int s = 0; s <= segments; ++s) {
-        float a = float(s % segments) / float(segments) * 2 * numen::kPi;
+        float a = float(s % segments) / float(segments) * 2 * nvmen::kPi;
         for (int k = 0; k < n; ++k) {
             float r = profile[std::size_t(k)].x + (bump ? bump(s % segments, k) : 0.0f);
             positions.push_back(Vec3{profile[std::size_t(k)].y, r * std::cos(a), r * std::sin(a)});
@@ -245,8 +245,8 @@ Finish finishOf(Coat c) {
     return {kWhite.albedo, kWhite.roughness, 0};
 }
 
-const numen::procedural::Noise &grime() {
-    static const numen::procedural::Noise noise(77);
+const nvmen::procedural::Noise &grime() {
+    static const nvmen::procedural::Noise noise(77);
     return noise;
 }
 
@@ -266,7 +266,7 @@ float exposure(Vec3 p, Vec3 n) {
 bool wiped(Vec3 p) {
     for (float x : {-0.4f, 0.14f}) {
         Vec3 pivot{x, 0.46f, 0.69f};
-        float d = numen::length(p - pivot);
+        float d = nvmen::length(p - pivot);
         if (p.y > pivot.y + 0.01f && d < 0.6f) return true;
     }
     return false;
@@ -287,7 +287,7 @@ float coverage(Vec3 p, Vec3 n, float level, bool glass) {
     return c * smooth(0.0f, 0.15f, level) * 0.94f;
 }
 
-void soil(numen::render::Vertex &v, float level, bool glass) {
+void soil(nvmen::render::Vertex &v, float level, bool glass) {
     float c = coverage(v.position, v.normal, level, glass);
     if (c <= 0) return;
     float mud = std::pow(smooth(0.1f, -0.34f, v.position.y), 2.0f);
@@ -379,17 +379,17 @@ std::vector<Vec3> gridNormals(const std::vector<Vec3> &p, int columns, int rows,
             for (std::size_t k : {b, d, c}) n[k] = n[k] + f2;
         }
     for (Vec3 &v : n) {
-        float l = numen::length(v);
+        float l = nvmen::length(v);
         v = l > 1e-9f ? v / l : Vec3{0, 1, 0};
     }
     return n;
 }
 
-void soilFrom(numen::render::MeshData &out, std::size_t from, float level) {
+void soilFrom(nvmen::render::MeshData &out, std::size_t from, float level) {
     for (std::size_t k = from; k < out.vertexCount(); ++k) {
-        numen::render::Vertex v = out.vertex(k);
+        nvmen::render::Vertex v = out.vertex(k);
         soil(v, level, false);
-        float *f = out.vertices.data() + k * numen::render::kVertexFloats;
+        float *f = out.vertices.data() + k * nvmen::render::kVertexFloats;
         f[6] = v.albedo.x;
         f[7] = v.albedo.y;
         f[8] = v.albedo.z;
@@ -400,8 +400,8 @@ void soilFrom(numen::render::MeshData &out, std::size_t from, float level) {
 
 }
 
-numen::render::MeshData carShell(float dirt) {
-    numen::render::MeshData out;
+nvmen::render::MeshData carShell(float dirt) {
+    nvmen::render::MeshData out;
     std::vector<Slice> cuts = slices();
     std::vector<Station> st;
     std::vector<std::array<Vec2, 16>> rings;
@@ -470,7 +470,7 @@ numen::render::MeshData carShell(float dirt) {
                         }
                         if (edge) f = {Vec3{0.008f, 0.008f, 0.009f}, 0.3f, 0};
                     }
-                    numen::render::Vertex v;
+                    nvmen::render::Vertex v;
                     v.position = p[k];
                     v.normal = n[k];
                     v.albedo = f.albedo;
@@ -512,7 +512,7 @@ numen::render::MeshData carShell(float dirt) {
         for (float t : steps)
             for (std::size_t k = 0; k < around; ++k) {
                 Vec2 q = centre + (loop[k] - centre) * t;
-                numen::render::Vertex v;
+                nvmen::render::Vertex v;
                 v.position = Vec3{q.x, q.y, z};
                 v.normal = Vec3{0, 0, facing};
                 v.albedo = kWhite.albedo;
@@ -544,10 +544,10 @@ numen::render::MeshData carShell(float dirt) {
         addBox(out, Vec3{0.28f, 0.08f, 0.03f}, Vec3{x * 1.05f, 0.27f, rear - 0.0f}, Paint{{0.35f, 0.01f, 0.01f}, 0.1f});
     }
     for (float x : {-0.42f, -0.14f, 0.14f, 0.42f}) {
-        numen::render::append(out, numen::render::cylinder(0.095f, 0.07f, 20, kTrim.albedo, kTrim.roughness),
-                              placed(Vec3{x, -0.02f, front + 0.06f}, Quat::axisAngle(Vec3{1, 0, 0}, numen::kPi * 0.5f)));
-        numen::render::append(out, numen::render::cylinder(0.08f, 0.005f, 20, Vec3{0.85f, 0.85f, 0.82f}, 0.04f),
-                              placed(Vec3{x, -0.02f, front + 0.131f}, Quat::axisAngle(Vec3{1, 0, 0}, numen::kPi * 0.5f)));
+        nvmen::render::append(out, nvmen::render::cylinder(0.095f, 0.07f, 20, kTrim.albedo, kTrim.roughness),
+                              placed(Vec3{x, -0.02f, front + 0.06f}, Quat::axisAngle(Vec3{1, 0, 0}, nvmen::kPi * 0.5f)));
+        nvmen::render::append(out, nvmen::render::cylinder(0.08f, 0.005f, 20, Vec3{0.85f, 0.85f, 0.82f}, 0.04f),
+                              placed(Vec3{x, -0.02f, front + 0.131f}, Quat::axisAngle(Vec3{1, 0, 0}, nvmen::kPi * 0.5f)));
     }
     for (float side : {-1.0f, 1.0f}) {
         addBox(out, Vec3{0.18f, 0.1f, 0.08f}, Vec3{side * 0.95f, 0.53f, 0.6f}, Paint{kWhite.albedo, 0.1f});
@@ -558,13 +558,13 @@ numen::render::MeshData carShell(float dirt) {
     for (float x : {-0.4f, 0.14f}) {
         Quat lie = Quat::axisAngle(Vec3{0, 1, 0}, 0.08f);
         addBox(out, Vec3{0.52f, 0.012f, 0.018f}, Vec3{x + 0.25f, 0.475f, 0.67f}, kTrim, lie);
-        numen::render::append(out, numen::render::cylinder(0.012f, 0.03f, 10, kTrim.albedo, kTrim.roughness), placed(Vec3{x, 0.46f, 0.7f}));
+        nvmen::render::append(out, nvmen::render::cylinder(0.012f, 0.03f, 10, kTrim.albedo, kTrim.roughness), placed(Vec3{x, 0.46f, 0.7f}));
     }
     addBox(out, Vec3{1.36f, 0.03f, 0.26f}, Vec3{0, 0.95f, -1.48f}, kTrim, Quat::axisAngle(Vec3{1, 0, 0}, -0.12f));
     for (float x : {-0.55f, 0.55f}) addBox(out, Vec3{0.03f, 0.08f, 0.2f}, Vec3{x, 0.92f, -1.44f}, kTrim);
     addBox(out, Vec3{0.3f, 0.05f, 0.25f}, Vec3{0, 0.93f, -0.3f}, kTrim);
-    numen::render::append(out, numen::render::cylinder(0.045f, 0.18f, 14, Vec3{0.3f, 0.3f, 0.3f}, 0.3f),
-                          placed(Vec3{0.5f, -0.28f, rear - 0.02f}, Quat::axisAngle(Vec3{1, 0, 0}, -numen::kPi * 0.5f)));
+    nvmen::render::append(out, nvmen::render::cylinder(0.045f, 0.18f, 14, Vec3{0.3f, 0.3f, 0.3f}, 0.3f),
+                          placed(Vec3{0.5f, -0.28f, rear - 0.02f}, Quat::axisAngle(Vec3{1, 0, 0}, -nvmen::kPi * 0.5f)));
     addBox(out, Vec3{1.5f, 0.04f, 3.3f}, Vec3{0, -0.335f, 0}, Paint{{0.03f, 0.03f, 0.03f}, 0.7f});
     soilFrom(out, parts, dirt);
     return out;
@@ -580,10 +580,10 @@ bool lacquered(const float *v) {
 
 }
 
-numen::render::MeshData carBody(float dirt, int part) {
-    numen::render::MeshData all = carShell(dirt);
-    numen::render::MeshData out;
-    constexpr std::size_t n = numen::render::kVertexFloats;
+nvmen::render::MeshData carBody(float dirt, int part) {
+    nvmen::render::MeshData all = carShell(dirt);
+    nvmen::render::MeshData out;
+    constexpr std::size_t n = nvmen::render::kVertexFloats;
     bool surface = all.hasSurface();
     std::vector<std::uint32_t> remap(all.vertexCount(), 0xffffffffu);
     for (std::size_t t = 0; t + 2 < all.indices.size(); t += 3) {
@@ -602,8 +602,8 @@ numen::render::MeshData carBody(float dirt, int part) {
                     r = std::min(0.36f + 2 * (r - 0.07f), 0.6f);
                 }
                 if (surface) {
-                    const float *u = &all.surface[i * numen::render::kSurfaceFloats];
-                    out.surface.insert(out.surface.end(), u, u + numen::render::kSurfaceFloats);
+                    const float *u = &all.surface[i * nvmen::render::kSurfaceFloats];
+                    out.surface.insert(out.surface.end(), u, u + nvmen::render::kSurfaceFloats);
                 }
                 out.bounds.include(Vec3{v[0], v[1], v[2]});
             }
@@ -633,16 +633,16 @@ std::uint8_t linearByte(float v) { return std::uint8_t(std::lround(std::clamp(v,
 
 }
 
-numen::render::SurfaceMaps tyreMaps() {
+nvmen::render::SurfaceMaps tyreMaps() {
     const int size = 256;
-    numen::render::HeightMap height;
+    nvmen::render::HeightMap height;
     height.width = size;
     height.height = size;
     height.texelMetres = 0.001f;
     height.values.assign(std::size_t(size * size), 0.0f);
     std::vector<float> groove(std::size_t(size * size), 0.0f);
     std::vector<float> side(std::size_t(size * size), 0.0f);
-    const float tile = 2 * numen::kPi * 0.322f / float(kTreadTiles);
+    const float tile = 2 * nvmen::kPi * 0.322f / float(kTreadTiles);
     const float pitch = tile / 4;
     const float column = 2 * kTreadHalf / 5;
     const float depth = 0.008f;
@@ -680,17 +680,17 @@ numen::render::SurfaceMaps tyreMaps() {
                 float s = std::clamp((v - kSideV) / (1 - kSideV), 0.0f, 1.0f);
                 side[k] = 1;
                 float h = 0;
-                if (s > 0.82f) h += 0.0004f * std::sin(s * 2 * numen::kPi * 30);
+                if (s > 0.82f) h += 0.0004f * std::sin(s * 2 * nvmen::kPi * 30);
                 if (s > 0.35f && s < 0.55f) {
                     int cu = int(along / 0.006f), cv = int(s / 0.03f);
-                    if (numen::procedural::unit(numen::procedural::hash(cu, cv, 913u)) < 0.42f) h += 0.0005f;
+                    if (nvmen::procedural::unit(nvmen::procedural::hash(cu, cv, 913u)) < 0.42f) h += 0.0005f;
                 }
                 h += 0.0001f * noise.value(Vec2{along * 600, s * 120}, 6);
                 height.values[k] = h;
             }
         }
-    numen::render::SurfaceMaps maps;
-    maps.normal = numen::render::normalsFromHeight(height, 1.0f);
+    nvmen::render::SurfaceMaps maps;
+    maps.normal = nvmen::render::normalsFromHeight(height, 1.0f);
     std::vector<std::uint8_t> albedo(std::size_t(size * size * 4)), orm(std::size_t(size * size * 4));
     for (int y = 0; y < size; ++y)
         for (int x = 0; x < size; ++x) {
@@ -722,14 +722,14 @@ numen::render::SurfaceMaps tyreMaps() {
             orm[k * 4 + 2] = 0;
             orm[k * 4 + 3] = 255;
         }
-    maps.albedo = numen::render::makeTexture(size, size, numen::render::Encoding::Srgb, albedo);
-    maps.orm = numen::render::makeTexture(size, size, numen::render::Encoding::Linear, orm);
+    maps.albedo = nvmen::render::makeTexture(size, size, nvmen::render::Encoding::Srgb, albedo);
+    maps.orm = nvmen::render::makeTexture(size, size, nvmen::render::Encoding::Linear, orm);
     maps.metresPerTile = tile;
     return maps;
 }
 
-numen::render::MeshData carWheel(int part) {
-    numen::render::MeshData out;
+nvmen::render::MeshData carWheel(int part) {
+    nvmen::render::MeshData out;
     if (part == 0) {
         std::vector<Vec2> tyre = {{0.215f, -0.104f}, {0.26f, -0.107f}, {0.296f, -0.102f}, {0.314f, -0.085f}, {0.318f, -0.07f}, {0.32f, -0.05f},
                                   {0.322f, -0.025f}, {0.322f, 0.0f},   {0.322f, 0.025f},  {0.32f, 0.05f},   {0.318f, 0.07f}, {0.314f, 0.085f},
@@ -755,18 +755,18 @@ numen::render::MeshData carWheel(int part) {
             int rows = to - from + 1;
             std::uint32_t base = std::uint32_t(out.vertexCount());
             for (int s = 0; s <= segments; ++s) {
-                float a = float(s) / float(segments) * 2 * numen::kPi;
+                float a = float(s) / float(segments) * 2 * nvmen::kPi;
                 float ca = std::cos(a), sa = std::sin(a);
                 for (int k = from; k <= to; ++k) {
                     Vec2 q = tyre[std::size_t(k)];
                     Vec2 nn = normal2[std::size_t(k)];
-                    numen::render::Vertex v;
+                    nvmen::render::Vertex v;
                     v.position = Vec3{q.y, q.x * ca, q.x * sa};
                     v.normal = Vec3{nn.y, nn.x * ca, nn.x * sa};
                     v.albedo = Vec3{1, 1, 1};
                     v.roughness = 0.85f;
                     v.uv = Vec2{float(s) / float(segments) * float(kTreadTiles), vOf(k, strip)};
-                    v.tangent = numen::Vec4{0, -sa, ca, 1};
+                    v.tangent = nvmen::Vec4{0, -sa, ca, 1};
                     out.add(v);
                 }
             }
@@ -777,7 +777,7 @@ numen::render::MeshData carWheel(int part) {
                     out.triangle(b, c, d);
                 }
         }
-        numen::render::computeTangents(out);
+        nvmen::render::computeTangents(out);
         return out;
     }
     Paint rim{{0.6f, 0.6f, 0.58f}, 0.3f};
@@ -786,27 +786,27 @@ numen::render::MeshData carWheel(int part) {
     lathe(out, {{0.215f, 0.1f}, {0.2f, 0.092f}, {0.19f, 0.06f}}, 40, rim, nullptr);
     lathe(out, {{0.19f, -0.06f}, {0.2f, -0.092f}, {0.215f, -0.1f}}, 40, rim, nullptr);
     for (float x : {-1.0f, 1.0f}) {
-        numen::render::append(out, numen::render::cylinder(0.19f, 0.004f, 32, dark.albedo, dark.roughness),
-                              placed(Vec3{x * 0.055f, 0, 0}, Quat::axisAngle(Vec3{0, 0, 1}, numen::kPi * 0.5f)));
-        numen::render::append(out, numen::render::cylinder(0.06f, 0.03f, 20, rim.albedo, rim.roughness),
-                              placed(Vec3{x * 0.055f, 0, 0}, Quat::axisAngle(Vec3{0, 0, 1}, -x * numen::kPi * 0.5f)));
+        nvmen::render::append(out, nvmen::render::cylinder(0.19f, 0.004f, 32, dark.albedo, dark.roughness),
+                              placed(Vec3{x * 0.055f, 0, 0}, Quat::axisAngle(Vec3{0, 0, 1}, nvmen::kPi * 0.5f)));
+        nvmen::render::append(out, nvmen::render::cylinder(0.06f, 0.03f, 20, rim.albedo, rim.roughness),
+                              placed(Vec3{x * 0.055f, 0, 0}, Quat::axisAngle(Vec3{0, 0, 1}, -x * nvmen::kPi * 0.5f)));
         for (int k = 0; k < 6; ++k) {
-            float a = float(k) / 6 * 2 * numen::kPi;
+            float a = float(k) / 6 * 2 * nvmen::kPi;
             Quat spin = Quat::axisAngle(Vec3{1, 0, 0}, a);
             Vec3 mid = spin.rotate(Vec3{x * 0.07f, 0.125f, 0});
             addBox(out, Vec3{0.02f, 0.14f, 0.045f}, mid, rim, spin);
         }
         for (int k = 0; k < 5; ++k) {
-            float a = (float(k) + 0.5f) / 5 * 2 * numen::kPi;
+            float a = (float(k) + 0.5f) / 5 * 2 * nvmen::kPi;
             Vec3 at = Quat::axisAngle(Vec3{1, 0, 0}, a).rotate(Vec3{x * 0.072f, 0.04f, 0});
-            numen::render::append(out, numen::render::cylinder(0.009f, 0.012f, 8, Vec3{0.7f, 0.7f, 0.68f}, 0.25f),
-                                  placed(at, Quat::axisAngle(Vec3{0, 0, 1}, numen::kPi * 0.5f)));
+            nvmen::render::append(out, nvmen::render::cylinder(0.009f, 0.012f, 8, Vec3{0.7f, 0.7f, 0.68f}, 0.25f),
+                                  placed(at, Quat::axisAngle(Vec3{0, 0, 1}, nvmen::kPi * 0.5f)));
         }
     }
-    numen::render::append(out, numen::render::cylinder(0.165f, 0.022f, 40, Vec3{0.32f, 0.3f, 0.28f}, 0.45f),
-                          placed(Vec3{0, 0, 0}, Quat::axisAngle(Vec3{0, 0, 1}, numen::kPi * 0.5f)));
+    nvmen::render::append(out, nvmen::render::cylinder(0.165f, 0.022f, 40, Vec3{0.32f, 0.3f, 0.28f}, 0.45f),
+                          placed(Vec3{0, 0, 0}, Quat::axisAngle(Vec3{0, 0, 1}, nvmen::kPi * 0.5f)));
     for (std::size_t k = start; k < out.vertexCount(); ++k) {
-        float *f = out.vertices.data() + k * numen::render::kVertexFloats;
+        float *f = out.vertices.data() + k * nvmen::render::kVertexFloats;
         float bright = f[6];
         if (bright > 0.5f) {
             f[10] = 0.85f;

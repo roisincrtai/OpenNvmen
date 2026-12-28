@@ -4,11 +4,11 @@
 #include <cmath>
 #include <string>
 
-using namespace numen;
-using namespace numen::render;
-using numen::procedural::Drawing;
-using numen::procedural::Rgba;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::render;
+using nvmen::procedural::Drawing;
+using nvmen::procedural::Rgba;
+using nvmen::testing::check;
 
 namespace {
 
@@ -184,5 +184,5 @@ int main() {
     cameras();
     tiles();
     particles();
-    return numen::testing::finish("render sprites");
+    return nvmen::testing::finish("render sprites");
 }

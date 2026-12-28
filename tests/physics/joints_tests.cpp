@@ -3,9 +3,9 @@
 
 #include <string>
 
-using namespace numen;
-using namespace numen::physics;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::physics;
+using nvmen::testing::check;
 
 namespace {
 
@@ -289,5 +289,5 @@ int main() {
     sliders();
     fixedAndDistance();
     lifetimes();
-    return numen::testing::finish("physics joints");
+    return nvmen::testing::finish("physics joints");
 }

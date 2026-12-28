@@ -12,8 +12,8 @@
 #include <unistd.h>
 #include <vector>
 
-using namespace numen;
-using numen::testing::check;
+using namespace nvmen;
+using nvmen::testing::check;
 
 namespace {
 
@@ -333,7 +333,7 @@ void asyncLoading() {
 }
 
 int main() {
-    scratch = std::filesystem::temp_directory_path() / std::format("numen-files-{}", ::getpid());
+    scratch = std::filesystem::temp_directory_path() / std::format("nvmen-files-{}", ::getpid());
     std::filesystem::remove_all(scratch);
     std::filesystem::create_directories(scratch);
     paths();
@@ -343,5 +343,5 @@ int main() {
     mounts();
     asyncLoading();
     std::filesystem::remove_all(scratch);
-    return numen::testing::finish("files");
+    return nvmen::testing::finish("files");
 }

@@ -6,7 +6,7 @@
 #include <map>
 #include <tuple>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 namespace {
 

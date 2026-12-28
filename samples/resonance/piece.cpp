@@ -14,7 +14,7 @@ namespace resonance {
 
 namespace {
 
-constexpr float kSound = numen::audio::kSpeedOfSound;
+constexpr float kSound = nvmen::audio::kSpeedOfSound;
 constexpr std::array<double, kMovements + 1> kBars{0, kDrumsIn, kRing, kLand + 2, kShout + 2, kGather, kEye + 2, kEnd, kBarsInAll};
 
 double bar(double index) { return index * kBar; }
@@ -211,13 +211,13 @@ void Piece::strike(double at, int drum, float force) {
     Cue &c = cue(at, drumSounds[d][static_cast<std::size_t>(layer * 2) + turn % 2], drumPlace(d), 0.2f + 0.8f * force, 13.0f);
     c.pitch = 1.0f + 0.012f * static_cast<float>(static_cast<int>(turn * 7 % 5) - 2);
     c.send = 0.12f;
-    drums[d].push_back({at - static_cast<double>(numen::length(drumPlace(d) - Vec3{0, kHead, 0}) / kSound), force});
+    drums[d].push_back({at - static_cast<double>(nvmen::length(drumPlace(d) - Vec3{0, kHead, 0}) / kSound), force});
 }
 
 void Piece::toll(double at, int bell, float force) {
     Cue &c = cue(at, bellSounds[bell], bellPlace(bell), 0.62f * force, 17.0f);
     c.send = 0.3f;
-    bells[bell].push_back({at - static_cast<double>(numen::length(bellPlace(bell) - Vec3{0, kHead, 0}) / kSound), force});
+    bells[bell].push_back({at - static_cast<double>(nvmen::length(bellPlace(bell) - Vec3{0, kHead, 0}) / kSound), force});
 }
 
 Piece::Piece() {
@@ -260,7 +260,7 @@ Piece::Piece() {
 
     for (Cue &c : cues) {
         const Vec3 from = c.mover == Mover::None ? c.place : moverPlace(c.mover, c.heard);
-        const double late = c.travels ? static_cast<double>(numen::length(from - Vec3{0, kHead, 0}) / kSound) : 0.0;
+        const double late = c.travels ? static_cast<double>(nvmen::length(from - Vec3{0, kHead, 0}) / kSound) : 0.0;
         c.emitted = std::max(c.heard - late, 0.0);
         Recipe &r = recipes[static_cast<std::size_t>(c.sound)];
         r.wanted = std::min(r.wanted, c.emitted);
@@ -351,7 +351,7 @@ void Piece::water() {
         }
     }
     for (int k = 0; k < 2; ++k) {
-        const int gale = add("gale", [=] { return numen::audio::wind(kRate, 13.0f + 2.3f * static_cast<float>(k), 0.85f, static_cast<std::uint32_t>(761 + k)); }, true);
+        const int gale = add("gale", [=] { return nvmen::audio::wind(kRate, 13.0f + 2.3f * static_cast<float>(k), 0.85f, static_cast<std::uint32_t>(761 + k)); }, true);
         for (const Trip &trip : kTrips) {
             const bool sea = trip.place == Place::SeaDusk || trip.place == Place::SeaNoon || trip.place == Place::SeaNight || trip.place == Place::SeaDawn, still = trip.place == Place::Glow;
             const float volume = still ? 0.07f : sea ? 0.22f : trip.place == Place::Ridge || trip.place == Place::SeaStorm || trip.place == Place::Dawn ? 0.5f : 0.36f;
@@ -365,7 +365,7 @@ void Piece::water() {
             c.air = 0;
             c.travels = false;
         }
-        const int sea = add("surf", [=] { return seamless(numen::audio::surf(kRate, 15.0f + 2.0f * static_cast<float>(k), static_cast<std::uint32_t>(771 + k)), 1.2f); }, true);
+        const int sea = add("surf", [=] { return seamless(nvmen::audio::surf(kRate, 15.0f + 2.0f * static_cast<float>(k), static_cast<std::uint32_t>(771 + k)), 1.2f); }, true);
         for (const Trip &trip : kTrips) {
             if (trip.place != Place::SeaDusk && trip.place != Place::SeaNoon && trip.place != Place::SeaNight && trip.place != Place::SeaStorm && trip.place != Place::SeaDawn && trip.place != Place::Glow) continue;
             const bool still = trip.place == Place::Glow;
@@ -428,7 +428,7 @@ void Piece::water() {
 
     const std::vector<Vec3> far{{-2600, 1900, -900}, {-2350, 1200, -1100}, {-2500, 500, -1000}, {-2420, 0, -1080}};
     const double arrives = bar(6.6);
-    const int roll = add("thunder", [far] { return numen::audio::thunder(far, Vec3{0, kHead, 0}, 77, kRate, 0.7f, 1.2f); });
+    const int roll = add("thunder", [far] { return nvmen::audio::thunder(far, Vec3{0, kHead, 0}, 77, kRate, 0.7f, 1.2f); });
     Cue &t = cue(arrives, roll, {-90, 60, -40}, 0.5f, 110.0f, Bus::Ambience);
     t.travels = false;
     t.spread = 0.5f;
@@ -1152,8 +1152,8 @@ void Piece::storm() {
     for (const Strike &s : bolts) {
         const std::vector<Vec3> path{s.top, s.top * 0.6f + s.foot * 0.4f + Vec3{40, 0, -30}, s.top * 0.25f + s.foot * 0.75f + Vec3{-20, 0, 25}, s.foot};
         const std::uint32_t mine = seed++;
-        const int crack = add("thunder", [=] { return numen::audio::thunder(path, Vec3{0, kHead, 0}, mine, kRate, 1.0f, 1.0f); });
-        const float away = numen::length(s.foot);
+        const int crack = add("thunder", [=] { return nvmen::audio::thunder(path, Vec3{0, kHead, 0}, mine, kRate, 1.0f, 1.0f); });
+        const float away = nvmen::length(s.foot);
         Cue &c = cue(s.heard, crack, s.foot * (60.0f / std::max(away, 1.0f)) + Vec3{0, 26, 0}, s.volume, 60.0f);
         c.travels = false;
         c.spread = 0.35f;
@@ -1369,7 +1369,7 @@ void Piece::bridges() {
     toll(bar(kEye + 1.5), 3, 0.5f);
     toll(bar(kEye + 3), 0, 0.42f);
     const std::vector<Vec3> parting{{2600, 1900, 900}, {2350, 1200, 1100}, {2500, 500, 1000}, {2420, 0, 1080}};
-    const int rolling = add("thunder", [parting] { return numen::audio::thunder(parting, Vec3{0, kHead, 0}, 79, kRate, 0.7f, 1.2f); });
+    const int rolling = add("thunder", [parting] { return nvmen::audio::thunder(parting, Vec3{0, kHead, 0}, 79, kRate, 0.7f, 1.2f); });
     Cue &t = cue(bar(kEye + 2.4), rolling, {90, 60, 40}, 0.5f, 110.0f, Bus::Ambience);
     t.travels = false;
     t.spread = 0.5f;

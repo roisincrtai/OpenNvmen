@@ -20,9 +20,9 @@
 #include <unistd.h>
 #include <vector>
 
-using namespace numen;
-using namespace numen::audio;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::audio;
+using nvmen::testing::check;
 
 namespace {
 
@@ -31,7 +31,7 @@ constexpr double kTau = 6.28318530717958647692;
 
 std::filesystem::path folder() {
     static const std::filesystem::path path = [] {
-        auto p = std::filesystem::temp_directory_path() / ("numen-audio-tests-" + std::to_string(::getpid()));
+        auto p = std::filesystem::temp_directory_path() / ("nvmen-audio-tests-" + std::to_string(::getpid()));
         std::filesystem::create_directories(p);
         return p;
     }();
@@ -936,5 +936,5 @@ int main() {
     engineTests();
     std::error_code problem;
     std::filesystem::remove_all(folder(), problem);
-    return numen::testing::finish("audio");
+    return nvmen::testing::finish("audio");
 }

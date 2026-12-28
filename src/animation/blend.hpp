@@ -5,7 +5,7 @@
 
 #include <vector>
 
-namespace numen::animation {
+namespace nvmen::animation {
 
 struct BoneMask {
     std::vector<float> weights;

@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace numen::games {
+namespace nvmen::games {
 
 float textWidth(const std::string &text, float size);
 void addText(render::MeshData &mesh, const std::string &text, Vec2 at, float size, float align, Vec3 colour);

@@ -1,4 +1,4 @@
-# Open Numen architecture
+# Open Nvmen architecture
 
 This document is the design of the engine: its modules, how they depend on each other, the rules every module follows, how it is tested, and the order in which it is built.
 
@@ -38,7 +38,7 @@ The interfaces are described in [core.md](core.md).
 
 ### platform
 - Windows, displays (with their real pixel scale), keyboard, mouse, game controllers, files, timing, threads.
-- **control:** a local socket server inside every program built with the engine, and the `numen` command-line tool that talks to it. Commands today: ping, status, pixel, screenshot, resize, quit; next: key and mouse input, waits on conditions, recordings, speed, pause, and each module's own state. This is how tests play a game. See [control.md](control.md).
+- **control:** a local socket server inside every program built with the engine, and the `nvmen` command-line tool that talks to it. Commands today: ping, status, pixel, screenshot, resize, quit; next: key and mouse input, waits on conditions, recordings, speed, pause, and each module's own state. This is how tests play a game. See [control.md](control.md).
 
 ### graphics devices
 - One device interface: buffers, textures, samplers, shaders, pipelines, command lists, render passes, fences, queries, acceleration structures.

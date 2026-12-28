@@ -2,7 +2,7 @@
 
 #include <stdexcept>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 float TyreCurve::evaluate(float slip) const {
     float b = stiffness * slip;

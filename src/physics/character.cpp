@@ -1,6 +1,6 @@
 #include "physics/character.hpp"
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 CharacterController::CharacterController(const World &world, CharacterSettings settings, Vec3 position)
     : world_(world), settings_(settings), shape_(Shape::capsule(settings.halfHeight, settings.radius)), position_(position) {

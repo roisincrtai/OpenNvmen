@@ -1,6 +1,6 @@
 import Foundation
-import NumenEffectsCore
-import NumenHost
+import NvmenEffectsCore
+import NvmenHost
 
 public struct RainLight {
     public var position: SIMD3<Float>

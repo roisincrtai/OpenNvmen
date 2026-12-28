@@ -8,9 +8,9 @@
 #include <string>
 #include <vector>
 
-using namespace numen;
-using namespace numen::light;
-using numen::testing::check;
+using namespace nvmen;
+using namespace nvmen::light;
+using nvmen::testing::check;
 
 namespace {
 
@@ -209,5 +209,5 @@ int main() {
         }
     }
 
-    return numen::testing::finish("light.sampling");
+    return nvmen::testing::finish("light.sampling");
 }

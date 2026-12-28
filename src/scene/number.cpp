@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 namespace {
 

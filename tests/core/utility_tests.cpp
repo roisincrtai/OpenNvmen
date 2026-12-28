@@ -16,13 +16,13 @@
 #include <unordered_set>
 #include <vector>
 
-using namespace numen;
-using numen::testing::check;
+using namespace nvmen;
+using nvmen::testing::check;
 
 namespace {
 
 void hashes() {
-    static_assert(hash64("open numen") == hash64("open numen"));
+    static_assert(hash64("open nvmen") == hash64("open nvmen"));
     static_assert(hash64("a") != hash64("b"));
     static_assert(fnv1a64("") == 0xcbf29ce484222325ull);
     static_assert(fnv1a64("a") == 0xaf63dc4c8601ec8cull);
@@ -77,7 +77,7 @@ void hashes() {
 }
 
 void names() {
-    using namespace numen::literals;
+    using namespace nvmen::literals;
     Name empty;
     check(empty.empty() && !empty && empty.view().empty(), "a default name is empty");
     check(Name("").empty(), "the empty text is the empty name");
@@ -264,5 +264,5 @@ int main() {
     halves();
     fixedPoint();
     results();
-    return numen::testing::finish("utility");
+    return nvmen::testing::finish("utility");
 }

@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace numen {
+namespace nvmen {
 
 namespace {
 

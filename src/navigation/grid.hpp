@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 struct GridPoint {
     int x = 0;

@@ -6,7 +6,7 @@
 #include <array>
 #include <cmath>
 
-namespace numen::render {
+namespace nvmen::render {
 
 namespace {
 

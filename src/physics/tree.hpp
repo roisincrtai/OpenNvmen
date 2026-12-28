@@ -4,7 +4,7 @@
 
 #include <vector>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 class DynamicTree {
 public:

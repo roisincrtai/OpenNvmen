@@ -8,7 +8,7 @@
 #include <format>
 #include <limits>
 
-namespace numen {
+namespace nvmen {
 
 namespace {
 
@@ -73,7 +73,7 @@ Result<std::shared_ptr<PackageFileSystem>> PackageFileSystem::open(const std::fi
 Result<std::shared_ptr<PackageFileSystem>> PackageFileSystem::fromBlob(Blob blob, std::string description) {
     auto bytes = blob.bytes();
     if (bytes.size() < kHeaderSize || std::memcmp(bytes.data(), kMagic, 4) != 0)
-        return Error(Errc::Corrupt, std::format("{} is not an Open Numen package", description));
+        return Error(Errc::Corrupt, std::format("{} is not an Open Nvmen package", description));
     std::uint32_t version = get32(bytes, 4);
     if (version == 0 || version > kVersion)
         return Error(Errc::Unsupported, std::format("{} is package version {}, newer than this program reads", description, version));

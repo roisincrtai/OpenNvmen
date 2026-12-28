@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 TileGrid::TileGrid(int columns, int rows, float size)
     : columns_(std::max(columns, 0)), rows_(std::max(rows, 0)), size_(size), cells_(static_cast<std::size_t>(columns_) * rows_, Cell::Empty) {}

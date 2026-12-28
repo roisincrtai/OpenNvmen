@@ -11,8 +11,8 @@
 #include <string>
 #include <vector>
 
-using namespace numen;
-using numen::testing::check;
+using namespace nvmen;
+using nvmen::testing::check;
 
 namespace {
 
@@ -284,5 +284,5 @@ int main() {
     writing();
     roundTrips();
     fuzz();
-    return numen::testing::finish("json");
+    return nvmen::testing::finish("json");
 }

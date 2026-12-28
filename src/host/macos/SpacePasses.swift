@@ -1,6 +1,6 @@
 import Foundation
 import Metal
-import NumenRender
+import NvmenRender
 import OpenGL.GL3
 
 final class MetalSpace {
@@ -49,7 +49,7 @@ final class MetalSpace {
             FileHandle.standardError.write("metal space shaders: \(error)\n".data(using: .utf8)!)
             return
         }
-        func make(_ vertex: String, _ fragment: String, _ format: MTLPixelFormat, depth: Bool, blend: numen.render.Blend) -> MTLRenderPipelineState? {
+        func make(_ vertex: String, _ fragment: String, _ format: MTLPixelFormat, depth: Bool, blend: nvmen.render.Blend) -> MTLRenderPipelineState? {
             let description = MTLRenderPipelineDescriptor()
             description.vertexFunction = library.makeFunction(name: vertex)
             description.fragmentFunction = library.makeFunction(name: fragment)
@@ -87,7 +87,7 @@ final class MetalSpace {
         guard scene.space.enabled, let bake else { return }
         let key = Array(space[0..<24])
         if glowCube != nil && key == bakedKey { return }
-        let side = Int(numen.render.kSkyBakeSize)
+        let side = Int(nvmen.render.kSkyBakeSize)
         if glowCube == nil {
             let description = MTLTextureDescriptor.textureCubeDescriptor(pixelFormat: .rgba16Float, size: side, mipmapped: false)
             description.usage = [.renderTarget, .shaderRead]
@@ -123,10 +123,10 @@ final class MetalSpace {
     }
 
     private func draw(_ scene: Scene, _ encoder: MTLRenderCommandEncoder, _ items: [Mesh], buffers: (Mesh) -> (vertices: MTLBuffer, indices: MTLBuffer)?) {
-        var current: numen.render.Blend?
+        var current: nvmen.render.Blend?
         for item in items {
             guard let found = buffers(item) else { continue }
-            let blend = numen.render.blendOf(item.material.look.kind)
+            let blend = nvmen.render.blendOf(item.material.look.kind)
             if blend != current {
                 current = blend
                 switch blend {
@@ -172,7 +172,7 @@ final class MetalSpace {
         guard size.width != width || size.height != height || levels.count != count else { return }
         size = (width, height)
         levels = (0..<count).compactMap { level in
-            let extent = numen.render.bloomExtent(Int32(width), Int32(height), Int32(level))
+            let extent = nvmen.render.bloomExtent(Int32(width), Int32(height), Int32(level))
             let description = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: Int(extent.width), height: Int(extent.height), mipmapped: false)
             description.usage = [.renderTarget, .shaderRead]
             description.storageMode = .private
@@ -194,7 +194,7 @@ final class MetalSpace {
     func finish(_ scene: Scene, _ commands: MTLCommandBuffer, hdr: MTLTexture, into target: MTLTexture, _ frame: inout [Float], _ space: inout [Float]) -> Bool {
         guard scene.space.enabled || scene.space.bloom.enabled, let tone, let first, let down, let up else { return false }
         let width = hdr.width, height = hdr.height
-        let count = scene.space.bloom.enabled ? Int(numen.render.bloomLevels(scene.space.bloom, Int32(width), Int32(height))) : 0
+        let count = scene.space.bloom.enabled ? Int(nvmen.render.bloomLevels(scene.space.bloom, Int32(width), Int32(height))) : 0
         prepare(width: width, height: height, count: count)
         if count > 0 && levels.count == count {
             for level in 0..<count {
@@ -294,7 +294,7 @@ final class OpenGLSpace {
 
     private func bakeSky(_ key: [Float]) {
         if glowCube != 0 && key == bakedKey { return }
-        let side = GLsizei(numen.render.kSkyBakeSize)
+        let side = GLsizei(nvmen.render.kSkyBakeSize)
         if glowCube == 0 {
             glGenTextures(1, &glowCube)
             glBindTexture(GLenum(GL_TEXTURE_CUBE_MAP), glowCube)
@@ -347,9 +347,9 @@ final class OpenGLSpace {
     }
 
     private func draw(_ scene: Scene, _ items: [Mesh], drawOne: (Mesh) -> Void) {
-        var current: numen.render.Blend?
+        var current: nvmen.render.Blend?
         for item in items {
-            let blend = numen.render.blendOf(item.material.look.kind)
+            let blend = nvmen.render.blendOf(item.material.look.kind)
             if blend != current {
                 current = blend
                 switch blend {
@@ -394,7 +394,7 @@ final class OpenGLSpace {
             glDeleteTextures(1, &level.texture)
         }
         levels = (0..<count).map { level in
-            let extent = numen.render.bloomExtent(Int32(width), Int32(height), Int32(level))
+            let extent = nvmen.render.bloomExtent(Int32(width), Int32(height), Int32(level))
             var framebuffer: GLuint = 0, texture: GLuint = 0
             glGenFramebuffers(1, &framebuffer)
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), framebuffer)
@@ -419,7 +419,7 @@ final class OpenGLSpace {
 
     func finish(_ scene: Scene, hdr: GLuint, width: Int, height: Int, output: GLuint = 0) -> Bool {
         guard ready, scene.space.enabled || scene.space.bloom.enabled else { return false }
-        let count = scene.space.bloom.enabled ? Int(numen.render.bloomLevels(scene.space.bloom, Int32(width), Int32(height))) : 0
+        let count = scene.space.bloom.enabled ? Int(nvmen.render.bloomLevels(scene.space.bloom, Int32(width), Int32(height))) : 0
         prepare(width: width, height: height, count: count)
         glDisable(GLenum(GL_DEPTH_TEST))
         glDisable(GLenum(GL_BLEND))

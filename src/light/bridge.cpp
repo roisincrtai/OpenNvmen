@@ -3,7 +3,7 @@
 #include "processor.hpp"
 #include "scenes.hpp"
 
-namespace numen::light {
+namespace nvmen::light {
 
 namespace {
 double lastMilliseconds = 0;

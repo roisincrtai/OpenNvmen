@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace numen::testing::programs {
+namespace nvmen::testing::programs {
 
 struct Image {
     long width = 0;

@@ -6,7 +6,7 @@
 #include <span>
 #include <vector>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 struct ThunderRecipe {
     std::uint32_t seed = 1;

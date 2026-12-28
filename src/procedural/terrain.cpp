@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::procedural {
+namespace nvmen::procedural {
 
 namespace {
 

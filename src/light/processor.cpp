@@ -9,7 +9,7 @@
 
 #include "shaders/prelude.hpp"
 
-namespace numen::light::kernel {
+namespace nvmen::light::kernel {
 
 thread_local std::uint64_t rayCount = 0;
 
@@ -36,7 +36,7 @@ FN bool traceAny(Scene s, float3 o, float3 d, float tMax) { return traceAnyMaske
 
 }
 
-namespace numen::light {
+namespace nvmen::light {
 
 namespace {
 

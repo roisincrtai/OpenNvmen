@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 float attenuation(Attenuation model, float distance, float minDistance, float maxDistance, float rolloff) {
     const float low = std::max(minDistance, 1e-4f);

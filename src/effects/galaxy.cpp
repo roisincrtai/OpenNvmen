@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::effects {
+namespace nvmen::effects {
 
 float orbitAngle(const Galaxy &g, float orbit) { return orbit * g.twist; }
 

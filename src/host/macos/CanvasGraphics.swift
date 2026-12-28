@@ -1,6 +1,6 @@
 import AppKit
 import Metal
-import NumenRender
+import NvmenRender
 import OpenGL.GL3
 
 enum CanvasShading {
@@ -333,7 +333,7 @@ final class MetalCanvas {
             let count = layer.floats
             defer { offset += count }
             guard let image = texture(canvas.textures[layer.texture]) else { continue }
-            numen.render.copySprites(layer.batch, base + offset)
+            nvmen.render.copySprites(layer.batch, base + offset)
             let lit = layer.lit ? (layer.blend == .additive ? litAdditive : litAlpha) : nil
             encoder.setRenderPipelineState(lit ?? (layer.blend == .additive ? additive : alpha))
             if lit != nil {
@@ -351,7 +351,7 @@ final class MetalCanvas {
             encoder.setVertexBytes(&view, length: 32, index: 1)
             encoder.setFragmentTexture(image, index: 0)
             encoder.setFragmentSamplerState(canvas.textures[layer.texture].smooth ? smooth : sharp, index: 0)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count / Int(numen.render.kSpriteFloats))
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count / Int(nvmen.render.kSpriteFloats))
         }
     }
 }
@@ -397,7 +397,7 @@ final class OpenGLCanvas {
         glUseProgram(0)
         glGenVertexArrays(GLsizei(arrays.count), &arrays)
         glGenBuffers(GLsizei(buffers.count), &buffers)
-        let stride = GLsizei(Int(numen.render.kSpriteFloats) * 4)
+        let stride = GLsizei(Int(nvmen.render.kSpriteFloats) * 4)
         for i in 0..<arrays.count {
             glBindVertexArray(arrays[i])
             glBindBuffer(GLenum(GL_ARRAY_BUFFER), buffers[i])
@@ -460,12 +460,12 @@ final class OpenGLCanvas {
         glEnable(GLenum(GL_BLEND))
         glBlendEquation(GLenum(GL_FUNC_ADD))
         glActiveTexture(GLenum(GL_TEXTURE0))
-        let floatsPerVertex = Int(numen.render.kSpriteFloats)
+        let floatsPerVertex = Int(nvmen.render.kSpriteFloats)
         var first = 0
         for layer in layers {
             let count = layer.floats
             defer { first += count }
-            staging.withUnsafeMutableBufferPointer { numen.render.copySprites(layer.batch, $0.baseAddress!) }
+            staging.withUnsafeMutableBufferPointer { nvmen.render.copySprites(layer.batch, $0.baseAddress!) }
             glBufferSubData(GLenum(GL_ARRAY_BUFFER), first * 4, count * 4, staging)
             let image = texture(canvas.textures[layer.texture])
             let normals = layer.normals.flatMap { $0 >= 0 && $0 < canvas.textures.count ? texture(canvas.textures[$0]) : nil } ?? image

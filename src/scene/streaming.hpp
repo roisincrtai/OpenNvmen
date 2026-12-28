@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 enum class LevelState { Unloaded, Queued, Loaded, Failed };
 

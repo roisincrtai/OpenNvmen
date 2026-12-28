@@ -1,6 +1,6 @@
 #include "scene/camera.hpp"
 
-namespace numen::scene {
+namespace nvmen::scene {
 
 Mat4 Camera::projectionMatrix(ClipDepth depth) const {
     float n = nearPlane, f = farPlane;

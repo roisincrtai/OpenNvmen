@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace numen::navigation {
+namespace nvmen::navigation {
 
 using PolyRef = std::uint64_t;
 

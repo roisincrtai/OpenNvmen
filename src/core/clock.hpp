@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace numen {
+namespace nvmen {
 
 constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
 

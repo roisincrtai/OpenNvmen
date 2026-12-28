@@ -2,7 +2,7 @@
 
 #include <stdexcept>
 
-namespace numen::physics {
+namespace nvmen::physics {
 
 Shape Shape::sphere(float radius) {
     if (!(radius > 0)) throw std::invalid_argument("a sphere needs a positive radius");

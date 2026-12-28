@@ -34,39 +34,39 @@ class Game {
 public:
     Game();
 
-    std::vector<numen::render::MeshData> terrain() const;
-    numen::render::MeshData road() const;
-    numen::render::MeshData gate(int index) const;
+    std::vector<nvmen::render::MeshData> terrain() const;
+    nvmen::render::MeshData road() const;
+    nvmen::render::MeshData gate(int index) const;
     int gateCount() const;
-    numen::render::MeshData trees(int part, int parts) const;
-    numen::render::MeshData rocks() const;
-    numen::render::MeshData body(int part) const;
+    nvmen::render::MeshData trees(int part, int parts) const;
+    nvmen::render::MeshData rocks() const;
+    nvmen::render::MeshData body(int part) const;
     int bodyRevision() const;
-    numen::render::MeshData wheel(int part) const;
-    numen::render::SurfaceMaps tyreMaps() const;
-    numen::render::MeshData prop(int kind) const;
+    nvmen::render::MeshData wheel(int part) const;
+    nvmen::render::SurfaceMaps tyreMaps() const;
+    nvmen::render::MeshData prop(int kind) const;
 
     int propCount() const;
     int propKind(int index) const;
-    numen::Transform propTransform(int index) const;
-    numen::Transform bodyTransform() const;
-    numen::Transform wheelTransform(int index) const;
+    nvmen::Transform propTransform(int index) const;
+    nvmen::Transform bodyTransform() const;
+    nvmen::Transform wheelTransform(int index) const;
 
     void advance(double time, const Controls &controls);
-    numen::render::Camera camera() const;
-    numen::render::Sun sun() const;
-    numen::render::MeshData hud() const;
-    numen::Transform hudTransform() const;
+    nvmen::render::Camera camera() const;
+    nvmen::render::Sun sun() const;
+    nvmen::render::MeshData hud() const;
+    nvmen::Transform hudTransform() const;
     int hudRevision() const;
 
-    numen::Vec3 dustOrigin() const;
-    numen::Vec3 dustVelocity() const;
+    nvmen::Vec3 dustOrigin() const;
+    nvmen::Vec3 dustVelocity() const;
     float dustRate() const;
-    numen::Vec3 sprayDirection() const;
+    nvmen::Vec3 sprayDirection() const;
     float sprayRate() const;
     int takeBursts();
     int burstKind(int index) const;
-    numen::Vec3 burstPosition(int index) const;
+    nvmen::Vec3 burstPosition(int index) const;
     int burstSize(int index) const;
     bool title() const;
 

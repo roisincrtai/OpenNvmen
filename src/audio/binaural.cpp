@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace numen::audio {
+namespace nvmen::audio {
 
 Direction directionOf(const Listener &listener, Vec3 position) {
     Direction d;

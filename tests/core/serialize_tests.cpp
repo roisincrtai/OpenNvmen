@@ -12,8 +12,8 @@
 #include <string>
 #include <vector>
 
-using namespace numen;
-using numen::testing::check;
+using namespace nvmen;
+using nvmen::testing::check;
 
 namespace save {
 
@@ -127,14 +127,14 @@ struct Narrow {
 }
 
 template <>
-struct numen::Describe<save::Colour> {
+struct nvmen::Describe<save::Colour> {
     static void describe(TypeBuilder<save::Colour> &t) {
         t.name("Colour").value("red", save::Colour::Red).value("green", save::Colour::Green).value("blue", save::Colour::Blue);
     }
 };
 
 template <>
-struct numen::Describe<save::ColourRenumbered> {
+struct nvmen::Describe<save::ColourRenumbered> {
     static void describe(TypeBuilder<save::ColourRenumbered> &t) {
         using C = save::ColourRenumbered;
         t.name("Colour").value("blue", C::Blue).value("red", C::Red).value("green", C::Green).value("violet", C::Violet);
@@ -142,7 +142,7 @@ struct numen::Describe<save::ColourRenumbered> {
 };
 
 template <>
-struct numen::Describe<save::Access> {
+struct nvmen::Describe<save::Access> {
     static void describe(TypeBuilder<save::Access> &t) {
         using A = save::Access;
         t.name("Access").flagsEnum().value("none", A::None).value("read", A::Read).value("write", A::Write).value("run", A::Run);
@@ -433,5 +433,5 @@ int main() {
     versions();
     conversions();
     large();
-    return numen::testing::finish("serialize");
+    return nvmen::testing::finish("serialize");
 }

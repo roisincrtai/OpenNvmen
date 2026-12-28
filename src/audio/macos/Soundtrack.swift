@@ -1,10 +1,10 @@
 import Foundation
-import NumenAudio
-import NumenHost
+import NvmenAudio
+import NvmenHost
 
-public typealias Samples = numen.audio.Samples
-public typealias Mood = numen.audio.Mood
-public typealias MusicStyle = numen.audio.Style
+public typealias Samples = nvmen.audio.Samples
+public typealias Mood = nvmen.audio.Mood
+public typealias MusicStyle = nvmen.audio.Style
 
 struct Dice {
     private var state: UInt64
@@ -43,7 +43,7 @@ final class Layer {
     var pitch: Float = 1
     let fade: Double
     let drift: Float
-    var at: numen.Vec3?
+    var at: nvmen.Vec3?
     let near: Float
     let far: Float
     var playing: [Take] = []
@@ -51,7 +51,7 @@ final class Layer {
     let periods: (Double, Double, Double)
     let phases: (Double, Double, Double)
 
-    init(key: String, bus: String, level: Float, fade: Double, drift: Float, at: numen.Vec3?, near: Float, far: Float, dice: inout Dice) {
+    init(key: String, bus: String, level: Float, fade: Double, drift: Float, at: nvmen.Vec3?, near: Float, far: Float, dice: inout Dice) {
         self.key = key
         self.bus = bus
         self.level = level
@@ -71,7 +71,7 @@ final class Layer {
 }
 
 public final class Soundtrack {
-    public var engine = numen.audio.Engine()
+    public var engine = nvmen.audio.Engine()
     public let rate: Int32
     private var named: [String: UInt32] = [:]
     private var levels: [String: Float] = [:]
@@ -80,7 +80,7 @@ public final class Soundtrack {
     private var lastVariant: [String: Int] = [:]
     private var dice = Dice(UInt64(Date().timeIntervalSince1970 * 1000))
     private let clock = ProcessInfo.processInfo
-    private let making = DispatchQueue(label: "org.opennumen.sound.making", qos: .utility)
+    private let making = DispatchQueue(label: "org.opennvmen.sound.making", qos: .utility)
 
     public init(master: Float = 0.7) {
         if !engine.start(std.string(""), 0, 512) {
@@ -106,7 +106,7 @@ public final class Soundtrack {
     public func music(_ mood: Mood, volume: Float = 0.45, name: String = "music", fade: Float = 3) {
         let rate = self.rate
         making.async { [weak self] in
-            let samples = numen.audio.render(numen.audio.compose(mood), rate)
+            let samples = nvmen.audio.render(nvmen.audio.compose(mood), rate)
             DispatchQueue.main.async {
                 guard let self else { return }
                 if let old = self.named[name] { self.engine.stop(old, 1.5) }
@@ -133,14 +133,14 @@ public final class Soundtrack {
     }
 
     @discardableResult
-    public func emit(_ name: String, at p: numen.Vec3, volume: Float = 1, loop: Bool = false, near: Float = 1, far: Float = 100, bus: String = "effects",
+    public func emit(_ name: String, at p: nvmen.Vec3, volume: Float = 1, loop: Bool = false, near: Float = 1, far: Float = 100, bus: String = "effects",
                      key: String? = nil) -> UInt32 {
         let voice = engine.emit(std.string(name), std.string(bus), volume, p.x, p.y, p.z, loop, near, far)
         if let key { named[key] = voice }
         return voice
     }
 
-    public func move(_ key: String, to p: numen.Vec3) {
+    public func move(_ key: String, to p: nvmen.Vec3) {
         if let layer = layers[key] {
             layer.at = p
             for take in layer.playing { engine.move(take.voice, p.x, p.y, p.z, 0, 0, 0) }
@@ -149,7 +149,7 @@ public final class Soundtrack {
         if let voice = named[key] { engine.move(voice, p.x, p.y, p.z, 0, 0, 0) }
     }
 
-    public func listen(at p: numen.Vec3, facing f: numen.Vec3) {
+    public func listen(at p: nvmen.Vec3, facing f: nvmen.Vec3) {
         engine.setListener(p.x, p.y, p.z, f.x, f.y, f.z)
     }
 
@@ -182,7 +182,7 @@ public final class Soundtrack {
     }
 
     public func endless(_ key: String, takes: Int = 3, volume: Float, fade: Double = 3, drift: Float = 0.25, bus: String = "ambience",
-                        at: numen.Vec3? = nil, near: Float = 1, far: Float = 100, _ make: @escaping (UInt32) -> Samples) {
+                        at: nvmen.Vec3? = nil, near: Float = 1, far: Float = 100, _ make: @escaping (UInt32) -> Samples) {
         let layer = Layer(key: key, bus: bus, level: volume, fade: fade, drift: drift, at: at, near: near, far: far, dice: &dice)
         layers[key] = layer
         let seeds = (0..<max(takes, 1)).map { _ in UInt32(dice.unit() * 16777216) &+ 1 }
@@ -211,7 +211,7 @@ public final class Soundtrack {
     }
 
     @discardableResult
-    public func call(_ name: String, at p: numen.Vec3? = nil, volume: Float = 1, near: Float = 1, far: Float = 100, pitch: ClosedRange<Float> = 0.9...1.1,
+    public func call(_ name: String, at p: nvmen.Vec3? = nil, volume: Float = 1, near: Float = 1, far: Float = 100, pitch: ClosedRange<Float> = 0.9...1.1,
                      bus: String = "effects") -> UInt32 {
         let count = variantCount[name] ?? 0
         let chosen = count > 0 ? "\(name)~\(dice.pick(count, avoiding: lastVariant[name] ?? -1))" : name
@@ -269,23 +269,23 @@ public final class Soundtrack {
         scene.update = { [unowned self] s in
             previous?(s)
             let view = s.view
-            var facing = numen.Vec3()
+            var facing = nvmen.Vec3()
             facing.x = view.target.x - view.position.x
             facing.y = view.target.y - view.position.y
             facing.z = view.target.z - view.position.z
-            self.listen(at: view.position, facing: numen.normalize(facing))
+            self.listen(at: view.position, facing: nvmen.normalize(facing))
             each?(s)
             self.update()
         }
     }
 
     public func answer(_ arguments: [String]) -> String {
-        var words = numen.audio.Words()
+        var words = nvmen.audio.Words()
         for word in arguments { words.push_back(std.string(word)) }
         return String(engine.answer(words))
     }
 
-    public func attach(to host: NumenHost.Host) {
+    public func attach(to host: NvmenHost.Host) {
         host.handle("audio") { [unowned self] arguments in self.answer(arguments) }
     }
 }

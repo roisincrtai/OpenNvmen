@@ -1,19 +1,19 @@
 import Foundation
-import NumenEffects
-import NumenHost
-import NumenProcedural
-import NumenRender
+import NvmenEffects
+import NvmenHost
+import NvmenProcedural
+import NvmenRender
 import ResonanceCore
 
 final class Sea {
     let scene = Scene()
-    private let calm: numen.procedural.Sea, swell: numen.procedural.Sea, wild: numen.procedural.Sea, still: numen.procedural.Sea
+    private let calm: nvmen.procedural.Sea, swell: nvmen.procedural.Sea, wild: nvmen.procedural.Sea, still: nvmen.procedural.Sea
     private let rain = Rain()
     private let bolts: Lightning
     private let sky = NightSky(starDensity: 1, starBrightness: 1)
     private var lit: resonance.Place?
     private var began = 0.0
-    private let tone: (scatter: numen.Vec3, subsurface: numen.Vec3)
+    private let tone: (scatter: nvmen.Vec3, subsurface: nvmen.Vec3)
     private(set) var place = SIMD3<Float>(0, 14, 0)
     private(set) var bank: Float = 0
     private(set) var slope: Float = 0
@@ -21,8 +21,8 @@ final class Sea {
     private var bolt = -1
 
     init() {
-        func sea(_ seed: UInt32, _ wind: Float, _ choppy: Float) -> numen.procedural.Sea {
-            var s = numen.procedural.Sea()
+        func sea(_ seed: UInt32, _ wind: Float, _ choppy: Float) -> nvmen.procedural.Sea {
+            var s = nvmen.procedural.Sea()
             s.seed = seed
             s.windAngle = -.pi * 0.5 + 0.35
             s.windSpeed = wind
@@ -59,7 +59,7 @@ final class Sea {
         water.shading = .Water
         water.followsCamera = true
         water.snap = 4
-        scene.add(numen.render.ocean(0.6, 30000, 256, 1.06), material: water)
+        scene.add(nvmen.render.ocean(0.6, 30000, 256, 1.06), material: water)
         scene.environment.fog.falloff = 0.0015
         scene.environment.shadows.enabled = false
         scene.space.bloom.enabled = true
@@ -90,7 +90,7 @@ final class Sea {
         scene.space.bloom.strength = here == .Glow ? 0.16 : 0.08
         switch here {
         case .SeaStorm:
-            scene.water.waves = numen.procedural.windWaves(wild)
+            scene.water.waves = nvmen.procedural.windWaves(wild)
             scene.water.foam = 0.75
             e.atmosphere.turbidity = 2
             e.fog.density = 0.00016
@@ -101,7 +101,7 @@ final class Sea {
             e.clouds.density = 1.1
             e.clouds.wind = v2(24, 8)
         case .SeaNight:
-            scene.water.waves = numen.procedural.windWaves(swell)
+            scene.water.waves = nvmen.procedural.windWaves(swell)
             scene.water.foam = 0.35
             e.atmosphere.tint = v3(0.5, 0.72, 1.15)
             e.atmosphere.turbidity = 1.6
@@ -116,7 +116,7 @@ final class Sea {
             e.clouds.brightness = 0.12
             e.clouds.wind = v2(14, 5)
         case .SeaNoon:
-            scene.water.waves = numen.procedural.windWaves(calm)
+            scene.water.waves = nvmen.procedural.windWaves(calm)
             scene.water.foam = 0.35
             scene.water.scatter = v3(0.004, 0.05, 0.06)
             scene.water.subsurface = v3(0.01, 0.09, 0.09)
@@ -126,7 +126,7 @@ final class Sea {
             e.clouds.altitude = 1700
             e.clouds.wind = v2(16, 5)
         case .Glow:
-            scene.water.waves = numen.procedural.windWaves(still)
+            scene.water.waves = nvmen.procedural.windWaves(still)
             scene.water.foam = 0
             e.atmosphere.turbidity = 3
             e.atmosphere.glow = 0.34
@@ -137,7 +137,7 @@ final class Sea {
             e.clouds.altitude = 2100
             e.clouds.wind = v2(5, 2)
         default:
-            scene.water.waves = numen.procedural.windWaves(calm)
+            scene.water.waves = nvmen.procedural.windWaves(calm)
             scene.water.foam = 0.3
             e.atmosphere.turbidity = 2.4
             e.fog.density = 0.00005
