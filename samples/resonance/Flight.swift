@@ -57,7 +57,7 @@ final class Flight {
     private var tiles: [(levels: [Mesh], low: SIMD2<Float>, high: SIMD2<Float>)] = []
     private var distant: [Mesh] = []
     private var looks: [Look: (palette: nvmen.render.TerrainPalette, textures: SurfaceTextures)] = [:]
-    private enum Look: CaseIterable { case winter, green, gold, desert, night }
+    private enum Look: CaseIterable { case dawn, green, gold, desert, night }
     private var trees: [(meshes: [Mesh], season: resonance.Place?)] = []
     private var sky: NightSky
     private var lit: resonance.Place?
@@ -147,7 +147,7 @@ final class Flight {
         e.clouds.brightness = 1
         e.fog.density = 0.00016
         e.tone.ambient = 1.15
-        var look = Look.winter
+        var look = Look.dawn
         switch here {
         case .Meadow, .Autumn:
             look = here == .Meadow ? .green : .gold
@@ -161,7 +161,9 @@ final class Flight {
             e.clouds.coverage = 0.2
             e.fog.density = 0.00005
         case .Valley:
-            e.fog.density = 0.00008
+            e.atmosphere.turbidity = 5
+            e.atmosphere.tint = v3(1.2, 0.93, 0.74)
+            e.fog.density = 0.00009
             e.tone.ambient = 2
         case .Night:
             e.atmosphere.turbidity = 1.4
@@ -175,12 +177,21 @@ final class Flight {
             e.clouds.brightness = 0.1
             e.fog.density = 0.00004
         case .Ridge:
-            e.clouds.coverage = 0.6
-            e.fog.density = 0.00006
+            e.atmosphere.turbidity = 5
+            e.atmosphere.tint = v3(1.2, 0.93, 0.74)
+            e.clouds.coverage = 0.5
+            e.fog.density = 0.0001
+            e.tone.ambient = 1.8
         case .Day:
-            e.atmosphere.turbidity = 1.7
-            e.clouds.coverage = 0.3
-            e.fog.density = 0.00006
+            e.atmosphere.turbidity = 4.5
+            e.atmosphere.tint = v3(1.18, 0.94, 0.77)
+            e.clouds.coverage = 0.34
+            e.fog.density = 0.00008
+            e.tone.ambient = 1.5
+        case .Dawn:
+            e.atmosphere.turbidity = 4
+            e.atmosphere.tint = v3(1.16, 0.94, 0.78)
+            e.tone.ambient = 1.5
         default:
             break
         }
@@ -194,7 +205,7 @@ final class Flight {
         scene.features.append(here == .Night ? sky : flames)
     }
 
-    var exposure: Float { lit == .Night ? 1.7 : lit == .Meadow ? 1.35 : lit == .Desert ? 1.15 : lit == .Autumn ? 1.5 : lit == .Day ? 0.95 : lit == .Ridge ? 1.5 : lit == .Valley ? 2 : 1.5 }
+    var exposure: Float { lit == .Night ? 1.7 : lit == .Meadow ? 1.35 : lit == .Desert ? 1.15 : lit == .Autumn ? 1.5 : lit == .Day ? 1.75 : lit == .Ridge ? 2.3 : lit == .Valley ? 2.7 : 1.9 }
 
     private func height(_ x: Float, _ z: Float) -> Float { max(field.sample(v2(x, z)), 0) }
 
@@ -215,18 +226,17 @@ final class Flight {
         look.shading = .Terrain
         look.detail = 1
         look.detailScale = 0.05
-        look.palette.snowLine = 420
-        look.palette.snowBlend = 380
-        look.palette.grass = v3(0.1, 0.095, 0.06)
-        look.palette.meadow = v3(0.17, 0.145, 0.1)
-        look.palette.rock = v3(0.2, 0.185, 0.175)
-        look.palette.snowSlope = 0.66
-        look.palette.rockSlope = 0.8
-        look.palette.rockBlend = 0.07
+        look.palette.snowLine = 20000
+        look.palette.grass = v3(0.115, 0.082, 0.026)
+        look.palette.meadow = v3(0.22, 0.14, 0.045)
+        look.palette.rock = v3(0.2, 0.098, 0.052)
+        look.palette.rockSlope = 0.74
+        look.palette.rockBlend = 0.09
         look.palette.detail = 1
         look.palette.detailScale = 0.05
         look.palette.layerFade = 5000
-        look.palette.macro = 0.5
+        look.palette.macro = 0.85
+        look.palette.macroScale = 140
         for (level, step) in [Int32(1), 2, 4].enumerated() {
             for (k, tile) in nvmen.render.terrainTiles(field, v3(0, 1, 0), 16, step, level == 0 ? 30 : 60).enumerated() {
                 let mesh = scene.add(tile, material: look)
@@ -334,9 +344,8 @@ final class Flight {
     private static func palette(_ look: Look, _ base: nvmen.render.TerrainPalette) -> nvmen.render.TerrainPalette {
         var p = base
         switch look {
-        case .winter: break
+        case .dawn: break
         case .green, .gold:
-            p.snowLine = 1900
             p.rockSlope = 0.71
             p.rockBlend = 0.1
             p.macro = 0.9
@@ -345,15 +354,13 @@ final class Flight {
             p.grass = look == .green ? v3(0.05, 0.08, 0.022) : v3(0.15, 0.095, 0.028)
             p.meadow = look == .green ? v3(0.115, 0.135, 0.045) : v3(0.27, 0.17, 0.05)
         case .desert:
-            p.snowLine = 9000
             p.grass = v3(0.56, 0.33, 0.16)
             p.meadow = v3(0.66, 0.43, 0.22)
             p.rock = v3(0.5, 0.23, 0.11)
         case .night:
-            p.snowLine = 260
-            p.grass = v3(0.07, 0.085, 0.11)
-            p.meadow = v3(0.11, 0.13, 0.16)
-            p.rock = v3(0.13, 0.145, 0.18)
+            p.grass = v3(0.05, 0.042, 0.03)
+            p.meadow = v3(0.085, 0.066, 0.045)
+            p.rock = v3(0.11, 0.078, 0.06)
         }
         return p
     }
@@ -484,7 +491,7 @@ final class Flight {
         if here == .Night {
             scene.environment.sun = Sun(azimuth: .pi - night.heading(1200) - 1.1, elevation: 0.55)
         } else if here == .Ridge {
-            scene.environment.sun = Sun(azimuth: .pi - ridge.heading(2500) - 1.25, elevation: 0.4)
+            scene.environment.sun = Sun(azimuth: .pi - ridge.heading(2500) - 0.85, elevation: 0.13)
         } else if here == .Meadow {
             scene.environment.sun = Sun(azimuth: .pi - meadow.heading(1500) - 2.1, elevation: 0.66)
         } else if here == .Desert {
@@ -492,12 +499,12 @@ final class Flight {
         } else if here == .Autumn {
             scene.environment.sun = Sun(azimuth: .pi - autumn.heading(1500) - 1.2, elevation: 0.27)
         } else if here == .Day {
-            scene.environment.sun = Sun(azimuth: .pi - day.heading(2000) + 0.9, elevation: 0.62)
+            scene.environment.sun = Sun(azimuth: .pi - day.heading(2000) + 0.95, elevation: 0.14)
         } else if dawn {
             let rise = -0.035 + 0.075 * clamped((bar - Float(resonance.kEye) - 4.5) / 11) + 0.11 * eased((bar - Float(resonance.kTriumph) + 0.5) / 9)
             scene.environment.sun = Sun(azimuth: .pi - summit.heading(3400) - 0.28, elevation: rise)
         } else {
-            scene.environment.sun = Sun(azimuth: .pi - valley.heading(3000) + 0.55, elevation: 0.17 - 0.12 * clamped((bar - Float(resonance.kSoar) + 2) / 36))
+            scene.environment.sun = Sun(azimuth: .pi - valley.heading(3000) + 0.55, elevation: 0.07 + 0.08 * clamped((bar - Float(resonance.kSoar) + 2) / 36))
         }
         var fires: [Flame] = [], lights: [SceneLight] = []
         var beat: Float = 0

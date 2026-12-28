@@ -276,8 +276,10 @@ final class Hall {
         }
         var look = Material()
         look.shading = .Terrain
-        look.palette.snowLine = 900
-        look.palette.snowBlend = 200
+        look.palette.snowLine = 20000
+        look.palette.grass = v3(0.085, 0.06, 0.02)
+        look.palette.meadow = v3(0.17, 0.105, 0.036)
+        look.palette.rock = v3(0.2, 0.098, 0.052)
         look.palette.sandHeight = 1.5
         look.palette.sand = v3(0.17, 0.15, 0.12)
         look.palette.waterLevel = 0
