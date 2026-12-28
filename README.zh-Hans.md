@@ -20,7 +20,7 @@ Open Nvmen（圣灵引擎）是一款通用的开源 2D/3D 游戏引擎，用 C+
 | **代码生成的音乐** | 一份写定的乐谱，八个完整乐章，约 12,000 个发声事件，由合成的鼓、钟、合唱、圆号和弦乐演奏，实时混音 |
 | **水** | 神庙的水池倒映着鼓、火焰和天空，雨点、水滴和鼓击都会在水面激起波纹；还有黄昏、正午、月光、风暴和黎明时的开阔海面 |
 | **天空与光照** | 从夜晚到正午的太阳、月亮和云，两次黎明，以及在 95 至 330 km 高空卷曲飘移的北极光 |
-| **陆地** | 22 km 范围的山脉、雪地、沙漠和草甸，越远越简化，四级级联太阳阴影覆盖其上 |
+| **陆地** | 22 km 范围的晨光群山、沙漠和草甸，越远越简化，四级级联太阳阴影覆盖其上 |
 | **森林** | 八种树木，由种子逐枝生长而成，高度、宽度、倾斜和树龄各不相同，清晨翠绿，秋天金黄 |
 | **火焰、风暴与太空** | 火焰、雨和闪电，以及一个带着流星从天空坠落的星系 |
 | **粒子** | 文字和标题由余烬聚成，燃烧，然后随风散去 |
@@ -28,7 +28,7 @@ Open Nvmen（圣灵引擎）是一款通用的开源 2D/3D 游戏引擎，用 C+
 
 | | |
 |---|---|
-| <img src="doc/screenshots/resonance-temple.jpg" width="400" alt="神庙与其中的鼓和火焰"> | <img src="doc/screenshots/resonance-northern-lights.jpg" width="400" alt="雪峰上空的北极光"> |
+| <img src="doc/screenshots/resonance-temple.jpg" width="400" alt="神庙与其中的鼓和火焰"> | <img src="doc/screenshots/resonance-northern-lights.jpg" width="400" alt="夜色群峰上空的北极光"> |
 | <img src="doc/screenshots/resonance-forest.jpg" width="400" alt="翠绿清晨的森林"> | <img src="doc/screenshots/resonance-autumn.jpg" width="400" alt="秋天的同一座山谷"> |
 | <img src="doc/screenshots/resonance-falling-galaxy.jpg" width="400" alt="雨中，星系和流星坠向神庙"> | <img src="doc/screenshots/resonance-storm.jpg" width="400" alt="风暴海面上的闪电"> |
 | <img src="doc/screenshots/resonance-moonlit-sea.jpg" width="400" alt="月光下的大海"> | <img src="doc/screenshots/resonance-dawn.jpg" width="400" alt="群山上的黎明"> |
@@ -102,7 +102,7 @@ ctest --preset default
 | **collision**（`samples/collision`，Collision.app，开发中：可以运行，部分检查仍未通过）：两个旋涡星系彼此掠过，甩出潮汐尾和星桥，最终合并。它们的 150 万颗恒星作为测试粒子在 GPU 上模拟，受彼此的暗晕、核球和星系盘作用。年老的黄色恒星和年轻的蓝色恒星、粉色的恒星形成区、尘埃带，以及带泛光的 HDR 核球，衬着布满遥远星系的星空。用鼠标拖动一个星系可以移动它，其中的恒星按动力学跟随；在空白处拖动可环绕视角，滚动可缩放，按 R 重新开始。它响应 `merger` 和 `audio` 命令<br>*声音*：星系之下是低沉的嗡鸣和隆隆声，另有一层带音高的声浪，音量和音高随合并的潮汐应力上升，因此星系相互撕扯时声音逐渐增强，残余星系趋于稳定时声音随之平复 | <img src="doc/screenshots/collision-metal.png" width="400"> | <img src="doc/screenshots/collision-opengl.png" width="400"> |
 | **palace**（`samples/palace`，Palace.app）：光线追踪的古罗马中庭，有带凹槽的科林斯柱、屋顶开口下水波荡漾的雨水池、湿壁画墙面、大理石地面、火光摇曳的青铜火盆，拱门外是柏树。摄像机行走时，太阳划过天空。用 `light mode` 可在光栅化、混合模式和路径追踪之间切换；图片为混合模式<br>*声音*：雨水池的水声、花园里的鸟鸣、噼啪作响的火盆、微风和一段平静的主题音乐 | <img src="doc/screenshots/light-palace-hybrid-metal.png" width="400"> | <img src="doc/screenshots/light-palace-hybrid-opengl.png" width="400"> |
 | **pharaoh**（`samples/pharaoh`，Pharaoh.app）：光线追踪的古埃及神庙。室外，午后的斜阳中立着带浮雕饰带的塔门、巨像和方尖碑，还有摇曳的棕榈和行走的人物。随后摄像机上行进入多柱厅，里面有纸莎草柱、星空天花板、莲花池和镀金王座，由油灯和屋顶缝隙射入的光柱照亮。图片为光栅化模式下的神庙外景<br>*声音*：沙漠的风、油灯、莲花池，以及一段弗里吉亚属调式的主题音乐 | <img src="doc/screenshots/pharaoh-metal.png" width="400"> | <img src="doc/screenshots/pharaoh-opengl.png" width="400"> |
-| **resonance**（`samples/resonance`，Resonance.app）：以十一分钟组曲呈现的空间音频，专为耳机制作。听者站在一座被水淹没的圆形神庙废墟中，四面都向天空敞开，周围是八面巨鼓、悬挂的火焰灯、一圈火焰和楼廊上的合唱团；其间十四次离开神庙：走到北极光下，掠过黄昏的大海，穿过翠绿的清晨，沿着雪山山脊，飞越沙漠，顺着烽火山谷而下，掠过正午的海和月下的海，穿过秋日傍晚，经过白昼的群峰，穿越海上风暴，进入黎明，掠过清晨的海，最后在日出的霞光中越过平静的水面。风暴中，一个星系在神庙残破的穹顶后方从天空坠落。开场文字和乐章标题由余烬聚成，随后又被吹散。八个乐章分别是 Fire（火）、Drums（鼓）、Beacons（烽火）、Oath（誓言）、Bells（钟）、Storm（风暴）、Dawn（黎明）和 Grace（恩典），每个乐章都会推向高潮，并在下一乐章开始前结束。全曲只有两段下雨，终段则归于平静：风暴已过，曙光泛起，合唱团把作品唱到终点。拖动鼠标转头时，声音也随之转动。开场以罗马大写体显示引擎的名字，提示戴上耳机，然后倒计时。每次从头运行都会录制成 MP4，存入“下载”文件夹，采用窗口自身的像素尺寸并带有声音；`--record off` 可关闭录制<br>*声音*：全部为合成：鼓、钟、合唱、圆号、弦乐、火、水、风和雷，通过延迟、多普勒、头部相关滤波和厅堂混响置于空间之中 | <img src="doc/screenshots/resonance-temple.jpg" width="400"> | *尚未检查* |
+| **resonance**（`samples/resonance`，Resonance.app）：以十一分钟组曲呈现的空间音频，专为耳机制作。听者站在一座被水淹没的圆形神庙废墟中，四面都向天空敞开，周围是八面巨鼓、悬挂的火焰灯、一圈火焰和楼廊上的合唱团；其间十四次离开神庙：走到北极光下，掠过黄昏的大海，穿过翠绿的清晨，沿着晨光温暖的山脊，飞越沙漠，顺着烽火山谷而下，掠过正午的海和月下的海，穿过秋日傍晚，经过初阳下的赤褐群峰，穿越海上风暴，进入黎明，掠过清晨的海，最后在日出的霞光中越过平静的水面。风暴中，一个星系在神庙残破的穹顶后方从天空坠落。开场文字和乐章标题由余烬聚成，随后又被吹散。八个乐章分别是 Fire（火）、Drums（鼓）、Beacons（烽火）、Oath（誓言）、Bells（钟）、Storm（风暴）、Dawn（黎明）和 Grace（恩典），每个乐章都会推向高潮，并在下一乐章开始前结束。全曲只有两段下雨，终段则归于平静：风暴已过，曙光泛起，合唱团把作品唱到终点。拖动鼠标转头时，声音也随之转动。开场以罗马大写体显示引擎的名字，提示戴上耳机，然后倒计时。每次从头运行都会录制成 MP4，存入“下载”文件夹，采用窗口自身的像素尺寸并带有声音；`--record off` 可关闭录制<br>*声音*：全部为合成：鼓、钟、合唱、圆号、弦乐、火、水、风和雷，通过延迟、多普勒、头部相关滤波和厅堂混响置于空间之中 | <img src="doc/screenshots/resonance-temple.jpg" width="400"> | *尚未检查* |
 | **soundscape**（`samples/soundscape`，Soundscape.app）：空间音频。一个合成的持续音带着多普勒效应环绕听者，经过墙后时被遮挡；在混响区中，风铃每四秒响一次，衬着计算生成的风声和音乐总线上计算生成的主题音乐；电平表显示每条总线。它响应 `audio` 和 `scene` 命令，其测试会检查每条总线的电平表 | <img src="doc/screenshots/soundscape-metal.png" width="400"> | <img src="doc/screenshots/soundscape-opengl.png" width="400"> |
 | **hello**（`samples/hello`，Hello.app）：最小的程序，一幅由两个三角形组成的 2D 画面<br>*声音*：一段平静的主题音乐和一声铃响 | <img src="doc/screenshots/hello-metal.png" width="400"> | <img src="doc/screenshots/hello-opengl.png" width="400"> |
 
