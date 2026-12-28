@@ -1,0 +1,6 @@
+module StarfarerCore {
+    header "craft.hpp"
+    header "score.hpp"
+    requires cplusplus
+    export *
+}
