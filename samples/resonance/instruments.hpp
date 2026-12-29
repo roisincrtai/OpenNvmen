@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -74,6 +75,13 @@ struct Sung {
     float level = 1;
 };
 
+struct Formants {
+    std::array<float, 5> hertz;
+    std::array<float, 5> level;
+    std::array<float, 5> width;
+};
+
+const Formants &formants(Voice voice, Vowel vowel);
 float hertz(int pitch);
 void scaleTo(Samples &samples, float peak);
 void fadeEnds(Samples &samples, float in, float out);

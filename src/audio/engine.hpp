@@ -41,6 +41,9 @@ public:
     std::uint32_t generate(std::shared_ptr<Generator> source, const std::string &bus, float volume, float x, float y, float z, float near,
                            float far);
     std::uint32_t generate(std::shared_ptr<Generator> source, const std::string &bus, float volume);
+    std::uint32_t seat(std::shared_ptr<Generator> source, const std::string &bus, float volume, float x, float y, float z, float near, float far,
+                       std::int64_t at, bool walls = true);
+    std::int64_t now() const;
     void stop(std::uint32_t voice, float fade);
     void setVolume(std::uint32_t voice, float volume);
     void setPitch(std::uint32_t voice, float pitch);

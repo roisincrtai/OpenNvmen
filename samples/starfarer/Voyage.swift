@@ -113,42 +113,11 @@ struct Voyage {
     }
 }
 
-enum Shot {
-    case toward(body: Int, back: (Float, Float), side: (Float, Float), rise: (Float, Float), lens: Float)
-    case ride(from: Point, to: Point, look: Point, lookTo: Point, lens: Float)
-    case stand(ahead: Double, aside: Float, above: Float, lens: Float)
-}
-
 struct Cut {
     var bar: Double
     var bars: Double
-    var shot: Shot
+    var keys: [Key]
 }
-
-let original: [Cut] = [
-    Cut(bar: 0, bars: 4.5, shot: .stand(ahead: 3.6, aside: 74, above: -34, lens: 0.72)),
-    Cut(bar: 4.5, bars: 3.5, shot: .ride(from: Point(150, 74, 430), to: Point(96, 44, 250), look: Point(0, 0, -120), lookTo: Point(0, 0, -60), lens: 0.66)),
-    Cut(bar: 8, bars: 3, shot: .ride(from: Point(-290, 34, -70), to: Point(-230, 20, 110), look: Point(0, 0, 6), lookTo: Point(0, 0, 0), lens: 0.64)),
-    Cut(bar: 11, bars: 3, shot: .ride(from: Point(70, 560, 260), to: Point(20, 380, 40), look: Point(0, 0, -70), lookTo: Point(0, 0, -30), lens: 0.74)),
-    Cut(bar: 14, bars: 2, shot: .ride(from: Point(30, 21, 38), to: Point(23, 17, 6), look: Point(3, 6, -80), lookTo: Point(0, 4, -160), lens: 0.86)),
-    Cut(bar: 16, bars: 2, shot: .stand(ahead: 3.3, aside: -62, above: 26, lens: 0.8)),
-    Cut(bar: 18, bars: 3, shot: .ride(from: Point(26, 52, 300), to: Point(-64, 34, 230), look: Point(0, 6, -160), lookTo: Point(0, 0, -140), lens: 0.86)),
-    Cut(bar: 21, bars: 3, shot: .ride(from: Point(0, 13.5, -34), to: Point(0, 12.5, -40), look: Point(20, 0, -400), lookTo: Point(-14, 4, -400), lens: 1.0)),
-    Cut(bar: 24, bars: 2, shot: .ride(from: Point(-104, -46, -250), to: Point(-60, -26, -200), look: Point(0, 0, 0), lookTo: Point(0, 0, 20), lens: 0.78)),
-    Cut(bar: 26, bars: 2, shot: .stand(ahead: 3.1, aside: 58, above: 36, lens: 0.82)),
-    Cut(bar: 28, bars: 2, shot: .ride(from: Point(230, 26, -20), to: Point(170, 60, 180), look: Point(0, 0, 0), lookTo: Point(0, 0, -40), lens: 0.74)),
-    Cut(bar: 30, bars: 2, shot: .ride(from: Point(-34, -26, 250), to: Point(20, 30, 270), look: Point(0, 0, -160), lookTo: Point(0, 0, -160), lens: 0.94)),
-    Cut(bar: 32, bars: 4, shot: .ride(from: Point(330, 60, 240), to: Point(400, 110, -160), look: Point(0, 0, 0), lookTo: Point(0, 0, 0), lens: 0.6)),
-    Cut(bar: 36, bars: 4, shot: .ride(from: Point(78, 26, 176), to: Point(58, 40, 146), look: Point(0, 0, 66), lookTo: Point(0, 2, 50), lens: 0.62)),
-    Cut(bar: 40, bars: 3, shot: .ride(from: Point(-90, 40, 330), to: Point(50, 60, 280), look: Point(0, 0, -90), lookTo: Point(0, 0, -90), lens: 0.8)),
-    Cut(bar: 43, bars: 2, shot: .ride(from: Point(-240, -34, -120), to: Point(-250, 10, 20), look: Point(0, 0, 0), lookTo: Point(0, 0, 0), lens: 0.66)),
-    Cut(bar: 45, bars: 3, shot: .ride(from: Point(0, 26, 116), to: Point(0, 24, 96), look: Point(0, 8, -300), lookTo: Point(0, 12, -300), lens: 0.92)),
-    Cut(bar: 48, bars: 2.5, shot: .stand(ahead: 3.8, aside: 88, above: 40, lens: 0.7)),
-    Cut(bar: 50.5, bars: 3, shot: .ride(from: Point(-420, 130, 420), to: Point(-300, 70, 520), look: Point(0, 0, -160), lookTo: Point(0, 0, -200), lens: 0.72)),
-    Cut(bar: 53.5, bars: 2.5, shot: .ride(from: Point(60, 420, -150), to: Point(150, 300, -260), look: Point(0, 0, 0), lookTo: Point(0, 0, 0), lens: 0.7)),
-    Cut(bar: 56, bars: 3.5, shot: .ride(from: Point(200, 14, -170), to: Point(250, 40, 60), look: Point(0, 0, -20), lookTo: Point(0, 0, 10), lens: 0.56)),
-    Cut(bar: 59.5, bars: 4.5, shot: .ride(from: Point(24, 60, 330), to: Point(50, 130, 880), look: Point(0, 0, -300), lookTo: Point(0, 30, -700), lens: 0.7)),
-]
 
 struct View {
     var eye: Point
@@ -168,28 +137,26 @@ extension Voyage {
     }
 
     func view(_ time: Double) -> View {
-        let index = cut(time), c = cuts[index], ship = frame(time)
-        let u = clamped(Float((time / bar - c.bar) / c.bars)), e = 0.6 * u + 0.4 * eased(u)
-        let t = Float(time)
+        let index = cut(time), c = cuts[index], ship = frame(time), t = Float(time)
+        let u = clamped(Float((time / bar - c.bar) / c.bars)), keys = c.keys
         func world(_ p: Point) -> Point { ship.place + ship.right * p.x + ship.up * p.y - ship.forward * p.z }
-        switch c.shot {
-        case let .toward(body, back, side, rise, lens):
-            let place = index_(time), aim = simd_normalize(places[place].bodies[body].offset(within(time)))
-            let level = abs(aim.y) > 0.97 ? Point(1, 0, 0) : Point(0, 1, 0)
-            let across = simd_normalize(simd_cross(aim, level)), above = simd_cross(across, aim)
-            let sway = across * (sin(t * 0.61) * 0.9) + above * (sin(t * 0.47 + 1) * 0.9)
-            let far = back.0 + (back.1 - back.0) * e
-            let eye = ship.place - aim * far + across * (side.0 + (side.1 - side.0) * e) + above * (rise.0 + (rise.1 - rise.0) * e) + sway
-            return View(eye: eye, target: eye + aim * far, up: above, lens: lens, cut: index)
-        case let .ride(from, to, look, lookTo, lens):
-            let near = min(simd_length(from), simd_length(to))
-            let sway = Point(sin(t * 0.83) + 0.5 * sin(t * 1.91 + 1), sin(t * 0.71 + 2) + 0.5 * sin(t * 1.63), sin(t * 0.52 + 4)) * min(near * 0.006, 1.6)
-            return View(eye: world(from + (to - from) * e + sway), target: world(look + (lookTo - look) * e), up: simd_normalize(ship.up * 0.6 + Point(0, 0.4, 0)), lens: lens, cut: index)
-        case let .stand(ahead, aside, above, lens):
-            let there = frame(c.bar * bar + ahead * bar / 1.7)
-            let eye = there.place + there.right * aside + there.up * above
-            let shake = Point(sin(t * 31), sin(t * 37 + 1), sin(t * 29 + 2)) * (1.1 * exp(-simd_length(ship.place - eye) / 90))
-            return View(eye: eye, target: ship.place + shake, up: Point(0, 1, 0), lens: lens, cut: index)
+        func point(_ value: (Key) -> Point) -> Point { Point(curve(keys, u) { value($0).x }, curve(keys, u) { value($0).y }, curve(keys, u) { value($0).z }) }
+        let at = point { $0.eye }, far = simd_length(at), hand = min(far * 0.006, 2.2)
+        let sway = Point(sin(t * 0.83) + 0.5 * sin(t * 1.91 + 1), sin(t * 0.71 + 2) + 0.5 * sin(t * 1.63), sin(t * 0.52 + 4)) * hand
+        let rattle = Point(sin(t * 31), sin(t * 37 + 1), sin(t * 29 + 2)) * (0.9 * exp(-far / 80))
+        let eye = world(at + sway), focus = world(point { $0.look } + rattle), place = index_(time)
+        var way = simd_normalize(focus - eye)
+        if let body = places[place].bodies.first {
+            let toward = simd_normalize(ship.place + body.offset(within(time)) - eye), share = curve(keys, u) { $0.body }
+            if simd_dot(way, toward) > -0.6 { way = simd_normalize(way * (1 - share) + toward * share) }
         }
+        let steep = abs(way.y) > 0.9 ? -ship.forward * (way.y > 0 ? -1 : -1) : ship.up * 0.6 + Point(0, 0.4, 0)
+        let roll = curve(keys, u) { $0.roll }, right = simd_normalize(simd_cross(way, steep)), up = simd_cross(right, way)
+        return View(eye: eye, target: eye + way * max(simd_length(focus - eye), 1), up: up * cos(roll) + right * sin(roll), lens: curve(keys, u) { $0.lens }, cut: index)
+    }
+
+    func bank(_ time: Double) -> Float {
+        let place = index_(time), u = within(time), side: Float = place % 2 == 0 ? 1 : -1
+        return side * (0.75 * exp(-pow((u - 0.52) * 7, 2)) - 0.45 * exp(-pow((u - 0.74) * 8, 2)) + 0.4 * exp(-pow((u - 0.2) * 9, 2))) + 0.05 * sin(Float(time) * 0.43)
     }
 }

@@ -796,7 +796,7 @@ void Mixer::renderSpatial(Voice &v, int count) {
     }
     const bool filtered = v.cutoff > 0.0f;
     v.taps = 0;
-    if (lined && room_ >= 0) {
+    if (lined && room_ >= 0 && v.emitter.walls) {
         std::array<Reflection, kReflections> found;
         const int n = reflections(zones_[static_cast<std::size_t>(room_)], roomWeight_, listener_.position, p.heard, settings_.speedOfSound, found);
         for (int k = 0; k < n; ++k) {

@@ -169,13 +169,36 @@ public final class DeepSpace: Feature {
         return clamp(d, 0.0, 1.0);
     }
 
+    float fxGrains(float2 p, float grain) {
+        float sum = 0.0;
+        float f = 55.0;
+        for (int i = 0; i < 5; i++) {
+            float keep_ = clamp(1.7 - f * grain * 5.0, 0.0, 1.0);
+            if (keep_ <= 0.0) {
+                break;
+            }
+            float2 q = p * f + float(i) * 5.3;
+            float2 cell = floor(q);
+            uint h = fxMix(uint(int(cell.x) + 65536) * 73856093u ^ fxMix(uint(int(cell.y) + 65536) * 19349663u + uint(i)));
+            float2 at = cell + 0.22 + 0.56 * float2(fxUnit(h), fxUnit(fxMix(h + 1u)));
+            float bright = fxUnit(fxMix(h + 2u));
+            float size = max(0.035 + 0.05 * bright, f * grain * 0.9);
+            float r = length(q - at) / size;
+            sum += bright * bright * bright * exp(-r * r * 1.6) * keep_ * min(1.0, 0.06 / size);
+            f *= 2.3;
+        }
+        return sum;
+    }
+
     float3 fxGalaxy(float3 to, float3 d, float3 axis, float3 warm, float3 blue, float2 shape, float grain) {
         float slope = dot(d, axis);
         float along = dot(to, d);
+        float away = length(to);
         float miss = length(d * along - to);
-        if (along <= 0.0 || miss > 1.6) {
+        if (along <= 0.0 && away > 1.3 || along > 0.0 && miss > 1.6) {
             return float3(0.0, 0.0, 0.0);
         }
+        miss = along > 0.0 ? miss : 2.0 * away - miss;
         float steep = max(abs(slope), 0.055);
         float3 c = warm * (1.5 * exp(-miss * miss * 90.0) + 0.42 * exp(-miss * 9.0)) * shape.y;
         float3 e1 = normalize(cross(axis, float3(0.31, 0.11, 0.94)));
@@ -183,6 +206,9 @@ public final class DeepSpace: Feature {
         float middle = dot(to, axis) / (slope < 0.0 ? -steep : steep);
         for (int j = -1; j <= 1; j++) {
             float t = middle + float(j) * 0.012 / steep;
+            if (t <= 0.0) {
+                continue;
+            }
             float3 p = d * t - to;
             float x = dot(p, e1);
             float y = dot(p, e2);
@@ -203,10 +229,9 @@ public final class DeepSpace: Feature {
             float dust = clamp(lane * 0.95 + smoothstep(0.12, 0.5, fine + 0.4 * wild) * 0.55, 0.0, 0.92) * smoothstep(0.05, 0.14, r) * smoothstep(1.0, 0.5, r);
             c *= 1.0 - dust * 0.30 / (0.3 + 0.7 * steep) * exp(-r * 1.2) * 0.6;
             c += tint * max(body, 0.0) * (1.0 - dust) * min(0.36 / steep, 1.5);
-            float knot = smoothstep(0.30, 0.52, fxFbm3(q * 2.7 + 9.0, 4)) * arm * smoothstep(0.12, 0.3, r) * smoothstep(1.0, 0.6, r);
+            float knot = smoothstep(0.24, 0.72, fxFbm3(q * 2.7 + 9.0, 5) + 0.22 * fxFbm3(q * 17.0 + 2.0, 4)) * (0.7 + 0.9 * fine) * arm * smoothstep(0.12, 0.3, r) * smoothstep(1.0, 0.6, r);
             c += float3(1.0, 0.28, 0.46) * (knot * disc * 2.6);
-            float star = fxNoise3(q * 23.0);
-            c += blue * (smoothstep(0.52, 0.8, star) * disc * arm * 1.8 * exp(-grain * 120.0));
+            c += mix(warm, blue, 0.35 + 0.65 * arm) * (fxGrains(float2(x, y) + float(j) * 0.37, grain) * disc * (0.25 + arm) * 5.0 * (1.0 - 0.8 * dust));
         }
         return c;
     }
@@ -281,6 +306,49 @@ public final class DeepSpace: Feature {
         return behind * keep_ + glow;
     }
 
+    float fxFine(float3 p, float grain) {
+        float sum = 0.0;
+        float f = 46.0;
+        float a = 0.5;
+        for (int i = 0; i < 8; i++) {
+            float keep_ = clamp(1.6 - f * grain * 2.4, 0.0, 1.0);
+            if (keep_ <= 0.0) {
+                break;
+            }
+            sum += fxNoise3(p * f + float(i) * 3.7) * a * keep_;
+            f *= 2.17;
+            a *= 0.62;
+        }
+        return sum;
+    }
+
+    float fxCraters(float3 p, float grain) {
+        float sum = 0.0;
+        float f = 5.0;
+        for (int i = 0; i < 6; i++) {
+            float keep_ = clamp(1.8 - f * grain * 5.0, 0.0, 1.0);
+            if (keep_ <= 0.0) {
+                break;
+            }
+            float3 q = p * f + float(i) * 7.3;
+            float3 cell = floor(q - 0.5);
+            float cut = 0.0;
+            for (int k = 0; k < 8; k++) {
+                float3 c = cell + float3(float(k % 2), float((k / 2) % 2), float(k / 4));
+                uint h = fxMix(uint(int(c.x) + 4096) * 73856093u ^ fxMix(uint(int(c.y) + 4096) * 19349663u ^ uint(int(c.z) + 4096) * 83492791u));
+                float3 at = c + 0.5 + 0.34 * (float3(fxUnit(h), fxUnit(fxMix(h + 1u)), fxUnit(fxMix(h + 2u))) * 2.0 - 1.0);
+                float size = 0.14 + 0.34 * fxUnit(fxMix(h + 3u)) * fxUnit(fxMix(h + 4u));
+                float r = length(q - at) / size;
+                if (r < 1.7) {
+                    cut += size * (r < 1.0 ? (r * r - 1.0) * 0.62 : 0.0) + size * 0.26 * exp(-(r - 1.0) * (r - 1.0) * 22.0);
+                }
+            }
+            sum += cut * keep_ / f;
+            f *= 2.3;
+        }
+        return sum;
+    }
+
     float3 fxBodies(FRAME_ARGS ENC_ARGS float3 d, float3 sky) {
         float3 c = sky;
         int count = int(ENC(24).x + 0.5);
@@ -310,10 +378,10 @@ public final class DeepSpace: Feature {
             if (kind == 6) {
                 if (miss < 1.3) {
                     float sharp = F.viewport.y / max(F.forward.w, 0.05) * 0.62;
-                    float crowd = exp(-miss * 3.4) * smoothstep(1.3, 0.8, miss);
+                    float crowd = exp(-miss * 4.6) * smoothstep(1.3, 0.8, miss) * mix(0.42, 1.0, smoothstep(0.5, 1.8, far));
                     c += one.xyz * (0.30 * exp(-miss * 6.5) + 0.05 * crowd);
                     c += mix(one.xyz, fxStarTint(d, 260.0, 51u), 0.7) * (fxStarLayer(d, 260.0, clamp(1.1 * crowd, 0.0, 0.9), sharp, 51u) * 2.4);
-                    c += mix(one.xyz, fxStarTint(d, 480.0, 53u), 0.6) * (fxStarLayer(d, 480.0, clamp(1.5 * crowd, 0.0, 0.95), sharp, 53u) * 1.5);
+                    c += mix(one.xyz, fxStarTint(d, 480.0, 53u), 0.6) * (fxStarLayer(d, 480.0, clamp(1.2 * crowd, 0.0, 0.8), sharp, 53u) * 1.1);
                     c += mix(two.xyz, fxStarTint(d, 120.0, 57u), 0.5) * (fxStarLayer(d, 120.0, clamp(0.7 * crowd, 0.0, 0.8), sharp, 57u) * 3.4);
                 }
                 continue;
@@ -323,7 +391,7 @@ public final class DeepSpace: Feature {
                 continue;
             }
             if (kind == 1) {
-                float away = max(miss - 1.0, 0.0);
+                float away = along > 0.0 ? max(miss - 1.0, 0.0) : max(length(to) - 1.0, 0.0) + max(length(to) - length(off), 0.0);
                 float3 q = rim * 3.4 + float3(0.0, time * 0.011, float(k) * 5.0);
                 float streak = 0.62 + 0.55 * fxFbm3(q + float3(away * 0.5, 0.0, 0.0), 4);
                 float halo = 0.85 * exp(-away * 5.5) + 0.16 * exp(-away * 1.3) * streak + 0.018 / (away * away + 0.12);
@@ -376,6 +444,7 @@ public final class DeepSpace: Feature {
                     float narrow = fxFbm3(float3(1.7, lat * 30.0, 4.1), 4);
                     paint = mix(one.xyz, two.xyz, clamp(broad + 0.75 * narrow + 0.30 * curl, 0.0, 1.0));
                     paint *= 0.80 + 0.42 * narrow + 0.24 * curl;
+                    paint *= 1.0 + 0.55 * fxFine(float3(m.x * 0.35 + 0.05 * warp, lat, m.z * 0.35), grain);
                     float2 eye = float2((atan2(m.z, m.x) - 0.9) * 0.55, (m.y + 0.33) * 1.6);
                     float storm = length(eye) * 6.2;
                     float swirl = 0.5 + 0.5 * sin(storm * 9.0 + 3.0 * atan2(eye.y, eye.x) + 4.0 * warp);
@@ -393,24 +462,30 @@ public final class DeepSpace: Feature {
                     float crack = 1.0 - abs(fxFbm3(m * 4.3 + h * 0.7, 6)) * 4.0;
                     float crack2 = 1.0 - abs(fxFbm3(ml * 4.3 + h * 0.7, 6)) * 4.0;
                     float bump = (fxFbm3(m * 9.0, 5) - fxFbm3(ml * 9.0, 5)) * 0.9 + (max(crack, 0.0) - max(crack2, 0.0)) * 0.5;
-                    paint = mix(one.xyz, two.xyz, clamp(0.45 + 0.9 * h + 0.55 * max(crack, 0.0), 0.0, 1.0));
-                    mu += clamp(bump, -0.4, 0.4) * smoothstep(-0.05, 0.2, mu);
+                    float small = max(grain * 2.0, 0.0004);
+                    float3 mn = m + small * float3(dot(L, e1) * co - dot(L, e2) * s, dot(L, axis), dot(L, e1) * s + dot(L, e2) * co);
+                    float fine = fxFine(m, grain);
+                    bump += clamp((fxCraters(m, grain) - fxCraters(mn, grain)) / small * 1.5, -0.7, 0.7) * (1.0 - ring.x) + clamp((fine - fxFine(mn, grain)) / small * 0.006, -0.3, 0.3);
+                    paint = mix(one.xyz, two.xyz, clamp(0.45 + 0.9 * h + 0.55 * max(crack, 0.0) + 0.35 * fine, 0.0, 1.0));
+                    mu += clamp(bump, -0.75, 0.6) * smoothstep(-0.05, 0.2, mu);
                     day *= smoothstep(-0.02, 0.05, mu) * max(mu, 0.0);
                     shine = 0.10 * pow(max(dot(reflect(-L, n), -d), 0.0), 12.0);
                 } else {
                     float ground = fxFbm3(m * 1.7 + float3(1.4, 7.0, 2.0), 7);
+                    float fine = fxFine(m, grain);
+                    ground += 0.022 * fine;
                     float land = smoothstep(0.045, 0.062, ground);
                     float dry = smoothstep(-0.15, 0.25, fxFbm3(m * 3.3 + 11.0, 4) + 0.25 - 0.9 * abs(abs(m.y) - 0.3));
-                    float3 soil = mix(float3(0.05, 0.12, 0.035), float3(0.36, 0.25, 0.14), dry) * (0.75 + 0.9 * fxFbm3(m * 14.0, 4));
+                    float3 soil = mix(float3(0.05, 0.12, 0.035), float3(0.36, 0.25, 0.14), dry) * (0.75 + 0.9 * fxFbm3(m * 14.0, 4) + 0.7 * fine);
                     soil = mix(soil, float3(0.30, 0.28, 0.27), smoothstep(0.20, 0.34, ground));
                     float3 sea = mix(one.xyz, float3(0.02, 0.20, 0.24), smoothstep(-0.05, 0.05, ground));
                     paint = mix(sea, soil, land);
                     paint = mix(paint, float3(0.82, 0.88, 0.94), smoothstep(0.80, 0.86, abs(m.y) + 0.10 * ground));
                     float3 w = m * 2.7 + 0.5 * float3(fxFbm3(m * 2.1, 4), 0.0, fxFbm3(m * 2.1 + 5.0, 4)) + float3(time * 0.0012, 0.0, 0.0);
-                    float cloud = smoothstep(0.02, 0.36, fxFbm3(w * float3(1.0, 1.7, 1.0), 7) + 0.08);
+                    float cloud = smoothstep(0.02, 0.36, fxFbm3(w * float3(1.0, 1.7, 1.0), 7) - 0.03 + 0.13 * fxFine(w * 0.5, grain));
                     float3 half_ = normalize(L - d);
                     shine = (1.0 - land) * (1.0 - cloud) * (0.9 * pow(max(dot(n, half_), 0.0), 180.0) + 0.12 * pow(max(dot(n, half_), 0.0), 18.0));
-                    paint = mix(paint, float3(0.86, 0.88, 0.90), cloud * 0.92);
+                    paint = mix(paint, float3(0.66, 0.68, 0.71), cloud * 0.92);
                     day *= smoothstep(-0.04, 0.16, mu) * max(mu + 0.02, 0.0);
                     float3 dusk = mix(float3(1.0, 0.42, 0.16), two.xyz, smoothstep(-0.05, 0.32, mu));
                     veil = dusk * ((0.10 + 0.95 * pow(1.0 - deep, 2.4)) * smoothstep(-0.16, 0.30, mu) * 0.75);

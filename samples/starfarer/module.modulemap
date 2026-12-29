@@ -1,6 +1,8 @@
 module StarfarerCore {
     header "craft.hpp"
     header "score.hpp"
+    header "orchestra.hpp"
+    header "motion.hpp"
     requires cplusplus
     export *
 }

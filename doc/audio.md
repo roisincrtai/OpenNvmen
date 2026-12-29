@@ -147,6 +147,8 @@ space.update(dt);
 
 A `Generator` (`audio/generator.hpp`) makes sound live: the mixer calls its `render(mono, frames, sampleRate)` on the audio thread for each block it plays, so an engine, a fire or a wind can follow the game second by second. The game changes its parameters through atomics of its own. `Mixer::play(generator, options)` and `Engine::generate(generator, bus, volume, x, y, z, near, far)` return an ordinary voice: volume, moving, occlusion, attachment, delay, binaural rendering and stop all work as for a stored sound; pitch is the generator's own business. The mixer holds the generator until its voice has ended.
 
+An ensemble of generators needs a common beginning and a place for each player. `Engine::now()` is the mixer's clock in frames, and `Engine::seat(generator, bus, volume, x, y, z, near, far, at)` starts a generator on the exact frame `at`, with a delay line of its own, so it is heard after the time sound takes from its seat and, inside a room, from that room's six walls as well. Seat every player with the same `at`, a little after `now()`, and they stay together to the sample. Each seat uses one voice and one delay line, so reserve enough of both before the engine starts; in Swift, `Soundtrack(voices: 96, delayLines: 48)` does it.
+
 ### Engine and Swift
 
 The engine drives a `Space` in `update()`. Game code makes targets and poses them, or lets `SoundSpace` (in `NvmenSound`) pose them from meshes and closures:
@@ -224,6 +226,10 @@ build/unsigned/nvmen --session sound scene
 ## The resonance example
 
 `samples/resonance` plays a written score of 254 bars, about 12,000 cues, through the spatial engine. `plan.hpp` holds the timeline in bars, `piece.cpp` the score, `instruments.cpp` the synthesized instruments, and `show.cpp` schedules each cue early enough for its sound to travel and still land on the beat. `nvmen.sample.resonance.sound` renders the whole piece without a device and checks its peak and loudness, that each movement builds to a climax, ends on its home note and rings down before the next, that nothing is cut off, that the sound carries across each change of scene, that the opening fanfare builds to its hit and dies away before the count, that no rain, lightning or drum is left in the last movement, and that turning the head moves a drum to the other ear.
+
+## The Starfarer example's orchestra
+
+`samples/starfarer` plays The Long Light, an hour of music for 25 tracks, and synthesizes all of it while it plays. `longlight.cpp` writes the score a section at a time from its themes, chords and scenes. In `orchestra.cpp` three worker threads turn those notes into sound about 0.4 s ahead: strings, singers, horns, brass and organ are modelled player by player, and each struck or plucked note is made up to a second before it is due. Every track has a ring that its `Generator` empties on the audio thread without a lock or an allocation. `Orchestra::seatOf` gives each track's seat around the listener, and `Orchestra::follow` keeps the music at the voyage's time, through pauses and leaps. `nvmen.sample.starfarer.sound` checks the written pages, two sections of every track, the return to the beat after a leap, the pause, and that the hall gives the two ears different sound.
 
 ## The storm example
 

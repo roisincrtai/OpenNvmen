@@ -360,6 +360,27 @@ std::uint32_t Engine::generate(std::shared_ptr<Generator> source, const std::str
     return s.mixer->play(source, options);
 }
 
+std::uint32_t Engine::seat(std::shared_ptr<Generator> source, const std::string &bus, float volume, float x, float y, float z, float near, float far,
+                           std::int64_t at, bool walls) {
+    State &s = *state_;
+    const auto target = busNamed(bus.empty() ? "effects" : bus);
+    if (!s.mixer || !source || !target) return 0;
+    PlayOptions options;
+    options.bus = *target;
+    options.volume = volume;
+    options.at = std::max<std::int64_t>(at, 0);
+    options.priority = 100;
+    options.emitter.enabled = true;
+    options.emitter.delay = true;
+    options.emitter.walls = walls;
+    options.emitter.position = {x, y, z};
+    options.emitter.minDistance = std::max(near, 0.001f);
+    options.emitter.maxDistance = std::max(far, options.emitter.minDistance * 1.01f);
+    return s.mixer->play(source, options);
+}
+
+std::int64_t Engine::now() const { return state_->mixer ? state_->mixer->now() : 0; }
+
 void Engine::stop(std::uint32_t voice, float fade) {
     if (state_->mixer && voice != 0) state_->mixer->stop(voice, std::max(fade, 0.0f));
 }

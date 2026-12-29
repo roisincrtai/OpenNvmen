@@ -1,0 +1,190 @@
+import Foundation
+import simd
+
+struct Key {
+    var t: Float
+    var eye: Point
+    var look = Point(0, 0, 0)
+    var body: Float = 0
+    var lens: Float = 0.75
+    var roll: Float = 0
+}
+
+enum Film { case world, sun, cloud, spiral, stones, hole, last }
+
+struct Flyby {
+    var near: Float
+    var tilt: Float
+    var start: Float
+    var slow: Float = 0.17
+    var peak: Float = 0.60
+
+    func offset(_ u: Float) -> Point {
+        let s = u < peak ? (u - peak) / peak : (u - peak) / (1 - peak), reach = u < peak ? start : start * (1 - peak) / peak
+        let z = reach * (slow * s + (1 - slow) * s * s * s)
+        return Point(near * sin(tilt), -near * cos(tilt), z)
+    }
+}
+
+func eased5(_ x: Float) -> Float {
+    let u = clamped(x)
+    return u * u * u * (u * (u * 6 - 15) + 10)
+}
+
+func curve(_ keys: [Key], _ t: Float, _ value: (Key) -> Float) -> Float {
+    guard keys.count > 1 else { return keys.first.map(value) ?? 0 }
+    if t <= keys[0].t { return value(keys[0]) }
+    if t >= keys[keys.count - 1].t { return value(keys[keys.count - 1]) }
+    let k = (keys.lastIndex { $0.t <= t } ?? 0)
+    func slope(_ i: Int) -> Float { (value(keys[i + 1]) - value(keys[i])) / (keys[i + 1].t - keys[i].t) }
+    func tangent(_ i: Int) -> Float {
+        if i == 0 { return slope(0) }
+        if i == keys.count - 1 { return slope(i - 1) }
+        let a = slope(i - 1), b = slope(i)
+        return a * b <= 0 ? 0 : 2 * a * b / (a + b)
+    }
+    let h = keys[k + 1].t - keys[k].t, u = (t - keys[k].t) / h, a = value(keys[k]), b = value(keys[k + 1])
+    let uu = u * u, uuu = uu * u
+    return (2 * uuu - 3 * uu + 1) * a + (uuu - 2 * uu + u) * h * tangent(k) + (3 * uu - 2 * uuu) * b + (uuu - uu) * h * tangent(k + 1)
+}
+
+func mirrored(_ keys: [Key], _ m: Float) -> [Key] {
+    keys.map { k in
+        var out = k
+        out.eye.x *= m
+        out.look.x *= m
+        out.roll *= m
+        return out
+    }
+}
+
+let arrival: [Key] = [
+    Key(t: 0, eye: Point(420, -60, -9000), lens: 0.42), Key(t: 0.30, eye: Point(300, -40, -3600), lens: 0.46), Key(t: 0.52, eye: Point(170, -8, -1150), lens: 0.6),
+    Key(t: 0.68, eye: Point(84, 16, -210), lens: 0.86, roll: 0.06), Key(t: 0.76, eye: Point(66, 26, 60), look: Point(0, 0, -40), lens: 0.94, roll: 0.10), Key(t: 1, eye: Point(110, 74, 620), look: Point(0, 0, -400), body: 0.42, lens: 0.8),
+]
+
+let overhead: [Key] = [
+    Key(t: 0, eye: Point(-240, -210, -4200), lens: 0.6), Key(t: 0.34, eye: Point(-160, -170, -1300), lens: 0.7), Key(t: 0.52, eye: Point(-70, -110, -150), lens: 0.98, roll: -0.12),
+    Key(t: 0.62, eye: Point(-40, -104, 170), lens: 1.0, roll: -0.16), Key(t: 0.78, eye: Point(20, -130, 1100), lens: 0.76), Key(t: 1, eye: Point(80, -160, 3600), lens: 0.6),
+]
+
+let vanish: [Key] = [
+    Key(t: 0, eye: Point(-150, 62, -560), lens: 0.6), Key(t: 0.30, eye: Point(-74, 30, -170), lens: 0.86), Key(t: 0.44, eye: Point(-56, 22, 110), lens: 0.96, roll: -0.1),
+    Key(t: 0.62, eye: Point(-90, 50, 700), lens: 0.74), Key(t: 0.8, eye: Point(-160, 120, 2600), lens: 0.56), Key(t: 1, eye: Point(-260, 240, 9000), lens: 0.46),
+]
+
+let farewell: [Key] = [
+    Key(t: 0, eye: Point(90, 40, -240), lens: 0.84), Key(t: 0.35, eye: Point(170, 100, -520), body: 0.35, lens: 0.72), Key(t: 0.7, eye: Point(120, 70, -330), body: 0.2, lens: 0.7),
+    Key(t: 0.86, eye: Point(60, 24, -90), lens: 0.92), Key(t: 1, eye: Point(48, 18, 330), look: Point(0, 0, -100), lens: 0.9, roll: 0.08),
+]
+
+let skim: [Key] = [
+    Key(t: 0, eye: Point(210, 150, 520), look: Point(0, -30, -260), lens: 0.8), Key(t: 0.4, eye: Point(70, 54, 230), look: Point(0, -34, -300), lens: 0.94, roll: 0.10),
+    Key(t: 0.75, eye: Point(-60, 34, 160), look: Point(0, -30, -300), lens: 1.0, roll: -0.12), Key(t: 1, eye: Point(-190, 70, 260), look: Point(0, -20, -160), lens: 0.9, roll: -0.05),
+]
+
+let godview: [Key] = [
+    Key(t: 0, eye: Point(40, 1500, 420), look: Point(0, 0, -60), lens: 0.56, roll: -0.35), Key(t: 0.45, eye: Point(10, 620, 170), look: Point(0, 0, -30), lens: 0.66), Key(t: 1, eye: Point(-50, 260, 130), look: Point(0, 0, -40), lens: 0.86, roll: 0.3),
+]
+
+let nose: [Key] = [
+    Key(t: 0, eye: Point(34, 26, 66), look: Point(4, 2, -120), lens: 0.92), Key(t: 0.5, eye: Point(19, 17, -10), look: Point(2, -10, -200), body: 0.25, lens: 1.02, roll: 0.05), Key(t: 1, eye: Point(8, 15, -46), look: Point(0, -30, -300), body: 0.4, lens: 1.08, roll: -0.06),
+]
+
+let crane: [Key] = [
+    Key(t: 0, eye: Point(22, 17, 44), look: Point(0, 6, -60), lens: 0.9), Key(t: 0.28, eye: Point(44, 40, 130), look: Point(0, 0, -60), body: 0.15, lens: 0.86), Key(t: 0.65, eye: Point(-110, 190, 560), look: Point(0, 0, -120), body: 0.4, lens: 0.78),
+    Key(t: 1, eye: Point(-330, 420, 1500), body: 0.5, lens: 0.7),
+]
+
+let transit: [Key] = [
+    Key(t: 0, eye: Point(-1500, 60, 5200), body: 0.95, lens: 0.34), Key(t: 0.4, eye: Point(-700, 40, 3000), body: 0.7, lens: 0.36), Key(t: 0.75, eye: Point(-140, 40, 900), body: 0.35, lens: 0.5), Key(t: 1, eye: Point(80, 36, 230), look: Point(0, 0, -80), body: 0.12, lens: 0.78, roll: 0.08),
+]
+
+let slingshot: [Key] = [
+    Key(t: 0, eye: Point(520, 40, 200), lens: 0.6), Key(t: 0.3, eye: Point(230, 10, -130), lens: 0.74, roll: 0.14), Key(t: 0.55, eye: Point(40, -46, -330), lens: 0.86, roll: 0.24), Key(t: 0.8, eye: Point(-190, 10, -140), lens: 0.8, roll: 0.1), Key(t: 1, eye: Point(-420, 90, 210), body: 0.2, lens: 0.66),
+]
+
+let lookback: [Key] = [
+    Key(t: 0, eye: Point(-90, 44, -200), body: 0.1, lens: 0.86, roll: -0.08), Key(t: 0.4, eye: Point(40, 80, -520), body: 0.45, lens: 0.76), Key(t: 0.75, eye: Point(170, 60, -430), body: 0.4, lens: 0.74), Key(t: 1, eye: Point(210, 24, -150), body: 0.2, lens: 0.84, roll: 0.1),
+]
+
+func orbit(from: Float, sweep: Float, near: Float, far: Float, low: Float, high: Float, lens: Float = 0.74) -> [Key] {
+    (0...8).map { k in
+        let t = Float(k) / 8, a = from + sweep * t, r = far + (near - far) * sin(t * .pi * 0.62) / sin(.pi * 0.62)
+        return Key(t: t, eye: Point(sin(a) * r, low + (high - low) * t + 0.10 * r * sin(t * .pi * 2), cos(a) * r), body: 0.16 * sin(t * .pi), lens: lens + 0.12 * sin(t * .pi), roll: 0.10 * sin(t * .pi * 1.3))
+    }
+}
+
+struct Stage {
+    var place: Place
+    var side: Float
+
+    func facing(_ bar: Double) -> Point? {
+        guard let body = place.bodies.first else { return nil }
+        return simd_normalize(body.offset(Float(bar / 16)))
+    }
+
+    func circle(_ bar: Double, _ bars: Double, _ turn: Float, near: Float, far: Float, lens: Float = 0.76) -> Cut {
+        guard facing(bar) != nil else {
+            return Cut(bar: bar, bars: bars, keys: mirrored(orbit(from: 0.5, sweep: 2.8 * turn, near: near, far: far, low: -0.1 * near, high: 0.5 * near, lens: lens), side))
+        }
+        let keys = (0...8).map { k -> Key in
+            let t = Float(k) / 8, aim = facing(bar + bars * Double(t)) ?? Point(0, 0, -1)
+            let across = simd_normalize(simd_cross(aim, abs(aim.y) > 0.94 ? Point(0, 0, 1) : Point(0, 1, 0))), above = simd_cross(across, aim)
+            let swing = (t - 0.5) * 1.9 * turn, r = far + (near - far) * sin(t * .pi * 0.62) / sin(.pi * 0.62)
+            let eye = (-aim * cos(swing) + across * sin(swing)) * r + above * (r * (0.10 + 0.34 * sin(t * .pi)))
+            return Key(t: t, eye: eye, body: 0.22 * sin(t * .pi), lens: lens + 0.12 * sin(t * .pi), roll: 0.12 * turn * sin(t * .pi * 1.3))
+        }
+        return Cut(bar: bar, bars: bars, keys: keys)
+    }
+
+    func sweep(_ bar: Double, _ bars: Double, _ turn: Float) -> Cut {
+        guard facing(bar) != nil else { return Cut(bar: bar, bars: bars, keys: mirrored(overhead, side * turn)) }
+        let keys = overhead.map { key -> Key in
+            let aim = facing(bar + bars * Double(key.t)) ?? Point(0, -1, 0), flat = simd_normalize(Point(aim.x, aim.y, 0) + Point(0, -0.001, 0))
+            var out = key
+            out.eye = Point(0, 0, key.eye.z) - flat * simd_length(Point(key.eye.x, key.eye.y, 0)) * 1.15
+            out.eye += Point(-flat.y, flat.x, 0) * (50 * turn)
+            out.roll *= turn
+            return out
+        }
+        return Cut(bar: bar, bars: bars, keys: keys)
+    }
+
+    func move(_ bar: Double, _ bars: Double, _ keys: [Key], _ turn: Float = 1) -> Cut { Cut(bar: bar, bars: bars, keys: mirrored(keys, side * turn)) }
+}
+
+func film(_ place: Place, _ index: Int) -> [Cut] {
+    let s = Stage(place: place, side: index % 2 == 0 ? 1 : -1), kind = (index / 2) % 3
+    switch place.film {
+    case .world, .hole:
+        switch kind {
+        case 0: return [s.move(0, 4, transit), s.circle(4, 2.5, 1, near: 230, far: 620), s.move(6.5, 1.8, skim), s.move(8.3, 2.2, godview), s.move(10.5, 3, lookback), s.move(13.5, 2.5, vanish, -1)]
+        case 1: return [s.move(0, 4.2, arrival), s.sweep(4.2, 2.3, 1), s.move(6.5, 2, nose), s.circle(8.5, 2.5, -1, near: 170, far: 420, lens: 0.88), s.move(11, 2.5, lookback, -1), s.move(13.5, 2.5, vanish)]
+        default: return [s.move(0, 3.6, crane), s.circle(3.6, 2.6, -1, near: 260, far: 900), s.move(6.2, 1.9, skim, -1), s.sweep(8.1, 2.4, -1), s.circle(10.5, 2.5, 1, near: 240, far: 560), s.move(13, 3, farewell)]
+        }
+    case .sun:
+        switch kind {
+        case 0: return [s.move(0, 4, transit), s.circle(4, 3, -1, near: 240, far: 700), s.move(7, 1.8, nose), s.sweep(8.8, 2.4, 1), s.move(11.2, 2.3, lookback), s.move(13.5, 2.5, vanish)]
+        case 1: return [s.move(0, 4.2, arrival, -1), s.circle(4.2, 2.6, 1, near: 200, far: 640), s.move(6.8, 2, skim), s.circle(8.8, 2.6, -1, near: 180, far: 380, lens: 0.86), s.move(11.4, 4.6, farewell)]
+        default: return [s.move(0, 3.6, crane, -1), s.sweep(3.6, 2.6, 1), s.circle(6.2, 2.6, 1, near: 170, far: 420, lens: 0.86), s.move(8.8, 2, godview), s.circle(10.8, 2.6, -1, near: 260, far: 700), s.move(13.4, 2.6, vanish)]
+        }
+    case .cloud:
+        switch kind {
+        case 0: return [s.move(0, 4.2, arrival), s.move(4.2, 2.6, godview), s.move(6.8, 2.6, skim, -1), s.circle(9.4, 3.2, 1, near: 220, far: 700), s.move(12.6, 3.4, vanish, -1)]
+        case 1: return [s.move(0, 3.4, crane), s.sweep(3.4, 2.6, 1), s.circle(6, 3, -1, near: 180, far: 460, lens: 0.84), s.move(9, 2, nose), s.move(11, 2.2, slingshot), s.move(13.2, 2.8, vanish)]
+        default: return [s.move(0, 3.2, skim), s.circle(3.2, 3.2, -1, near: 240, far: 800), s.move(6.4, 2.8, arrival, -1), s.move(9.2, 2.4, slingshot), s.move(11.6, 1.8, godview, -1), s.move(13.4, 2.6, vanish)]
+        }
+    case .spiral:
+        return kind == 0 ? [s.move(0, 4.4, transit), s.circle(4.4, 3.2, 1, near: 240, far: 800), s.move(7.6, 2.2, skim, -1), s.move(9.8, 3, crane), s.move(12.8, 3.2, vanish)]
+            : kind == 1 ? [s.move(0, 3.8, crane), s.circle(3.8, 3, -1, near: 260, far: 900), s.move(6.8, 2.2, nose), s.sweep(9, 2.8, 1), s.move(11.8, 4.2, vanish, -1)]
+            : [s.move(0, 4.2, arrival), s.circle(4.2, 3, 1, near: 200, far: 640), s.move(7.2, 2.4, skim), s.move(9.6, 2.4, godview), s.circle(12, 4, -1, near: 260, far: 1600)]
+    case .stones:
+        return kind != 1 ? [s.move(0, 3.4, skim), s.move(3.4, 2.4, nose), s.circle(5.8, 2.6, 1, near: 200, far: 480), s.sweep(8.4, 2.2, -1), s.move(10.6, 2, slingshot), s.move(12.6, 3.4, crane, -1)]
+            : [s.move(0, 3.6, arrival, -1), s.move(3.6, 2, skim, -1), s.circle(5.6, 2.6, 1, near: 180, far: 400, lens: 0.84), s.move(8.2, 2.4, nose, -1), s.move(10.6, 2, godview), s.move(12.6, 3.4, vanish)]
+    case .last:
+        return [s.move(0, 4, transit), s.circle(4, 3, 1, near: 260, far: 760), s.move(7, 3, skim),
+                s.move(10, 6, [Key(t: 0, eye: Point(50, 30, 200), look: Point(0, 0, -200), lens: 0.8), Key(t: 0.4, eye: Point(80, 70, 700), look: Point(0, 0, -200), body: 0.3, lens: 0.66),
+                               Key(t: 0.75, eye: Point(100, 160, 3000), body: 0.6, lens: 0.56), Key(t: 1, eye: Point(120, 300, 12000), body: 0.8, lens: 0.5)])]
+    }
+}

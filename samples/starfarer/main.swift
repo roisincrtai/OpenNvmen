@@ -131,7 +131,7 @@ func belt(_ b: Belt) -> [Rock] {
     var rocks: [Rock] = []
     var cells: [Int64: [SIMD4<Float>]] = [:]
     var eyes: [Point] = []
-    for time in stride(from: b.begins, to: b.ends, by: 0.05) {
+    for time in stride(from: b.begins, to: b.ends, by: 0.025) {
         let eye = voyage.view(time).eye
         if let last = eyes.last, simd_length(last - eye) < 8 { continue }
         eyes.append(eye)
@@ -271,7 +271,8 @@ var showing = voyage.view(0)
 var dark: Float = 1
 
 func arrange(_ time: Double) {
-    let act = acts[voyage.act(time)], frame = voyage.frame(time), t = Float(time)
+    let act = acts[voyage.act(time)], rail = voyage.frame(time), t = Float(time), bank = voyage.bank(time)
+    let frame = (place: rail.place, forward: rail.forward, right: rail.right * cos(bank) - rail.up * sin(bank), up: rail.up * cos(bank) + rail.right * sin(bank))
     let view = voyage.view(min(time, voyage.length - 0.001))
     showing = view
     let turn = nvmen.navigation.orientation(v3(frame.forward), v3(frame.up))
@@ -303,7 +304,9 @@ func arrange(_ time: Double) {
     space.bodies = places[spot].bodies.map { $0.seen(from: frame.place, within, t) }.sorted { simd_length($0.position - view.eye) - $0.radius > simd_length($1.position - view.eye) - $1.radius }
     space.clearing = act.storm > 0 ? 3200 : 0
     let velocity = frame.forward * act.speed
-    if case .stand = cuts[view.cut].shot { space.travel = Point(0, 0, 0) } else { space.travel = velocity * 0.011 }
+    let earlier = voyage.view(max(time - 0.02, 0))
+    let sweep = earlier.cut == view.cut && time > 0.03 ? (view.eye - earlier.eye) / 0.02 : velocity, pace = simd_length(sweep)
+    space.travel = sweep * (0.011 * min(1, 1600 / max(pace, 1)))
     space.moteBrightness = act.storm > 0 ? 0.5 : 1.1
     let vista = frame.place + frame.forward * 21000
     space.glowing = [
@@ -325,8 +328,14 @@ func arrange(_ time: Double) {
         plumes.append(Thruster(position: at, direction: -frame.forward, radius: radius * 0.92, length: radius * (k == 0 ? 17 : 13), colour: driveColour * (k == 0 ? 6 : 5), power: throttle))
     }
     drives.plumes = plumes
+    drives.beacons = []
+    let away = simd_length(frame.place - view.eye), gleam = clamped((away - 700) / 2500)
+    if gleam > 0 {
+        let beam = Beacon(position: world(Point(0, 0, view.eye.z > frame.place.z ? 126 : -126)), size: max(3, away * 0.0042), colour: driveColour * (5 * gleam) + Point(3, 3, 3) * gleam)
+        drives.beacons = [beam]
+    }
     lights.append(.point(v3(world(Point(0, 0, 128))), colour: v3(0.36, 0.62, 1), intensity: 26000 * throttle, range: 700, shadows: false))
-    drives.beacons = (0..<starfarer.kLamps).map { k in
+    drives.beacons += (0..<starfarer.kLamps).map { k in
         let blink: Float = k < 2 ? pow(max(0, sin(t * 2.6 + Float(k) * .pi)), 24) * 1.0 : k < 6 ? 0.55 + 0.45 * pow(max(0, sin(t * 1.7)), 8) : 0.8
         return Beacon(position: world(point(starfarer.lampAt(k))), size: 2.6, colour: point(starfarer.lampColour(k)) * (7 * blink))
     }
@@ -358,63 +367,38 @@ func arrange(_ time: Double) {
     rig.verticalFov = view.lens
 }
 
-let sound = Soundtrack(master: 0.8)
-let stock = NSLock()
-var made: [[starfarer.Samples?]] = Array(repeating: Array(repeating: nil, count: Int(starfarer.kParts)), count: Int(starfarer.kSections))
-var stored: Set<Int> = []
-var sung = -1
-var heard: [String: Int] = [:]
-var passes: [(time: Double, key: String)] = []
-let composing = OperationQueue()
-composing.qualityOfService = .utility
-composing.maxConcurrentOperationCount = max(ProcessInfo.processInfo.activeProcessorCount / 3, 2)
-var asked: Set<Int> = []
-func compose(_ section: Int) {
-    guard section >= 0, section < Int(starfarer.kSections), !asked.contains(section) else { return }
-    asked.insert(section)
-    for part in 0..<Int(starfarer.kParts) {
-        composing.addOperation {
-            let samples = starfarer.stem(Int32(section), Int32(part))
-            stock.withLock { made[section][part] = samples }
+let sound = Soundtrack(master: 0.72, voices: 112, delayLines: 56, maxDelay: 1.5)
+sound.engine.addRoom(0, 6, -4, 60, 900, 34, 3.4, 0.34, 17, 11, 28, 0.62)
+sound.engine.setBusReverbSend(std.string("music"), 0.32)
+var output = Output.current()
+sound.engine.setBinaural(output.headphones)
+var orchestra = starfarer.Orchestra(3, 0)
+var seated = false
+func seat() {
+    guard !seated, orchestra.ready() else { return }
+    let at = sound.engine.now() + 4800
+    for k in 0..<orchestra.tracks() {
+        let chair = orchestra.seatOf(k)
+        _ = sound.engine.seat(orchestra.player(k), std.string("music"), chair.level, chair.x, chair.y, chair.z, chair.near, 400, at)
+    }
+    seated = true
+}
+var listened = Date()
+let motion = starfarer.Motion()
+var engines: [[UInt32]] = [[], []], stones: [UInt32] = []
+do {
+    let at = sound.engine.now() + 2400, bus = std.string("effects")
+    for set in 0..<2 {
+        for k in 0..<Int32(starfarer.kDrives) {
+            let hull = k == Int32(starfarer.kDrives) - 1
+            engines[set].append(sound.engine.seat(motion.drive(Int32(set), k), bus, 0, 0, 0, -100, hull ? 2.4 : k == 0 ? 5 : 3, 4000, at, false))
         }
     }
-}
-for section in 0..<3 { compose(section) }
-
-func forget(before section: Int) {
-    for old in stored where old < section - 1 || old > section + 3 {
-        stored.remove(old)
-        asked.remove(old)
-        for part in 0..<Int(starfarer.kParts) { sound.engine.forget(std.string("stem\(old).\(part)")) }
-    }
+    for k in 0..<Int32(starfarer.kStones) { stones.append(sound.engine.seat(motion.stone(k), bus, 0, 0, 0, -100, 1.5, 4000, at, false)) }
 }
 
-let silence: starfarer.Samples = {
-    var one = starfarer.Samples()
-    one.push_back(0)
-    return one
-}()
-
-func ready(_ section: Int) -> Bool { stock.withLock { made[section].allSatisfy { $0 != nil } } }
-
-func keep(_ section: Int) {
-    guard section < Int(starfarer.kSections), !stored.contains(section), ready(section) else { return }
-    for part in 0..<Int(starfarer.kParts) {
-        guard let samples = stock.withLock({ made[section][part] }), samples.size() > 0 else { continue }
-        sound.store("stem\(section).\(part)", samples, voices: 1)
-    }
-    stock.withLock { for part in 0..<Int(starfarer.kParts) { made[section][part] = made[section][part].map { $0.size() > 0 ? silence : starfarer.Samples() } } }
-    stored.insert(section)
-}
-
-sound.variants("pass", count: 4, voices: 2) { starfarer.passage(9, $0) }
-sound.variants("boulder", count: 8, voices: 6) { starfarer.boulder(3.4, $0) }
-sound.variants("strike", count: 6, voices: 4) { starfarer.discharge($0) }
-sound.store("reactor", starfarer.reactor(14, 5), voices: 2)
-sound.emit("reactor", at: v3(0, -2, -20), volume: 0, loop: true, near: 7, far: 260, key: "reactor")
-
-let whooshes: [(time: Double, rock: Point)] = {
-    var out: [(Double, Point)] = []
+let whooshes: [(time: Double, rock: Point, size: Float, cut: Int)] = {
+    var out: [(Double, Point, Float, Int)] = []
     let close = rocks.filter { rock in simd_length(rock.place - Voyage.route(-rock.place.z)) < 360 + rock.size * 1.4 }.sorted { $0.place.z > $1.place.z }
     for rock in close.sorted(by: { ($0.belt, -$0.place.z) < ($1.belt, -$1.place.z) }) {
         var best = (gap: Float.infinity, time: 0.0)
@@ -426,59 +410,86 @@ let whooshes: [(time: Double, rock: Point)] = {
         }
         guard best.gap < rock.size * 2 + 60, rock.size > 7 else { continue }
         if let last = out.last, abs(last.0 - best.time) < 0.35 { continue }
-        out.append((best.time, rock.place))
+        out.append((best.time, rock.place, rock.size, voyage.cut(best.time)))
     }
     return out.sorted { $0.0 < $1.0 }
 }()
 
-func inside(_ p: Point) -> Point {
-    let forward = simd_normalize(showing.target - showing.eye), right = simd_normalize(simd_cross(forward, showing.up)), up = simd_cross(right, forward), d = p - showing.eye
-    return Point(simd_dot(d, right), simd_dot(d, up), -simd_dot(d, forward)) * 0.1
+func heardFrom(_ p: Point, _ view: View) -> Point {
+    let forward = simd_normalize(view.target - view.eye), right = simd_normalize(simd_cross(forward, view.up)), up = simd_cross(right, forward), d = p - view.eye
+    return Point(simd_dot(d, right), simd_dot(d, up), -simd_dot(d, forward)) * starfarer.kMetres
+}
+
+let thunders = DispatchQueue(label: "starfarer.thunder", qos: .utility), clouds = NSLock()
+var brewed: [Int: starfarer.Samples] = [:], brewing: Set<Int> = [], charged: Set<Int> = []
+
+func drive(_ set: Int, _ time: Double, _ gain: Float) {
+    let view = voyage.view(time), rail = voyage.frame(time), bank = voyage.bank(time), t = Float(time)
+    let right = rail.right * cos(bank) - rail.up * sin(bank), up = rail.up * cos(bank) + rail.right * sin(bank)
+    let throttle = 0.9 + 0.1 * sin(t * 3.1) * sin(t * 1.7) + 0.16 * abs(bank)
+    for k in 0..<Int(starfarer.kDrives) {
+        let hull = k == Int(starfarer.kDrives) - 1, n = hull ? Point(0, 0, 0) : point(starfarer.nozzleAt(Int32(k)))
+        let place = rail.place + right * n.x + up * n.y - rail.forward * n.z, gap = view.eye - place, metres = simd_length(gap), p = heardFrom(place, view)
+        motion.setDrive(Int32(set), Int32(k), throttle, simd_dot(gap / max(metres, 1), -rail.forward), metres, 1)
+        sound.engine.move(engines[set][k], p.x, p.y, p.z, 0, 0, 0)
+        sound.engine.setVolume(engines[set][k], gain * (hull ? 0.7 : k == 0 ? 0.62 : 0.30))
+    }
 }
 
 var before = -1.0
 func play(_ time: Double) {
-    let section = voyage.act(time), jumped = time < before || time > before + 0.6, into = time - Double(section) * sections
-    for k in section..<min(section + 3, Int(starfarer.kSections)) {
-        compose(k)
-        keep(k)
-    }
-    forget(before: section)
+    let jumped = time < before || time > before + 0.6
     func crossed(_ moment: Double) -> Bool { !jumped && before < moment && moment <= time }
-    if jumped {
-        sung = into < 0.6 ? -1 : section
-        for part in 0..<Int(starfarer.kParts) { for s in 0..<Int(starfarer.kSections) { sound.stop("live\(s).\(part)", fade: 0.4) } }
-        passes.removeAll()
+    let still = scene.paused || time >= voyage.length - 0.002, dying = Float(clamped(Float((voyage.length - time) / 4))), gain = still ? 0 : dying * eased(Float(time) / 3)
+    let cut = voyage.cut(time), next = cut + 1 < cuts.count ? cuts[cut + 1].bar * voyage.bar + 0.001 : time
+    drive(cut % 2, time, gain)
+    drive(1 - cut % 2, next, 0)
+    var busy = Array(repeating: false, count: Int(starfarer.kStones))
+    let sweep = (showing.eye - voyage.view(max(time - 0.02, 0)).eye) / 0.02, pace = min(simd_length(sweep), 1800)
+    for (k, whoosh) in whooshes.enumerated() where abs(whoosh.time - time) < 2.4 {
+        let slot = k % Int(starfarer.kStones), p = heardFrom(whoosh.rock, showing), away = max(simd_length(whoosh.rock - showing.eye) - whoosh.size * 0.7, 1)
+        guard !busy[slot] else { continue }
+        busy[slot] = true
+        let near = p * (away * starfarer.kMetres / max(simd_length(p), 0.01))
+        motion.setStone(Int32(slot), whoosh.size, pace, away, 1)
+        sound.engine.move(stones[slot], near.x, near.y, near.z, 0, 0, 0)
+        sound.engine.setVolume(stones[slot], whoosh.cut == cut ? gain * 0.9 : 0)
     }
-    if sung != section, stored.contains(section), time < voyage.length {
-        sung = section
-        for part in 0..<Int(starfarer.kParts) where (stock.withLock { made[section][part]?.size() ?? 0 }) > 0 {
-            let seat = starfarer.seatOf(Int32(part))
-            sound.emit("stem\(section).\(part)", at: v3(seat.x, seat.y, seat.z), volume: seat.level, near: 4.5, far: 200, bus: "music", key: "live\(section).\(part)")
+    for slot in busy.indices where !busy[slot] {
+        motion.setStone(Int32(slot), 20, 0, 900, 0)
+        sound.engine.setVolume(stones[slot], 0)
+    }
+    for (k, strike) in strikes.enumerated() {
+        let p = strike.offset, late = strike.time + Double(starfarer.boltDelay(p.x, p.y, p.z))
+        if strike.time - time > 0, strike.time - time < 9, !brewing.contains(k) {
+            brewing.insert(k)
+            thunders.async {
+                let samples = starfarer.bolt(p.x, p.y, p.z, UInt32(k + 1))
+                clouds.withLock { brewed[k] = samples }
+            }
+        }
+        if let samples = clouds.withLock({ brewed.removeValue(forKey: k) }) {
+            sound.store("bolt\(k)", samples, voices: 1)
+            charged.insert(k)
+        }
+        if charged.contains(k), crossed(late) {
+            let at = simd_normalize(heardFrom(voyage.frame(strike.time).place + p, showing)) * 9
+            sound.call("bolt\(k)", at: v3(at), volume: (0.5 + 0.22 * strike.power) * min(1300 / simd_length(p), 1), near: 8, far: 300, pitch: 1.0...1.0)
+        }
+        if brewing.contains(k), time > late + 14 || time < strike.time - 12 {
+            brewing.remove(k)
+            if charged.remove(k) != nil { sound.engine.forget(std.string("bolt\(k)")) }
         }
     }
-    let here = inside(voyage.frame(time).place - voyage.frame(time).forward * -60), dying = Float(clamped(Float((voyage.length - time) / 4)))
-    sound.move("reactor", to: v3(here))
-    let act = acts[section]
-    sound.level("reactor", time < voyage.length ? 0.34 * dying * eased(Float(time) / 4) : 0)
-    sound.pitch("reactor", 0.9 + act.speed / 2600)
-    for (k, cut) in cuts.enumerated() {
-        guard case let .stand(ahead, _, _, _) = cut.shot else { continue }
-        let peak = cut.bar * voyage.bar + ahead * voyage.bar / 1.7
-        if crossed(max(peak - 4.05, cut.bar * voyage.bar)) {
-            sound.call("pass", at: v3(inside(voyage.frame(time).place)), volume: 1, near: 14, far: 500, pitch: 0.98...1.02)
-            heard["pass\(k)"] = 1
+    seat()
+    orchestra.follow(time, !scene.paused && time < voyage.length + ending)
+    if Date().timeIntervalSince(listened) > 2 {
+        listened = Date()
+        let found = Output.current()
+        if found != output {
+            output = found
+            sound.engine.setBinaural(found.headphones)
         }
-    }
-    for whoosh in whooshes where crossed(whoosh.time - 1.1) {
-        var at = inside(whoosh.rock)
-        at *= 6 / max(simd_length(at), 0.1)
-        at.z = min(at.z, 1)
-        sound.call("boulder", at: v3(at), volume: 0.5, near: 5, far: 200, pitch: 0.8...1.2)
-    }
-    for strike in strikes where crossed(strike.time + 0.12) {
-        let p = simd_normalize(strike.offset) * 9
-        sound.call("strike", at: v3(p), volume: 0.42 + 0.16 * strike.power, near: 8, far: 300, pitch: 0.8...1.1)
     }
     sound.listen(at: v3(0, 0, 0), facing: v3(0, 0, -1))
     sound.update()
@@ -492,8 +503,7 @@ scene.paused = true
 let opening = Date()
 scene.update = { scene in
     if !begun {
-        for k in 0..<2 { keep(k) }
-        if stored.contains(0) || Date().timeIntervalSince(opening) > 20 {
+        if Date().timeIntervalSince(opening) > 0.5 {
             begun = true
             if scene.time < 0.01 { scene.paused = false }
         }
@@ -507,6 +517,10 @@ scene.update = { scene in
     }
     if scene.time < 5 { titled = false }
     let spot = voyage.index_(time), since = scene.time - Double(spot) * sections * 2
+    if spot != named, named >= 0 {
+        lettering.hideAll()
+        named = -1
+    }
     if spot != named, since > (spot == 0 ? 5.0 : 1.3), scene.time < voyage.length {
         lettering.hideAll()
         named = spot
@@ -530,7 +544,8 @@ host.handle("voyage") { arguments in
     }
     return success([("place", "\"\(places[voyage.index_(min(scene.time, voyage.length - 0.001))].name)\""), ("bar", String(format: "%.2f", scene.time / voyage.bar)), ("cut", "\(showing.cut)"),
                     ("length", String(format: "%.2f", voyage.length)), ("rocks", "\(rocks.count)"), ("tumbling", "\(tumbling.count)"), ("whooshes", "\(whooshes.count)"),
-                    ("composed", "\(stored.count)")])
+                    ("thunders", "\(charged.count)"), ("players", "\(seated ? orchestra.tracks() : 0)"), ("song", String(format: "%.2f", orchestra.position())),
+                    ("time", String(format: "%.2f", scene.time)), ("late", "\(orchestra.late())"), ("busy", String(format: "%.2f", orchestra.loadOf()))])
 }
 let viewer = Viewer(scene, host: host)
 host.run()

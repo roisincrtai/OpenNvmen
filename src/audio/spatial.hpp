@@ -37,6 +37,7 @@ struct Emitter {
     Vec3 extentV;
     float spread = 0.0f;
     bool delay = false;
+    bool walls = true;
     float air = 0.0f;
     Vec3 facing;
     float innerAngle = 2.0f * kPi;

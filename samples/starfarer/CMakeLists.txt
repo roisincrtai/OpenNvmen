@@ -1,10 +1,10 @@
-add_library(starfarer_core STATIC craft.cpp score.cpp ../resonance/instruments.cpp)
+add_library(starfarer_core STATIC craft.cpp score.cpp longlight.cpp orchestra.cpp motion.cpp ../resonance/instruments.cpp)
 target_include_directories(starfarer_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(starfarer_core PUBLIC nvmen_audio nvmen_render nvmen_effects)
 target_compile_features(starfarer_core PUBLIC cxx_std_20)
 target_compile_options(starfarer_core PRIVATE -Wall -Wextra -Wpedantic -O3)
 
-add_executable(nvmen_starfarer MACOSX_BUNDLE main.swift Voyage.swift Places.swift ../common/Viewer.swift)
+add_executable(nvmen_starfarer MACOSX_BUNDLE main.swift Voyage.swift Places.swift Film.swift ../resonance/Output.swift ../common/Viewer.swift)
 set_target_properties(nvmen_starfarer PROPERTIES OUTPUT_NAME Starfarer
     MACOSX_BUNDLE_BUNDLE_NAME "Starfarer"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.opennvmen.samples.starfarer"

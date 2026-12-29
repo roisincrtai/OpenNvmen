@@ -27,27 +27,35 @@ int main(int argc, char **argv) {
     const auto pid = launch({program, "--session", session, "--graphics", graphics, "--record", "off"});
     check(pid.has_value(), "the program starts");
     if (!pid) return 1;
-    bool composed = false;
-    for (const auto deadline = std::chrono::steady_clock::now() + 60s; !composed && std::chrono::steady_clock::now() < deadline; std::this_thread::sleep_for(100ms))
-        composed = number(ask({"voyage"}), "composed").value_or(0) >= 8;
-    check(composed, "the whole score is composed");
-    check(number(ask({"voyage"}), "rocks").value_or(0) > 5000, "the belt has its thousands of rocks");
+    bool playing = false;
+    for (const auto deadline = std::chrono::steady_clock::now() + 60s; !playing && std::chrono::steady_clock::now() < deadline; std::this_thread::sleep_for(100ms)) {
+        const std::string now = ask({"voyage"});
+        playing = number(now, "players").value_or(0) == 25 && number(now, "song").value_or(0) > 0.2;
+    }
+    check(playing, "twenty-five players sit down and begin");
+    const std::string opening = ask({"voyage"});
+    check(std::abs(number(opening, "song").value_or(-9) - number(opening, "time").value_or(9)) < 0.15, "the music keeps time with the picture");
+    check(number(opening, "rocks").value_or(0) > 40000, "the belts have their thousands of rocks");
+    check(number(opening, "length").value_or(0) > 3600, "the voyage lasts more than an hour");
 
     struct Stop {
         const char *bar;
-        const char *act;
+        const char *place;
         double darkest;
     };
-    for (const Stop &stop : {Stop{"6.5", "First light", 8}, Stop{"9", "The rose sea", 15}, Stop{"21.5", "The belt", 5}, Stop{"30", "Through the stones", 5}, Stop{"37", "Silence", 8}, Stop{"45.5", "The storm", 15},
-                             Stop{"52", "Open heavens", 10}, Stop{"58", "Onward", 10}}) {
+    for (const Stop &stop : {Stop{"9", "EARTH", 20}, Stop{"87", "MARS", 5}, Stop{"98", "THE ASTEROID BELT", 5}, Stop{"188", "SATURN", 5}, Stop{"562", "THE ORION NEBULA", 10}, Stop{"947", "SAGITTARIUS A*", 5}, Stop{"999", "THE ANDROMEDA GALAXY", 8},
+                             Stop{"1144", "HOMEWARD", 3}}) {
         ask({"voyage", "bar", stop.bar});
-        std::this_thread::sleep_for(1200ms);
-        const std::string status = ask({"voyage"});
+        std::this_thread::sleep_for(900ms);
+        const std::string status = ask({"voyage"}), at = std::string("bar ") + stop.bar + ", " + stop.place;
         const Image picture = look();
-        const std::string at = std::string("bar ") + stop.bar + ", " + stop.act;
-        check(status.find("\"act\":\"" + std::string(stop.act) + "\"") != std::string::npos, at + ": the act is the one the voyage names");
-        check(brightness(picture) > stop.darkest && brightness(picture) < 200, at + ": the picture is lit, brightness " + std::to_string(brightness(picture)));
+        std::this_thread::sleep_for(700ms);
+        const Image later = look();
+        check(status.find("\"place\":\"" + std::string(stop.place) + "\"") != std::string::npos, at + ": the place is the one the voyage names");
+        check(brightness(picture) > stop.darkest && brightness(picture) < 215, at + ": the picture is lit, brightness " + std::to_string(brightness(picture)));
         check(detail(picture, 0.1, 0.1, 0.8, 0.8) > 0.25, at + ": the picture has detail");
+        const double moved = compare(picture, later).mean;
+        check(moved > 0.6, at + ": the camera moves, change " + std::to_string(moved));
         keepPicture(nvmen, session, std::string("starfarer-") + stop.bar, graphics);
     }
     const std::string features = ask({"features"});

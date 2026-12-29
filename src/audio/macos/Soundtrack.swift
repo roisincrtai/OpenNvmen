@@ -82,7 +82,8 @@ public final class Soundtrack {
     private let clock = ProcessInfo.processInfo
     private let making = DispatchQueue(label: "org.opennvmen.sound.making", qos: .utility)
 
-    public init(master: Float = 0.7) {
+    public init(master: Float = 0.7, voices: Int32? = nil, delayLines: Int32 = 16, maxDelay: Float = 1.5) {
+        if let voices { engine.reserve(voices, delayLines, maxDelay) }
         if !engine.start(std.string(""), 0, 512) {
             FileHandle.standardError.write("no audio device: \(String(engine.error()))\n".data(using: .utf8)!)
         }
