@@ -269,6 +269,8 @@ final class MetalScenery {
     private var temporal: MTLRenderPipelineState?
     private var histories: [MTLTexture?] = [nil, nil]
     private var historyIndex = 0
+    private var motionPass: MTLRenderPipelineState?
+    private var motion: MTLTexture?
     private var shadow: MTLRenderPipelineState?
     private var shadowMap: MTLTexture?
     private var noShadow: MTLTexture?
@@ -367,6 +369,7 @@ final class MetalScenery {
         water = make("mesh_vertex", "water_fragment", .rgba16Float, samples: multisamples, depth: true)
         tone = make("screen_vertex", "tone_fragment", .bgra8Unorm, samples: 1, depth: false)
         temporal = make("screen_vertex", "temporal_fragment", .rgba16Float, samples: 1, depth: false)
+        motionPass = make("motion_vertex", "motion_fragment", .rgba16Float, samples: 1, depth: true)
         upscale = make("screen_vertex", "upscale_fragment", .bgra8Unorm, samples: 1, depth: false)
         let depthOnly = MTLRenderPipelineDescriptor()
         depthOnly.vertexFunction = library.makeFunction(name: "shadow_vertex")
@@ -474,8 +477,9 @@ final class MetalScenery {
         return shadowMap
     }
 
-    private func texture(_ format: MTLPixelFormat, _ width: Int, _ height: Int, samples: Int, read: Bool) -> MTLTexture? {
+    private func texture(_ format: MTLPixelFormat, _ width: Int, _ height: Int, samples: Int, read: Bool, levels: Int = 1) -> MTLTexture? {
         let description = MTLTextureDescriptor()
+        description.mipmapLevelCount = levels
         description.pixelFormat = format
         description.width = width
         description.height = height
@@ -491,7 +495,7 @@ final class MetalScenery {
         size = (width, height)
         depth = texture(.depth32Float, width, height, samples: multisamples, read: multisamples == 1)
         depthCopy = texture(.depth32Float, width, height, samples: 1, read: true)
-        colourCopy = texture(.rgba16Float, width, height, samples: 1, read: true)
+        colourCopy = texture(.rgba16Float, width, height, samples: 1, read: true, levels: max(1, min(7, Int(log2(Double(max(min(width, height), 1)))))))
         behind = texture(.rgba16Float, width, height, samples: 1, read: true)
         hdr = texture(.rgba16Float, width, height, samples: 1, read: true)
         colour = multisamples > 1 ? texture(.rgba16Float, width, height, samples: multisamples, read: false) : hdr
@@ -499,6 +503,7 @@ final class MetalScenery {
         mirrored = texture(.rgba16Float, half.0, half.1, samples: 1, read: true)
         mirroredDepth = texture(.depth32Float, half.0, half.1, samples: 1, read: false)
         histories = [texture(.rgba16Float, width, height, samples: 1, read: true), texture(.rgba16Float, width, height, samples: 1, read: true)]
+        motion = nil
     }
 
     private func buffers(for mesh: Mesh) -> (vertices: MTLBuffer, indices: MTLBuffer)? {
@@ -527,6 +532,43 @@ final class MetalScenery {
                                               instanceCount: run.count, baseVertex: 0, baseInstance: run.lowerBound)
             }
         }
+    }
+
+    private func encodeMotion(_ scene: Scene, _ frame: inout [Float], width: Int, height: Int, on commands: MTLCommandBuffer) -> Bool {
+        let moved = scene.moved(width: width, height: height)
+        scene.rememberPlaces()
+        guard !moved.isEmpty, sceneLighting.history.valid, let motionPass, let depth else { return false }
+        if motion == nil { motion = texture(.rgba16Float, width, height, samples: 1, read: true) }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = motion
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        pass.colorAttachments[0].storeAction = .store
+        pass.depthAttachment.texture = depth
+        pass.depthAttachment.loadAction = .load
+        pass.depthAttachment.storeAction = .store
+        clock?.attach(pass, "motion")
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return false }
+        bindFrame(&frame, encoder)
+        encoder.setRenderPipelineState(motionPass)
+        encoder.setDepthStencilState(depthFar)
+        encoder.setDepthBias(-4, slopeScale: -1, clamp: 0)
+        let clip = Array(frame[0..<16])
+        for (item, carry) in moved {
+            guard let found = buffers(for: item) else { continue }
+            let runs = instanceWork?.bind(item, eye: scene.view.position, within: clip, depth: true, encoder) ?? [0..<1]
+            guard !runs.isEmpty else { continue }
+            var draw = scene.drawConstants(item), carry = carry
+            encoder.setVertexBuffer(found.vertices, offset: 0, index: 0)
+            encoder.setVertexBytes(&draw, length: draw.count * 4, index: 2)
+            encoder.setVertexBytes(&carry, length: carry.count * 4, index: 3)
+            for run in runs {
+                encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint32, indexBuffer: found.indices, indexBufferOffset: 0,
+                                              instanceCount: run.count, baseVertex: 0, baseInstance: run.lowerBound)
+            }
+        }
+        encoder.endEncoding()
+        return true
     }
 
     private func encodeOcclusion(_ scene: Scene, _ frame: inout [Float], width: Int, height: Int, on commands: MTLCommandBuffer) -> Bool {
@@ -856,7 +898,8 @@ final class MetalScenery {
             }
             for feature in post {
                 if let copy = commands.makeBlitCommandEncoder() {
-                    copy.copy(from: hdr, to: colourCopy)
+                    copy.copy(from: hdr, sourceSlice: 0, sourceLevel: 0, to: colourCopy, destinationSlice: 0, destinationLevel: 0, sliceCount: 1, levelCount: 1)
+                    if colourCopy.mipmapLevelCount > 1 { copy.generateMipmaps(for: colourCopy) }
                     copy.endEncoding()
                 }
                 context.sceneColour = colourCopy
@@ -877,6 +920,7 @@ final class MetalScenery {
             }
         }
         var shown = hdr
+        let moving = antiAliased && encodeMotion(scene, &frame, width: width, height: height, on: commands)
         if antiAliased, let temporal, let next = histories[1 - historyIndex], let previous = histories[historyIndex] {
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = next
@@ -885,12 +929,13 @@ final class MetalScenery {
             clock?.attach(pass, "temporal")
             if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                 bindFrame(&frame, encoder)
-                var view = sceneLighting.temporalView + [sceneLighting.history.valid ? 1 : 0, scene.rendering.post.taaBlend, 0, 0]
+                var view = sceneLighting.temporalView + [sceneLighting.history.valid ? 1 : 0, scene.rendering.post.taaBlend, moving ? 1 : 0, 0]
                 encoder.setRenderPipelineState(temporal)
                 encoder.setFragmentBytes(&view, length: view.count * 4, index: 6)
                 encoder.setFragmentTexture(hdr, index: 0)
                 encoder.setFragmentTexture(previous, index: 1)
                 encoder.setFragmentTexture(depth, index: 2)
+                encoder.setFragmentTexture(moving ? motion : previous, index: 3)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
                 encoder.endEncoding()
                 shown = next

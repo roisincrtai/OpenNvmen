@@ -15,11 +15,14 @@ struct Heavenly {
     var spin: Float = 0.004
     var smooth: Float = 0
     var flyby: Flyby? = nil
+    var lightning: Float = 0
 
     func offset(_ u: Float) -> Point { flyby.map { $0.offset(u) * radius } ?? from + (to - from) * u }
 
     func seen(from ship: Point, _ u: Float, _ time: Float) -> HeavenlyBody {
-        HeavenlyBody(kind: kind, position: ship + offset(u), radius: radius, colour: colour, second: second, axis: axis, turn: time * spin, ring: kind == .moon ? SIMD2(smooth, 0) : ring)
+        var body = HeavenlyBody(kind: kind, position: ship + offset(u), radius: radius, colour: colour, second: second, axis: axis, turn: time * spin, ring: kind == .moon ? SIMD2(smooth, 0) : ring)
+        body.lightning = lightning
+        return body
     }
 }
 
@@ -82,6 +85,9 @@ let atlas: [Place] = [
           film: .world),
     Place(name: "THE KUIPER BELT", kin: "Where the Solar System ends", first: gas(Point(0.35, 0.45, 0.8), Point(0.14, 0.32, 0.6), Point(0.36, 0.42, 0.55), cover: 0.05, floor: -5200, thick: 2400, density: 1 / 2600, glow: 0.4, speed: 380, sun: 7, exposure: 1.1, fill: Point(0.36, 0.44, 0.62), seed: 9.1),
           film: .stones, field: Field(count: 10000, flat: 0.42, ice: true)),
+    Place(name: "THE OORT CLOUD", kin: "A trillion sleeping comets around the Sun", first: empty(speed: 300, stars: 0.9, exposure: 1.15, sun: 5.5, fill: Point(0.34, 0.46, 0.74), toward: Point(0.62, 0.34, 0.52), colour: Point(0.86, 0.93, 1.0), disc: 0),
+          bodies: [Heavenly(kind: .star, from: Point(-9000, 5200, -61000), to: Point(-8000, 5000, -58000), radius: 150, colour: Point(1.0, 0.90, 0.72))],
+          film: .stones, field: Field(count: 5200, flat: 1.0, ice: true)),
     Place(name: "INTERSTELLAR SPACE", kin: "Between the stars", first: liked[4],
           film: .cloud, origin: 4),
     Place(name: "ALPHA CENTAURI", kin: "The nearest star system  ·  4.4 light-years", first: empty(speed: 440, fill: Point(0.72, 0.6, 0.46), toward: Point(-15000, 2400, -30000), colour: Point(1, 0.9, 0.74), disc: 0),
@@ -158,14 +164,19 @@ let cuts: [Cut] = places.enumerated().flatMap { k, place in filmed(place, k).map
 
 func moon(_ from: Point, _ to: Point, _ radius: Float, _ dark: Point, _ light: Point, _ smooth: Float = 0) -> Heavenly { Heavenly(kind: .moon, from: from, to: to, radius: radius, colour: dark, second: light, axis: Point(0.3, 0.94, 0.1), spin: 0.0015, smooth: smooth) }
 func giant(_ from: Point, _ to: Point, _ radius: Float, _ light: Point, _ dark: Point, _ axis: Point, _ ring: SIMD2<Float> = SIMD2(0, 0)) -> Heavenly { Heavenly(kind: .giant, from: from, to: to, radius: radius, colour: light, second: dark, axis: axis, ring: ring, spin: 0.005) }
+func stormy(_ body: Heavenly, _ lightning: Float) -> Heavenly {
+    var body = body
+    body.lightning = lightning
+    return body
+}
 func star(_ from: Point, _ to: Point, _ radius: Float, _ colour: Point) -> Heavenly { Heavenly(kind: .star, from: from, to: to, radius: radius, colour: colour) }
 func spiral(_ from: Point, _ to: Point, _ radius: Float, _ axis: Point, _ shape: SIMD2<Float>, _ warm: Point = Point(1.0, 0.80, 0.56), _ blue: Point = Point(0.52, 0.68, 1.0)) -> Heavenly { Heavenly(kind: .galaxy, from: from, to: to, radius: radius, colour: warm, second: blue, axis: axis, ring: shape) }
 
 let jupiterCream = Point(0.76, 0.60, 0.44), jupiterRust = Point(0.40, 0.20, 0.11), saturnGold = Point(0.82, 0.68, 0.46), saturnBrown = Point(0.56, 0.40, 0.24)
 
 let wideWorlds: [Place] = [
-    Place(name: "VENUS", kin: "Planet  ·  the Solar System", first: empty(speed: 380, fill: Point(0.8, 0.66, 0.44), toward: Point(0.70, 0.40, 0.52), colour: Point(1, 0.95, 0.86)),
-          bodies: [giant(Point(-15000, -4200, -24000), Point(-13500, -3800, -18000), 10800, Point(0.90, 0.78, 0.54), Point(0.74, 0.58, 0.34), Point(0.12, 0.98, 0.16))], film: .world),
+    Place(name: "VENUS", kin: "Planet  ·  the Solar System", first: empty(speed: 380, fill: Point(0.8, 0.66, 0.44), toward: Point(0.88, 0.16, -0.10), colour: Point(1, 0.95, 0.86)),
+          bodies: [stormy(giant(Point(-15000, -4200, -24000), Point(-13500, -3800, -18000), 10800, Point(0.90, 0.78, 0.54), Point(0.74, 0.58, 0.34), Point(0.12, 0.98, 0.16)), 1)], film: .world),
     Place(name: "MERCURY", kin: "The smallest planet  ·  the Solar System", first: empty(speed: 440, sun: 8.5, fill: Point(0.6, 0.5, 0.4), toward: Point(12000, 5000, -30000), disc: 0),
           bodies: [moon(Point(-9000, -5200, -19000), Point(-8200, -4600, -14000), 6200, Point(0.12, 0.10, 0.085), Point(0.40, 0.35, 0.30)), star(Point(15000, 6500, -42000), Point(14500, 6400, -40000), 4200, Point(1, 0.92, 0.76))], film: .world),
     Place(name: "THE SUN", kin: "Our star  ·  eight light-minutes from Earth", first: empty(speed: 460, exposure: 0.95, fill: Point(0.86, 0.64, 0.36), toward: Point(20000, 2000, -30000), colour: Point(1, 0.88, 0.66), disc: 0),
@@ -250,7 +261,7 @@ let wideDeep: [Place] = [
 ]
 
 let course = [
-    "EARTH", "VENUS", "MERCURY", "THE SUN", "MARS", "THE ASTEROID BELT", "CERES", "JUPITER", "IO", "EUROPA", "SATURN", "THE RINGS OF SATURN", "TITAN", "ENCELADUS", "URANUS", "NEPTUNE", "TRITON", "PLUTO", "THE KUIPER BELT",
+    "EARTH", "VENUS", "MERCURY", "THE SUN", "MARS", "THE ASTEROID BELT", "CERES", "JUPITER", "IO", "EUROPA", "SATURN", "THE RINGS OF SATURN", "TITAN", "ENCELADUS", "URANUS", "NEPTUNE", "TRITON", "PLUTO", "THE KUIPER BELT", "THE OORT CLOUD",
     "INTERSTELLAR SPACE", "ALPHA CENTAURI", "PROXIMA CENTAURI", "PROXIMA B", "BARNARD'S STAR", "SIRIUS", "EPSILON ERIDANI", "THE BELT OF VEGA", "ARCTURUS", "ALDEBARAN", "THE PLEIADES", "POLARIS", "RIGEL", "BETELGEUSE", "ANTARES",
     "THE ORION NEBULA", "THE HORSEHEAD NEBULA", "THE FLAME NEBULA", "THE ROSETTE NEBULA", "THE HEART NEBULA", "THE NORTH AMERICA NEBULA", "THE VEIL NEBULA", "THE CRAB NEBULA", "THE VELA PULSAR", "THE EAGLE NEBULA", "THE OMEGA NEBULA", "THE LAGOON NEBULA",
     "THE TRIFID NEBULA", "THE CARINA NEBULA", "THE HELIX NEBULA", "THE RING NEBULA", "THE CAT'S EYE NEBULA", "TRAPPIST-1", "KEPLER-16", "55 CANCRI E", "HD 189733 B", "HERCULES CLUSTER", "OMEGA CENTAURI", "CYGNUS X-1",
@@ -272,16 +283,24 @@ func flown(_ place: Place, _ index: Int) -> Place {
         case .hole: reach = Flyby(near: 3.4, tilt: side * 0.85, start: 34, slow: 0.34, peak: 0.6)
         }
         let grown: Float = body.kind == .ocean || body.kind == .moon || body.kind == .giant ? 2.2 : body.kind == .star && body.radius > 1500 ? 1.6 : 1
-        guard place.name != "HOMEWARD", place.name != "THE PLEIADES" else { continue }
+        guard place.name != "HOMEWARD", place.name != "THE PLEIADES", place.name != "THE OORT CLOUD" else { continue }
         place.bodies[k].radius *= grown
         place.bodies[k].flyby = reach
+    }
+    if place.name == "THE ASTEROID BELT" {
+        place.first.sunward = simd_normalize(Point(0.70, 0.52, 0.40))
+        place.second?.sunward = place.first.sunward
+    }
+    if ["EARTH", "MERCURY", "MARS", "SATURN", "URANUS", "NEPTUNE"].contains(place.name), let body = place.bodies.first {
+        let aim = simd_normalize(body.offset(0.5))
+        place.first.sunward = simd_normalize(aim * -0.72 + Point(-side * 0.42, 0.10, 0.46))
     }
     return place
 }
 
 let places: [Place] = {
     let all = atlas + wideWorlds + wideStars + wideClouds + wideDeep
-    let chosen = course.enumerated().map { k, name in flown(all.first { $0.name == name }!, k) }
+    let chosen = course.enumerated().map { k, name in flown(all.first { $0.name == name }!, k > 18 ? k - 1 : k) }
     precondition(chosen.count == Int(starfarer.kPlaces) && all.count == chosen.count)
     return chosen
 }()

@@ -27,7 +27,9 @@ func textures(_ maps: nvmen.render.SurfaceMaps) -> SurfaceTextures {
 }
 
 let craft = starfarer.craft()
-var hullTextures = SurfaceTextures(), ringTextures = SurfaceTextures(), rockTextures = SurfaceTextures(), iceTextures = SurfaceTextures()
+var hullTextures = SurfaceTextures(), ringTextures = SurfaceTextures()
+let stoneKinds: [starfarer.Stone] = [.Rock, .Ice, .Salt, .Cobalt, .Violet, .Iron]
+var stoneTextures = Array(repeating: SurfaceTextures(), count: stoneKinds.count)
 var shapes: [[nvmen.render.MeshData]] = Array(repeating: [], count: 7)
 let making = DispatchGroup(), guarding = NSLock()
 func make(_ work: @escaping () -> Void) { DispatchQueue.global(qos: .userInitiated).async(group: making, execute: work) }
@@ -46,13 +48,11 @@ make {
     let made = textures(starfarer.plates(recipe))
     guarding.withLock { ringTextures = made }
 }
-make {
-    let made = textures(starfarer.regolith(1024, 3, false))
-    guarding.withLock { rockTextures = made }
-}
-make {
-    let made = textures(starfarer.regolith(1024, 8, true))
-    guarding.withLock { iceTextures = made }
+for (k, kind) in stoneKinds.enumerated() {
+    make {
+        let made = textures(starfarer.regolith(1024, UInt32(k * 5 + 3), kind))
+        guarding.withLock { stoneTextures[k] = made }
+    }
 }
 for k in 0..<shapes.count {
     make {
@@ -73,7 +73,9 @@ scene.environment.shadows.radius = 700
 scene.environment.shadows.depth = 5000
 scene.environment.shadows.normalOffset = 2
 scene.rendering.cascades.distance = 1500
-scene.rendering.cascades.split = 0.9
+scene.rendering.cascades.split = 0.4
+scene.rendering.cascades.everyFrame = true
+scene.environment.shadows.size = 4096
 scene.rendering.post.occlusion.enabled = true
 scene.rendering.post.occlusion.radius = 2.4
 scene.rendering.post.occlusion.strength = 0.9
@@ -139,6 +141,7 @@ struct Rock {
     var belt: Int
     var turn: nvmen.Quat
     var shape: Int
+    var skin: Int
 }
 
 let sections = Double(starfarer.kSectionBars) * starfarer.kBar
@@ -198,7 +201,9 @@ func belt(_ b: Belt) -> [Rock] {
         }
         guard clear else { continue }
         let axis = simd_normalize(Point(chance(k, 8) - 0.5, chance(k, 9) - 0.5, chance(k, 10) - 0.5) + Point(0.001, 0, 0))
-        rocks.append(Rock(place: place, size: size, belt: b.place, turn: nvmen.Quat.axisAngle(v3(axis), chance(k, 11) * 6.283), shape: Int(chance(k, 12) * 6.999)))
+        let hero = gap < 330 + size && size > 9, rare = chance(k, 13) < (hero ? 0.55 : 0.30), skin = rare ? 2 + Int(chance(k, 14) * 3.999) : b.ice ? 1 : 0
+        let shape = Int(chance(k, 12) * 6.999)
+        rocks.append(Rock(place: place, size: size, belt: b.place, turn: nvmen.Quat.axisAngle(v3(axis), chance(k, 11) * 6.283), shape: rare && !hero ? (skin + shape % 2 * 3) % 7 : shape, skin: skin))
     }
     return rocks
 }
@@ -213,31 +218,35 @@ var layers: [(place: Int, mesh: Mesh)] = []
 var tumbling: [(rock: Rock, mesh: Mesh, axis: nvmen.Vec3, rate: Float)] = []
 var stoneLook = Material()
 stoneLook.surface.normalScale = 1.3
+var glossyLook = stoneLook
+glossyLook.surface.clearCoat = 1
+glossyLook.surface.clearCoatRoughness = 0.16
+func look(_ skin: Int) -> Material { skin == 3 || skin == 4 ? glossyLook : stoneLook }
 
 for (rocks, belt) in zip(fields, belts) {
     var dressed = 0
-    func dress(_ mesh: Mesh) { mesh.textures = belt.ice ? iceTextures : rockTextures }
-    var groups: [[[Transform]]] = Array(repeating: Array(repeating: [], count: 3), count: shapes.count)
+    var groups: [Int: [[Transform]]] = [:]
     for (k, rock) in rocks.enumerated() {
         var gap = Float.infinity
         for step in -2...2 { gap = min(gap, simd_length(rock.place - Voyage.route(-rock.place.z + Float(step) * 60))) }
         if gap < 330 + rock.size, rock.size > 9, dressed < 70 {
             dressed += 1
             let axis = simd_normalize(Point(chance(k, 21) - 0.5, chance(k, 22) - 0.5, chance(k, 23) - 0.5) + Point(0.001, 0, 0))
-            let mesh = scene.add(shapes[rock.shape][rock.size > 60 ? 0 : 1], material: stoneLook)
-            dress(mesh)
+            let mesh = scene.add(shapes[rock.shape][rock.size > 60 ? 0 : 1], material: look(rock.skin))
+            mesh.textures = stoneTextures[rock.skin]
             tumbling.append((rock, mesh, v3(axis), (0.05 + 0.3 * chance(k, 24)) * min(26 / rock.size, 1)))
             continue
         }
-        groups[rock.shape][rock.size > 120 ? 2 : rock.size > 28 ? 1 : 0].append(placed(rock.place, rock.turn, rock.size))
+        groups[rock.skin * 10 + rock.shape, default: [[], [], []]][rock.size > 120 ? 2 : rock.size > 28 ? 1 : 0].append(placed(rock.place, rock.turn, rock.size))
     }
-    for (shape, sizes) in groups.enumerated() {
+    for (key, sizes) in groups.sorted(by: { $0.key < $1.key }) {
+        let shape = key % 10, skin = key / 10
         for (k, list) in sizes.enumerated() where !list.isEmpty {
             let untils: [Float] = k == 0 ? [160, 700, 9000] : k == 1 ? [500, 2600, 26000] : [2600, 9000, 60000]
             let first = k == 0 ? 1 : 0
             let levels = (0..<3).map { (data: shapes[shape][min(first + $0, 3)], until: untils[$0]) }
-            for mesh in scene.instances(levels: levels, transforms: list, material: stoneLook, cellSize: k == 2 ? 4000 : 900) {
-                dress(mesh)
+            for mesh in scene.instances(levels: levels, transforms: list, material: look(skin), cellSize: k == 2 ? 4000 : skin > 1 ? 2600 : 900) {
+                mesh.textures = stoneTextures[skin]
                 layers.append((belt.place, mesh))
             }
         }
@@ -266,6 +275,9 @@ do {
     for (k, place) in places.enumerated() {
         lettering.add("name\(k)", text: place.name, font: names, colour: warm, centre: SIMD2(0, -0.345), tracking: 20)
         lettering.add("kind\(k)", text: place.kin, font: kinds, colour: cool, centre: SIMD2(0, -0.4), tracking: 4)
+    }
+    for (k, entry) in journal.enumerated() {
+        lettering.add("log\(k)", text: entry.text, font: NSFont.monospacedDigitSystemFont(ofSize: 24, weight: .regular), colour: NSColor(srgbRed: 1, green: 0.86, blue: 0.66, alpha: 1), centre: SIMD2(0, -0.448), tracking: 2.5)
     }
 }
 
@@ -372,6 +384,7 @@ func arrange(_ time: Double) {
     drives.plumes = plumes
     let away = simd_length(frame.place - view.eye), traced = rays && away < 1000
     scene.tracing.reflections = traced
+    scene.rendering.cascades.distance = min(pow(1.35, (log(away + 420) / log(1.35)).rounded(.up)), 6000)
     scene.tracing.gi = traced && bounce
     let gleam = clamped((away - 700) / 2500) * min(throttle, 1.6)
     drives.beacons = embers
@@ -562,6 +575,7 @@ func play(_ time: Double) {
 
 var titled = false
 var named = -1
+var logged = -1
 var begun = false
 scene.paused = true
 scene.updatesUnseen = true
@@ -581,13 +595,19 @@ scene.update = { scene in
         lettering.show("title", for: 5.2)
     }
     if scene.time < 5 { titled = false }
+    let entry = scene.time < voyage.length ? journal.firstIndex { scene.time >= $0.from && scene.time < $0.to } ?? -1 : -1
+    if entry != logged {
+        if logged >= 0 { lettering.hide("log\(logged)") }
+        logged = entry
+        if entry >= 0 { lettering.show("log\(entry)", for: journal[entry].to - scene.time) }
+    }
     let spot = voyage.index_(time), since = scene.time - Double(spot) * sections * 2
     if spot != named, named >= 0 {
-        lettering.hideAll()
+        lettering.hide("name\(named)")
+        lettering.hide("kind\(named)")
         named = -1
     }
     if spot != named, since > (spot == 0 ? 5.0 : 1.3), scene.time < voyage.length {
-        lettering.hideAll()
         named = spot
         if since < 12 {
             lettering.show("name\(spot)", for: 7)

@@ -9,7 +9,7 @@ namespace starfarer {
 
 using Samples = std::vector<float>;
 
-inline constexpr int kPlaces = 72;
+inline constexpr int kPlaces = 73;
 inline constexpr int kSections = kPlaces * 2;
 inline constexpr double kTempo = 76;
 inline constexpr double kBeat = 60.0 / kTempo;

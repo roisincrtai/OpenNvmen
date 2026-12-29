@@ -139,6 +139,24 @@ Vec2 anchor(const Material &material, const Camera &camera) {
     return {std::floor(camera.position.x / snap) * snap, std::floor(camera.position.z / snap) * snap};
 }
 
+void packCarry(const Transform &now, const Transform &before, float *out) {
+    Quat turn = before.rotation * now.rotation.conjugate();
+    auto ratio = [](float a, float b) { return std::abs(b) > 1e-12f ? a / b : 1.0f; };
+    Vec3 grown{ratio(before.scale.x, now.scale.x), ratio(before.scale.y, now.scale.y), ratio(before.scale.z, now.scale.z)};
+    Quat back = now.rotation.conjugate();
+    Vec3 columns[3];
+    for (int k = 0; k < 3; ++k) {
+        Vec3 axis{k == 0 ? 1.0f : 0.0f, k == 1 ? 1.0f : 0.0f, k == 2 ? 1.0f : 0.0f};
+        bool even = grown.x == 1 && grown.y == 1 && grown.z == 1;
+        columns[k] = even ? turn.rotate(axis) : before.rotation.rotate(grown * back.rotate(axis));
+    }
+    put(out, now.position, 0);
+    put(out, before.position, 0);
+    put(out, columns[0].x, columns[1].x, columns[2].x, 0);
+    put(out, columns[0].y, columns[1].y, columns[2].y, 0);
+    put(out, columns[0].z, columns[1].z, columns[2].z, 0);
+}
+
 void packDraw(const Material &material, const Transform &transform, const Camera &camera, float *out) {
     packDraw(material, transform, camera, 0, false, out);
 }

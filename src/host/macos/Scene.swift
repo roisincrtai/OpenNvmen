@@ -27,6 +27,7 @@ public final class Mesh {
     private(set) var surfaced: Bool
     public internal(set) var instances: Instances?
     var cullBounds: nvmen.Bounds3 { instances?.bounds ?? bounds }
+    var before: (transform: Transform, frame: Int)?
 
     public init(_ data: MeshData, material: Material = Material()) {
         self.data = data
@@ -70,6 +71,7 @@ public final class Scene {
     public var environment = Environment()
     public var water = WaterLook()
     public var time: Double = 0
+    private var drawnFrames = 0
     public var paused = false
     public var speed: Double = 1
     public var sunPath: ((Double) -> Sun)?
@@ -174,6 +176,26 @@ public final class Scene {
         var out = [Float](repeating: 0, count: Int(nvmen.render.kLookFloats))
         out.withUnsafeMutableBufferPointer { nvmen.render.packLook(mesh.material.look, $0.baseAddress) }
         return out
+    }
+
+    func moved(width: Int, height: Int) -> [(mesh: Mesh, carry: [Float])] {
+        drawn(.main, width: width, height: height).compactMap { mesh in
+            guard !mesh.material.followsCamera, let before = mesh.before, before.frame == drawnFrames, !Scene.same(before.transform, mesh.transform) else { return nil }
+            var out = [Float](repeating: 0, count: Int(nvmen.render.kCarryFloats))
+            out.withUnsafeMutableBufferPointer { nvmen.render.packCarry(mesh.transform, before.transform, $0.baseAddress) }
+            return (mesh, out)
+        }
+    }
+
+    func rememberPlaces() {
+        drawnFrames += 1
+        for mesh in meshes where mesh.visible { mesh.before = (mesh.transform, drawnFrames) }
+    }
+
+    private static func same(_ a: Transform, _ b: Transform) -> Bool {
+        a.position.x == b.position.x && a.position.y == b.position.y && a.position.z == b.position.z
+            && a.rotation.x == b.rotation.x && a.rotation.y == b.rotation.y && a.rotation.z == b.rotation.z && a.rotation.w == b.rotation.w
+            && a.scale.x == b.scale.x && a.scale.y == b.scale.y && a.scale.z == b.scale.z
     }
 
     func drawConstants(_ mesh: Mesh) -> [Float] {

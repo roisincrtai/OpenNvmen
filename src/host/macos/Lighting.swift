@@ -119,7 +119,7 @@ final class SceneLighting {
         for i in 0..<Int(fresh.count) {
             let periodic = frameIndex % periods[i] == offsets[i]
             let drift = reset ? Float.infinity : nvmen.render.cascadeDrift(cascades, fresh, Int32(i))
-            guard exact || reset || periodic || drift > 0.04 else { continue }
+            guard exact || reset || periodic || drift > 0.04 || scene.rendering.cascades.everyFrame else { continue }
             let matrix = nvmen.render.cascadeMatrix(fresh, Int32(i))
             let casters = scene.casters(matrix)
             let signature = Self.signature(matrix, casters, scene)

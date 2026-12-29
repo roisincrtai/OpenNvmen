@@ -718,7 +718,7 @@ nvmen::render::MeshData asteroid(std::uint32_t seed, int subdivisions) {
     return mesh;
 }
 
-nvmen::render::SurfaceMaps regolith(int size, std::uint32_t seed, bool ice) {
+nvmen::render::SurfaceMaps regolith(int size, std::uint32_t seed, Stone kind) {
     const auto cells = static_cast<std::size_t>(size) * static_cast<std::size_t>(size);
     nvmen::render::HeightMap height;
     height.width = height.height = size;
@@ -742,15 +742,30 @@ nvmen::render::SurfaceMaps regolith(int size, std::uint32_t seed, bool ice) {
             const float u = static_cast<float>(x) / static_cast<float>(size), v = static_cast<float>(y) / static_cast<float>(size);
             const float vein = smooth(0.35f, 0.7f, nvmen::render::periodicFbm(u * 7, v * 7, 7, 7, 5, seed + 21));
             const float speck = smooth(0.45f, 0.8f, nvmen::render::periodicFbm(u * 160, v * 160, 160, 160, 2, seed + 23));
-            const Vec3 stone = mix(Vec3{0.15f, 0.14f, 0.13f}, Vec3{0.25f, 0.21f, 0.17f}, vein), frost = mix(Vec3{0.44f, 0.50f, 0.56f}, Vec3{0.68f, 0.68f, 0.66f}, vein);
-            const Vec3 c = ((ice ? frost : stone) + Vec3{0.12f, 0.12f, 0.12f} * speck) * (0.35f + 0.65f * hollow[k]);
+            const float broad = nvmen::render::periodicFbm(u * 2, v * 2, 2, 2, 6, seed + 29);
+            Vec3 low{0.15f, 0.14f, 0.13f}, high{0.25f, 0.21f, 0.17f};
+            float rough = 0.93f, metal = 0.35f * speck, bright = 0.12f;
+            if (kind == Stone::Ice) { low = {0.44f, 0.50f, 0.56f}; high = {0.68f, 0.68f, 0.66f}; rough = 0.62f; metal = 0; }
+            if (kind == Stone::Cobalt) { low = {0.012f, 0.045f, 0.16f}; high = {0.05f, 0.24f, 0.46f}; rough = 0.34f; metal = 0.25f; bright = 0.03f; }
+            if (kind == Stone::Violet) { low = {0.055f, 0.016f, 0.12f}; high = {0.30f, 0.10f, 0.40f}; rough = 0.36f; metal = 0.2f; bright = 0.03f; }
+            if (kind == Stone::Iron) { low = {0.34f, 0.27f, 0.20f}; high = {0.62f, 0.52f, 0.40f}; rough = 0.42f; metal = 0.92f; bright = 0.05f; }
+            Vec3 c = mix(low, high, vein);
+            if (kind == Stone::Salt) {
+                const float salt = smooth(0.16f, 0.34f, broad);
+                c = mix(Vec3{0.085f, 0.085f, 0.09f}, Vec3{0.80f, 0.86f, 0.92f}, salt);
+                rough = 0.93f - 0.72f * salt;
+                metal = 0;
+                bright = 0.04f;
+            }
+            if (kind == Stone::Cobalt || kind == Stone::Violet) rough += 0.30f * smooth(0.05f, 0.35f, broad);
+            c = (c + Vec3{bright, bright, bright} * speck) * (0.35f + 0.65f * hollow[k]);
             albedo[k * 4] = byte(nvmen::render::encodeSrgb(c.x));
             albedo[k * 4 + 1] = byte(nvmen::render::encodeSrgb(c.y));
             albedo[k * 4 + 2] = byte(nvmen::render::encodeSrgb(c.z));
             albedo[k * 4 + 3] = 255;
             orm[k * 4] = byte(0.3f + 0.7f * hollow[k]);
-            orm[k * 4 + 1] = byte((ice ? 0.62f : 0.93f) - 0.4f * speck);
-            orm[k * 4 + 2] = byte(ice ? 0.0f : 0.35f * speck);
+            orm[k * 4 + 1] = byte(std::max(rough - 0.4f * speck * (kind == Stone::Rock || kind == Stone::Ice ? 1.0f : 0.2f), 0.12f));
+            orm[k * 4 + 2] = byte(metal);
             orm[k * 4 + 3] = 255;
         }
     }

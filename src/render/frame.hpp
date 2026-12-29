@@ -64,6 +64,8 @@ struct View {
 
 Mat4 lightViewProjection(const Environment &environment, const Camera &camera, ClipDepth depth);
 void packFrame(const View &view, const Environment &environment, const WaterLook &water, float time, bool reflection, float *out);
+inline constexpr int kCarryFloats = 20;
+void packCarry(const Transform &now, const Transform &before, float *out);
 void packDraw(const Material &material, const Transform &transform, const Camera &camera, float *out);
 void packDraw(const Material &material, const Transform &transform, const Camera &camera, std::uint32_t maps, bool surfaceStream, float *out);
 void setPreviousModel(const Transform &transform, float *draw);

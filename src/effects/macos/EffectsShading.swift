@@ -1441,18 +1441,19 @@ enum EffectsShading {
     static let bloomMetal = """
     fragment float4 fx_bloom_fragment(FxScreen in [[stage_in]], constant Frame &F [[buffer(1)]], constant FxBlock &G [[buffer(3)]],
                                       texture2d<float> sceneColour [[texture(6)]]) {
-        int2 p = int2(in.clip.xy);
-        int2 top = int2(F.viewport.xy) - 1;
-        float3 base = sceneColour.read(uint2(p)).xyz;
+        constexpr sampler smooth(filter::linear, mip_filter::linear, address::clamp_to_edge);
+        float2 at = in.clip.xy * F.viewport.zw;
+        float3 base = sceneColour.read(uint2(in.clip.xy)).xyz;
         float3 sum = float3(0.0, 0.0, 0.0);
         float weight = 0.0;
-        for (int ring = 1; ring <= 3; ring++) {
-            float radius = G.v[0].z * float(ring * ring);
-            float w = 1.0 / float(ring);
+        for (int ring = 0; ring <= 4; ring++) {
+            float radius = G.v[0].z * 0.62 * exp2(float(ring));
+            float lod = max(log2(max(radius, 1.0)) + 0.35, 0.0);
+            float w = ring == 0 ? 1.0 : 1.35 / float(ring + 1);
             for (int k = 0; k < 8; k++) {
                 float a = (float(k) + 0.5 * float(ring)) * (FX_PI / 4.0);
-                int2 q = clamp(p + int2(int(cos(a) * radius), int(sin(a) * radius)), int2(0, 0), top);
-                sum += fxBright(sceneColour.read(uint2(q)).xyz, G.v[0].x) * w;
+                float2 q = at + float2(cos(a), sin(a)) * radius * F.viewport.zw;
+                sum += fxBright(sceneColour.sample(smooth, q, level(lod)).xyz, G.v[0].x) * w;
                 weight += w;
             }
         }
@@ -1464,18 +1465,18 @@ enum EffectsShading {
     #ifdef FRAGMENT_STAGE
     uniform sampler2D featureColour;
     void fx_bloom_fragment() {
-        ivec2 p = ivec2(gl_FragCoord.xy);
-        ivec2 top = ivec2(F.viewport.xy) - 1;
-        vec3 base = texelFetch(featureColour, p, 0).xyz;
-        vec3 sum = vec3(0.0);
+        vec2 at = gl_FragCoord.xy * F.viewport.zw;
+        vec3 base = texelFetch(featureColour, ivec2(gl_FragCoord.xy), 0).xyz;
+        vec3 sum = vec3(0.0, 0.0, 0.0);
         float weight = 0.0;
-        for (int ring = 1; ring <= 3; ring++) {
-            float radius = FX0.v[0].z * float(ring * ring);
-            float w = 1.0 / float(ring);
+        for (int ring = 0; ring <= 4; ring++) {
+            float radius = FX0.v[0].z * 0.62 * exp2(float(ring));
+            float lod = max(log2(max(radius, 1.0)) + 0.35, 0.0);
+            float w = ring == 0 ? 1.0 : 1.35 / float(ring + 1);
             for (int k = 0; k < 8; k++) {
                 float a = (float(k) + 0.5 * float(ring)) * (FX_PI / 4.0);
-                ivec2 q = clamp(p + ivec2(int(cos(a) * radius), int(sin(a) * radius)), ivec2(0, 0), top);
-                sum += fxBright(texelFetch(featureColour, q, 0).xyz, FX0.v[0].x) * w;
+                vec2 q = at + vec2(cos(a), sin(a)) * radius * F.viewport.zw;
+                sum += fxBright(textureLod(featureColour, q, lod).xyz, FX0.v[0].x) * w;
                 weight += w;
             }
         }

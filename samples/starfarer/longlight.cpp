@@ -78,7 +78,7 @@ constexpr std::array<std::array<Cue, 2>, 18> kScenes{{
 constexpr std::array<Setting, kPlaces> kSettings{{
     {Dawn, 0},             {Nocturne, 0},         {Ascent, 1},          {Triumph, 0},          {March, 0},           {Flight, 0},          {Vigil, 0},           {Giant, 0},
     {Tempest, 1},          {Elegy, -1},           {Wonder, -1},         {Cathedral, 2},        {Nocturne, 2, true},  {Farewell, 0},        {Ascent, -1, true},   {Giant, -2, true},
-    {Vigil, 2, true},      {Lament, 0},           {March, 2, true},     {Void, 0},             {Ascent, 0},          {Flight, 1, true},    {Elegy, 0, true},     {Requiem, -1},
+    {Vigil, 2, true},      {Lament, 0},           {March, 2, true},     {Elegy, -2, true},    {Void, 0},             {Ascent, 0},          {Flight, 1, true},    {Elegy, 0, true},     {Requiem, -1},
     {Triumph, 1, true},    {Flight, -1},          {March, -1},          {Giant, 1},            {Farewell, -1, true}, {Wonder, 2, true},    {Requiem, 1, true},   {Triumph, 2},
     {Giant, -1, true},     {Lament, -2, true},    {Cathedral, 0},       {Void, 2, true},       {Tempest, 0},         {Wonder, 0},          {Farewell, 1},        {Ascent, 2, true},
     {Elegy, 1},            {March, 1, true},      {Flight, 0, true},    {Apotheosis, 1},       {Vigil, -1},          {Wonder, 1},          {Dawn, -1, true},     {Triumph, 0, true},
@@ -114,8 +114,8 @@ float forceAt(double seconds) { return longLight()->forceAt(seconds); }
 
 const char *movementOf(int place) {
     struct Movement { int from; const char *name; };
-    constexpr std::array<Movement, 9> movements{{{0, "I. Leaving Home"}, {7, "II. The Great Lamps"}, {14, "III. Cold and Far"}, {20, "IV. Neighbour Suns"}, {34, "V. The Rose Cathedral"}, {48, "VI. What the Stars Leave Behind"},
-                                                 {57, "VII. The Heart of Darkness"}, {60, "VIII. Islands of Light"}, {70, "IX. A New Morning"}}};
+    constexpr std::array<Movement, 9> movements{{{0, "I. Leaving Home"}, {7, "II. The Great Lamps"}, {14, "III. Cold and Far"}, {21, "IV. Neighbour Suns"}, {35, "V. The Rose Cathedral"}, {49, "VI. What the Stars Leave Behind"},
+                                                 {58, "VII. The Heart of Darkness"}, {61, "VIII. Islands of Light"}, {71, "IX. A New Morning"}}};
     const char *name = movements[0].name;
     for (const Movement &m : movements)
         if (place >= m.from) name = m.name;

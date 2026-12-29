@@ -8,6 +8,19 @@ struct Key {
     var body: Float = 0
     var lens: Float = 0.75
     var roll: Float = 0
+    var level: Float = 0
+}
+
+struct Mark {
+    var t: Float
+    var over: Float
+    var across: Float = 0
+    var ahead: Float = 0
+    var lens: Float = 0.75
+    var roll: Float = 0
+    var body: Float = 0
+    var level: Float = 0
+    var lead: Float = 0
 }
 
 enum Film { case world, sun, cloud, spiral, stones, hole, last }
@@ -185,11 +198,77 @@ struct Stage {
         return Cut(bar: bar, bars: bars, keys: keys)
     }
 
+    func shot(_ bar: Double, _ bars: Double, _ marks: [Mark], _ turn: Float = 1) -> Cut {
+        func at(_ t: Float, _ value: (Mark) -> Float) -> Float { curve(marks.map { Key(t: $0.t, eye: Point(value($0), 0, 0)) }, t) { $0.eye.x } }
+        let keys = (0...14).map { k -> Key in
+            let t = Float(k) / 14, aim = facing(bar + bars * Double(t)) ?? Point(0, -1, 0), ahead = Point(0, 0, -1)
+            let level = simd_length(simd_cross(aim, ahead)) > 0.12 ? simd_normalize(simd_cross(aim, ahead)) : Point(1, 0, 0)
+            let eye = -aim * at(t) { $0.over } + level * (at(t) { $0.across } * side * turn) + ahead * at(t) { $0.ahead }
+            return Key(t: t, eye: eye, look: ahead * at(t) { $0.lead }, body: at(t) { $0.body }, lens: at(t) { $0.lens }, roll: at(t) { $0.roll } * side * turn, level: at(t) { $0.level })
+        }
+        return Cut(bar: bar, bars: bars, keys: keys)
+    }
+
+    func speck(_ bar: Double, _ bars: Double, _ far: Float, _ turn: Float = 1) -> Cut {
+        shot(bar, bars, [Mark(t: 0, over: far, across: -far * 0.20, ahead: -far * 0.10, lens: 0.36, roll: 0.10), Mark(t: 0.6, over: far * 0.72, across: far * 0.02, lens: 0.34, body: 0.04), Mark(t: 1, over: far * 0.40, across: far * 0.10, ahead: far * 0.08, lens: 0.36, roll: -0.08)], turn)
+    }
+
+    func vertigo(_ bar: Double, _ bars: Double, _ turn: Float = 1) -> Cut {
+        shot(bar, bars, [Mark(t: 0, over: 190, across: 60, ahead: -70, lens: 1.12, roll: -0.05), Mark(t: 0.35, over: 420, across: 90, ahead: -110, lens: 0.62), Mark(t: 0.7, over: 1050, across: 120, ahead: -150, lens: 0.28), Mark(t: 1, over: 2300, across: 160, ahead: -200, lens: 0.135, roll: 0.05)], turn)
+    }
+
+    func horizon(_ bar: Double, _ bars: Double, _ turn: Float = 1) -> Cut {
+        shot(bar, bars, [Mark(t: 0, over: 70, across: 330, ahead: -420, lens: 0.70, level: 1, lead: 90), Mark(t: 0.4, over: 26, across: 150, ahead: -60, lens: 0.88, roll: 0.07, level: 1, lead: 40), Mark(t: 0.75, over: 44, across: 96, ahead: 130, lens: 0.98, roll: -0.05, level: 1, lead: -30),
+                         Mark(t: 1, over: 90, across: -40, ahead: 270, lens: 0.92, level: 1, lead: -60)], turn)
+    }
+
+    func beneath(_ bar: Double, _ bars: Double, _ turn: Float = 1) -> Cut {
+        shot(bar, bars, [Mark(t: 0, over: 1050, across: 260, ahead: 3300, lens: 0.50, level: 1), Mark(t: 0.40, over: 230, across: 90, ahead: 640, lens: 0.72, level: 1), Mark(t: 0.56, over: 92, across: 54, ahead: 40, lens: 1.05, roll: 0.16, level: 1), Mark(t: 0.72, over: 170, across: 20, ahead: -480, lens: 0.84, roll: 0.06, level: 1),
+                         Mark(t: 1, over: 820, across: -140, ahead: -2300, lens: 0.56, level: 1)], turn)
+    }
+
+    func corkscrew(_ bar: Double, _ bars: Double, _ turn: Float = 1) -> Cut {
+        let keys = (0...16).map { k -> Key in
+            let t = Float(k) / 16, a = (0.6 + 5.4 * eased(t)) * side * turn, r = 210 - 96 * sin(t * .pi)
+            return Key(t: t, eye: Point(cos(a) * r, sin(a) * r, 420 - 760 * t), look: Point(0, 0, -30), lens: 0.82 + 0.16 * sin(t * .pi), roll: 0.55 * sin(t * .pi * 2) * side * turn)
+        }
+        return Cut(bar: bar, bars: bars, keys: keys)
+    }
+
+    func dive(_ bar: Double, _ bars: Double, _ turn: Float = 1) -> Cut {
+        shot(bar, bars, [Mark(t: 0, over: 2600, across: 500, ahead: -300, lens: 0.50, roll: 0.5), Mark(t: 0.35, over: 900, across: 260, ahead: -240, lens: 0.66, roll: 0.28), Mark(t: 0.68, over: 150, across: 110, ahead: -150, lens: 0.98, roll: 0.06, body: 0.10, level: 0.8, lead: 60), Mark(t: 1, over: 40, across: 74, ahead: -120, lens: 1.06, roll: -0.06, body: 0.06, level: 1, lead: 90)], turn)
+    }
+
+    func against(_ bar: Double, _ bars: Double, _ turn: Float = 1) -> Cut {
+        let sun = place.first.sunward ?? simd_normalize(Point(0.74, 0.43, -0.52)), aside = simd_normalize(simd_cross(sun, Point(0, 1, 0.001))), above = simd_cross(aside, sun)
+        let marks: [(Float, Float, Float, Float, Float)] = [(0, 900, -150, -60, 0.42), (0.45, 470, -20, -14, 0.50), (0.75, 330, 26, 8, 0.62), (1, 240, 110, 40, 0.80)]
+        return Cut(bar: bar, bars: bars, keys: marks.map { t, far, x, y, lens in Key(t: t, eye: -sun * far + aside * (x * side * turn) + above * y, lens: lens, roll: 0.10 * (0.5 - t) * side) })
+    }
+
+    func colossus(_ bar: Double, _ bars: Double, _ far: Float, _ turn: Float = 1) -> Cut {
+        shot(bar, bars, [Mark(t: 0, over: 60, across: 70, ahead: -130, lens: 0.92, level: 0.6), Mark(t: 0.3, over: 150, across: 200, ahead: -460, lens: 0.80, body: 0.10, level: 0.6), Mark(t: 0.65, over: far * 0.24, across: far * 0.10, ahead: -far * 0.30, lens: 0.66, body: 0.30, level: 0.5), Mark(t: 1, over: far * 0.7, across: far * 0.2, ahead: -far, lens: 0.58, body: 0.45, level: 0.4)], turn)
+    }
+
     func move(_ bar: Double, _ bars: Double, _ keys: [Key], _ turn: Float = 1) -> Cut { Cut(bar: bar, bars: bars, keys: mirrored(keys, side * turn)) }
+}
+
+func planetFilm(_ name: String, _ s: Stage) -> [Cut]? {
+    switch name {
+    case "EARTH": return [s.move(0, 4, transit), s.vertigo(4, 2.8), s.horizon(6.8, 2.8), s.beneath(9.6, 2.3), s.move(11.9, 1.7, lookback), s.move(13.6, 2.4, vanish, -1)]
+    case "VENUS": return [s.speck(0, 3.6, 5200), s.corkscrew(3.6, 2.3), s.dive(5.9, 3.1), s.horizon(9, 2.2, -1), s.against(11.2, 2.1), s.move(13.3, 2.7, vanish)]
+    case "MERCURY": return [s.move(0, 3.8, arrival), s.dive(3.8, 2.3, -1), s.beneath(6.1, 2.4), s.move(8.5, 1.9, nose), s.horizon(10.4, 2.6), s.move(13, 3, farewell)]
+    case "MARS": return [s.move(0, 3.2, crane), s.speck(3.2, 2.7, 4200, -1), s.horizon(5.9, 2.5), s.move(8.4, 1.9, skim), s.beneath(10.3, 2.4, -1), s.colossus(12.7, 3.3, 9000)]
+    case "JUPITER": return [s.speck(0, 4.6, 11000), s.vertigo(4.6, 2.6, -1), s.dive(7.2, 2.8), s.horizon(10, 2.4), s.colossus(12.4, 3.6, 16000)]
+    case "SATURN": return [s.move(0, 4, transit), s.speck(4, 2.6, 7000), s.dive(6.6, 2.7, -1), s.corkscrew(9.3, 2.2), s.move(11.5, 1.8, slingshot), s.colossus(13.3, 2.7, 9000, -1)]
+    case "URANUS": return [s.move(0, 3.8, arrival, -1), s.corkscrew(3.8, 2.4, -1), s.dive(6.2, 2.4), s.vertigo(8.6, 2.6), s.against(11.2, 2), s.move(13.2, 2.8, farewell)]
+    case "NEPTUNE": return [s.speck(0, 3.8, 6400, -1), s.move(3.8, 2.2, nose), s.beneath(6, 2.6), s.horizon(8.6, 2.6, -1), s.circle(11.2, 2.2, 1, near: 180, far: 520), s.colossus(13.4, 2.6, 14000)]
+    default: return nil
+    }
 }
 
 func film(_ place: Place, _ index: Int) -> [Cut] {
     let s = Stage(place: place, side: index % 2 == 0 ? 1 : -1), kind = (index / 2) % 3
+    if let own = planetFilm(place.name, s) { return own }
     switch place.film {
     case .world, .hole:
         switch kind {

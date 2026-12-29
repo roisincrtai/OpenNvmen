@@ -43,8 +43,8 @@ int main(int argc, char **argv) {
         const char *place;
         double darkest;
     };
-    for (const Stop &stop : {Stop{"9", "EARTH", 20}, Stop{"71", "MARS", 5}, Stop{"82", "THE ASTEROID BELT", 5}, Stop{"172", "SATURN", 5}, Stop{"546", "THE ORION NEBULA", 10}, Stop{"947", "SAGITTARIUS A*", 5}, Stop{"999", "THE ANDROMEDA GALAXY", 8},
-                             Stop{"1144", "HOMEWARD", 3}}) {
+    for (const Stop &stop : {Stop{"9", "EARTH", 20}, Stop{"71", "MARS", 5}, Stop{"82", "THE ASTEROID BELT", 5}, Stop{"172", "SATURN", 5}, Stop{"562", "THE ORION NEBULA", 10}, Stop{"963", "SAGITTARIUS A*", 5}, Stop{"1015", "THE ANDROMEDA GALAXY", 8},
+                             Stop{"1160", "HOMEWARD", 3}}) {
         ask({"voyage", "bar", stop.bar});
         std::this_thread::sleep_for(900ms);
         const std::string status = ask({"voyage"}), at = std::string("bar ") + stop.bar + ", " + stop.place;

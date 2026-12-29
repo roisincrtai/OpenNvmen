@@ -1045,6 +1045,42 @@ enum Shading {
         return caster * float4(p.world, 1.0);
     }
 
+    struct Carry {
+        float4 now;
+        float4 before;
+        float4 rows[3];
+    };
+
+    struct Moved {
+        float4 clip [[position]];
+        float3 now;
+        float3 before;
+    };
+
+    vertex Moved motion_vertex(uint id [[vertex_id]], uint instance [[instance_id]], const device VertexIn *vertices [[buffer(0)]],
+                               constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]], constant Carry &carry [[buffer(3)]],
+                               const device float4 *instances [[buffer(9)]]) {
+        VertexIn v = vertices[id];
+        Instanced placed = plainVertex(float3(v.position), float3(v.normal));
+        if (draw.surfaceExtra.z > 0.5) {
+            uint k = instance * 4u;
+            placed = instanceVertex(frame, draw, float3(v.position), float3(v.normal), instances[k], instances[k + 1u], instances[k + 2u], instances[k + 3u]);
+        }
+        float3 world = placeVertex(frame, draw, placed.position, placed.normal).world;
+        float3 arm = world - carry.now.xyz;
+        float3 earlier = carry.before.xyz + float3(dot(carry.rows[0].xyz, arm), dot(carry.rows[1].xyz, arm), dot(carry.rows[2].xyz, arm));
+        Moved out;
+        out.clip = frame.viewProjection * float4(world, 1.0);
+        out.now = (frame.currentViewProjection * float4(world, 1.0)).xyw;
+        out.before = (frame.previousViewProjection * float4(earlier, 1.0)).xyw;
+        return out;
+    }
+
+    fragment float4 motion_fragment(Moved in [[stage_in]], constant Frame &frame [[buffer(1)]]) {
+        float2 step = in.before.xy / max(in.before.z, 0.0001) - in.now.xy / max(in.now.z, 0.0001);
+        return float4(0.5 * step.x, -0.5 * step.y * frame.tone.z, 0.0, 1.0);
+    }
+
     vertex float4 shadow_vertex(uint id [[vertex_id]], uint instance [[instance_id]], const device VertexIn *vertices [[buffer(0)]],
                                 constant Frame &frame [[buffer(1)]], constant Draw &draw [[buffer(2)]], const device float4 *instances [[buffer(9)]]) {
         VertexIn v = vertices[id];
@@ -1257,6 +1293,31 @@ enum Shading {
         Instanced placed = placedVertex();
         Placed p = placeVertex(placed.position, placed.normal);
         gl_Position = caster * vec4(p.world, 1.0);
+    }
+    """)
+
+    static let glslMotionVertex = join(glslPrelude, types, glslBlocks, functions, glslMeshAttributes, """
+    uniform vec4 carry[5];
+    out vec3 vNow;
+    out vec3 vBefore;
+    void main() {
+        Instanced placed = placedVertex();
+        vec3 world = placeVertex(placed.position, placed.normal).world;
+        vec3 arm = world - carry[0].xyz;
+        vec3 earlier = carry[1].xyz + vec3(dot(carry[2].xyz, arm), dot(carry[3].xyz, arm), dot(carry[4].xyz, arm));
+        gl_Position = frame.viewProjection * vec4(world, 1.0);
+        vNow = (frame.currentViewProjection * vec4(world, 1.0)).xyw;
+        vBefore = (frame.previousViewProjection * vec4(earlier, 1.0)).xyw;
+    }
+    """)
+
+    static let glslMotionFragment = join(glslPrelude, types, glslBlocks, """
+    in vec3 vNow;
+    in vec3 vBefore;
+    out vec4 result;
+    void main() {
+        vec2 step = vBefore.xy / max(vBefore.z, 0.0001) - vNow.xy / max(vNow.z, 0.0001);
+        result = vec4(0.5 * step.x, -0.5 * step.y * frame.tone.z, 0.0, 1.0);
     }
     """)
 

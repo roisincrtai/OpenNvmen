@@ -264,7 +264,9 @@ final class OpenGLFeatures {
         glGenTextures(1, &colourCopy)
         glBindTexture(GLenum(GL_TEXTURE_2D), colourCopy)
         glTexImage2D(GLenum(GL_TEXTURE_2D), 0, GL_RGBA16F, GLsizei(width), GLsizei(height), 0, GLenum(GL_RGBA), GLenum(GL_HALF_FLOAT), nil)
-        parameters([(GL_TEXTURE_MIN_FILTER, GL_LINEAR), (GL_TEXTURE_MAG_FILTER, GL_LINEAR), (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE), (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)])
+        parameters([(GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR), (GL_TEXTURE_MAG_FILTER, GL_LINEAR), (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE), (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE),
+                    (GL_TEXTURE_MAX_LEVEL, 6)])
+        glGenerateMipmap(GLenum(GL_TEXTURE_2D))
         glBindTexture(GLenum(GL_TEXTURE_2D), 0)
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), depthFramebuffer)
         glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_DEPTH_ATTACHMENT), GLenum(GL_TEXTURE_2D), depthCopy, 0)
@@ -289,6 +291,10 @@ final class OpenGLFeatures {
 
     func copyColour(from framebuffer: GLuint) {
         blit(from: framebuffer, into: colourFramebuffer, GL_COLOR_BUFFER_BIT)
+        glActiveTexture(GLenum(GL_TEXTURE6))
+        glBindTexture(GLenum(GL_TEXTURE_2D), colourCopy)
+        glGenerateMipmap(GLenum(GL_TEXTURE_2D))
+        glActiveTexture(GLenum(GL_TEXTURE0))
     }
 
     func bindCopies() {

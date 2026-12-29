@@ -749,7 +749,8 @@ enum LightShading {
     };
 
     fragment float4 temporal_fragment(Screen in [[stage_in]], constant Frame &frame [[buffer(1)]], constant TemporalView &view [[buffer(6)]],
-                                      texture2d<float> current [[texture(0)]], texture2d<float> history [[texture(1)]], depth2d<float> depth [[texture(2)]]) {
+                                      texture2d<float> current [[texture(0)]], texture2d<float> history [[texture(1)]], depth2d<float> depth [[texture(2)]],
+                                      texture2d<float> motion [[texture(3)]]) {
         constexpr sampler smooth(filter::linear, address::clamp_to_edge);
         int2 p = int2(in.clip.xy);
         int2 top = int2(frame.viewport.xy) - 1;
@@ -782,11 +783,27 @@ enum LightShading {
         square /= 9.0;
         float2 here = (float2(p) + 0.5) * frame.viewport.zw;
         float2 nearUV = (float2(closest) + 0.5) * frame.viewport.zw;
-        float2 back = previousPixel(frame, view.inverse, nearUV, nearest) + (here - nearUV);
+        float4 moved = view.state.z > 0.5 ? motion.read(uint2(closest)) : float4(0.0, 0.0, 0.0, 0.0);
+        float2 back = moved.w > 0.5 ? here + moved.xy : previousPixel(frame, view.inverse, nearUV, nearest) + (here - nearUV);
         if (any(back < float2(0.0, 0.0)) || any(back > float2(1.0, 1.0))) {
             return float4(centre, 1.0);
         }
-        float3 old = history.sample(smooth, back).xyz;
+        float2 full = frame.viewport.xy;
+        float2 at = back * full;
+        float2 middle = floor(at - 0.5) + 0.5;
+        float2 f = at - middle;
+        float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+        float2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+        float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+        float2 w3 = f * f * (-0.5 + 0.5 * f);
+        float2 w12 = w1 + w2;
+        float2 t0 = (middle - 1.0) * frame.viewport.zw;
+        float2 t3 = (middle + 2.0) * frame.viewport.zw;
+        float2 t12 = (middle + w2 / w12) * frame.viewport.zw;
+        float3 old = history.sample(smooth, float2(t12.x, t0.y)).xyz * (w12.x * w0.y) + history.sample(smooth, float2(t0.x, t12.y)).xyz * (w0.x * w12.y) + history.sample(smooth, t12).xyz * (w12.x * w12.y)
+            + history.sample(smooth, float2(t3.x, t12.y)).xyz * (w3.x * w12.y) + history.sample(smooth, float2(t12.x, t3.y)).xyz * (w12.x * w3.y);
+        old /= w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+        old = max(old, float3(0.0, 0.0, 0.0));
         return float4(temporalBlend(old, mean, square, centre, view.state.y), 1.0);
     }
     """
@@ -1075,6 +1092,7 @@ enum LightShading {
     uniform sampler2D current;
     uniform sampler2D history;
     uniform sampler2D depthMap;
+    uniform sampler2D motion;
     out vec4 result;
     void main() {
         ivec2 p = ivec2(gl_FragCoord.xy);
@@ -1109,12 +1127,28 @@ enum LightShading {
         square /= 9.0;
         vec2 here = (vec2(p) + 0.5) * frame.viewport.zw;
         vec2 nearUV = (vec2(closest) + 0.5) * frame.viewport.zw;
-        vec2 back = previousPixel(inverseView, nearUV, nearest) + (here - nearUV);
+        vec4 moved = state.z > 0.5 ? texelFetch(motion, closest, 0) : vec4(0.0);
+        vec2 back = moved.w > 0.5 ? here + moved.xy : previousPixel(inverseView, nearUV, nearest) + (here - nearUV);
         if (any(lessThan(back, vec2(0.0))) || any(greaterThan(back, vec2(1.0)))) {
             result = vec4(centre, 1.0);
             return;
         }
-        vec3 old = texture(history, back).xyz;
+        vec2 full = frame.viewport.xy;
+        vec2 at = back * full;
+        vec2 middle = floor(at - 0.5) + 0.5;
+        vec2 f = at - middle;
+        vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+        vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+        vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+        vec2 w3 = f * f * (-0.5 + 0.5 * f);
+        vec2 w12 = w1 + w2;
+        vec2 t0 = (middle - 1.0) * frame.viewport.zw;
+        vec2 t3 = (middle + 2.0) * frame.viewport.zw;
+        vec2 t12 = (middle + w2 / w12) * frame.viewport.zw;
+        vec3 old = texture(history, vec2(t12.x, t0.y)).xyz * (w12.x * w0.y) + texture(history, vec2(t0.x, t12.y)).xyz * (w0.x * w12.y) + texture(history, t12).xyz * (w12.x * w12.y)
+            + texture(history, vec2(t3.x, t12.y)).xyz * (w3.x * w12.y) + texture(history, vec2(t12.x, t3.y)).xyz * (w12.x * w3.y);
+        old /= w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+        old = max(old, vec3(0.0, 0.0, 0.0));
         result = vec4(temporalBlend(old, mean, square, centre, state.y), 1.0);
     }
     """

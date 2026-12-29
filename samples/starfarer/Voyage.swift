@@ -55,9 +55,9 @@ let liked: [Act] = [
     Act(name: "The rose sea", speed: 420, coverage: 0.26, floor: -900, thickness: 1500, density: 1 / 1300, glow: 0.72, inner: Point(1.0, 0.22, 0.34), outer: Point(0.2, 0.42, 0.75), dust: Point(0.6, 0.36, 0.26),
         fill: Point(0.75, 0.42, 0.62), sun: 7, exposure: 1.0, stars: 0.9),
     Act(name: "The belt", speed: 330, coverage: 0.06, floor: -5200, thickness: 2400, density: 1 / 2400, glow: 0.5, inner: Point(0.95, 0.42, 0.2), outer: Point(0.14, 0.42, 0.5), dust: Point(0.6, 0.42, 0.28),
-        fill: Point(0.45, 0.4, 0.42), sun: 8, exposure: 1.05, stars: 1),
+        fill: Point(0.62, 0.58, 0.66), sun: 13, exposure: 1.3, stars: 1),
     Act(name: "Through the stones", speed: 380, coverage: 0.10, floor: -4200, thickness: 2400, density: 1 / 2100, glow: 0.55, inner: Point(1.0, 0.4, 0.18), outer: Point(0.12, 0.44, 0.52), dust: Point(0.62, 0.42, 0.28),
-        fill: Point(0.5, 0.4, 0.38), sun: 8, exposure: 1.05, stars: 1),
+        fill: Point(0.64, 0.58, 0.62), sun: 13, exposure: 1.3, stars: 1),
     Act(name: "Silence", speed: 150, coverage: 0.05, floor: -5200, thickness: 2600, density: 1 / 2600, glow: 0.55, inner: Point(0.8, 0.36, 0.3), outer: Point(0.14, 0.46, 0.58), dust: Point(0.55, 0.42, 0.32),
         fill: Point(0.36, 0.46, 0.6), sun: 7.5, exposure: 1.0, stars: 1.3),
     Act(name: "The storm", speed: 330, coverage: 0.42, floor: -900, thickness: 2300, density: 1 / 900, glow: 0.85, inner: Point(0.5, 0.22, 0.8), outer: Point(0.14, 0.42, 0.78), dust: Point(0.46, 0.4, 0.56),
@@ -150,7 +150,22 @@ extension Voyage {
             let toward = simd_normalize(ship.place + body.offset(within(time)) - eye), share = curve(keys, u) { $0.body }
             if simd_dot(way, toward) > -0.6 { way = simd_normalize(way * (1 - share) + toward * share) }
         }
-        let steep = abs(way.y) > 0.9 ? -ship.forward * (way.y > 0 ? -1 : -1) : ship.up * 0.6 + Point(0, 0.4, 0)
+        if let body = places[place].bodies.first, places[place].film == .world || places[place].film == .sun {
+            let gap = ship.place + body.offset(within(time)) - eye, reach = simd_length(gap), toward = gap / max(reach, 1), half = curve(keys, u) { $0.lens } * 0.5
+            let apart = acos(min(max(simd_dot(way, toward), -1), 1)), limb = asin(min(body.radius / max(reach, 1), 1)), missing = apart - limb - half * 0.45
+            let seen = acos(min(max(simd_dot(way, simd_normalize(ship.place - eye)), -1), 1)), room = max(half * 0.74 - seen - atan(26 / max(far, 1)), 0)
+            let swing = min(max(missing, 0), room) * eased((half * 3.4 - missing) / (half * 1.4))
+            if swing > 0, apart > 0.01, apart < 3.1 {
+                let aside = simd_normalize(toward - way * simd_dot(toward, way))
+                way = simd_normalize(way * cos(swing) + aside * sin(swing))
+            }
+        }
+        var steep = abs(way.y) > 0.9 ? ship.forward : ship.up * 0.6 + Point(0, 0.4, 0)
+        let level = curve(keys, u) { $0.level }
+        if level > 0, let body = places[place].bodies.first {
+            let above = simd_normalize(eye - ship.place - body.offset(within(time)))
+            if abs(simd_dot(above, way)) < 0.97 { steep = steep * (1 - level) + above * level }
+        }
         let roll = curve(keys, u) { $0.roll }, right = simd_normalize(simd_cross(way, steep)), up = simd_cross(right, way)
         return View(eye: eye, target: eye + way * max(simd_length(focus - eye), 1), up: up * cos(roll) + right * sin(roll), lens: curve(keys, u) { $0.lens }, cut: index)
     }

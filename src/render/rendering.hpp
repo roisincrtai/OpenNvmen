@@ -28,6 +28,7 @@ struct CascadeSettings {
     bool soft = true;
     float lightSize = 1;
     float maxPenumbra = 10;
+    bool everyFrame = false;
 };
 
 enum class AntiAliasing : std::uint8_t { None, Fxaa, Taa };

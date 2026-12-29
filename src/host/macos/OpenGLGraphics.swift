@@ -279,6 +279,9 @@ final class OpenGLScenery {
     private var temporal: GLuint = 0
     private var temporalInverse: GLint = -1
     private var temporalState: GLint = -1
+    private var motionProgram: GLuint = 0
+    private var motionCarry: GLint = -1
+    private var motion = Target()
     private var occlusionDepth = Target()
     private var occlusionRaw = Target()
     private var occlusionMap = Target()
@@ -338,9 +341,19 @@ final class OpenGLScenery {
             glUniform1i(glGetUniformLocation(made, "current"), 0)
             glUniform1i(glGetUniformLocation(made, "history"), 1)
             glUniform1i(glGetUniformLocation(made, "depthMap"), 3)
+            glUniform1i(glGetUniformLocation(made, "motion"), 4)
             temporalInverse = glGetUniformLocation(made, "inverseView")
             temporalState = glGetUniformLocation(made, "state")
             glUseProgram(0)
+        }
+        if let made = OpenGLGraphics.link(Shading.glslMotionVertex, Shading.glslMotionFragment) {
+            motionProgram = made
+            OpenGLInstances.setUnit(made)
+            for (name, unit) in [("FrameBlock", 0), ("DrawBlock", 1)] {
+                let block = glGetUniformBlockIndex(made, name)
+                if block != GLuint(GL_INVALID_INDEX) { glUniformBlockBinding(made, block, GLuint(unit)) }
+            }
+            motionCarry = glGetUniformLocation(made, "carry")
         }
         if let made = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslOcclusionFragment),
            let blur = OpenGLGraphics.link(Shading.glslScreenVertex, Shading.glslOcclusionBlurFragment) {
@@ -505,6 +518,7 @@ final class OpenGLScenery {
         release(&mirrored)
         release(&histories[0])
         release(&histories[1])
+        release(&motion)
         if temporalDepth.framebuffer != 0 { glDeleteFramebuffers(1, &temporalDepth.framebuffer) }
         if temporalDepth.depth != 0 { glDeleteTextures(1, &temporalDepth.depth) }
         temporalDepth = Target()
@@ -948,19 +962,24 @@ final class OpenGLScenery {
             glBindFramebuffer(GLenum(GL_READ_FRAMEBUFFER), multisampled.framebuffer)
             glBindFramebuffer(GLenum(GL_DRAW_FRAMEBUFFER), temporalDepth.framebuffer)
             glBlitFramebuffer(0, 0, GLint(width), GLint(height), 0, 0, GLint(width), GLint(height), GLbitfield(GL_DEPTH_BUFFER_BIT), GLenum(GL_NEAREST))
+            let moving = drawMotion(scene, width: width, height: height)
             glBindFramebuffer(GLenum(GL_FRAMEBUFFER), next.framebuffer)
             glViewport(0, 0, GLsizei(width), GLsizei(height))
             glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
             glUseProgram(temporal)
             sceneLighting.temporalView.withUnsafeBufferPointer { glUniformMatrix4fv(temporalInverse, 1, GLboolean(GL_FALSE), $0.baseAddress) }
-            glUniform4f(temporalState, sceneLighting.history.valid ? 1 : 0, scene.rendering.post.taaBlend, 0, 0)
+            glUniform4f(temporalState, sceneLighting.history.valid ? 1 : 0, scene.rendering.post.taaBlend, moving ? 1 : 0, 0)
             glActiveTexture(GLenum(GL_TEXTURE0))
             glBindTexture(GLenum(GL_TEXTURE_2D), hdr.colour)
             glActiveTexture(GLenum(GL_TEXTURE1))
             glBindTexture(GLenum(GL_TEXTURE_2D), previous.colour)
             glActiveTexture(GLenum(GL_TEXTURE3))
             glBindTexture(GLenum(GL_TEXTURE_2D), temporalDepth.depth)
+            glActiveTexture(GLenum(GL_TEXTURE4))
+            glBindTexture(GLenum(GL_TEXTURE_2D), moving ? motion.colour : previous.colour)
             screen(temporal)
+            glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+            glActiveTexture(GLenum(GL_TEXTURE3))
             glBindTexture(GLenum(GL_TEXTURE_2D), 0)
             glActiveTexture(GLenum(GL_TEXTURE1))
             glBindTexture(GLenum(GL_TEXTURE_2D), 0)
@@ -976,6 +995,45 @@ final class OpenGLScenery {
             return
         }
         toneOut(shown, output: output, width: width, height: height, scene: scene)
+    }
+
+    private func drawMotion(_ scene: Scene, width: Int, height: Int) -> Bool {
+        let moved = scene.moved(width: width, height: height)
+        scene.rememberPlaces()
+        guard !moved.isEmpty, sceneLighting.history.valid, motionProgram != 0 else { return false }
+        if motion.framebuffer == 0 {
+            motion = makeTextured(width, height, depth: false)
+            glBindFramebuffer(GLenum(GL_FRAMEBUFFER), motion.framebuffer)
+            glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_DEPTH_ATTACHMENT), GLenum(GL_TEXTURE_2D), temporalDepth.depth, 0)
+        }
+        glBindFramebuffer(GLenum(GL_FRAMEBUFFER), motion.framebuffer)
+        glViewport(0, 0, GLsizei(width), GLsizei(height))
+        glClearColor(0, 0, 0, 0)
+        glClear(GLbitfield(GL_COLOR_BUFFER_BIT))
+        glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 0, frameBuffers[0])
+        glUseProgram(motionProgram)
+        glEnable(GLenum(GL_DEPTH_TEST))
+        glDepthFunc(GLenum(GL_LEQUAL))
+        glDepthMask(GLboolean(GL_FALSE))
+        glEnable(GLenum(GL_POLYGON_OFFSET_FILL))
+        glPolygonOffset(-1, -4)
+        for (item, carry) in moved {
+            let found = arrays(for: item), copies = instanceWork.bind(item, eye: scene.view.position)
+            guard copies > 0 else { continue }
+            let draw = scene.drawConstants(item)
+            glBindBuffer(GLenum(GL_UNIFORM_BUFFER), drawBuffer)
+            draw.withUnsafeBytes { glBufferData(GLenum(GL_UNIFORM_BUFFER), $0.count, $0.baseAddress, GLenum(GL_STREAM_DRAW)) }
+            glBindBufferBase(GLenum(GL_UNIFORM_BUFFER), 1, drawBuffer)
+            carry.withUnsafeBufferPointer { glUniform4fv(motionCarry, 5, $0.baseAddress) }
+            glBindVertexArray(found.array)
+            glDrawElementsInstanced(GLenum(GL_TRIANGLES), GLsizei(item.indexCount), GLenum(GL_UNSIGNED_INT), nil, GLsizei(copies))
+        }
+        glBindVertexArray(0)
+        glDisable(GLenum(GL_POLYGON_OFFSET_FILL))
+        glDepthMask(GLboolean(GL_TRUE))
+        glDepthFunc(GLenum(GL_LESS))
+        glDisable(GLenum(GL_DEPTH_TEST))
+        return true
     }
 
     private func restoreAfterTrace() {
