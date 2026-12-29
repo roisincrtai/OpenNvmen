@@ -241,7 +241,8 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.center()
-        window.collectionBehavior.insert([.moveToActiveSpace, .fullScreenAuxiliary])
+        window.collectionBehavior.insert([.moveToActiveSpace, .fullScreenPrimary])
+        if NSApplication.shared.mainMenu == nil { NSApplication.shared.mainMenu = menu(title) }
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
         NSApplication.shared.activate()
@@ -256,6 +257,35 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         updateActivity()
+    }
+
+    private func menu(_ title: String) -> NSMenu {
+        let bar = NSMenu(), program = NSMenu(), view = NSMenu(title: "View"), window = NSMenu(title: "Window")
+        program.addItem(withTitle: "Hide", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        program.addItem(.separator())
+        program.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let full = view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        full.keyEquivalentModifierMask = [.command, .control]
+        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        for part in [program, view, window] {
+            let item = NSMenuItem()
+            item.submenu = part
+            bar.addItem(item)
+        }
+        return bar
+    }
+
+    private func fullscreen(_ arguments: [String]) -> String {
+        guard let window else { return failure("there is no window") }
+        let now = window.styleMask.contains(.fullScreen)
+        if arguments == ["on"] || arguments == ["off"] {
+            if now != (arguments[0] == "on") { window.toggleFullScreen(nil) }
+        } else if !arguments.isEmpty {
+            return failure("usage: fullscreen [on | off]")
+        }
+        let allowed = window.collectionBehavior.contains(.fullScreenPrimary) && window.standardWindowButton(.zoomButton)?.isEnabled == true
+        return success([("fullscreen", now ? "true" : "false"), ("allowed", allowed ? "true" : "false")])
     }
 
     private func startLink() {
@@ -417,6 +447,8 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return screenshot(arguments)
         case "resize":
             return resize(arguments)
+        case "fullscreen":
+            return fullscreen(arguments)
         case "overlay":
             if arguments == ["on"] || arguments == ["off"] {
                 overlay = arguments[0] == "on"

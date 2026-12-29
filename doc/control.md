@@ -29,6 +29,7 @@ Every program has a Dock icon and shows its window at the normal level. Whoever 
 | `pixel X Y` | `rgba` of the pixel at X, Y, counted in pixels from the top left |
 | `screenshot PATH` | writes the picture as a PNG file at its full pixel size; answers the path and size |
 | `resize WIDTH HEIGHT` | sets the window's content size in points |
+| `fullscreen [on \| off]` | enters or leaves full screen; without a word, says whether the window is in full screen and whether its button allows it |
 | `key` | answers the keys and gamepad buttons held down, by name |
 | `key down NAME...` | holds keys down, as if pressed, without any real key event; names are those `key names` lists, such as `left`, `right`, `up`, `down`, `space`, `shift`, `z`, `x` or `a` |
 | `key up NAME...` | lets keys go |
