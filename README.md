@@ -35,6 +35,24 @@ You stand in a ruined, flooded Roman temple among eight giant drums, and leave i
 
 What stands behind it: `nvmen.sample.resonance.sound` renders the whole piece without a device and checks its loudness, that every movement is complete and that the sound follows the turn of the head. The pictures have been judged by eye, on Metal. The demo has not been checked on OpenGL yet, and its program tests, `nvmen.sample.resonance.metal` and `.opengl`, have not been run yet. To play it, build the engine and open `build/unsigned/Resonance.app`.
 
+## Starfarer, an hour among the stars
+
+**Starfarer** (`samples/starfarer`) follows one starship on a voyage of just over an hour past 72 real places: from Earth through the asteroid belt and the planets to other suns, nebulas, black holes, the centre of the Milky Way and other galaxies, and home to a new dawn. Each place has its name on screen. The sights are drawn for the film, not to scale.
+
+- **The camera** works as in a film: it starts from a far point of light, flies over the hull, skims the clouds and rings, circles, falls behind and looks back.
+- **The ship** is ray traced on Metal: its burnished plates reflect the ship itself, the planets, the suns and the galaxies. `nvmen rays off` shows it without.
+- **The music**, *The Long Light*, is an orchestra of 25 tracks. Every instrument is synthesized while it plays and has its own seat in the space around you.
+- **The sounds** are computed from the motion: engines, rocks and thunder follow speed, distance and direction, with the pitch bending as things pass. Real space is silent; this is a film.
+
+| | |
+|---|---|
+| <img src="doc/screenshots/starfarer-earth.jpg" width="400" alt="The starship over Earth"> | <img src="doc/screenshots/starfarer-asteroids.jpg" width="400" alt="Through the asteroid belt"> |
+| <img src="doc/screenshots/starfarer-saturn.jpg" width="400" alt="Saturn and its rings"> | <img src="doc/screenshots/starfarer-orion.jpg" width="400" alt="Low over the Orion Nebula"> |
+| <img src="doc/screenshots/starfarer-black-hole.jpg" width="400" alt="At the edge of a black hole"> | <img src="doc/screenshots/starfarer-galactic-centre.jpg" width="400" alt="The heart of the Milky Way"> |
+| <img src="doc/screenshots/starfarer-andromeda.jpg" width="400" alt="The Andromeda Galaxy"> | <img src="doc/screenshots/starfarer-dawn.jpg" width="400" alt="A new dawn"> |
+
+What stands behind it: `nvmen.sample.starfarer.metal` and `.opengl` run the program, stop at eight places and check the picture, the music's timing and the moving camera; `nvmen.sample.starfarer.sound` renders the music without a device and measures it. These tests pass. Nobody has yet judged the whole hour by ear. Ray tracing is off on OpenGL. To play it, build the engine and open `build/unsigned/Starfarer.app`.
+
 ## What the engine holds
 
 One codebase holds:
@@ -103,6 +121,7 @@ Every sample plays sound computed at start-up; nothing is recorded. Ambient beds
 | **palace** (`samples/palace`, Palace.app): a light-traced Roman atrium with fluted Corinthian columns, a rippling impluvium under an opening in the roof, fresco walls, a marble floor, flickering bronze braziers and cypresses beyond the arches. The sun crosses the sky while the camera walks. It switches between raster, hybrid and path tracing with `light mode`; the pictures show hybrid<br>*Sound:* water in the impluvium, garden birds, crackling braziers, a light breeze and a calm theme | <img src="doc/screenshots/light-palace-hybrid-metal.png" width="400"> | <img src="doc/screenshots/light-palace-hybrid-opengl.png" width="400"> |
 | **pharaoh** (`samples/pharaoh`, Pharaoh.app): a light-traced Egyptian temple. Outside, in late-afternoon light, stand pylons with relief friezes, colossi, obelisks, swaying palms and walking figures. The camera then climbs into a hypostyle hall with papyrus columns, a star ceiling, lotus pools and a gilded throne, lit by lamps and by shafts of sun from roof slits. The pictures show the temple outside in raster mode<br>*Sound:* desert wind, oil lamps, lotus pools and a theme in the Phrygian dominant mode | <img src="doc/screenshots/pharaoh-metal.png" width="400"> | <img src="doc/screenshots/pharaoh-opengl.png" width="400"> |
 | **resonance** (`samples/resonance`, Resonance.app): spatial audio as an eleven-minute suite, made for headphones. The listener stands in a flooded, ruined round temple, open to the sky on every side, with eight giant drums, hanging flame lamps, a ring of fire and a choir in the gallery around them, and leaves it fourteen times: under northern lights, over the sea at dusk, across a green morning, along ridges warm with dawn, over a desert, down a valley of beacons, over a noon sea and a moonlit one, through an autumn evening, past russet peaks in the first sun, through a storm at sea, into the dawn, over the morning sea, and last across still water in the glow of sunrise. In the storm a galaxy falls out of the sky behind the temple's broken dome. The opening's words and the movement titles gather out of embers and blow away again. Eight movements (Fire, Drums, Beacons, Oath, Bells, Storm, Dawn, Grace) each build to a climax and end before the next begins. Rain falls only in two episodes, and the last is calm: the storm is over, the dawn glows, and a choir sings the piece to its end. Turning the head, by dragging, turns the sound with it. The opening shows the engine's name in Roman capitals, asks for headphones and counts down. Every run from its start is recorded to an MP4 in Downloads, at the window's own pixels and with its sound; `--record off` turns that off<br>*Sound:* everything is synthesized: drums, bells, choir, horns, strings, fire, water, wind and thunder, placed in space with delay, Doppler, head-related filtering and a hall | <img src="doc/screenshots/resonance-temple.jpg" width="400"> | *not checked yet* |
+| **starfarer** (`samples/starfarer`, Starfarer.app): a starship's voyage of just over an hour past 72 places, from Earth to the Andromeda Galaxy and back, filmed by moving cameras; described above. It answers `voyage` and `rays`<br>*Sound:* a live synthesized orchestra of 25 tracks, and engines, rocks and thunder computed from speed, distance and direction | <img src="doc/screenshots/starfarer-andromeda.jpg" width="400"> | <img src="doc/screenshots/starfarer-opengl.jpg" width="400"> |
 | **soundscape** (`samples/soundscape`, Soundscape.app): spatial audio. A synthesized drone circles the listener with Doppler and is occluded as it passes behind a wall; chimes ring every four seconds over a computed wind bed and a computed theme on the music bus, in a reverb zone, and meters show each bus. It answers `audio` and `scene`, and its test checks the meters on every bus | <img src="doc/screenshots/soundscape-metal.png" width="400"> | <img src="doc/screenshots/soundscape-opengl.png" width="400"> |
 | **hello** (`samples/hello`, Hello.app): the smallest program, a 2D picture of two triangles<br>*Sound:* a calm theme and a chime | <img src="doc/screenshots/hello-metal.png" width="400"> | <img src="doc/screenshots/hello-opengl.png" width="400"> |
 
@@ -119,7 +138,7 @@ The palace and pharaoh samples draw the same scene in three ways, picked with `n
 
 Each window shows its frame rate in its top-left corner. `nvmen overlay off` hides it, and it never appears in a screenshot.
 
-Live frame rate on a 60 Hz display, read from `nvmen status` (`fps` and `gpu_ms`) on an Apple M4 Mac shared with other work. Resonance was measured on 24 December 2026 at 1250x703 points (2500x1406 pixels), the others on 23 December 2026 at 1280x720 points:
+Live frame rate on a 60 Hz display, read from `nvmen status` (`fps` and `gpu_ms`) on an Apple M4 Mac shared with other work. Resonance was measured on 24 December 2026 at 1250x703 points (2500x1406 pixels), Starfarer on 29 December 2026 at 960x540 points (1920x1080 pixels) while two other programs were drawing on the same graphics chip, and the others on 23 December 2026 at 1280x720 points:
 
 | Sample | Metal | OpenGL |
 |---|---|---|
@@ -130,6 +149,7 @@ Live frame rate on a 60 Hz display, read from `nvmen status` (`fps` and `gpu_ms`
 | resonance, over the sea | 60 fps, GPU 14 to 15 ms | not measured |
 | resonance, over land | 26 to 47 fps, GPU 14 to 36 ms | not measured |
 | resonance, in the temple | 24 to 32 fps, GPU 26 to 49 ms | not measured |
+| starfarer | 26 to 60 fps, GPU 14 to 40 ms | not measured |
 
 ## Games
 

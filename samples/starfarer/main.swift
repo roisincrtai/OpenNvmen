@@ -128,7 +128,7 @@ func reflect(_ bodies: [HeavenlyBody], _ place: Int) {
     }
     mirroredPlace = place
 }
-var bounce = true
+var bounce = false
 var rays = !CommandLine.arguments.contains("opengl")
 
 let ship = [hull, ring, scene.add(craft.frame), scene.add(craft.fittings), scene.add(craft.nozzles), scene.add(craft.glass, material: glassLook)]
@@ -575,9 +575,9 @@ let host = Host(title: "Starfarer - Open Nvmen", scene: scene)
 sound.attach(to: host)
 host.handle("rays") { arguments in
     if let first = arguments.first {
-        guard ["on", "off", "mirror"].contains(first) else { return failure("usage: rays [on|off|mirror]") }
+        guard ["on", "off", "full"].contains(first) else { return failure("usage: rays [on|off|full]") }
         rays = first != "off"
-        bounce = first == "on"
+        bounce = first == "full"
     }
     return success([("mode", "\"\(scene.tracing.mode)\"")])
 }

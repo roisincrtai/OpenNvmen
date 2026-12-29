@@ -35,6 +35,24 @@ Vous êtes dans un temple romain en ruine et inondé, au milieu de huit tambours
 
 Ce qui étaye cette démo : `nvmen.sample.resonance.sound` calcule la pièce entière sans périphérique audio et vérifie son niveau sonore, que chaque mouvement est complet et que le son suit la rotation de la tête. Les images ont été jugées à l'œil, sur Metal. La démo n'a pas encore été vérifiée sur OpenGL, et ses tests de programme, `nvmen.sample.resonance.metal` et `.opengl`, n'ont pas encore été exécutés. Pour la lancer, compilez le moteur et ouvrez `build/unsigned/Resonance.app`.
 
+## Starfarer, une heure parmi les étoiles
+
+**Starfarer** (`samples/starfarer`) suit un vaisseau pendant un voyage d'un peu plus d'une heure qui passe par 72 lieux réels : de la Terre, par la ceinture d'astéroïdes et les planètes, vers d'autres soleils, des nébuleuses, des trous noirs, le centre de la Voie lactée et d'autres galaxies, puis le retour vers une nouvelle aube. Le nom de chaque lieu s'affiche à l'écran. Les vues sont composées pour le film et ne sont pas à l'échelle.
+
+- **La caméra** travaille comme au cinéma : elle part d'un point de lumière lointain, survole la coque, rase les nuages et les anneaux, tourne autour du vaisseau, se laisse distancer et regarde en arrière.
+- **Le vaisseau** est rendu par lancer de rayons sous Metal : ses plaques polies reflètent le vaisseau lui-même, les planètes, les soleils et les galaxies. `nvmen rays off` le montre sans ces reflets.
+- **La musique**, *The Long Light*, est jouée par un orchestre de 25 pistes. Chaque instrument est synthétisé pendant qu'il joue et a sa propre place dans l'espace autour de vous.
+- **Les sons** sont calculés à partir du mouvement : moteurs, rochers et tonnerre suivent la vitesse, la distance et la direction, et leur hauteur glisse au passage. L'espace réel est silencieux ; ceci est un film.
+
+| | |
+|---|---|
+| <img src="doc/screenshots/starfarer-earth.jpg" width="400" alt="Le vaisseau au-dessus de la Terre"> | <img src="doc/screenshots/starfarer-asteroids.jpg" width="400" alt="À travers la ceinture d'astéroïdes"> |
+| <img src="doc/screenshots/starfarer-saturn.jpg" width="400" alt="Saturne et ses anneaux"> | <img src="doc/screenshots/starfarer-orion.jpg" width="400" alt="Au ras de la nébuleuse d'Orion"> |
+| <img src="doc/screenshots/starfarer-black-hole.jpg" width="400" alt="Au bord d'un trou noir"> | <img src="doc/screenshots/starfarer-galactic-centre.jpg" width="400" alt="Le cœur de la Voie lactée"> |
+| <img src="doc/screenshots/starfarer-andromeda.jpg" width="400" alt="La galaxie d'Andromède"> | <img src="doc/screenshots/starfarer-dawn.jpg" width="400" alt="Une nouvelle aube"> |
+
+Ce qui le garantit : `nvmen.sample.starfarer.metal` et `.opengl` lancent le programme, s'arrêtent à huit endroits et vérifient l'image, la synchronisation de la musique et le mouvement de la caméra ; `nvmen.sample.starfarer.sound` calcule la musique sans périphérique audio et la mesure. Ces tests réussissent. Personne n'a encore jugé l'heure entière à l'oreille. Le lancer de rayons est désactivé sous OpenGL. Pour lancer le programme, compilez le moteur et ouvrez `build/unsigned/Starfarer.app`.
+
 ## Ce que contient le moteur
 
 Une seule base de code réunit :
@@ -103,6 +121,7 @@ Chaque exemple joue des sons calculés au démarrage ; rien n'est préenregistr
 | **palace** (`samples/palace`, Palace.app) : un atrium romain rendu par lancer de rayons, avec des colonnes corinthiennes cannelées, un impluvium aux eaux ridées sous une ouverture du toit, des murs à fresques, un sol de marbre, des braseros de bronze vacillants et des cyprès au-delà des arches. Le soleil traverse le ciel pendant que la caméra avance. Il passe de la rastérisation au mode hybride ou au path tracing avec `light mode` ; les images montrent le mode hybride<br>*Son :* l'eau de l'impluvium, des oiseaux de jardin, des braseros qui crépitent, une brise légère et un thème calme | <img src="doc/screenshots/light-palace-hybrid-metal.png" width="400"> | <img src="doc/screenshots/light-palace-hybrid-opengl.png" width="400"> |
 | **pharaoh** (`samples/pharaoh`, Pharaoh.app) : un temple égyptien rendu par lancer de rayons. À l'extérieur, dans la lumière de fin d'après-midi, se dressent des pylônes ornés de frises en relief, des colosses et des obélisques, parmi des palmiers qui se balancent et des personnages qui marchent. La caméra monte ensuite dans une salle hypostyle aux colonnes papyriformes, avec un plafond étoilé, des bassins de lotus et un trône doré, éclairée par des lampes et par des rais de soleil tombant de fentes du toit. Les images montrent l'extérieur du temple en mode rastérisation<br>*Son :* vent du désert, lampes à huile, bassins de lotus et un thème en mode phrygien dominant | <img src="doc/screenshots/pharaoh-metal.png" width="400"> | <img src="doc/screenshots/pharaoh-opengl.png" width="400"> |
 | **resonance** (`samples/resonance`, Resonance.app) : l'audio spatial sous la forme d'une suite de onze minutes, conçue pour le casque. L'auditeur se tient dans un temple rond, inondé et en ruine, ouvert sur le ciel de tous côtés, avec autour de lui huit tambours géants, des lampes à flamme suspendues, un anneau de feu et un chœur dans la galerie, et il le quitte quatorze fois : sous des aurores boréales, au-dessus de la mer au crépuscule, à travers un matin vert, le long de crêtes réchauffées par l'aube, au-dessus d'un désert, en descendant une vallée de feux d'alarme, au-dessus d'une mer à midi puis d'une autre au clair de lune, à travers un soir d'automne, devant des sommets roux au premier soleil, à travers une tempête en mer, vers l'aube, au-dessus de la mer du matin et enfin sur une eau calme dans la lueur du soleil levant. Pendant la tempête, une galaxie tombe du ciel derrière le dôme brisé du temple. Les mots de l'ouverture et les titres des mouvements se forment à partir de braises, puis s'envolent. Huit mouvements (Fire (le feu), Drums (les tambours), Beacons (les feux d'alarme), Oath (le serment), Bells (les cloches), Storm (la tempête), Dawn (l'aube), Grace (la grâce)) montent chacun vers un point culminant et s'achèvent avant que le suivant commence. La pluie ne tombe que dans deux épisodes, et le dernier mouvement est calme : la tempête est finie, l'aube luit, et un chœur chante la pièce jusqu'à sa fin. Tourner la tête, par glissement, fait tourner le son avec elle. L'ouverture affiche le nom du moteur en capitales romaines, demande de mettre un casque et lance un compte à rebours. Chaque exécution lancée depuis le début est enregistrée dans un MP4 dans Téléchargements, aux pixels mêmes de la fenêtre et avec le son ; `--record off` désactive cet enregistrement<br>*Son :* tout est synthétisé : tambours, cloches, chœur, cors, cordes, feu, eau, vent et tonnerre, placés dans l'espace avec retard, Doppler, filtrage lié à la tête et réverbération de salle | <img src="doc/screenshots/resonance-temple.jpg" width="400"> | *pas encore vérifié* |
+| **starfarer** (`samples/starfarer`, Starfarer.app) : le voyage d'un vaisseau, un peu plus d'une heure et 72 lieux, de la Terre à la galaxie d'Andromède et retour, filmé par des caméras en mouvement ; décrit plus haut. Il répond à `voyage` et `rays`<br>*Son :* un orchestre de 25 pistes synthétisé en direct, et des moteurs, des rochers et du tonnerre calculés selon la vitesse, la distance et la direction | <img src="doc/screenshots/starfarer-andromeda.jpg" width="400"> | <img src="doc/screenshots/starfarer-opengl.jpg" width="400"> |
 | **soundscape** (`samples/soundscape`, Soundscape.app) : audio spatial. Un bourdon synthétisé tourne autour de l'auditeur avec effet Doppler et se trouve occulté quand il passe derrière un mur ; des carillons sonnent toutes les quatre secondes sur une nappe de vent calculée et un thème calculé sur le bus de musique, dans une zone de réverbération, et des vumètres affichent chaque bus. Il répond à `audio` et `scene`, et son test vérifie les vumètres de tous les bus | <img src="doc/screenshots/soundscape-metal.png" width="400"> | <img src="doc/screenshots/soundscape-opengl.png" width="400"> |
 | **hello** (`samples/hello`, Hello.app) : le plus petit programme, une image 2D de deux triangles<br>*Son :* un thème calme et un carillon | <img src="doc/screenshots/hello-metal.png" width="400"> | <img src="doc/screenshots/hello-opengl.png" width="400"> |
 
@@ -119,7 +138,7 @@ Les exemples palace et pharaoh dessinent la même scène de trois façons, au ch
 
 Chaque fenêtre affiche sa fréquence d'images dans le coin supérieur gauche. `nvmen overlay off` la masque, et elle n'apparaît jamais dans une capture d'écran.
 
-Fréquence d'images en direct sur un écran à 60 Hz, lue avec `nvmen status` (`fps` et `gpu_ms`) sur un Mac Apple M4 qui exécutait aussi d'autres tâches. Resonance a été mesuré le 24 décembre 2026 en 1250x703 points (2500x1406 pixels), les autres le 23 décembre 2026 en 1280x720 points :
+Fréquence d'images en direct sur un écran à 60 Hz, lue avec `nvmen status` (`fps` et `gpu_ms`) sur un Mac Apple M4 qui exécutait aussi d'autres tâches. Resonance a été mesuré le 24 décembre 2026 en 1250x703 points (2500x1406 pixels), Starfarer le 29 décembre 2026 en 960x540 points (1920x1080 pixels) pendant que deux autres programmes utilisaient la même puce graphique, et les autres le 23 décembre 2026 en 1280x720 points :
 
 | Exemple | Metal | OpenGL |
 |---|---|---|
@@ -130,6 +149,7 @@ Fréquence d'images en direct sur un écran à 60 Hz, lue avec `nvmen status` (
 | resonance, au-dessus de la mer | 60 fps, GPU 14 à 15 ms | non mesuré |
 | resonance, au-dessus des terres | 26 à 47 fps, GPU 14 à 36 ms | non mesuré |
 | resonance, dans le temple | 24 à 32 fps, GPU 26 à 49 ms | non mesuré |
+| starfarer | 26 à 60 fps, GPU 14 à 40 ms | non mesuré |
 
 ## Jeux
 
