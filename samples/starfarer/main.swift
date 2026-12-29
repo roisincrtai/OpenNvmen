@@ -98,6 +98,39 @@ let hull = scene.add(craft.hull, material: hullLook)
 hull.textures = hullTextures
 let ring = scene.add(craft.ring, material: ringLook)
 ring.textures = ringTextures
+func unseen() -> Mesh {
+    let mesh = scene.add(nvmen.render.sphere(1, 72, 48, v3(Point(0.3, 0.3, 0.3)), 0.95))
+    mesh.onlyReflected = true
+    return mesh
+}
+let likeness = [unseen(), unseen(), unseen()]
+var mirroredPlace = -1
+func reflect(_ bodies: [HeavenlyBody], _ place: Int) {
+    for (k, mesh) in likeness.enumerated() {
+        guard k < bodies.count else {
+            mesh.visible = false
+            continue
+        }
+        let body = bodies[k]
+        if place != mirroredPlace {
+            let sun = [.star, .galaxy, .cluster, .hole].contains(body.kind)
+            let paint = sun ? body.colour : body.kind == .ocean ? Point(0.16, 0.24, 0.36) : (body.colour + body.second) * 0.5
+            mesh.replace(nvmen.render.sphere(1, sun ? 24 : 72, sun ? 16 : 48, v3(paint), 0.95))
+            mesh.material.surface.emissive = v3(paint)
+            mesh.material.surface.emissiveIntensity = body.kind == .star ? 9 : body.kind == .hole ? 5 : sun ? 1.6 : 0
+        }
+        mesh.visible = true
+        let flat = body.kind == .galaxy || body.kind == .hole, tip = simd_quatf(from: Point(0, 1, 0), to: simd_normalize(body.axis))
+        var turned = nvmen.Quat()
+        if flat { turned = nvmen.Quat(x: tip.imag.x, y: tip.imag.y, z: tip.imag.z, w: tip.real) }
+        mesh.transform = placed(body.position, turned, body.radius * (body.kind == .galaxy ? 0.55 : body.kind == .hole ? 5 : body.kind == .cluster ? 0.35 : 1))
+        if flat { mesh.transform.scale.y *= 0.04 }
+    }
+    mirroredPlace = place
+}
+var bounce = true
+var rays = !CommandLine.arguments.contains("opengl")
+
 let ship = [hull, ring, scene.add(craft.frame), scene.add(craft.fittings), scene.add(craft.nozzles), scene.add(craft.glass, material: glassLook)]
 
 struct Rock {
@@ -302,6 +335,7 @@ func arrange(_ time: Double) {
     shine(from: sunward)
     let spot = voyage.index_(time), within = voyage.within(time)
     space.bodies = places[spot].bodies.map { $0.seen(from: frame.place, within, t) }.sorted { simd_length($0.position - view.eye) - $0.radius > simd_length($1.position - view.eye) - $1.radius }
+    reflect(places[spot].bodies.map { $0.seen(from: frame.place, within, t) }, spot)
     space.clearing = act.storm > 0 ? 3200 : 0
     let velocity = frame.forward * act.speed
     let earlier = voyage.view(max(time - 0.02, 0))
@@ -329,7 +363,10 @@ func arrange(_ time: Double) {
     }
     drives.plumes = plumes
     drives.beacons = []
-    let away = simd_length(frame.place - view.eye), gleam = clamped((away - 700) / 2500)
+    let away = simd_length(frame.place - view.eye), traced = rays && away < 1000
+    scene.tracing.reflections = traced
+    scene.tracing.gi = traced && bounce
+    let gleam = clamped((away - 700) / 2500)
     if gleam > 0 {
         let beam = Beacon(position: world(Point(0, 0, view.eye.z > frame.place.z ? 126 : -126)), size: max(3, away * 0.0042), colour: driveColour * (5 * gleam) + Point(3, 3, 3) * gleam)
         drives.beacons = [beam]
@@ -536,6 +573,14 @@ arrange(0)
 
 let host = Host(title: "Starfarer - Open Nvmen", scene: scene)
 sound.attach(to: host)
+host.handle("rays") { arguments in
+    if let first = arguments.first {
+        guard ["on", "off", "mirror"].contains(first) else { return failure("usage: rays [on|off|mirror]") }
+        rays = first != "off"
+        bounce = first == "on"
+    }
+    return success([("mode", "\"\(scene.tracing.mode)\"")])
+}
 host.handle("voyage") { arguments in
     if arguments.count == 2, arguments[0] == "bar", let bar = Double(arguments[1]) {
         scene.time = bar * voyage.bar

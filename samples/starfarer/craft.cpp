@@ -521,8 +521,8 @@ nvmen::render::SurfaceMaps plates(const PlateRecipe &recipe) {
         each(p, [&](std::size_t k, int, int, float edge) {
             height.values[k] = step - 0.05f * (1 - smooth(1, 4, edge));
             colour[k] = paint * (0.35f + 0.65f * smooth(0.5f, 3.5f, edge));
-            rough[k] = 0.32f + 0.26f * p.gloss;
-            metal[k] = dark ? 0.9f : 0.55f;
+            rough[k] = 0.15f + 0.30f * p.gloss;
+            metal[k] = dark ? 0.95f : 0.72f;
         });
     }
     for (const Panel &p : small) {
@@ -576,7 +576,7 @@ nvmen::render::SurfaceMaps plates(const PlateRecipe &recipe) {
             albedo[k * 4 + 2] = byte(nvmen::render::encodeSrgb(c.z));
             albedo[k * 4 + 3] = 255;
             orm[k * 4] = byte(0.4f + 0.6f * hollow[k]);
-            orm[k * 4 + 1] = byte(rough[k] + 0.22f * wear + 0.06f * grit);
+            orm[k * 4 + 1] = byte(rough[k] + 0.26f * wear + 0.05f * grit);
             orm[k * 4 + 2] = byte(metal[k]);
             orm[k * 4 + 3] = 255;
             emissive[k * 4] = byte(nvmen::render::encodeSrgb(glow[k]));

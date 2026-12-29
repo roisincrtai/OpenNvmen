@@ -1,5 +1,6 @@
 #include "bridge.hpp"
 
+#include "shaders/layout.shade"
 #include "processor.hpp"
 #include "scenes.hpp"
 
@@ -30,6 +31,7 @@ std::vector<float> referenceFrames(World &world, int frames) {
 }
 
 Block nodesOf(const World &world) { return world.nodeBlock(); }
+int nodeFloats() { return static_cast<int>(NODE_TEXELS) * 4; }
 Block trianglesOf(const World &world) { return world.triangleBlock(); }
 Block normalsOf(const World &world) { return world.normalBlock(); }
 Block instancesOf(const World &world) { return world.instanceBlock(); }

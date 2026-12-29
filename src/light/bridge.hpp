@@ -30,6 +30,7 @@ double referenceMilliseconds();
 std::uint64_t referenceRays();
 
 Block nodesOf(const World &world);
+int nodeFloats();
 Block trianglesOf(const World &world);
 Block normalsOf(const World &world);
 Block instancesOf(const World &world);

@@ -222,6 +222,8 @@ void World::setOpenness(int mesh, const std::vector<float> &values) {
 Block World::frameBlock() const { return blockOf(state_->packed.frame); }
 std::uint64_t World::geometryVersion() const { return state_->packed.geometryVersion; }
 std::uint64_t World::topologyVersion() const { return state_->packed.topologyVersion; }
+std::uint64_t World::surfaceVersion() const { return state_->packed.surfaceVersion; }
+int World::topNodeCount() const { return static_cast<int>(state_->packed.topNodes); }
 int World::packedInstanceCount() const { return static_cast<int>(state_->packed.instanceCount); }
 std::uint32_t World::accumulated() const { return state_->accumulated; }
 
@@ -278,11 +280,13 @@ void World::commit() {
         }
     }
     std::size_t blasNodes = 0;
+    bool reshaped = s.topology;
     for (std::size_t i = 0; i < s.meshes.size(); ++i) {
         auto &entry = s.meshes[i];
         const MeshRange &range = s.ranges[i];
         blasNodes += entry.bvh.nodes.size();
         if (!entry.refit) continue;
+        reshaped = true;
         if (!s.topology) entry.bvh.refit(entry.bounds);
         const Mesh &m = entry.mesh;
         bool tinted = !m.colours.empty();
@@ -309,6 +313,7 @@ void World::commit() {
         entry.refit = false;
     }
     if (s.topology) p.topologyVersion = nextVersion();
+    if (reshaped) p.surfaceVersion = nextVersion();
     if (s.topology || s.geometry) p.geometryVersion = nextVersion();
 
     std::vector<int> visible;

@@ -94,7 +94,7 @@ final class SceneMirror {
         let started = Date()
         let tracing = scene.tracing
         mirror.start(scene.view, scene.environment, Int32(max(width, 1)), Int32(max(height, 1)))
-        for mesh in scene.meshes where mesh.indexCount > 0 {
+        for mesh in scene.meshes where mesh.indexCount > 0 && mesh.instances == nil {
             let id = key(mesh)
             if mirror.wants(id, Int64(mesh.revision), mesh.material) {
                 let textures = mesh.textures

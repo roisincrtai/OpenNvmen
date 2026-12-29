@@ -59,12 +59,7 @@ let rosy: [Point] = [Point(1.0, 0.42, 0.55) * 2.6, Point(1.0, 0.75, 0.62) * 2.3,
 
 let atlas: [Place] = [
     Place(name: "EARTH", kin: "Planet  ·  the Solar System", first: empty(speed: 300, stars: 0.9, exposure: 1, fill: Point(0.36, 0.5, 0.86), toward: Point(-0.62, 0.62, 0.48)),
-          bodies: [Heavenly(kind: .ocean, from: Point(5200, -12800, -13500), to: Point(9000, -13800, -17500), radius: 12200, colour: Point(0.006, 0.036, 0.10), second: sky, axis: Point(0.38, 0.92, 0.08), spin: 0.002),
-                   Heavenly(kind: .moon, from: Point(-24000, 9000, -52000), to: Point(-23000, 9600, -50000), radius: 1500, colour: Point(0.15, 0.14, 0.13), second: Point(0.44, 0.43, 0.41))],
-          film: .world),
-    Place(name: "THE MOON", kin: "Moon of Earth", first: empty(speed: 360, fill: Point(0.42, 0.44, 0.5), toward: Point(0.82, 0.32, 0.30)),
-          bodies: [Heavenly(kind: .moon, from: Point(-9000, -5200, -17000), to: Point(-8000, -4600, -11500), radius: 7400, colour: Point(0.13, 0.125, 0.12), second: Point(0.42, 0.41, 0.39), spin: 0.001),
-                   Heavenly(kind: .ocean, from: Point(30000, 11000, -56000), to: Point(30000, 9500, -58000), radius: 4600, colour: Point(0.006, 0.036, 0.10), second: sky)],
+          bodies: [Heavenly(kind: .ocean, from: Point(5200, -12800, -13500), to: Point(9000, -13800, -17500), radius: 12200, colour: Point(0.006, 0.036, 0.10), second: sky, axis: Point(0.38, 0.92, 0.08), spin: 0.002)],
           film: .world),
     Place(name: "MARS", kin: "Planet  ·  the Solar System", first: empty(speed: 380, fill: Point(0.66, 0.44, 0.34), toward: Point(-0.72, 0.30, 0.42)),
           bodies: [Heavenly(kind: .moon, from: Point(15000, -5000, -22000), to: Point(12500, -4200, -15500), radius: 9400, colour: Point(0.17, 0.062, 0.028), second: Point(0.66, 0.32, 0.17), axis: Point(0.42, 0.9, 0.1), spin: 0.002, smooth: 0.72)],
@@ -223,6 +218,7 @@ let wideStars: [Place] = [
 
 let wideClouds: [Place] = [
     Place(name: "THE FLAME NEBULA", kin: "Emission nebula  ·  Orion", first: gas(Point(1.0, 0.46, 0.14), Point(0.9, 0.26, 0.16), Point(0.46, 0.24, 0.14), cover: 0.40, floor: -1300, thick: 2300, density: 1 / 900, glow: 0.95, speed: 400, sun: 8, fill: Point(0.86, 0.46, 0.26), seed: 141.7, toward: Point(-0.3, 0.45, -0.84), colour: Point(1, 0.8, 0.56), lamps: [Point(1, 0.7, 0.36) * 2.6, Point(1, 0.56, 0.3) * 2.4, Point(1, 0.8, 0.5) * 2, Point(1, 0.5, 0.36) * 1.8]), film: .cloud),
+    Place(name: "THE HEART NEBULA", kin: "Emission nebula  ·  Cassiopeia  ·  7,500 light-years", first: gas(Point(1.0, 0.22, 0.34), Point(1.0, 0.56, 0.36), Point(0.80, 0.44, 0.40), cover: 0.40, floor: -1200, thick: 2500, density: 1 / 1000, glow: 1.0, speed: 420, fill: Point(0.95, 0.52, 0.58), seed: 171.4, lamps: rosy), film: .cloud),
     Place(name: "THE NORTH AMERICA NEBULA", kin: "Emission nebula  ·  Cygnus", first: gas(Point(1.0, 0.28, 0.30), Point(0.9, 0.48, 0.44), Point(0.70, 0.42, 0.36), cover: 0.32, floor: -1100, thick: 1900, density: 1 / 1150, glow: 0.95, speed: 440, fill: Point(0.9, 0.5, 0.52), seed: 152.2, lamps: rosy), film: .cloud),
     Place(name: "THE VEIL NEBULA", kin: "Remains of a star that burst  ·  Cygnus", first: gas(Point(0.20, 0.66, 0.90), Point(1.0, 0.28, 0.30), Point(0.36, 0.42, 0.5), cover: 0.20, floor: -1500, thick: 2300, density: 1 / 1300, glow: 1.05, speed: 340, sun: 6.5, fill: Point(0.42, 0.6, 0.8), seed: 163.8, lamps: [Point(0.4, 0.86, 1) * 2.4, Point(1, 0.5, 0.5) * 2.2, Point(0.5, 0.9, 1) * 2, Point(1, 0.6, 0.6) * 1.6]), film: .cloud),
     Place(name: "THE RING NEBULA", kin: "Dying star  ·  Lyra", first: gas(Point(0.16, 0.60, 0.66), Point(1.0, 0.42, 0.16), Point(0.5, 0.42, 0.34), cover: 0.24, floor: -1700, thick: 1900, density: 1 / 1400, glow: 0.95, speed: 320, sun: 6.5, fill: Point(0.5, 0.66, 0.62), seed: 172.6, toward: Point(-5000, 6000, -30000), colour: Point(0.88, 0.95, 1), disc: 0),
@@ -254,9 +250,9 @@ let wideDeep: [Place] = [
 ]
 
 let course = [
-    "EARTH", "THE MOON", "VENUS", "MERCURY", "THE SUN", "MARS", "THE ASTEROID BELT", "CERES", "JUPITER", "IO", "EUROPA", "SATURN", "THE RINGS OF SATURN", "TITAN", "ENCELADUS", "URANUS", "NEPTUNE", "TRITON", "PLUTO", "THE KUIPER BELT",
+    "EARTH", "VENUS", "MERCURY", "THE SUN", "MARS", "THE ASTEROID BELT", "CERES", "JUPITER", "IO", "EUROPA", "SATURN", "THE RINGS OF SATURN", "TITAN", "ENCELADUS", "URANUS", "NEPTUNE", "TRITON", "PLUTO", "THE KUIPER BELT",
     "INTERSTELLAR SPACE", "ALPHA CENTAURI", "PROXIMA CENTAURI", "PROXIMA B", "BARNARD'S STAR", "SIRIUS", "EPSILON ERIDANI", "THE BELT OF VEGA", "ARCTURUS", "ALDEBARAN", "THE PLEIADES", "POLARIS", "RIGEL", "BETELGEUSE", "ANTARES",
-    "THE ORION NEBULA", "THE HORSEHEAD NEBULA", "THE FLAME NEBULA", "THE ROSETTE NEBULA", "THE NORTH AMERICA NEBULA", "THE VEIL NEBULA", "THE CRAB NEBULA", "THE VELA PULSAR", "THE EAGLE NEBULA", "THE OMEGA NEBULA", "THE LAGOON NEBULA",
+    "THE ORION NEBULA", "THE HORSEHEAD NEBULA", "THE FLAME NEBULA", "THE ROSETTE NEBULA", "THE HEART NEBULA", "THE NORTH AMERICA NEBULA", "THE VEIL NEBULA", "THE CRAB NEBULA", "THE VELA PULSAR", "THE EAGLE NEBULA", "THE OMEGA NEBULA", "THE LAGOON NEBULA",
     "THE TRIFID NEBULA", "THE CARINA NEBULA", "THE HELIX NEBULA", "THE RING NEBULA", "THE CAT'S EYE NEBULA", "TRAPPIST-1", "KEPLER-16", "55 CANCRI E", "HD 189733 B", "HERCULES CLUSTER", "OMEGA CENTAURI", "CYGNUS X-1",
     "THE HEART OF THE MILKY WAY", "SAGITTARIUS A*", "THE MILKY WAY", "THE TARANTULA NEBULA", "THE ANDROMEDA GALAXY", "THE TRIANGULUM GALAXY", "THE WHIRLPOOL GALAXY", "THE PINWHEEL GALAXY", "THE SOMBRERO GALAXY", "CENTAURUS A", "THE ANTENNAE", "M87*",
     "A NEW WORLD", "HOMEWARD",

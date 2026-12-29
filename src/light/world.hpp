@@ -131,6 +131,7 @@ struct Packed {
     std::uint32_t localCount = 0;
     std::uint64_t geometryVersion = 0;
     std::uint64_t topologyVersion = 0;
+    std::uint64_t surfaceVersion = 0;
 };
 
 constexpr int kFrameSize = 48;
@@ -221,6 +222,8 @@ public:
     Block frameBlock() const;
     std::uint64_t geometryVersion() const;
     std::uint64_t topologyVersion() const;
+    std::uint64_t surfaceVersion() const;
+    int topNodeCount() const;
     int packedInstanceCount() const;
     std::uint32_t accumulated() const;
     double lastBuildMilliseconds() const;

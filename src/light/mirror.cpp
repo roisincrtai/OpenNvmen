@@ -9,6 +9,8 @@ namespace nvmen::light {
 
 namespace {
 
+constexpr float kFaintGlow = 0.08f;
+
 float smooth(float a, float b, float x) {
     float t = std::clamp((x - a) / std::max(b - a, 1e-6f), 0.0f, 1.0f);
     return t * t * (3 - 2 * t);
@@ -156,7 +158,10 @@ void Mirror::build(std::uint64_t key, std::int64_t revision, const render::MeshD
     bool surfaced = data.hasSurface();
     bool mapped = surfaced && ((albedo && !albedo->empty()) || (orm && !orm->empty()));
     Vec3 glow = look.emissive * look.emissiveIntensity;
-    if (emissive && !emissive->empty() && look.emissiveIntensity > 0) glow = glow * rgb(emissive->average(std::max(emissive->levelCount() - 1, 0)));
+    if (emissive && !emissive->empty() && look.emissiveIntensity > 0) {
+        glow = glow * rgb(emissive->average(std::max(emissive->levelCount() - 1, 0)));
+        if (0.2126f * glow.x + 0.7152f * glow.y + 0.0722f * glow.z < kFaintGlow) glow = {};
+    }
     Mesh mesh;
     mesh.positions.resize(vertices);
     mesh.normals.resize(vertices);

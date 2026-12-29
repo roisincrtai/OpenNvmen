@@ -55,6 +55,7 @@ public final class MetalLight {
         var instanceBuffer: MTLBuffer?
         var topology: UInt64 = .max
         var geometry: UInt64 = .max
+        var surface: UInt64 = .max
         var busy = false
     }
 
@@ -154,6 +155,15 @@ public final class MetalLight {
         if let pointer, length > 0 { slot.buffers[index]!.contents().copyMemory(from: pointer, byteCount: length) }
     }
 
+    private func uploadTail(_ index: Int, _ block: nvmen.light.Block, _ count: Int) -> Bool {
+        let (pointer, length) = floats(block)
+        guard let pointer, let buffer = slot.buffers[index], buffer.length >= length else { return false }
+        let tail = count * MemoryLayout<Float>.size, start = length - tail
+        guard start >= 0 else { return false }
+        if tail > 0 { buffer.contents().advanced(by: start).copyMemory(from: UnsafeRawPointer(pointer).advanced(by: start), byteCount: tail) }
+        return true
+    }
+
     private static let halves: Set<String> = ["beauty", "tColour", "tMoments", "history", "historyMoments", "workA", "workB"]
 
     private func formatOf(_ name: String) -> MTLPixelFormat {
@@ -211,12 +221,16 @@ public final class MetalLight {
     private func prepare(_ world: World, _ commands: MTLCommandBuffer) {
         claim(commands)
         if world.topologyVersion() != slot.topology || world.geometryVersion() != slot.geometry {
-            upload(0, nvmen.light.nodesOf(world))
-            upload(1, nvmen.light.trianglesOf(world))
-            upload(2, nvmen.light.normalsOf(world))
+            let nodes = nvmen.light.nodesOf(world)
+            if world.surfaceVersion() != slot.surface || !uploadTail(0, nodes, Int(world.topNodeCount() * nvmen.light.nodeFloats())) {
+                upload(0, nodes)
+                upload(1, nvmen.light.trianglesOf(world))
+                upload(2, nvmen.light.normalsOf(world))
+                upload(13, nvmen.light.opennessOf(world))
+                slot.surface = world.surfaceVersion()
+            }
             upload(3, nvmen.light.instancesOf(world))
             upload(5, nvmen.light.lightsOf(world))
-            upload(13, nvmen.light.opennessOf(world))
             slot.topology = world.topologyVersion()
             slot.geometry = world.geometryVersion()
         }
