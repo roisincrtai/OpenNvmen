@@ -906,7 +906,7 @@ constexpr std::array<Balance, kTracks> kBalance{{
     {"Far choir", {0, 9, -26, 0.73f, 7}, 0.156f},
     {"Solo soprano", {-1.8f, 1.2f, -4.4f, 0.43f, 7}, 1.396f},
     {"Solo violin", {-3, 0.3f, -3.2f, 0.72f, 7}, 0.815f},
-    {"Solo cello", {2.4f, 0.1f, -3.2f, 0.54f, 7}, 0.859f},
+    {"Solo cello", {4.2f, 0.1f, -2.6f, 0.54f, 7}, 0.859f},
     {"Piano", {-8.5f, 0.2f, -2, 0.72f, 7}, 0.972f},
     {"Harp", {9.5f, 0.4f, -1.5f, 0.76f, 7}, 0.197f},
     {"Celesta", {-10, 0.6f, -0.5f, 0.32f, 7}, 0.408f},
@@ -934,6 +934,7 @@ constexpr std::array<Balance, kTracks> kBalance{{
 class Desk {
 public:
     Desk(std::shared_ptr<const Sheet> sheet, Track track) : sheet_(std::move(sheet)), beats_(1.0 / (sheet_->beat() * kRate)), track_(track), seed_(static_cast<std::uint32_t>(track) * 9973u + 71u) {
+        if (const float edge = sheet_->softens(track); edge > 0) soft_ = 1 - std::exp(-2 * 3.14159265f * edge / kRate);
         const int lanes = lanesOf(track);
         for (int k = 0; k < lanes; ++k) parts_.emplace_back(*sheet_, track, k);
         const auto bows = [&](int count, const BowStyle &style, const Body &body) {
@@ -1029,11 +1030,19 @@ public:
         }
         const float trim = kBalance[static_cast<std::size_t>(track_)].trim;
         for (int i = 0; i < kChunk; ++i) out[i] *= trim;
+        if (soft_ > 0)
+            for (int i = 0; i < kChunk; ++i) {
+                first_ += soft_ * (out[i] - first_);
+                second_ += soft_ * (first_ - second_);
+                out[i] = second_;
+            }
     }
 
     bool prepareAhead(Frames song) { return struck(track_) && !resting_ && song == expected_ && prepare(song + kRate); }
 
 private:
+    float soft_ = 0, first_ = 0, second_ = 0;
+
     std::uint32_t fresh() {
         seed_ = seed_ * 1664525u + 1013904223u;
         return seed_ ^ (seed_ >> 15);

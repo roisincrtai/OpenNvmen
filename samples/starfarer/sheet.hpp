@@ -42,6 +42,7 @@ public:
     virtual double beat() const = 0;
     virtual std::vector<Event> written(int section, Track track, int lane) const = 0;
     virtual float forceAt(double seconds) const = 0;
+    virtual float softens(Track) const { return 0; }
     double length() const { return sections() * kSectionBeats * beat(); }
 };
 

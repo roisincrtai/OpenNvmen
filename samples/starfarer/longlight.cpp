@@ -55,24 +55,24 @@ constexpr std::array<Text, 20> kTexts{{
 enum Mood { Dawn, Farewell, Flight, Wonder, Giant, Elegy, Tempest, Cathedral, Void, Ascent, Triumph, Nocturne, March, Lament, Homecoming, Vigil, Requiem, Apotheosis };
 
 constexpr std::array<std::array<Cue, 2>, 18> kScenes{{
-    {{{6, 18, 0.50f, SoloString | Flute, 2, 1, 0.25f, 16, 1, 1, 0, true, 1, 0, false, true, Horn | Choir, true, 0}, {2, 14, 0.92f, First | Horn, 2, 3, 0.50f, 16, 4, 1, 0, true, 2, 3, true, true, First | Trumpet | Choir, true, 0}}},
-    {{{0, 16, 0.46f, SoloString, 1, 1, 0.20f, 8, 1, 2, 0, false, 1, 0, false, false, First | Cello, false, 0}, {1, 8, 0.86f, First | Second, 2, 3, 0.40f, 16, 4, 1, 0, false, 2, 1, false, true, First | Horn | Choir, true, 0}}},
-    {{{11, 4, 0.80f, Horn | Cello, 2, 0, 0.20f, 16, 3, 0, 0, false, 2, 3, true, false, Trumpet | Horn, true, 0}, {5, 19, 0.97f, First | Second | Horn, 2, 3, 0.30f, 16, 6, 0, 0, false, 2, 3, true, true, First | Trumpet | Choir, true, 2}}},
-    {{{7, 6, 0.50f, First | Flute, 1, 1, 0.30f, 8, 1, 1, 0, true, 1, 0, false, false, Horn | Choir, false, 0}, {13, 18, 0.88f, First | Second | Choir, 2, 3, 0.50f, 16, 2, 1, 0, true, 2, 1, false, true, First | Trumpet | Horn, true, 0}}},
-    {{{4, 17, 0.74f, Cello | Horn, 3, 2, 0.50f, 16, 5, 0, 0, false, 2, 3, true, true, Horn | Trumpet, true, 0}, {12, 19, 0.98f, Choir | First, 2, 3, 0.80f, 16, 4, 0, 0, true, 2, 3, true, true, First | Second | Trumpet | Choir, true, 0}}},
-    {{{8, 17, 0.46f, Voice, 1, 1, 0.25f, 8, 1, 1, 0, false, 1, 0, false, false, Cello | SoloString, false, 0}, {9, 1, 0.86f, First | Second | Choir, 2, 3, 0.40f, 16, 2, 1, 0, true, 2, 1, false, true, First | Horn | Choir, true, 0}}},
-    {{{5, 4, 0.88f, Horn | Trumpet, 3, 4, 0.30f, 16, 3, 0, 0, false, 2, 3, true, false, Horn | Cello, true, 0}, {11, 19, 1.00f, First | Second | Choir | Horn, 2, 3, 0.50f, 16, 6, 0, 0, false, 2, 3, true, true, First | Trumpet | Choir, true, 2}}},
-    {{{10, 16, 0.55f, Choir, 1, 2, 0.80f, 8, 1, 0, 0, true, 1, 1, false, false, Choir | First | Horn, false, 0}, {3, 18, 0.97f, First | Second | Choir, 2, 3, 1.00f, 16, 4, 1, 0, true, 2, 1, false, true, First | Trumpet | Choir, true, 2}}},
-    {{{12, 17, 0.36f, Voice, 1, 1, 0.30f, 8, 1, 0, 0, true, 1, 0, true, true, Fiddle | Horn, false, 0}, {0, 8, 0.62f, Second | SoloString, 1, 2, 0.30f, 16, 1, 2, 0, false, 2, 1, false, false, First | Horn | Choir, false, 0}}},
-    {{{13, 9, 0.66f, Cello | Second, 2, 1, 0.30f, 16, 2, 1, 0, false, 1, 1, false, false, Horn | First, true, 0}, {3, 15, 0.96f, First | Second | Horn | Choir, 2, 3, 0.70f, 16, 6, 1, 0, true, 2, 3, false, true, First | Trumpet | Choir, true, 2}}},
-    {{{2, 3, 0.86f, First | Horn | Second, 2, 2, 0.40f, 16, 4, 1, 0, false, 2, 3, false, true, Trumpet | Horn, true, 0}, {3, 18, 1.00f, First | Second | Choir | Trumpet, 2, 3, 0.90f, 16, 6, 1, 0, true, 2, 3, false, true, First | Horn | Trumpet | Choir, true, 2}}},
-    {{{1, 8, 0.46f, Keys, 1, 1, 0.20f, 8, 1, 2, 1, true, 1, 0, false, false, Flute | SoloString | First, false, 0}, {8, 0, 0.72f, First | Wind, 2, 2, 0.30f, 8, 2, 1, 2, false, 2, 1, false, false, Horn | Choir | Second, false, 0}}},
-    {{{4, 5, 0.72f, Horn, 3, 4, 0.20f, 16, 3, 0, 0, false, 2, 2, true, false, Trumpet | Horn, true, 0}, {11, 19, 0.96f, First | Second | Trumpet, 2, 4, 0.30f, 16, 6, 0, 0, false, 2, 3, true, true, First | Horn, true, 0}}},
-    {{{0, 17, 0.46f, Wind, 1, 1, 0.25f, 8, 1, 2, 0, false, 1, 0, false, false, Cello | Fiddle, false, 0}, {9, 17, 0.90f, First | Second | Cello, 2, 3, 0.50f, 16, 4, 1, 0, false, 2, 1, false, true, First | Horn | Choir, true, 0}}},
-    {{{14, 14, 0.94f, First | Second | Choir, 2, 3, 0.60f, 16, 4, 1, 0, true, 2, 3, false, true, First | Trumpet | Choir | Horn, true, 0}, {15, 15, 0.50f, SoloString | Voice, 1, 2, 0.50f, 8, 1, 1, 1, true, 2, 1, false, false, First | Horn | Choir, false, 0}}},
-    {{{17, 0, 0.42f, Fiddle, 1, 1, 0.20f, 8, 1, 0, 0, false, 1, 0, false, false, Cello | Horn, false, 0}, {16, 1, 0.70f, Wind, 2, 2, 0.30f, 16, 1, 2, 0, false, 2, 1, false, false, First | Choir, false, 0}}},
-    {{{16, 8, 0.46f, Choir, 1, 2, 0.30f, 8, 1, 0, 0, true, 1, 0, false, true, Voice | Cello, false, 0}, {17, 9, 0.86f, Choir | Second, 2, 3, 0.60f, 16, 4, 1, 0, true, 2, 1, false, true, First | Horn | Choir, true, 0}}},
-    {{{19, 11, 0.88f, Horn | Trumpet | Cello, 2, 3, 0.40f, 16, 4, 0, 0, false, 2, 3, true, false, First | Trumpet | Horn, true, 0}, {18, 3, 1.00f, First | Second | Choir | Horn, 2, 3, 1.00f, 16, 6, 1, 0, true, 2, 3, true, true, First | Trumpet | Choir | Horn, true, 2}}},
+    {{{0, 16, 0.42f, SoloString, 1, 1, 0.20f, 0, 0, 1, 0, true, 1, 0, false, false, Voice | SoloString, false, 0}, {8, 1, 0.88f, First | Horn, 2, 3, 0.50f, 8, 5, 1, 0, true, 2, 1, false, true, First | Choir | Horn, false, 0}}},
+    {{{0, 16, 0.38f, Fiddle, 1, 1, 0.20f, 0, 0, 2, 0, false, 1, 0, false, false, Cello | Fiddle, false, 0}, {1, 8, 0.80f, First | Second, 2, 3, 0.35f, 8, 1, 1, 0, false, 2, 1, false, false, First | Horn | Choir, false, 0}}},
+    {{{11, 4, 0.62f, Cello | Horn, 2, 1, 0.20f, 8, 5, 1, 0, false, 2, 0, false, false, First | Horn, false, 0}, {5, 19, 0.92f, First | Second, 2, 3, 0.30f, 8, 5, 1, 0, false, 2, 1, false, true, First | Horn | Choir, false, 0}}},
+    {{{8, 16, 0.40f, Flute | SoloString, 1, 1, 0.30f, 0, 0, 1, 0, true, 1, 0, false, false, Voice | First, false, 0}, {13, 9, 0.84f, First | Choir, 2, 3, 0.50f, 8, 1, 1, 0, true, 2, 1, false, false, First | Second | Horn, false, 0}}},
+    {{{12, 17, 0.55f, Cello | Horn, 1, 2, 0.50f, 8, 5, 0, 0, false, 2, 1, false, true, Horn | Choir, false, 0}, {4, 19, 0.96f, First | Choir, 2, 3, 0.80f, 8, 5, 0, 0, true, 2, 1, false, true, First | Second | Horn | Choir, false, 0}}},
+    {{{8, 17, 0.36f, Voice, 1, 1, 0.25f, 0, 0, 1, 0, false, 1, 0, false, false, SoloString | Voice, false, 0}, {9, 1, 0.80f, First | Second, 2, 3, 0.40f, 0, 1, 1, 0, false, 2, 1, false, false, First | Cello | Choir, false, 0}}},
+    {{{5, 4, 0.70f, Horn | Cello, 2, 2, 0.30f, 8, 5, 0, 0, false, 2, 1, true, false, Horn | Second, false, 0}, {11, 19, 0.98f, First | Second | Horn, 2, 3, 0.50f, 8, 4, 0, 0, false, 2, 2, false, true, First | Trumpet | Choir, false, 0}}},
+    {{{16, 8, 0.42f, Choir, 1, 2, 0.80f, 0, 0, 0, 0, true, 1, 0, false, false, Choir | SoloString, false, 0}, {17, 12, 0.92f, First | Choir, 2, 3, 1.00f, 8, 5, 1, 0, true, 2, 1, false, true, First | Second | Choir | Horn, false, 0}}},
+    {{{12, 17, 0.30f, Voice, 1, 1, 0.30f, 0, 0, 0, 0, false, 1, 0, false, true, Fiddle, false, 0}, {0, 8, 0.55f, SoloString | Second, 1, 2, 0.30f, 0, 1, 2, 0, false, 2, 0, false, false, First | Choir, false, 0}}},
+    {{{13, 9, 0.55f, Cello | Second, 1, 1, 0.30f, 8, 1, 1, 0, false, 1, 0, false, false, Horn | First, false, 0}, {17, 1, 0.93f, First | Horn, 2, 3, 0.70f, 8, 5, 1, 0, true, 2, 1, false, true, First | Second | Choir | Horn, false, 0}}},
+    {{{8, 13, 0.66f, First | Horn, 2, 2, 0.40f, 8, 5, 1, 0, false, 2, 1, false, false, Horn | Choir, false, 0}, {3, 18, 1.00f, First | Second | Choir, 2, 3, 0.90f, 8, 4, 1, 0, true, 2, 2, false, true, First | Horn | Trumpet | Choir, false, 2}}},
+    {{{1, 8, 0.36f, Keys, 1, 1, 0.20f, 0, 0, 2, 1, false, 1, 0, false, false, SoloString | Flute, false, 0}, {8, 0, 0.60f, First | Wind, 1, 2, 0.30f, 0, 0, 1, 2, false, 1, 0, false, false, Second | Horn | Choir, false, 0}}},
+    {{{4, 5, 0.60f, Horn, 1, 2, 0.20f, 8, 5, 0, 0, false, 2, 1, false, false, Cello | Horn, false, 0}, {11, 19, 0.90f, First | Second | Horn, 2, 3, 0.30f, 8, 5, 0, 0, false, 2, 1, false, true, First | Choir, false, 0}}},
+    {{{0, 17, 0.36f, Wind, 1, 1, 0.25f, 0, 0, 2, 0, false, 1, 0, false, false, Fiddle | Cello, false, 0}, {9, 17, 0.86f, First | Cello, 2, 3, 0.50f, 0, 1, 1, 0, false, 2, 1, false, true, First | Second | Choir, false, 0}}},
+    {{{0, 0, 0.90f, First | Second | Choir, 2, 3, 0.60f, 8, 5, 1, 0, true, 2, 1, false, true, First | Choir | Horn, false, 0}, {15, 15, 0.42f, SoloString | Voice, 1, 1, 0.40f, 0, 0, 1, 1, true, 1, 0, false, false, First | Choir, false, 0}}},
+    {{{17, 0, 0.32f, Fiddle, 1, 1, 0.20f, 0, 0, 0, 0, false, 1, 0, false, false, SoloString | Horn, false, 0}, {16, 1, 0.60f, Wind | Second, 1, 2, 0.30f, 0, 1, 2, 0, false, 2, 0, false, false, First | Choir, false, 0}}},
+    {{{16, 8, 0.36f, Choir, 1, 2, 0.35f, 0, 0, 0, 0, true, 1, 0, false, true, Voice | Cello, false, 0}, {17, 9, 0.86f, Choir | Second, 2, 3, 0.60f, 0, 5, 1, 0, true, 2, 1, false, true, First | Choir | Horn, false, 0}}},
+    {{{19, 11, 0.70f, Cello | Horn, 2, 3, 0.40f, 8, 5, 0, 0, false, 2, 1, true, false, First | Horn, false, 0}, {11, 17, 1.00f, First | Second | Choir | Horn, 2, 3, 1.00f, 8, 4, 1, 0, true, 2, 2, false, true, First | Trumpet | Choir | Horn, false, 2}}},
 }};
 
 constexpr std::array<Setting, kPlaces> kSettings{{
@@ -90,6 +90,7 @@ constexpr std::array<Setting, kPlaces> kSettings{{
 Composition composition() {
     Composition out;
     out.tempo = kTempo;
+    out.tender = true;
     out.texts.assign(kTexts.begin(), kTexts.end());
     for (std::size_t k = 0; k < kScenes.size(); ++k) {
         const bool deep = k == Giant || k == Cathedral || k == Tempest || k == Apotheosis, short_ = k == Lament || k == March;

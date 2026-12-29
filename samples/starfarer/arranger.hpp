@@ -55,6 +55,7 @@ struct Composition {
     std::vector<Scene> scenes;
     std::vector<Setting> settings;
     std::vector<Hush> hushes;
+    bool tender = false;
 };
 
 std::shared_ptr<const Sheet> arranged(const Composition &composition);

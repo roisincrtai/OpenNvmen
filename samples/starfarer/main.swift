@@ -492,7 +492,7 @@ func drive(_ set: Int, _ time: Double, _ gain: Float) {
         let place = rail.place + right * n.x + up * n.y - rail.forward * n.z, gap = view.eye - place, metres = simd_length(gap), p = heardFrom(place, view)
         motion.setDrive(Int32(set), Int32(k), throttle, simd_dot(gap / max(metres, 1), -rail.forward), metres, 1)
         sound.engine.move(engines[set][k], p.x, p.y, p.z, 0, 0, 0)
-        sound.engine.setVolume(engines[set][k], gain * (hull ? 0.7 : k == 0 ? 0.62 : 0.30))
+        sound.engine.setVolume(engines[set][k], gain * (hull ? 0.34 : k == 0 ? 0.34 : 0.16))
     }
 }
 
@@ -513,7 +513,7 @@ func play(_ time: Double) {
         let near = p * (away * starfarer.kMetres / max(simd_length(p), 0.01))
         motion.setStone(Int32(slot), whoosh.size, pace, away, 1)
         sound.engine.move(stones[slot], near.x, near.y, near.z, 0, 0, 0)
-        sound.engine.setVolume(stones[slot], whoosh.cut == cut ? gain * 0.9 : 0)
+        sound.engine.setVolume(stones[slot], whoosh.cut == cut ? gain * 0.5 : 0)
     }
     for slot in busy.indices where !busy[slot] {
         motion.setStone(Int32(slot), 20, 0, 900, 0)

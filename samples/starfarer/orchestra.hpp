@@ -20,7 +20,7 @@ struct Hall {
     float size = 34, decay = 3.4f, wet = 0.6f;
     float halfX = 17, halfY = 11, halfZ = 28;
     float reflectivity = 0.62f, send = 0.42f;
-    float threshold = -20, ratio = 2, attack = 0.04f, release = 0.4f, makeup = 5;
+    float threshold = -18, ratio = 1.8f, attack = 0.05f, release = 0.5f, makeup = 3;
     float ceiling = 1.5f;
 };
 

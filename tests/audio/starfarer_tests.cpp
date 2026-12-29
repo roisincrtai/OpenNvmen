@@ -126,7 +126,7 @@ void playing() {
     const Orchestra names(0);
     for (int t = 0; t < kTracks; ++t)
         for (const Result &r : results[static_cast<std::size_t>(t)])
-            check(r.level > 0.001 && r.peak > 0.01 && r.peak < 1.0, std::string(names.nameOf(t)) + " are heard and never clip in section " + std::to_string(r.section), r.peak);
+            check(r.level > 0.0004 && r.peak > 0.01 && r.peak < 1.0, std::string(names.nameOf(t)) + " are heard and never clip in section " + std::to_string(r.section), r.peak);
 }
 
 void seeking() {
@@ -330,7 +330,7 @@ constexpr std::array<std::pair<const char *, std::array<int, 2>>, 14> kFamilies{
 }};
 
 struct Heard {
-    double families = 0, least = 0, loud = 0;
+    double families = 0, least = 0, loud = 0, shrill = 0, strikes = 0;
     std::array<double, kFamilies.size()> share{};
 };
 
@@ -339,7 +339,7 @@ Heard heardIn(int section) {
     using Bands = std::array<std::array<double, kBands>, kWindows>;
     std::array<Bands, kFamilies.size()> energy{};
     Orchestra orchestra(0, section * kSection);
-    std::vector<float> sound(static_cast<std::size_t>(kWindows * kRate));
+    std::vector<float> sound(static_cast<std::size_t>(kWindows * kRate)), whole(sound.size());
     for (std::size_t f = 0; f < kFamilies.size(); ++f)
         for (int t = kFamilies[f].second[0]; t <= kFamilies[f].second[1]; ++t) {
             orchestra.perform(t, sound.data(), static_cast<int>(sound.size()));
@@ -350,6 +350,7 @@ Heard heardIn(int section) {
                 filters[static_cast<std::size_t>(b)][0].set(nvmen::audio::BiquadCoefficients::highPass(kRate, 212.0 * std::pow(2.0, b), 0.7071));
                 filters[static_cast<std::size_t>(b)][1].set(nvmen::audio::BiquadCoefficients::lowPass(kRate, 424.0 * std::pow(2.0, b), 0.7071));
             }
+            for (std::size_t i = 0; i < sound.size(); ++i) whole[i] += static_cast<float>(sound[i] * gain);
             for (std::size_t i = 0; i < sound.size(); ++i)
                 for (std::size_t b = 0; b < kBands; ++b) {
                     const double y = filters[b][1].process(filters[b][0].process(static_cast<float>(sound[i] * gain)));
@@ -357,16 +358,27 @@ Heard heardIn(int section) {
                 }
         }
     Heard out;
+    double high = 0, all = 0;
+    nvmen::audio::Biquad top;
+    top.set(nvmen::audio::BiquadCoefficients::highPass(kRate, 3500, 0.7071));
+    for (float v : whole) {
+        const double y = top.process(v);
+        high += y * y;
+        all += static_cast<double>(v) * v;
+    }
+    out.shrill = high / (all + 1e-12);
+    for (int t = 0; t < kTracks; ++t)
+        if (struck(static_cast<Track>(t)) || (t >= static_cast<int>(Track::PulseLeft) && t <= static_cast<int>(Track::PulseRight))) out.strikes += static_cast<double>(written(section, static_cast<Track>(t), 0).size()) / kSection;
     out.least = 99;
     for (std::size_t w = 0; w < kWindows; ++w) {
         int count = 0;
-        std::array<double, kBands> whole{};
+        std::array<double, kBands> sums{};
         for (const Bands &e : energy)
-            for (std::size_t b = 0; b < kBands; ++b) whole[b] += e[w][b];
-        for (double e : whole) out.loud += e;
+            for (std::size_t b = 0; b < kBands; ++b) sums[b] += e[w][b];
+        for (double e : sums) out.loud += e;
         for (std::size_t f = 0; f < kFamilies.size(); ++f) {
             bool on = false;
-            for (std::size_t b = 0; b < kBands; ++b) on = on || (whole[b] > 1e-3 && energy[f][w][b] > 0.08 * whole[b]);
+            for (std::size_t b = 0; b < kBands; ++b) on = on || (sums[b] > 1e-3 && energy[f][w][b] > 0.08 * sums[b]);
             count += on;
             out.share[f] += on / static_cast<double>(kWindows);
         }
@@ -375,6 +387,30 @@ Heard heardIn(int section) {
     }
     out.loud = std::sqrt(out.loud / (kWindows * static_cast<double>(kRate)));
     return out;
+}
+
+void bright(int section) {
+    Orchestra orchestra(0, section * kSection);
+    std::vector<float> sound(static_cast<std::size_t>(20 * kRate));
+    std::vector<std::pair<double, std::string>> all;
+    double sum = 0;
+    for (int t = 0; t < kTracks; ++t) {
+        orchestra.perform(t, sound.data(), static_cast<int>(sound.size()));
+        const Seat seat = orchestra.seatOf(t);
+        const double away = std::sqrt(static_cast<double>(seat.x * seat.x + seat.y * seat.y + seat.z * seat.z)), gain = seat.level * std::min(seat.near / std::max(away, 0.1), 1.0);
+        nvmen::audio::Biquad top;
+        top.set(nvmen::audio::BiquadCoefficients::highPass(kRate, 3500, 0.7071));
+        double high = 0, whole = 0;
+        for (float v : sound) {
+            const double y = top.process(v);
+            high += y * y * gain * gain;
+            whole += static_cast<double>(v) * v * gain * gain;
+        }
+        sum += high;
+        all.emplace_back(high, std::string(orchestra.nameOf(t)) + " (" + std::to_string(static_cast<int>(100 * high / (whole + 1e-12))) + "% of its own)");
+    }
+    std::sort(all.rbegin(), all.rend());
+    for (int k = 0; k < 14; ++k) std::printf("section %d: %4.1f%% %s\n", section, 100 * all[static_cast<std::size_t>(k)].first / sum, all[static_cast<std::size_t>(k)].second.c_str());
 }
 
 void report(int first, int last) {
@@ -388,7 +424,7 @@ void report(int first, int last) {
     for (auto &hand : hands) hand.join();
     for (int k = 0; k < last - first; ++k) {
         const Heard &h = all[static_cast<std::size_t>(k)];
-        std::printf("section %3d force %.2f loud %.4f families %.1f least %.0f:", first + k, forceAt((first + k + 0.5) * kSection), h.loud, h.families, h.least);
+        std::printf("section %3d force %.2f loud %.4f above 3.5 kHz %.1f%% strikes %.1f/s families %.1f least %.0f:", first + k, forceAt((first + k + 0.5) * kSection), h.loud, 100 * h.shrill, h.strikes, h.families, h.least);
         for (std::size_t f = 0; f < kFamilies.size(); ++f)
             if (h.share[f] > 0.05) std::printf(" %s %.0f%%", kFamilies[f].first, 100 * h.share[f]);
         std::printf("\n");
@@ -398,6 +434,7 @@ void report(int first, int last) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 3 && std::string(argv[1]) == "bright") return bright(std::atoi(argv[2])), 0;
     if (argc == 2 && std::string(argv[1]) == "hall") {
         hall();
         return failures ? 1 : 0;
