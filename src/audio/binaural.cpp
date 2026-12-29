@@ -61,6 +61,36 @@ BinauralCues binaural(const Head &head, const Direction &direction, float spread
     return cues;
 }
 
+void CloseSpeakers::set(const Head &head, double sampleRate, float halfAngle) {
+    constexpr float kStrength = 0.74f;
+    constexpr double kTop = 4200, kBottom = 170;
+    const float rate = static_cast<float>(sampleRate);
+    target_ = halfAngle > 0 ? kStrength : 0.0f;
+    step_ = kStrength / (0.05f * rate);
+    if (halfAngle <= 0) return;
+    smooth_ = static_cast<float>(1 - std::exp(-2 * 3.14159265358979 * kTop / sampleRate));
+    floor_ = static_cast<float>(1 - std::exp(-2 * 3.14159265358979 * kBottom / sampleRate));
+    delay_ = std::clamp(interauralDelay(head, halfAngle) * rate - (1 - smooth_) / smooth_, 1.0f, 60.0f);
+}
+
+float CloseSpeakers::across(Side &side) const {
+    const int whole = static_cast<int>(delay_);
+    const float f = delay_ - static_cast<float>(whole), a = side.past[static_cast<std::size_t>((cursor_ - whole) & 63)], b = side.past[static_cast<std::size_t>((cursor_ - whole - 1) & 63)];
+    side.low += smooth_ * (a + (b - a) * f - side.low);
+    side.base += floor_ * (side.low - side.base);
+    return side.low - side.base;
+}
+
+void CloseSpeakers::process(float &left, float &right) {
+    amount_ = amount_ < target_ ? std::min(amount_ + step_, target_) : std::max(amount_ - step_, target_);
+    const float fromRight = across(sides_[1]), fromLeft = across(sides_[0]);
+    left -= amount_ * fromRight;
+    right -= amount_ * fromLeft;
+    cursor_ = (cursor_ + 1) & 63;
+    sides_[0].past[static_cast<std::size_t>(cursor_)] = left;
+    sides_[1].past[static_cast<std::size_t>(cursor_)] = right;
+}
+
 BiquadCoefficients notchFilter(double sampleRate, double frequency, double depth, double q) {
     const double f = std::clamp(frequency, 20.0, sampleRate * 0.45);
     const double a = std::pow(10.0, -std::max(depth, 0.0) / 40.0);

@@ -154,7 +154,7 @@ let atlas: [Place] = [
 ]
 
 
-let cuts: [Cut] = places.enumerated().flatMap { k, place in film(place, k).map { Cut(bar: $0.bar + Double(k) * 16, bars: $0.bars, keys: $0.keys) } }
+let cuts: [Cut] = places.enumerated().flatMap { k, place in filmed(place, k).map { Cut(bar: $0.bar + Double(k) * 16, bars: $0.bars, keys: $0.keys) } }
 
 func moon(_ from: Point, _ to: Point, _ radius: Float, _ dark: Point, _ light: Point, _ smooth: Float = 0) -> Heavenly { Heavenly(kind: .moon, from: from, to: to, radius: radius, colour: dark, second: light, axis: Point(0.3, 0.94, 0.1), spin: 0.0015, smooth: smooth) }
 func giant(_ from: Point, _ to: Point, _ radius: Float, _ light: Point, _ dark: Point, _ axis: Point, _ ring: SIMD2<Float> = SIMD2(0, 0)) -> Heavenly { Heavenly(kind: .giant, from: from, to: to, radius: radius, colour: light, second: dark, axis: axis, ring: ring, spin: 0.005) }
@@ -171,7 +171,7 @@ let wideWorlds: [Place] = [
     Place(name: "THE SUN", kin: "Our star  ·  eight light-minutes from Earth", first: empty(speed: 460, exposure: 0.95, fill: Point(0.86, 0.64, 0.36), toward: Point(20000, 2000, -30000), colour: Point(1, 0.88, 0.66), disc: 0),
           bodies: [star(Point(36000, -2000, -48000), Point(33000, -1500, -35000), 27000, Point(1.0, 0.74, 0.42))], film: .sun),
     Place(name: "CERES", kin: "Dwarf planet of the asteroid belt", first: empty(speed: 320, fill: Point(0.44, 0.44, 0.48), toward: Point(-0.66, 0.42, 0.58)),
-          bodies: [moon(Point(9000, -3000, -16000), Point(7600, -2600, -11000), 5200, Point(0.12, 0.12, 0.125), Point(0.36, 0.36, 0.37))], film: .world, field: Field(count: 3200, flat: 0.4)),
+          bodies: [moon(Point(9000, -3000, -16000), Point(7600, -2600, -11000), 5200, Point(0.12, 0.12, 0.125), Point(0.36, 0.36, 0.37))], film: .world, field: Field(count: 180, flat: 0.4)),
     Place(name: "IO", kin: "Volcano moon of Jupiter", first: empty(speed: 420, fill: Point(0.7, 0.6, 0.36), toward: Point(0.60, 0.36, 0.60)),
           bodies: [moon(Point(8200, -4200, -17000), Point(7200, -3800, -12000), 5600, Point(0.62, 0.28, 0.06), Point(0.92, 0.80, 0.30), 0.9), giant(Point(-34000, 9000, -62000), Point(-33000, 9000, -60000), 21000, jupiterCream, jupiterRust, Point(0.08, 0.99, 0.05))], film: .world),
     Place(name: "EUROPA", kin: "Ice moon of Jupiter  ·  an ocean beneath", first: empty(speed: 340, fill: Point(0.56, 0.6, 0.7), toward: Point(0.64, 0.40, 0.48)),

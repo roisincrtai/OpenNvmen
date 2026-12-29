@@ -56,7 +56,7 @@ make {
 }
 for k in 0..<shapes.count {
     make {
-        let levels = [Int32(6), 5, 3, 2].map { starfarer.asteroid(UInt32(k * 7 + 3), $0, 1) }
+        let levels = [Int32(6), 5, 3, 2].map { starfarer.asteroid(UInt32(k * 7 + 3), $0) }
         guarding.withLock { shapes[k] = levels }
     }
 }
@@ -355,26 +355,41 @@ func arrange(_ time: Double) {
     scene.environment.atmosphere.brightness = (0.18 + 0.16 * min(lift, 1)) * 7 / act.sun
     scene.environment.tone.ambient = 1.2
 
-    let throttle = 0.9 + 0.1 * sin(t * 3.1) * sin(t * 1.7)
-    var plumes: [Thruster] = [], lights: [SceneLight] = []
+    let engine = voyage.engine(time), throttle = engine.power
+    var plumes: [Thruster] = [], lights: [SceneLight] = [], embers: [Beacon] = []
     for k in 0..<Int32(starfarer.kNozzles) {
-        let at = world(point(starfarer.nozzleAt(k)) + Point(0, 0, -0.2)), radius = starfarer.nozzleRadius(k)
-        plumes.append(Thruster(position: at, direction: -frame.forward, radius: radius * 0.92, length: radius * (k == 0 ? 17 : 13), colour: driveColour * (k == 0 ? 6 : 5), power: throttle))
+        let at = world(point(starfarer.nozzleAt(k)) + Point(0, 0, -0.2)), radius = starfarer.nozzleRadius(k), big = k == 0
+        plumes.append(Thruster(position: at, direction: -frame.forward, radius: radius * 0.92, length: radius * (big ? 26 : 21) * (0.9 + 0.22 * throttle), colour: driveColour * (big ? 6 : 5), power: throttle, start: engine.start, reach: engine.reach))
+        if k < 5 {
+            plumes.append(Thruster(position: at - frame.forward * (radius * 5), direction: -frame.forward, radius: radius * 0.8, length: radius * (big ? 150 : 120), colour: Point(0.30, 0.44, 0.86) * (big ? 0.62 : 0.4), power: throttle, start: engine.start, reach: min(engine.reach * 0.3 + max(engine.since - 0.3, 0) * 0.5, 1), trail: true))
+        }
+        if engine.ember > 0.01 { embers.append(Beacon(position: at + frame.forward * (radius * 0.5), size: radius * 1.5, colour: Point(1.0, 0.24, 0.05) * (0.8 * engine.ember))) }
+        if engine.flash > 0.01 {
+            let spread = 1 - engine.flash
+            embers.append(Beacon(position: at - frame.forward * (radius * (1 + 7 * spread)), size: radius * (5 + 22 * spread), colour: (driveColour * 0.45 + Point(1, 1, 1) * 0.55) * (11 * engine.flash * engine.flash)))
+        }
     }
     drives.plumes = plumes
-    drives.beacons = []
     let away = simd_length(frame.place - view.eye), traced = rays && away < 1000
     scene.tracing.reflections = traced
     scene.tracing.gi = traced && bounce
-    let gleam = clamped((away - 700) / 2500)
+    let gleam = clamped((away - 700) / 2500) * min(throttle, 1.6)
+    drives.beacons = embers
     if gleam > 0 {
         let beam = Beacon(position: world(Point(0, 0, view.eye.z > frame.place.z ? 126 : -126)), size: max(3, away * 0.0042), colour: driveColour * (5 * gleam) + Point(3, 3, 3) * gleam)
-        drives.beacons = [beam]
+        drives.beacons.append(beam)
     }
-    lights.append(.point(v3(world(Point(0, 0, 128))), colour: v3(0.36, 0.62, 1), intensity: 26000 * throttle, range: 700, shadows: false))
+    lights.append(.point(v3(world(Point(0, 0, 128))), colour: v3(0.36, 0.62, 1), intensity: 26000 * throttle + 90000 * engine.flash, range: 700, shadows: false))
+    let beat = Float(time.truncatingRemainder(dividingBy: 1.5)), strobe = exp(-pow((beat - 0.06) / 0.035, 2)) + exp(-pow((beat - 0.24) / 0.035, 2))
+    let slow = Float((time + 0.75).truncatingRemainder(dividingBy: 1.5)), pulse = exp(-pow((slow - 0.2) / 0.13, 2)), glowing = max(1, away * 0.011)
     drives.beacons += (0..<starfarer.kLamps).map { k in
-        let blink: Float = k < 2 ? pow(max(0, sin(t * 2.6 + Float(k) * .pi)), 24) * 1.0 : k < 6 ? 0.55 + 0.45 * pow(max(0, sin(t * 1.7)), 8) : 0.8
-        return Beacon(position: world(point(starfarer.lampAt(k))), size: 2.6, colour: point(starfarer.lampColour(k)) * (7 * blink))
+        let place = world(point(starfarer.lampAt(k))), colour = point(starfarer.lampColour(k))
+        if k < 2 { return Beacon(position: place, size: max(3 + 9 * strobe, glowing * 1.3), colour: colour * (2 + 26 * strobe)) }
+        if k < 6 { return Beacon(position: place, size: max(3 + 7 * pulse, glowing), colour: colour * (2.5 + 14 * pulse)) }
+        return Beacon(position: place, size: 2.8, colour: colour * 6)
+    }
+    if strobe > 0.02 {
+        for k in Int32(0)..<2 { lights.append(.point(v3(world(point(starfarer.lampAt(k)) * Point(1, 1.9, 1))), colour: v3(1, 0.96, 0.88), intensity: 5200 * strobe, range: 130, shadows: false)) }
     }
     if burst.w > 0.05 {
         let toward = simd_normalize(Point(burst.x, burst.y, burst.z) - frame.place)
@@ -405,18 +420,26 @@ func arrange(_ time: Double) {
 }
 
 let sound = Soundtrack(master: 0.72, voices: 160, delayLines: 96, maxDelay: 1.5)
-sound.engine.addRoom(0, 6, -4, 60, 900, 34, 3.4, 0.34, 17, 11, 28, 0.62)
-sound.engine.setBusReverbSend(std.string("music"), 0.32)
+let hall = starfarer.Hall()
+sound.engine.addRoom(hall.x, hall.y, hall.z, hall.inner, hall.outer, hall.size, hall.decay, hall.wet, hall.halfX, hall.halfY, hall.halfZ, hall.reflectivity)
+sound.engine.setBusReverbSend(std.string("music"), hall.send)
+sound.engine.setBusCompressor(std.string("music"), hall.threshold, hall.ratio, hall.attack, hall.release, hall.makeup)
+sound.engine.setBusLimiter(std.string("master"), hall.ceiling)
 var output = Output.current()
-sound.engine.setBinaural(output.headphones)
+func fit(_ output: Output) {
+    sound.engine.setBinaural(output.headphones)
+    sound.engine.setSpeakers(output.builtIn ? 13 : 0)
+}
+fit(output)
 var orchestra = starfarer.Orchestra(3, 0)
 var seated = false
+var chairs: [UInt32] = []
 func seat() {
     guard !seated, orchestra.ready() else { return }
     let at = sound.engine.now() + 4800
     for k in 0..<orchestra.tracks() {
         let chair = orchestra.seatOf(k)
-        _ = sound.engine.seat(orchestra.player(k), std.string("music"), chair.level, chair.x, chair.y, chair.z, chair.near, 400, at)
+        chairs.append(sound.engine.seat(orchestra.player(k), std.string("music"), chair.level, chair.x, chair.y, chair.z, chair.near, 400, at))
     }
     seated = true
 }
@@ -461,9 +484,9 @@ let thunders = DispatchQueue(label: "starfarer.thunder", qos: .utility), clouds 
 var brewed: [Int: starfarer.Samples] = [:], brewing: Set<Int> = [], charged: Set<Int> = []
 
 func drive(_ set: Int, _ time: Double, _ gain: Float) {
-    let view = voyage.view(time), rail = voyage.frame(time), bank = voyage.bank(time), t = Float(time)
+    let view = voyage.view(time), rail = voyage.frame(time), bank = voyage.bank(time)
     let right = rail.right * cos(bank) - rail.up * sin(bank), up = rail.up * cos(bank) + rail.right * sin(bank)
-    let throttle = 0.9 + 0.1 * sin(t * 3.1) * sin(t * 1.7) + 0.16 * abs(bank)
+    let throttle = voyage.engine(time).power
     for k in 0..<Int(starfarer.kDrives) {
         let hull = k == Int(starfarer.kDrives) - 1, n = hull ? Point(0, 0, 0) : point(starfarer.nozzleAt(Int32(k)))
         let place = rail.place + right * n.x + up * n.y - rail.forward * n.z, gap = view.eye - place, metres = simd_length(gap), p = heardFrom(place, view)
@@ -519,13 +542,17 @@ func play(_ time: Double) {
         }
     }
     seat()
+    for (k, voice) in chairs.enumerated() where starfarer.Orchestra.wanders(Int32(k)) {
+        let chair = orchestra.seatAt(Int32(k), time)
+        sound.engine.move(voice, chair.x, chair.y, chair.z, 0, 0, 0)
+    }
     orchestra.follow(time, !scene.paused && time < voyage.length + ending)
     if Date().timeIntervalSince(listened) > 2 {
         listened = Date()
         let found = Output.current()
         if found != output {
             output = found
-            sound.engine.setBinaural(found.headphones)
+            fit(found)
         }
     }
     sound.listen(at: v3(0, 0, 0), facing: v3(0, 0, -1))
@@ -537,6 +564,7 @@ var titled = false
 var named = -1
 var begun = false
 scene.paused = true
+scene.updatesUnseen = true
 let opening = Date()
 scene.update = { scene in
     if !begun {
@@ -587,7 +615,7 @@ host.handle("voyage") { arguments in
     } else if !arguments.isEmpty {
         return failure("usage: voyage [bar N]")
     }
-    return success([("place", "\"\(places[voyage.index_(min(scene.time, voyage.length - 0.001))].name)\""), ("bar", String(format: "%.2f", scene.time / voyage.bar)), ("cut", "\(showing.cut)"),
+    return success([("engine", String(format: "%.2f", voyage.engine(min(scene.time, voyage.length - 0.001)).power)), ("place", "\"\(places[voyage.index_(min(scene.time, voyage.length - 0.001))].name)\""), ("bar", String(format: "%.2f", scene.time / voyage.bar)), ("cut", "\(showing.cut)"),
                     ("length", String(format: "%.2f", voyage.length)), ("rocks", "\(rocks.count)"), ("tumbling", "\(tumbling.count)"), ("whooshes", "\(whooshes.count)"),
                     ("thunders", "\(charged.count)"), ("players", "\(seated ? orchestra.tracks() : 0)"), ("song", String(format: "%.2f", orchestra.position())),
                     ("time", String(format: "%.2f", scene.time)), ("late", "\(orchestra.late())"), ("busy", String(format: "%.2f", orchestra.loadOf()))])

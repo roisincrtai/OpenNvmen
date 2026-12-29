@@ -183,9 +183,8 @@ MeshData rock(float radius, int subdivisions, std::uint32_t seed, float bumpines
     MeshData mesh;
     for (Vec3 n : s.points) {
         float h = noise.solidFbm(n, broad) * 0.7f + (noise.solidRidged(n, fine) - 0.5f) * 0.3f;
-        float crater = noise.cells(n * 2.2f, 5);
-        float bowl = crater < 0.45f ? (crater / 0.45f) * (crater / 0.45f) - 1 : std::max(0.0f, 0.15f - (crater - 0.45f)) * 2;
-        float r = radius * (1 + bumpiness * (h + bowl * 0.18f));
+        float layer = noise.solidRidged(Vec3{n.x * 0.7f, n.y * 2.6f, n.z * 0.7f}, fine) - 0.5f;
+        float r = radius * (1 + bumpiness * (h + layer * 0.12f));
         mesh.add(make(n * r * stretch, n, albedo, roughness));
     }
     mesh.indices = s.faces;

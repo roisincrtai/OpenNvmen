@@ -77,7 +77,7 @@ bool parse(const std::string &text, float &value) {
 
 constexpr const char *kUsage =
     "usage: audio status | audio play NAME [BUS] [VOLUME] | audio stop VOICE|all | audio volume BUS VALUE | "
-    "audio mute BUS on|off | audio music NAME [FADE] | audio sounds | audio space | audio binaural on|off";
+    "audio mute BUS on|off | audio music NAME [FADE] | audio sounds | audio space | audio binaural on|off | audio speakers DEGREES";
 
 }
 
@@ -659,6 +659,36 @@ void Engine::setBinaural(bool on) {
     if (state_->mixer) state_->mixer->setRendering(on ? Rendering::Binaural : Rendering::Stereo);
 }
 
+void Engine::setBusCompressor(const std::string &bus, float threshold, float ratio, float attack, float release, float makeup) {
+    const auto target = busNamed(bus);
+    if (!state_->mixer || !target) return;
+    CompressorSettings c;
+    c.enabled = true;
+    c.threshold = threshold;
+    c.ratio = std::max(ratio, 1.0f);
+    c.knee = 8;
+    c.attack = attack;
+    c.release = release;
+    c.makeup = makeup;
+    state_->mixer->setBusCompressor(*target, c);
+}
+
+void Engine::setBusLimiter(const std::string &bus, float threshold) {
+    const auto target = busNamed(bus);
+    if (!state_->mixer || !target) return;
+    CompressorSettings c;
+    c.enabled = true;
+    c.limiter = true;
+    c.threshold = threshold;
+    c.attack = 0.0015f;
+    c.release = 0.12f;
+    state_->mixer->setBusCompressor(*target, c);
+}
+
+void Engine::setSpeakers(float halfAngleDegrees) {
+    if (state_->mixer) state_->mixer->setSpeakers(std::clamp(halfAngleDegrees, 0.0f, 45.0f) * kPi / 180.0f);
+}
+
 bool Engine::binaural() const { return state_->mixer && state_->mixer->rendering() == Rendering::Binaural; }
 
 void Engine::addRoom(float x, float y, float z, float inner, float outer, float size, float decay, float wet, float halfX, float halfY, float halfZ,
@@ -684,6 +714,7 @@ std::string Engine::space() const {
     const MixerStatus m = s.mixer->status();
     const Listener listener = s.space ? s.space->listener() : Listener{};
     std::string out = "{\"ok\":true,\"rendering\":" + quoted(m.rendering == Rendering::Binaural ? "binaural" : "stereo");
+    out += ",\"speakers\":" + number(s.mixer->speakers() * 180.0f / kPi);
     out += ",\"rate\":" + std::to_string(m.sampleRate) + ",\"frames\":" + std::to_string(m.frames);
     out += ",\"speed\":" + number(s.mixer->settings().speedOfSound);
     out += ",\"listener\":" + triple(listener.position) + ",\"forward\":" + triple(listener.forward);
@@ -784,6 +815,12 @@ std::string Engine::answer(const Words &words) {
     if (verb == "binaural" && words.size() == 2 && (words[1] == "on" || words[1] == "off")) {
         setBinaural(words[1] == "on");
         return "{\"ok\":true,\"rendering\":" + quoted(words[1] == "on" ? "binaural" : "stereo") + "}";
+    }
+    if (verb == "speakers" && words.size() == 2) {
+        float degrees = 0;
+        if (!parse(words[1], degrees) || degrees < 0 || degrees > 45) return failure("the half angle between the speakers is 0 to 45 degrees, 0 turns the widening off");
+        setSpeakers(degrees);
+        return "{\"ok\":true,\"speakers\":" + number(degrees) + "}";
     }
     if (verb == "play" && words.size() >= 2 && words.size() <= 4) {
         if (s.sounds.find(words[1]) == s.sounds.end()) return failure("no sound named " + words[1]);

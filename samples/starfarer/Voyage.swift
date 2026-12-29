@@ -155,6 +155,46 @@ extension Voyage {
         return View(eye: eye, target: eye + way * max(simd_length(focus - eye), 1), up: up * cos(roll) + right * sin(roll), lens: curve(keys, u) { $0.lens }, cut: index)
     }
 
+    static let turns: [Float] = [0.2, 0.52, 0.74]
+    static let coast = 2.6
+
+    struct Engine {
+        var power: Float = 1
+        var start: Float = 0
+        var reach: Float = 1
+        var flash: Float = 0
+        var ember: Float = 0
+        var since: Float = 99
+    }
+
+    func ignitions(near time: Double) -> [Double] {
+        let place = bar * sectionBars * 2, k = index_(time)
+        return ((k - 1)...(k + 1)).filter { $0 >= 0 && $0 < places.count }.flatMap { p in Self.turns.map { (Double(p) + Double($0)) * place } }
+    }
+
+    func engine(_ time: Double) -> Engine {
+        var out = Engine()
+        let t = Float(time), idle = 0.95 + 0.05 * sin(t * 3.1) * sin(t * 1.7)
+        out.power = idle
+        for lit in ignitions(near: time) {
+            let after = Float(time - lit)
+            if after < 0, after > -Float(Self.coast) {
+                let off = after + Float(Self.coast), cough = off > 0.34 && off < 0.46 ? Float(0.35) : 0
+                out.power = max(idle * exp(-off * 7), cough)
+                out.start = min(off * 1.3, 1)
+                if off > 0.8 { out.power = 0 }
+                out.ember = exp(-off * 0.75)
+            } else if after >= 0, after < 7 {
+                out.power = idle * (1 - exp(-after * 16)) * (1 + 0.95 * exp(-after / 1.5))
+                out.reach = min(0.12 + after * 2.6, 1)
+                out.flash = exp(-after * 4.5)
+                out.ember = exp(-Float(Self.coast) * 0.75) * exp(-after * 3)
+                out.since = after
+            }
+        }
+        return out
+    }
+
     func bank(_ time: Double) -> Float {
         let place = index_(time), u = within(time), side: Float = place % 2 == 0 ? 1 : -1
         return side * (0.75 * exp(-pow((u - 0.52) * 7, 2)) - 0.45 * exp(-pow((u - 0.74) * 8, 2)) + 0.4 * exp(-pow((u - 0.2) * 9, 2))) + 0.05 * sin(Float(time) * 0.43)

@@ -5,6 +5,7 @@ struct Output: Equatable {
     var device: AudioObjectID = 0
     var name = ""
     var headphones = false
+    var builtIn = false
     var latency = 0.0
 
     private static func read<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope, _ start: T) -> T? {
@@ -29,6 +30,7 @@ struct Output: Equatable {
         let wireless = transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE
         let loud = ["speaker", "soundbar", "boom", "home"].contains { words.contains($0) }
         out.headphones = source == 0x6864_706e || (worn && !loud) || (wireless && !loud)
+        out.builtIn = transport == kAudioDeviceTransportTypeBuiltIn && !out.headphones
         let rate = read(device, kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, Float64(48000)) ?? 48000
         let scope = kAudioDevicePropertyScopeOutput
         let frames = [kAudioDevicePropertyLatency, kAudioDevicePropertySafetyOffset, kAudioDevicePropertyBufferFrameSize].reduce(UInt32(0)) {

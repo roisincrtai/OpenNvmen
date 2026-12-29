@@ -349,6 +349,7 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let now = Date()
         graphics?.frameBudget = 1000 / Double(refreshRate)
         advanceClock(now)
+        if !drawing, let scene, scene.updatesUnseen { scene.update?(scene) }
         if drawing, now.timeIntervalSince(lastLink) > 1 {
             lastPresent = nil
             startLink()

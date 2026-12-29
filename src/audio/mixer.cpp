@@ -1080,6 +1080,12 @@ void Mixer::mix(int count, float *out, int channels) {
         master.filters[0].process(masterLeft, count);
         master.filters[1].process(masterRight, count);
     }
+    if (const float wanted = rendering_ == Rendering::Binaural ? 0.0f : speakersWanted_.load(std::memory_order_relaxed); wanted != speakersAt_) {
+        speakersAt_ = wanted;
+        speakers_.set(settings_.head, settings_.sampleRate, wanted);
+    }
+    if (!speakers_.resting())
+        for (int i = 0; i < count; ++i) speakers_.process(masterLeft[i], masterRight[i]);
     master.compressor.process(masterLeft, masterRight, count);
     const float mute = master.muted ? 0.0f : 1.0f;
     for (int i = 0; i < count; ++i) {

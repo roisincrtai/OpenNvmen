@@ -869,65 +869,65 @@ struct Balance {
 };
 
 constexpr std::array<Balance, kTracks> kBalance{{
-    {"First violins, front desks", {-4.2f, 0.2f, -4.6f, 1.00f, 7}, 0.092f},
-    {"First violins, middle desks", {-6.6f, 0.2f, -5.2f, 1.05f, 7}, 0.091f},
-    {"First violins, back desks", {-8.6f, 0.2f, -6.8f, 1.03f, 7}, 0.131f},
-    {"Second violins, front desks", {-2.6f, 0.2f, -7.2f, 0.61f, 7}, 0.101f},
-    {"Second violins, back desks", {-5, 0.2f, -8.6f, 0.73f, 7}, 0.129f},
-    {"Violas, front desks", {2.2f, 0.2f, -7, 0.41f, 7}, 0.127f},
-    {"Violas, back desks", {4.4f, 0.2f, -8.4f, 0.46f, 7}, 0.118f},
-    {"Cellos, front desks", {5.2f, 0, -4.6f, 0.43f, 7}, 0.156f},
-    {"Cellos, back desks", {7.6f, 0, -5.8f, 0.41f, 7}, 0.156f},
-    {"Basses, front desks", {9.6f, 0, -7.2f, 0.55f, 7}, 0.206f},
-    {"Basses, back desks", {11, 0, -9, 0.41f, 7}, 0.220f},
-    {"First horn", {-9.4f, 1, -10.4f, 0.55f, 7}, 0.153f},
-    {"Second horn", {-8, 1, -11.8f, 0.55f, 7}, 0.149f},
-    {"Third horn", {-6.6f, 1, -13, 0.62f, 7}, 0.159f},
-    {"Fourth horn", {-5, 1, -14, 0.46f, 7}, 0.164f},
-    {"First trumpet", {3.6f, 1.2f, -13, 0.77f, 7}, 0.200f},
-    {"Second trumpet", {5.2f, 1.2f, -12.6f, 0.89f, 7}, 0.244f},
-    {"Third trumpet", {6.6f, 1.2f, -12, 0.61f, 7}, 0.513f},
-    {"First trombone", {8, 1.2f, -12.4f, 1.03f, 7}, 0.205f},
-    {"Second trombone", {9.4f, 1.2f, -11.6f, 0.75f, 7}, 0.252f},
-    {"Bass trombone", {10.6f, 1.2f, -10.8f, 0.96f, 7}, 0.324f},
-    {"Tuba", {11.8f, 1, -10, 0.46f, 7}, 0.464f},
-    {"Flutes", {-2, 0.6f, -10, 0.50f, 7}, 0.208f},
-    {"Oboe and cor anglais", {0.2f, 0.6f, -9.8f, 0.43f, 7}, 0.452f},
-    {"Clarinets", {-1.2f, 0.8f, -11.4f, 0.19f, 7}, 0.593f},
-    {"Bassoons", {1.8f, 0.8f, -11.2f, 0.38f, 7}, 0.289f},
-    {"Sopranos left", {-12, 3.4f, -1, 0.77f, 7}, 0.132f},
-    {"Sopranos right", {12, 3.4f, -1, 0.86f, 7}, 0.150f},
-    {"Altos left", {-12, 3.2f, 3.4f, 0.50f, 7}, 0.189f},
-    {"Altos right", {12, 3.2f, 3.4f, 0.53f, 7}, 0.205f},
-    {"Tenors left", {-8, 3.4f, 8, 0.53f, 7}, 0.275f},
-    {"Tenors right", {8, 3.4f, 8, 0.55f, 7}, 0.244f},
-    {"Bass voices left", {-3, 3.2f, 10, 0.62f, 7}, 0.403f},
-    {"Bass voices right", {3, 3.2f, 10, 0.53f, 7}, 0.344f},
-    {"Far choir", {0, 9, -26, 0.91f, 7}, 0.156f},
-    {"Solo soprano", {-1.8f, 1.2f, -4.4f, 0.45f, 7}, 1.396f},
-    {"Solo violin", {-3, 0.3f, -3.2f, 0.56f, 7}, 1.305f},
-    {"Solo cello", {2.4f, 0.1f, -3.2f, 0.57f, 7}, 0.859f},
-    {"Piano", {-8.5f, 0.2f, -2, 0.65f, 7}, 0.972f},
-    {"Harp", {9.5f, 0.4f, -1.5f, 0.45f, 7}, 0.197f},
-    {"Celesta", {-10, 0.6f, -0.5f, 0.19f, 7}, 0.408f},
-    {"Tubular bells", {-12, 3, -12, 0.61f, 7}, 0.320f},
+    {"First violins, front desks", {-7, 0.3f, -5, 0.98f, 7}, 0.092f},
+    {"First violins, middle desks", {-10, 0.4f, -3, 1.04f, 7}, 0.091f},
+    {"First violins, back desks", {-12, 0.6f, -7, 1.04f, 7}, 0.131f},
+    {"Second violins, front desks", {7, 0.3f, -5, 0.55f, 7}, 0.101f},
+    {"Second violins, back desks", {11, 0.5f, -6, 0.74f, 7}, 0.129f},
+    {"Violas, front desks", {6, 0.2f, -5, 0.31f, 7}, 0.127f},
+    {"Violas, back desks", {11, 0.3f, -4, 0.40f, 7}, 0.118f},
+    {"Cellos, front desks", {-6, 0, -5, 0.36f, 7}, 0.156f},
+    {"Cellos, back desks", {-10, 0, -4, 0.35f, 7}, 0.156f},
+    {"Basses, front desks", {-12, 0, -10, 0.64f, 7}, 0.206f},
+    {"Basses, back desks", {12, 0, -10, 0.41f, 7}, 0.220f},
+    {"First horn", {-14, 2, -3, 0.71f, 7}, 0.153f},
+    {"Second horn", {-14, 2, -7, 0.75f, 7}, 0.149f},
+    {"Third horn", {14, 2, -7, 0.84f, 7}, 0.159f},
+    {"Fourth horn", {14, 2, -3, 0.56f, 7}, 0.164f},
+    {"First trumpet", {-9, 3, -8, 1.03f, 7}, 0.200f},
+    {"Second trumpet", {9, 3, -8, 1.17f, 7}, 0.244f},
+    {"Third trumpet", {3, 3, -13, 0.88f, 7}, 0.513f},
+    {"First trombone", {-12, 2, -6, 1.27f, 7}, 0.205f},
+    {"Second trombone", {12, 2, -6, 0.91f, 7}, 0.252f},
+    {"Bass trombone", {13, 1.5f, -8, 1.31f, 7}, 0.324f},
+    {"Tuba", {-13, 1, -8, 0.59f, 7}, 0.464f},
+    {"Flutes", {-6, 1, -6, 0.31f, 7}, 0.208f},
+    {"Oboe and cor anglais", {6, 1, -6, 0.28f, 7}, 0.452f},
+    {"Clarinets", {-8, 1, -6, 0.14f, 7}, 0.593f},
+    {"Bassoons", {8, 1, -6, 0.23f, 7}, 0.289f},
+    {"Sopranos left", {-13, 4, -3, 0.69f, 7}, 0.132f},
+    {"Sopranos right", {13, 4, -3, 0.77f, 7}, 0.150f},
+    {"Altos left", {-13, 4, 4, 0.39f, 7}, 0.189f},
+    {"Altos right", {13, 4, 4, 0.41f, 7}, 0.205f},
+    {"Tenors left", {-12, 4, 7, 0.45f, 7}, 0.275f},
+    {"Tenors right", {12, 4, 7, 0.47f, 7}, 0.244f},
+    {"Bass voices left", {-10, 4, 10, 0.67f, 7}, 0.403f},
+    {"Bass voices right", {10, 4, 10, 0.57f, 7}, 0.344f},
+    {"Far choir", {0, 9, -26, 0.73f, 7}, 0.156f},
+    {"Solo soprano", {-1.8f, 1.2f, -4.4f, 0.43f, 7}, 1.396f},
+    {"Solo violin", {-3, 0.3f, -3.2f, 0.72f, 7}, 0.815f},
+    {"Solo cello", {2.4f, 0.1f, -3.2f, 0.54f, 7}, 0.859f},
+    {"Piano", {-8.5f, 0.2f, -2, 0.72f, 7}, 0.972f},
+    {"Harp", {9.5f, 0.4f, -1.5f, 0.76f, 7}, 0.197f},
+    {"Celesta", {-10, 0.6f, -0.5f, 0.32f, 7}, 0.408f},
+    {"Tubular bells", {-12, 3, -12, 0.91f, 7}, 0.320f},
     {"Organ left", {-13, 7, -20, 1.19f, 7}, 0.219f},
     {"Organ right", {13, 7, -20, 1.19f, 7}, 0.232f},
     {"Organ pedal", {0, 6, -24, 1.03f, 7}, 0.303f},
-    {"Timpani", {0.5f, 1.2f, -14, 1.19f, 7}, 0.162f},
-    {"War drum front left", {-6, 1, -15, 1.03f, 7}, 0.437f},
-    {"War drum front right", {6.5f, 1, -15, 1.10f, 7}, 0.539f},
-    {"War drum rear left", {-10, 1, 7, 0.71f, 7}, 0.580f},
-    {"War drum rear right", {10, 1, 7, 0.75f, 7}, 0.502f},
-    {"Bass drum", {-1.8f, 1, -16, 1.09f, 7}, 0.521f},
-    {"Side drum", {3, 1.2f, -14.8f, 0.62f, 7}, 0.449f},
-    {"Cymbals", {1.6f, 2, -15.6f, 1.33f, 7}, 0.445f},
-    {"Tamtam", {-3.6f, 1.6f, -16.5f, 0.73f, 7}, 1.040f},
-    {"Running strings left", {-8.5f, 0, -6.2f, 1.23f, 7}, 0.137f},
-    {"Running strings centre", {0, 0, -5.6f, 0.77f, 7}, 0.141f},
-    {"Running strings right", {8.2f, 0, -6.8f, 0.84f, 7}, 0.271f},
+    {"Timpani", {0.5f, 1.2f, -14, 2.02f, 7}, 0.162f},
+    {"War drum front left", {-12, 1, -6, 1.80f, 7}, 0.437f},
+    {"War drum front right", {12, 1, -6, 1.89f, 7}, 0.539f},
+    {"War drum rear left", {-12, 1, 7, 1.70f, 7}, 0.580f},
+    {"War drum rear right", {12, 1, 7, 1.79f, 7}, 0.502f},
+    {"Bass drum", {-1.8f, 1, -16, 1.74f, 7}, 0.521f},
+    {"Side drum", {9, 1.5f, -7, 0.90f, 7}, 0.449f},
+    {"Cymbals", {-9, 3, -7, 1.39f, 7}, 0.445f},
+    {"Tamtam", {10, 2, -8, 0.67f, 7}, 1.040f},
+    {"Running strings left", {-13, 0.5f, -2, 3.08f, 7}, 0.137f},
+    {"Running strings centre", {0, 0, -7, 1.54f, 7}, 0.141f},
+    {"Running strings right", {13, 0.5f, -2, 2.08f, 7}, 0.271f},
     {"The deep", {0, -1, -9, 0.45f, 7}, 0.097f},
-    {"Great brass", {0, 2, -17, 0.62f, 7}, 0.862f},
+    {"Great brass", {0, 2, -15, 0.82f, 7}, 0.862f},
     {"The rising", {0, 6, -12, 0.73f, 7}, 0.975f},
 }};
 
@@ -1326,6 +1326,43 @@ std::shared_ptr<nvmen::audio::Generator> Orchestra::player(int track) const {
 }
 
 Seat Orchestra::seatOf(int track) const { return kBalance[static_cast<std::size_t>(std::clamp(track, 0, kTracks - 1))].seat; }
+bool Orchestra::wanders(int track) {
+    switch (static_cast<Track>(track)) {
+    case Track::Celesta:
+    case Track::SoloVoice:
+    case Track::SoloViolin:
+    case Track::FarChoir:
+    case Track::Rise: return true;
+    default: return false;
+    }
+}
+
+Seat Orchestra::seatAt(int track, double seconds) const {
+    Seat out = seatOf(track);
+    const float t = static_cast<float>(std::fmod(seconds, 3600.0));
+    const auto circle = [&](float period, float phase, float radius, float height) {
+        const float a = 2 * 3.14159265f * (t / period + phase);
+        out.x = radius * std::sin(a);
+        out.y = height;
+        out.z = -radius * std::cos(a);
+    };
+    switch (static_cast<Track>(track)) {
+    case Track::Celesta: circle(32, 0.25f, 8, 1.5f); break;
+    case Track::SoloVoice:
+        out.x = 5.5f * std::sin(2 * 3.14159265f * t / 38);
+        out.z = -3.6f - 0.8f * std::cos(2 * 3.14159265f * t / 19);
+        break;
+    case Track::SoloViolin:
+        out.x = -5.5f * std::sin(2 * 3.14159265f * t / 38);
+        out.z = -3.2f;
+        break;
+    case Track::FarChoir: circle(76, 0, 13, 7); break;
+    case Track::Rise: circle(19, 0.5f, 11, 4); break;
+    default: break;
+    }
+    return out;
+}
+
 const char *Orchestra::nameOf(int track) const { return kBalance[static_cast<std::size_t>(std::clamp(track, 0, kTracks - 1))].name; }
 
 bool Orchestra::ready() const {

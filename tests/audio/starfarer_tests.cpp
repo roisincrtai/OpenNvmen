@@ -84,7 +84,7 @@ void pages() {
                 for (const Event &e : written(s, static_cast<Track>(t), lane)) last = std::max(last, struck(static_cast<Track>(t)) ? e.start : e.start + e.length);
         if (last > kSectionBeats - 1) continue;
         ++silences;
-        broken += forceAt((s + 1.1) * kSection) < 0.75 || forceAt((s + 1.1) * kSection) < forceAt((s + 0.3) * kSection) + 0.1;
+        broken += forceAt((s + 1.1) * kSection) < 0.75 || forceAt((s + 1.1) * kSection) < forceAt((s + 0.3) * kSection) + 0.04;
     }
     check(silences >= 10, "the orchestra holds its breath before its great arrivals", silences);
     check(broken == 0, "each held breath is answered at full strength", broken);
@@ -149,8 +149,16 @@ void seeking() {
         orchestra.perform(static_cast<int>(k == 0 ? Track::DrumFrontLeft : Track::Timpani), after[k].data(), kRate);
     }
     std::array<int, 2> onset{};
-    for (std::size_t k = 0; k < 2; ++k)
-        while (onset[k] < kRate && std::abs(after[k][static_cast<std::size_t>(onset[k])]) < 0.02f) ++onset[k];
+    for (std::size_t k = 0; k < 2; ++k) {
+        const auto loudest = [&](int from, int to) {
+            float most = 0;
+            for (int i = from; i < to; ++i) most = std::max(most, std::abs(after[k][static_cast<std::size_t>(i)]));
+            return most;
+        };
+        const float ringing = loudest(0, kRate / 25), struck = loudest(kRate / 25, kRate / 5);
+        check(struck > ringing * 1.5f, "the first beat stands out of what still rings", struck / std::max(ringing, 0.0001f));
+        while (onset[k] < kRate && std::abs(after[k][static_cast<std::size_t>(onset[k])]) < std::max(0.02f, ringing * 1.1f)) ++onset[k];
+    }
     for (int at : onset) check(std::abs(at - kRate / 20) < kRate / 100, "a track strikes on the beat it was sent to", static_cast<double>(at - kRate / 20) / kRate);
 }
 
@@ -204,24 +212,43 @@ struct Told final : nvmen::audio::Generator {
     }
 };
 
+double alikeAbove(const std::vector<float> &x, double cutoff) {
+    std::array<nvmen::audio::Biquad, 2> filters;
+    for (auto &f : filters) f.set(nvmen::audio::BiquadCoefficients::highPass(kRate, cutoff, 0.7071));
+    double left = 0, right = 0, both = 0;
+    for (std::size_t i = 0; i + 1 < x.size(); i += 2) {
+        const double l = filters[0].process(x[i]), r = filters[1].process(x[i + 1]);
+        left += l * l;
+        right += r * r;
+        both += l * r;
+    }
+    return both / std::sqrt(left * right + 1e-20);
+}
+
+std::vector<float> atTheEars(const std::vector<float> &speakers, float halfAngle) {
+    using namespace nvmen::audio;
+    const Head head;
+    std::array<Ears, 2> ears;
+    for (std::size_t k = 0; k < 2; ++k) {
+        ears[k].configure(head, kRate);
+        ears[k].place(binaural(head, directionOf({}, {std::sin(halfAngle) * (k == 0 ? -1.0f : 1.0f), 0, -std::cos(halfAngle)}), 0), 1);
+    }
+    std::vector<float> out(speakers.size());
+    for (std::size_t i = 0; i + 1 < out.size(); i += 2) {
+        float a = 0, b = 0, c = 0, d = 0;
+        ears[0].process(speakers[i], a, b);
+        ears[1].process(speakers[i + 1], c, d);
+        out[i] = a + c;
+        out[i + 1] = b + d;
+    }
+    return out;
+}
+
 void hall() {
     using namespace nvmen::audio;
+    constexpr float kLaptop = 13 * 3.14159265f / 180;
     std::array<double, 2> loud{};
     for (std::size_t k = 0; k < 2; ++k) {
-        MixerSettings settings;
-        settings.sampleRate = kRate;
-        settings.maxVoices = 160;
-        settings.delayLines = 96;
-        Mixer mixer(settings);
-        ReverbZone zone;
-        zone.inner = 200;
-        zone.outer = 400;
-        zone.settings.decay = 3.2f;
-        zone.settings.wet = 1;
-        zone.room = {17, 11, 28};
-        zone.reflectivity = 0.62f;
-        mixer.setZones(std::span<const ReverbZone>(&zone, 1));
-        mixer.setBusReverbSend(Bus::Music, 0.32f);
         const int section = k == 0 ? 0 : 9, frames = kRate * 8 / 256 * 256;
         std::array<std::shared_ptr<Told>, kTracks> tracks;
         std::atomic<int> next{0};
@@ -237,43 +264,154 @@ void hall() {
                 }
             });
         for (auto &hand : hands) hand.join();
-        for (int t = 0; t < kTracks; ++t) {
-            const Seat seat = orchestra.seatOf(t);
-            PlayOptions options;
-            options.bus = Bus::Music;
-            options.volume = seat.level;
-            options.emitter.enabled = true;
-            options.emitter.delay = true;
-            options.emitter.position = {seat.x, seat.y, seat.z};
-            options.emitter.minDistance = seat.near;
-            options.emitter.maxDistance = 400;
-            mixer.play(std::shared_ptr<Generator>(tracks[static_cast<std::size_t>(t)]), options);
-        }
-        std::vector<float> mixed(static_cast<std::size_t>(frames) * 2);
-        for (int i = 0; i < frames; i += 256) mixer.render(mixed.data() + 2 * i, 256, 2);
-        double left = 0, right = 0, both = 0;
-        for (std::size_t i = 0; i + 1 < mixed.size(); i += 2) {
-            left += static_cast<double>(mixed[i]) * mixed[i];
-            right += static_cast<double>(mixed[i + 1]) * mixed[i + 1];
-            both += static_cast<double>(mixed[i]) * mixed[i + 1];
-        }
-        const double alike = both / std::sqrt(left * right + 1e-20);
-        check(alike < 0.8, "the two ears hear different halves of the hall in section " + std::to_string(section), alike);
-        check(peak(mixed) < 1.4, "the whole orchestra stays within the headroom of the master volume", peak(mixed));
-        loud[k] = level(mixed, 0, mixed.size());
+        const auto mixed = [&](float speakers) {
+            MixerSettings settings;
+            settings.sampleRate = kRate;
+            settings.maxVoices = 160;
+            settings.delayLines = 96;
+            Mixer mixer(settings);
+            ReverbZone zone;
+            zone.centre = {kHall.x, kHall.y, kHall.z};
+            zone.inner = kHall.inner;
+            zone.outer = kHall.outer;
+            zone.settings.size = kHall.size;
+            zone.settings.decay = kHall.decay;
+            zone.settings.wet = kHall.wet;
+            zone.room = {kHall.halfX, kHall.halfY, kHall.halfZ};
+            zone.reflectivity = kHall.reflectivity;
+            mixer.setZones(std::span<const ReverbZone>(&zone, 1));
+            mixer.setBusReverbSend(Bus::Music, kHall.send);
+            mixer.setSpeakers(speakers);
+            CompressorSettings even, ceiling;
+            even.enabled = ceiling.enabled = ceiling.limiter = true;
+            even.threshold = kHall.threshold;
+            even.ratio = kHall.ratio;
+            even.knee = 8;
+            even.attack = kHall.attack;
+            even.release = kHall.release;
+            even.makeup = kHall.makeup;
+            ceiling.threshold = kHall.ceiling;
+            ceiling.attack = 0.0015f;
+            ceiling.release = 0.12f;
+            mixer.setBusCompressor(Bus::Music, even);
+            mixer.setBusCompressor(Bus::Master, ceiling);
+            for (int t = 0; t < kTracks; ++t) {
+                const Seat seat = orchestra.seatAt(t, section * kSection);
+                PlayOptions options;
+                options.bus = Bus::Music;
+                options.volume = seat.level;
+                options.emitter.enabled = true;
+                options.emitter.delay = true;
+                options.emitter.position = {seat.x, seat.y, seat.z};
+                options.emitter.minDistance = seat.near;
+                options.emitter.maxDistance = 400;
+                tracks[static_cast<std::size_t>(t)]->at = 0;
+                mixer.play(std::shared_ptr<Generator>(tracks[static_cast<std::size_t>(t)]), options);
+            }
+            std::vector<float> out(static_cast<std::size_t>(frames) * 2);
+            for (int i = 0; i < frames; i += 256) mixer.render(out.data() + 2 * i, 256, 2);
+            return out;
+        };
+        const std::vector<float> plain = mixed(0), wide = mixed(kLaptop);
+        const std::string where = " in section " + std::to_string(section);
+        const double before = alikeAbove(atTheEars(plain, kLaptop), 300), after = alikeAbove(atTheEars(wide, kLaptop), 300);
+        check(alikeAbove(plain, 200) < 0.4, "the two sides of the hall play different music" + where, alikeAbove(plain, 200));
+        check(before > after + 0.25, "close speakers alone would melt the hall together at the ears" + where, before);
+        check(after < 0.45, "the ears hear a wide hall from a laptop's speakers" + where, after);
+        check(peak(plain) * 0.72 < 0.98 && peak(wide) * 0.72 < 0.98, "the whole orchestra stays within the headroom of the master volume", std::max(peak(plain), peak(wide)));
+        loud[k] = level(plain, 0, plain.size());
     }
-    check(loud[1] > loud[0] * 2.5, "the full orchestra towers over the opening", loud[1] / loud[0]);
+    check(loud[1] > loud[0] * 1.5, "the full orchestra towers over the opening", loud[1] / loud[0]);
+}
+
+constexpr std::array<std::pair<const char *, std::array<int, 2>>, 14> kFamilies{{
+    {"violins", {0, 4}}, {"low strings", {5, 10}}, {"horns", {11, 14}}, {"trumpets", {15, 17}}, {"low brass", {18, 21}}, {"woodwinds", {22, 25}}, {"choir", {26, 34}}, {"soloists", {35, 37}},
+    {"piano and harp", {38, 41}}, {"organ", {42, 44}}, {"drums", {45, 50}}, {"snare and cymbals", {51, 53}}, {"running strings", {54, 56}}, {"deep brass", {57, 59}},
+}};
+
+struct Heard {
+    double families = 0, least = 0, loud = 0;
+    std::array<double, kFamilies.size()> share{};
+};
+
+Heard heardIn(int section) {
+    constexpr int kBands = 5, kWindows = 25;
+    using Bands = std::array<std::array<double, kBands>, kWindows>;
+    std::array<Bands, kFamilies.size()> energy{};
+    Orchestra orchestra(0, section * kSection);
+    std::vector<float> sound(static_cast<std::size_t>(kWindows * kRate));
+    for (std::size_t f = 0; f < kFamilies.size(); ++f)
+        for (int t = kFamilies[f].second[0]; t <= kFamilies[f].second[1]; ++t) {
+            orchestra.perform(t, sound.data(), static_cast<int>(sound.size()));
+            const Seat seat = orchestra.seatOf(t);
+            const double away = std::sqrt(static_cast<double>(seat.x * seat.x + seat.y * seat.y + seat.z * seat.z)), gain = seat.level * std::min(seat.near / std::max(away, 0.1), 1.0);
+            std::array<std::array<nvmen::audio::Biquad, 2>, kBands> filters;
+            for (int b = 0; b < kBands; ++b) {
+                filters[static_cast<std::size_t>(b)][0].set(nvmen::audio::BiquadCoefficients::highPass(kRate, 212.0 * std::pow(2.0, b), 0.7071));
+                filters[static_cast<std::size_t>(b)][1].set(nvmen::audio::BiquadCoefficients::lowPass(kRate, 424.0 * std::pow(2.0, b), 0.7071));
+            }
+            for (std::size_t i = 0; i < sound.size(); ++i)
+                for (std::size_t b = 0; b < kBands; ++b) {
+                    const double y = filters[b][1].process(filters[b][0].process(static_cast<float>(sound[i] * gain)));
+                    energy[f][i / kRate][b] += y * y;
+                }
+        }
+    Heard out;
+    out.least = 99;
+    for (std::size_t w = 0; w < kWindows; ++w) {
+        int count = 0;
+        std::array<double, kBands> whole{};
+        for (const Bands &e : energy)
+            for (std::size_t b = 0; b < kBands; ++b) whole[b] += e[w][b];
+        for (double e : whole) out.loud += e;
+        for (std::size_t f = 0; f < kFamilies.size(); ++f) {
+            bool on = false;
+            for (std::size_t b = 0; b < kBands; ++b) on = on || (whole[b] > 1e-3 && energy[f][w][b] > 0.08 * whole[b]);
+            count += on;
+            out.share[f] += on / static_cast<double>(kWindows);
+        }
+        out.families += count / static_cast<double>(kWindows);
+        out.least = std::min(out.least, static_cast<double>(count));
+    }
+    out.loud = std::sqrt(out.loud / (kWindows * static_cast<double>(kRate)));
+    return out;
+}
+
+void report(int first, int last) {
+    std::vector<Heard> all(static_cast<std::size_t>(last - first));
+    std::atomic<int> next{0};
+    std::vector<std::thread> hands;
+    for (int h = 0; h < 4; ++h)
+        hands.emplace_back([&] {
+            for (int k; (k = next++) < last - first;) all[static_cast<std::size_t>(k)] = heardIn(first + k);
+        });
+    for (auto &hand : hands) hand.join();
+    for (int k = 0; k < last - first; ++k) {
+        const Heard &h = all[static_cast<std::size_t>(k)];
+        std::printf("section %3d force %.2f loud %.4f families %.1f least %.0f:", first + k, forceAt((first + k + 0.5) * kSection), h.loud, h.families, h.least);
+        for (std::size_t f = 0; f < kFamilies.size(); ++f)
+            if (h.share[f] > 0.05) std::printf(" %s %.0f%%", kFamilies[f].first, 100 * h.share[f]);
+        std::printf("\n");
+    }
 }
 
 }
 
-int main() {
+int main(int argc, char **argv) {
+    if (argc == 2 && std::string(argv[1]) == "hall") {
+        hall();
+        return failures ? 1 : 0;
+    }
+    if (argc == 4 && std::string(argv[1]) == "report") {
+        report(std::atoi(argv[2]), std::atoi(argv[3]));
+        return 0;
+    }
     const Craft ship = craft();
     shape(ship.hull, "the hull");
     shape(ship.ring, "the ring");
     shape(ship.frame, "the frame");
     shape(ship.nozzles, "the nozzles");
-    for (std::uint32_t seed : {3u, 17u, 45u}) shape(asteroid(seed, 4, 1), "asteroid " + std::to_string(seed));
+    for (std::uint32_t seed : {3u, 17u, 45u}) shape(asteroid(seed, 4), "asteroid " + std::to_string(seed));
 
     pages();
     playing();

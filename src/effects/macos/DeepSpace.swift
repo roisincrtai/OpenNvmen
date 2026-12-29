@@ -322,29 +322,24 @@ public final class DeepSpace: Feature {
         return sum;
     }
 
-    float fxCraters(float3 p, float grain) {
+    float fxStrata(float3 p, float grain) {
         float sum = 0.0;
-        float f = 5.0;
+        float f = 3.0;
+        float a = 0.24;
         for (int i = 0; i < 6; i++) {
             float keep_ = clamp(1.8 - f * grain * 5.0, 0.0, 1.0);
             if (keep_ <= 0.0) {
                 break;
             }
-            float3 q = p * f + float(i) * 7.3;
-            float3 cell = floor(q - 0.5);
-            float cut = 0.0;
-            for (int k = 0; k < 8; k++) {
-                float3 c = cell + float3(float(k % 2), float((k / 2) % 2), float(k / 4));
-                uint h = fxMix(uint(int(c.x) + 4096) * 73856093u ^ fxMix(uint(int(c.y) + 4096) * 19349663u ^ uint(int(c.z) + 4096) * 83492791u));
-                float3 at = c + 0.5 + 0.34 * (float3(fxUnit(h), fxUnit(fxMix(h + 1u)), fxUnit(fxMix(h + 2u))) * 2.0 - 1.0);
-                float size = 0.14 + 0.34 * fxUnit(fxMix(h + 3u)) * fxUnit(fxMix(h + 4u));
-                float r = length(q - at) / size;
-                if (r < 1.7) {
-                    cut += size * (r < 1.0 ? (r * r - 1.0) * 0.62 : 0.0) + size * 0.26 * exp(-(r - 1.0) * (r - 1.0) * 22.0);
-                }
-            }
-            sum += cut * keep_ / f;
-            f *= 2.3;
+            float ridge = 1.0 - abs(fxNoise3(p * f + float(i) * 7.3));
+            sum += ridge * ridge * keep_ * a;
+            f *= 2.1;
+            a *= 0.44;
+        }
+        for (int k = 0; k < 3; k++) {
+            float3 seat = k == 0 ? float3(0.62, 0.44, 0.65) : k == 1 ? float3(-0.80, -0.20, 0.56) : float3(0.12, -0.64, -0.76);
+            float away = length(p - normalize(seat)) / (0.30 - 0.06 * float(k)) + 0.10 * fxNoise3(p * 7.0);
+            sum += 0.030 * (smoothstep(0.35, 1.0, away) - 1.0) + 0.010 * exp(-(away - 1.06) * (away - 1.06) * 30.0);
         }
         return sum;
     }
@@ -415,9 +410,8 @@ public final class DeepSpace: Feature {
                     g += 0.7 * float3(fxNoise3(g * 0.6 + time * 0.05), fxNoise3(g * 0.6 + 7.0), fxNoise3(g * 0.6 + 13.0 - time * 0.04));
                     float cells = fxFbm3(g + float3(0.0, time * 0.06, 0.0), 4);
                     float net = 1.0 - abs(fxFbm3(n * 7.0 + float3(time * 0.013, 0.0, 3.0), 5)) * 2.2;
-                    float spot = smoothstep(0.30, 0.52, fxFbm3(n * 2.7 + float3(4.0, 0.0, time * 0.003), 4)) * smoothstep(0.75, 0.3, abs(n.y));
                     float limb = 0.30 + 0.70 * pow(deep, 0.55);
-                    float heat = limb * (0.86 + (0.55 * cells + 0.32 * max(net, 0.0)) * (0.35 + 0.65 * near)) * (1.0 - 0.78 * spot);
+                    float heat = limb * (0.90 + (0.24 * cells + 0.34 * max(net, 0.0)) * (0.35 + 0.65 * near));
                     float3 tint = mix(one.xyz * one.xyz * float3(1.0, 0.72, 0.5), one.xyz, clamp(heat * 1.15, 0.0, 1.0));
                     c += tint * (heat * heat * 4.6 * solid);
                 }
@@ -461,13 +455,17 @@ public final class DeepSpace: Feature {
                     float3 ml = m + step_ * float3(dot(L, e1) * co - dot(L, e2) * s, dot(L, axis), dot(L, e1) * s + dot(L, e2) * co);
                     float crack = 1.0 - abs(fxFbm3(m * 4.3 + h * 0.7, 6)) * 4.0;
                     float crack2 = 1.0 - abs(fxFbm3(ml * 4.3 + h * 0.7, 6)) * 4.0;
-                    float bump = (fxFbm3(m * 9.0, 5) - fxFbm3(ml * 9.0, 5)) * 0.9 + (max(crack, 0.0) - max(crack2, 0.0)) * 0.5;
+                    float bump = (fxFbm3(m * 5.0, 4) - fxFbm3(ml * 5.0, 4)) * 0.5 + (crack - crack2) * 0.22;
                     float small = max(grain * 2.0, 0.0004);
                     float3 mn = m + small * float3(dot(L, e1) * co - dot(L, e2) * s, dot(L, axis), dot(L, e1) * s + dot(L, e2) * co);
                     float fine = fxFine(m, grain);
-                    bump += clamp((fxCraters(m, grain) - fxCraters(mn, grain)) / small * 1.5, -0.7, 0.7) * (1.0 - ring.x) + clamp((fine - fxFine(mn, grain)) / small * 0.006, -0.3, 0.3);
-                    paint = mix(one.xyz, two.xyz, clamp(0.45 + 0.9 * h + 0.55 * max(crack, 0.0) + 0.35 * fine, 0.0, 1.0));
-                    mu += clamp(bump, -0.75, 0.6) * smoothstep(-0.05, 0.2, mu);
+                    float rise = (fxStrata(m, grain) - fxStrata(mn, grain)) / small * 0.15 * (1.0 - ring.x) + (fine - fxFine(mn, grain)) / small * 0.0011;
+                    bump += 0.34 * rise / (1.0 + abs(rise));
+                    float broad = fxFbm3(m * 1.5 + 4.0, 3);
+                    float flow = fxFbm3(float3(m.x * 2.2, m.y * 8.0, m.z * 2.2) + broad * 1.8, 4);
+                    paint = mix(one.xyz, two.xyz, smoothstep(0.0, 1.0, 0.52 + 0.95 * broad + 0.62 * flow));
+                    paint *= 0.93 + 0.09 * crack + 0.05 * fine;
+                    mu += clamp(bump, -0.4, 0.4) * smoothstep(0.0, 0.45, mu);
                     day *= smoothstep(-0.02, 0.05, mu) * max(mu, 0.0);
                     shine = 0.10 * pow(max(dot(reflect(-L, n), -d), 0.0), 12.0);
                 } else {
@@ -493,11 +491,12 @@ public final class DeepSpace: Feature {
                 float3 lit = paint * ENC(1).xyz * (day * 1.55) + ENC(1).xyz * (shine * day * 2.6) + veil + paint * 0.004;
                 c = c * (1.0 - solid) + lit * solid;
             }
-            if (kind == 4 && miss < 1.2) {
+            float haze = along > 0.0 ? miss : max(2.0 * far - length(off), 1.0);
+            if (kind == 4 && haze < 1.35) {
                 float sun = smoothstep(-0.35, 0.45, dot(rim, L));
                 float back = pow(max(dot(d, L), 0.0), 24.0);
                 float3 air = mix(float3(1.0, 0.45, 0.2), two.xyz, smoothstep(-0.2, 0.35, dot(rim, L)));
-                c += air * ((0.85 * exp(-(miss - 1.0) * 62.0) + 0.10 * exp(-(miss - 1.0) * 14.0)) * (sun + back * 1.6) * (1.0 - solid));
+                c += air * ((0.85 * exp(-(haze - 1.0) * 62.0) + 0.10 * exp(-(haze - 1.0) * 14.0)) * smoothstep(1.35, 1.1, haze) * (sun + back * 1.6) * (1.0 - solid));
             }
             if (ring.y > 0.0) {
                 float slope = dot(d, axis);
@@ -798,14 +797,20 @@ public struct Thruster {
     public var length: Float
     public var colour: SIMD3<Float>
     public var power: Float
+    public var start: Float
+    public var reach: Float
+    public var trail: Bool
 
-    public init(position: SIMD3<Float>, direction: SIMD3<Float>, radius: Float, length: Float, colour: SIMD3<Float>, power: Float = 1) {
+    public init(position: SIMD3<Float>, direction: SIMD3<Float>, radius: Float, length: Float, colour: SIMD3<Float>, power: Float = 1, start: Float = 0, reach: Float = 1, trail: Bool = false) {
         self.position = position
         self.direction = direction
         self.radius = radius
         self.length = length
         self.colour = colour
         self.power = power
+        self.start = start
+        self.reach = reach
+        self.trail = trail
     }
 }
 
@@ -836,8 +841,8 @@ public final class Thrusters: Feature {
     public func prepare(_ time: Double) {
         let a = plumes.prefix(Self.most / 2), b = beacons.prefix(Self.most / 2)
         var r: [SIMD4<Float>] = [SIMD4(Float(a.count), 0, 0, 0)]
-        for p in a { r += [SIMD4(p.position, p.radius), SIMD4(p.direction, p.length), SIMD4(p.colour, p.power)] }
-        for b in b { r += [SIMD4(b.position, b.size), .zero, SIMD4(b.colour, 1)] }
+        for p in a { r += [SIMD4(p.position, p.radius), SIMD4(p.direction, p.length), SIMD4(p.colour, p.power), SIMD4(p.start, p.reach, p.trail ? 1 : 0, 0)] }
+        for b in b { r += [SIMD4(b.position, b.size), .zero, SIMD4(b.colour, 1), .zero] }
         rows.store((r, a.count, b.count))
     }
 
@@ -854,6 +859,7 @@ public final class Thrusters: Feature {
         float2 at;
         float3 colour;
         float2 kind;
+        float4 life;
     };
 
     FxPlume fxPlume(FRAME_ARGS ENC_ARGS int id) {
@@ -864,9 +870,10 @@ public final class Thrusters: Feature {
         FxPlume o;
         bool ribbon = k < count;
         int item = ribbon ? k : k - count;
-        float4 a = ENC(1 + item * 3);
-        float4 b = ENC(2 + item * 3);
-        float4 c = ENC(3 + item * 3);
+        float4 a = ENC(1 + item * 4);
+        float4 b = ENC(2 + item * 4);
+        float4 c = ENC(3 + item * 4);
+        float4 e = ENC(4 + item * 4);
         bool engine = item < count;
         float3 world;
         float3 toEye = F.eye.xyz - a.xyz;
@@ -877,11 +884,12 @@ public final class Thrusters: Feature {
             float s = length(side);
             side = s > 0.0001 ? side / s : F.right.xyz;
             float along = 0.5 + 0.5 * corner.y;
-            float wide = a.w * (1.35 + 1.5 * along);
-            world = a.xyz + b.xyz * (along * b.w * (0.35 + 0.65 * c.w)) + side * (corner.x * wide);
+            float wide = a.w * (1.9 + 3.2 * along);
+            world = a.xyz + b.xyz * (along * b.w) + side * (corner.x * wide);
             o.at = float2(corner.x, along);
             o.colour = c.xyz * (c.w * smoothstep(0.02, 0.3, s));
-            o.kind = float2(0.0, float(item) * 7.31);
+            o.kind = float2(e.z > 0.5 ? 3.0 : 0.0, float(item) * 7.31);
+            o.life = float4(e.x, e.y, b.w / max(a.w, 0.001), 0.0);
         } else {
             float size = engine ? a.w * 3.6 : a.w;
             float facing = engine ? smoothstep(-0.25, 0.55, dot(b.xyz, toEye)) : 1.0;
@@ -890,29 +898,56 @@ public final class Thrusters: Feature {
             float lift = engine ? 0.0 : min(a.w * 0.12, 3.0);
             world = a.xyz + toEye * lift + F.right.xyz * (corner.x * shown) + F.up.xyz * (corner.y * shown);
             o.at = corner;
-            o.colour = c.xyz * (c.w * facing * (size * size) / (shown * shown));
+            o.life = float4(0.0, 1.0, 0.0, 0.0);
+            o.colour = c.xyz * ((e.z > 0.5 ? 0.0 : c.w) * facing * (size * size) / (shown * shown));
             o.kind = float2(engine ? 1.0 : 2.0, float(item) * 3.17);
         }
         o.clip = F.viewProjection * float4(world, 1.0);
         return o;
     }
 
-    float4 fxPlumeColour(FRAME_ARGS float2 at, float3 colour, float2 kind) {
+    float4 fxPlumeColour(FRAME_ARGS float2 at, float3 colour, float2 kind, float4 life) {
         float t = F.eye.w;
-        if (kind.x < 0.5) {
+        if (kind.x < 0.5 || kind.x > 2.5) {
+            bool trail = kind.x > 2.5;
             float u = at.y;
-            float flow = fxNoise3(float3(at.x * 3.0 + kind.y, u * 9.0 - t * 14.0, t * 3.0 + kind.y));
-            float x = at.x * (1.35 + 1.5 * u) * (1.0 + 0.10 * flow);
-            float body = 0.62 + 0.75 * u;
-            float shell = exp(-x * x / (body * body) * 2.6);
-            float waist = 0.30 + 0.16 * abs(sin(u * 26.0 - 0.4));
-            float core = exp(-x * x / (waist * waist) * 2.0);
-            float shock = pow(0.5 + 0.5 * cos(u * 52.0 - 0.8), 3.0) * exp(-u * 5.5);
-            float fade = (1.0 - smoothstep(0.35, 1.0, u)) * exp(-u * 2.3) * smoothstep(0.0, 0.015, u);
-            float beat = 0.93 + 0.07 * sin(t * 71.0 + kind.y);
-            float3 c = colour * (shell * 0.55) + mix(colour, float3(1.0, 1.0, 1.0), 0.6) * (core * (1.5 + 3.4 * shock));
-            float edge = 1.0 - smoothstep(0.82, 1.0, abs(at.x));
-            return float4(c * (fade * beat * edge * (0.9 + 0.25 * flow)), 0.0);
+            float s = kind.y;
+            float x = at.x * (1.9 + 3.2 * u);
+            float edge = 1.0 - smoothstep(0.7, 1.0, abs(at.x));
+            float lit = smoothstep(life.x - 0.03, life.x + 0.06, u) * (1.0 - smoothstep(life.y - 0.10, life.y, u));
+            if (lit <= 0.0) {
+                return float4(0.0, 0.0, 0.0, 0.0);
+            }
+            if (trail) {
+                float3 q = float3(x * 0.55 + s, u * 26.0 - t * 5.5, t * 0.5 + s);
+                float sway = fxFbm3(float3(s, u * 7.0 - t * 1.5, t * 0.35), 3);
+                float wisps = fxFbm3(q + float3(sway * 1.6, 0.0, 0.0), 4);
+                float shape = exp(-(x - sway * 2.6 * u) * (x - sway * 2.6 * u) / (0.5 + 2.2 * u));
+                float body = max(0.42 + 1.5 * wisps, 0.0) * shape * smoothstep(0.0, 0.05, u) * (1.0 - u) * (1.0 - u);
+                return float4(colour * (body * edge * lit), 0.0);
+            }
+            float down = smoothstep(0.02, 0.75, u);
+            float sway = fxFbm3(float3(s, u * 5.0 - t * 5.2, t * 0.9), 3);
+            float lick = fxFbm3(float3(x * 1.7 + s, u * 6.5 - t * 9.0, t * 1.9 + s), 4);
+            float curl = fxFbm3(float3(x * 4.2 - s, u * 15.0 - t * 19.0, t * 3.1), 3);
+            float bent = x + down * (sway * 1.3 + lick * 0.75) + 0.12 * curl;
+            float swell = 1.0 + 0.22 * fxNoise3(float3(s * 2.0, u * 4.0 - t * 6.5, 1.7));
+            float body = (0.66 + 0.85 * u) * swell;
+            float shell = exp(-bent * bent / (body * body) * 2.4);
+            float torn = clamp(1.0 + down * (2.6 * lick + 1.3 * curl - 0.25), 0.0, 2.2);
+            float jitter = 0.35 * fxNoise3(float3(t * 9.0, s, 3.0)) + 0.18 * fxNoise3(float3(t * 27.0, s, 8.0));
+            float shocks = pow(0.5 + 0.5 * cos(u * 62.0 - 0.9 + jitter), 4.0) * exp(-u * 6.0);
+            float waist = (0.30 + 0.20 * abs(sin(u * 31.0 - 0.45 + 0.5 * jitter))) * (1.0 + 0.5 * u);
+            float core = exp(-bent * bent / (waist * waist) * 2.0) * exp(-u * 3.4) * (1.0 + 0.55 * curl);
+            float rim = exp(-pow((abs(bent) - body * 0.62) / (0.16 + 0.3 * u), 2.0)) * max(lick * 1.8 + 0.25, 0.0);
+            float fleck = fxNoise3(float3(bent * 17.0 + s, u * 46.0 - t * 33.0, s));
+            float sparks = smoothstep(0.66, 0.9, fleck) * exp(-bent * bent * 1.3) * smoothstep(0.04, 0.3, u);
+            float beat = 0.86 + 0.10 * fxNoise3(float3(t * 17.0, s * 3.0, 0.5)) + 0.09 * fxNoise3(float3(t * 41.0, s, 5.5));
+            float fade = (1.0 - smoothstep(0.55, 1.0, u)) * exp(-u * 1.9) * smoothstep(0.0, 0.012, u);
+            float3 hot = mix(colour, float3(1.0, 1.0, 1.0) * max(max(colour.x, colour.y), colour.z), 0.6);
+            float3 far_ = mix(colour, float3(0.50, 0.46, 1.0) * colour.z, 0.40 * down);
+            float3 c = far_ * (shell * torn * 0.62 + rim * 0.34) + hot * (core * (1.5 + 3.6 * shocks) + sparks * 0.9);
+            return float4(c * (fade * beat * edge * lit), 0.0);
         }
         float r = length(at);
         if (r >= 1.0) {
@@ -931,6 +966,7 @@ public final class Thrusters: Feature {
         float2 at;
         float3 colour;
         float2 kind [[flat]];
+        float4 life [[flat]];
     };
 
     vertex FxPlumeOut fx_plume_vertex(uint id [[vertex_id]], constant Frame &F [[buffer(1)]], constant float4 *P [[buffer(3)]]) {
@@ -940,11 +976,12 @@ public final class Thrusters: Feature {
         o.at = d.at;
         o.colour = d.colour;
         o.kind = d.kind;
+        o.life = d.life;
         return o;
     }
 
     fragment float4 fx_plume_fragment(FxPlumeOut in [[stage_in]], constant Frame &F [[buffer(1)]]) {
-        return fxPlumeColour(F, in.at, in.colour, in.kind);
+        return fxPlumeColour(F, in.at, in.colour, in.kind, in.life);
     }
     """
 
@@ -953,21 +990,24 @@ public final class Thrusters: Feature {
     out vec2 fxAt;
     out vec3 fxTint;
     flat out vec2 fxKind;
+    flat out vec4 fxLife;
     void fx_plume_vertex() {
         FxPlume d = fxPlume(gl_VertexID);
         gl_Position = d.clip;
         fxAt = d.at;
         fxTint = d.colour;
         fxKind = d.kind;
+        fxLife = d.life;
     }
     #endif
     #ifdef FRAGMENT_STAGE
     in vec2 fxAt;
     in vec3 fxTint;
     flat in vec2 fxKind;
+    flat in vec4 fxLife;
     out vec4 result;
     void fx_plume_fragment() {
-        result = fxPlumeColour(fxAt, fxTint, fxKind);
+        result = fxPlumeColour(fxAt, fxTint, fxKind, fxLife);
     }
     #endif
     """

@@ -594,7 +594,7 @@ nvmen::render::SurfaceMaps plates(const PlateRecipe &recipe) {
     return maps;
 }
 
-nvmen::render::MeshData asteroid(std::uint32_t seed, int subdivisions, float craters) {
+nvmen::render::MeshData asteroid(std::uint32_t seed, int subdivisions) {
     std::vector<Vec3> points;
     std::vector<std::array<std::uint32_t, 3>> faces;
     const float g = (1 + std::sqrt(5.0f)) / 2;
@@ -637,10 +637,10 @@ nvmen::render::MeshData asteroid(std::uint32_t seed, int subdivisions, float cra
     struct Facet { Vec3 normal; float depth; };
     std::vector<Facet> facets;
     for (int k = 0; k < 9; ++k) facets.push_back({nvmen::normalize(Vec3{dice.range(-1, 1), dice.range(-1, 1), dice.range(-1, 1)}), dice.range(0.74f, 0.95f)});
-    struct Crater { Vec3 centre; float radius; };
-    std::vector<Crater> pits;
-    for (int k = 0; k < static_cast<int>(46 * craters); ++k)
-        pits.push_back({nvmen::normalize(Vec3{dice.range(-1, 1), dice.range(-1, 1), dice.range(-1, 1)}), 0.035f + 0.34f * std::pow(dice.unit(), 3.2f)});
+    struct Cleft { Vec3 normal; float depth, width, wave; };
+    std::vector<Cleft> clefts;
+    for (int k = 0; k < 6; ++k)
+        clefts.push_back({nvmen::normalize(Vec3{dice.range(-1, 1), dice.range(-1, 1), dice.range(-1, 1)}), dice.range(-0.55f, 0.55f), dice.range(0.012f, 0.045f), dice.range(0.1f, 0.24f)});
     std::vector<float> dust(points.size());
     for (std::size_t k = 0; k < points.size(); ++k) {
         const Vec3 d = points[k];
@@ -652,12 +652,13 @@ nvmen::render::MeshData asteroid(std::uint32_t seed, int subdivisions, float cra
         const float ridge = 1 - std::fabs(nvmen::effects::fbm3(d * 3.1f + shift * 1.7f, 4));
         r += 0.075f * (ridge * ridge - 0.6f) + 0.034f * nvmen::effects::fbm3(d * 9.0f + shift, 4);
         float floor = 0;
-        for (const Crater &c : pits) {
-            const float away = nvmen::length(d - c.centre) / c.radius;
-            if (away > 1.6f) continue;
-            const float bowl = away < 1 ? (away * away - 1) * 0.32f : 0, rim = std::exp(-(away - 1) * (away - 1) * 26) * 0.085f;
-            r += c.radius * (bowl + rim);
-            floor = std::max(floor, smooth(1, 0.3f, away));
+        const float drift = nvmen::effects::fbm3(d * 2.4f + shift * 0.7f, 4);
+        for (const Cleft &c : clefts) {
+            const float away = std::fabs(nvmen::dot(d, c.normal) - c.depth + c.wave * drift) / c.width;
+            if (away > 1) continue;
+            const float open = clamped(0.5f + 1.6f * nvmen::effects::fbm3(d * 1.7f + c.normal * 9.0f, 2)), cut = (1 - away) * (1 - away) * open;
+            r -= c.width * 0.9f * cut;
+            floor = std::max(floor, cut);
         }
         dust[k] = floor;
         points[k] = Vec3{d.x * stretch.x, d.y * stretch.y, d.z * stretch.z} * r;
@@ -729,21 +730,8 @@ nvmen::render::SurfaceMaps regolith(int size, std::uint32_t seed, bool ice) {
             const float crack = 1 - std::fabs(nvmen::render::periodicFbm(u * 5, v * 5, 5, 5, 5, seed));
             height.values[static_cast<std::size_t>(y * size + x)] =
                 0.03f * nvmen::render::periodicFbm(u * 4, v * 4, 4, 4, 7, seed + 3) + 0.02f * crack * crack * crack + 0.006f * nvmen::render::periodicFbm(u * 40, v * 40, 40, 40, 4, seed + 7);
-        }
-    }
-    Dice dice(seed + 40);
-    for (int k = 0; k < 420; ++k) {
-        const float radius = static_cast<float>(size) * (0.004f + 0.055f * std::pow(dice.unit(), 4.0f));
-        const float cx = dice.unit() * static_cast<float>(size), cy = dice.unit() * static_cast<float>(size);
-        const int reach = static_cast<int>(radius * 1.6f) + 1;
-        for (int j = -reach; j <= reach; ++j) {
-            for (int i = -reach; i <= reach; ++i) {
-                const float away = std::sqrt(static_cast<float>(i * i + j * j)) / radius;
-                if (away > 1.6f) continue;
-                const int x = ((static_cast<int>(cx) + i) % size + size) % size, y = ((static_cast<int>(cy) + j) % size + size) % size;
-                const float deep = radius / static_cast<float>(size);
-                height.values[static_cast<std::size_t>(y * size + x)] += deep * ((away < 1 ? (away * away - 1) * 0.3f : 0) + 0.09f * std::exp(-(away - 1) * (away - 1) * 24));
-            }
+            const float slab = 1 - std::fabs(nvmen::render::periodicFbm(u * 9, v * 3, 9, 3, 6, seed + 11)), seam = 1 - std::fabs(nvmen::render::periodicFbm(u * 14, v * 22, 14, 22, 4, seed + 17));
+            height.values[static_cast<std::size_t>(y * size + x)] += 0.016f * slab * slab + 0.005f * seam * seam * seam;
         }
     }
     const std::vector<float> hollow = nvmen::render::cavity(height, 8, 0.02f);

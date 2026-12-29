@@ -59,6 +59,25 @@ private:
     float b0_ = 1, b1_ = 0, a1_ = 0, z_ = 0;
 };
 
+class CloseSpeakers {
+public:
+    void set(const Head &head, double sampleRate, float halfAngle);
+    bool resting() const { return amount_ == 0 && target_ == 0; }
+    void process(float &left, float &right);
+
+private:
+    struct Side {
+        std::array<float, 64> past{};
+        float low = 0, base = 0;
+    };
+
+    float across(Side &side) const;
+
+    std::array<Side, 2> sides_;
+    int cursor_ = 0;
+    float delay_ = 5, smooth_ = 0, floor_ = 0, amount_ = 0, target_ = 0, step_ = 0;
+};
+
 class Ears {
 public:
     void configure(const Head &head, double sampleRate);

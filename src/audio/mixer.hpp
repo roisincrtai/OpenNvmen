@@ -142,6 +142,8 @@ public:
     void setOcclusion(VoiceId voice, float occlusion, Time at = 0);
     void setListener(const Listener &listener, Time at = 0);
     void setRendering(Rendering rendering, Time at = 0);
+    void setSpeakers(float halfAngle) { speakersWanted_.store(halfAngle); }
+    float speakers() const { return speakersWanted_.load(); }
     Rendering rendering() const { return static_cast<Rendering>(renderingPublished_.load()); }
     std::optional<VoiceStatus> voiceStatus(VoiceId voice) const;
     std::vector<VoiceStatus> spatialVoices() const;
@@ -317,6 +319,9 @@ private:
     Listener listener_;
     std::int64_t serial_ = 0;
     Rendering rendering_ = Rendering::Stereo;
+    CloseSpeakers speakers_;
+    float speakersAt_ = 0;
+    std::atomic<float> speakersWanted_{0};
     int room_ = -1;
     float roomWeight_ = 0;
     Time mixFrame_ = 0;

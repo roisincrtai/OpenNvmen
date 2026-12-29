@@ -75,6 +75,7 @@ public final class Scene {
     public var sunPath: ((Double) -> Sun)?
     public var followsSunPath = true
     public var update: ((Scene) -> Void)?
+    public var updatesUnseen = false
     public var space = Space()
     public var cameraRig: ((Scene) -> Camera)?
     public var features = FeatureList()

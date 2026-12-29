@@ -27,6 +27,9 @@ struct Cue {
     bool bells;
     int horns, brass;
     bool braam, tamtam;
+    int relay = 0;
+    bool drive = false;
+    float lift = 0;
 };
 
 struct Scene {

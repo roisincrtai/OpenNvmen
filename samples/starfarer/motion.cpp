@@ -78,11 +78,21 @@ public:
         if (from_.level.load() <= 0 && level_.now < 1e-5f) {
             std::fill_n(mono, frames, 0.0f);
             level_.now = 0;
+            power_.now = from_.throttle.load();
+            kick_ = 0;
             return;
         }
         for (int done = 0; done < frames;) {
             const int count = std::min(frames - done, 32);
-            const float power = from_.throttle.load(), behind = std::clamp(from_.aft.load(), -1.0f, 1.0f), far = from_.metres.load(), goal = from_.level.load();
+            const float wanted = from_.throttle.load();
+            if (wanted < 0.1f) cold_ = true;
+            if (cold_ && wanted > 0.25f && power_.now < 0.3f) {
+                cold_ = false;
+                kick_ = 1;
+                thump_ = 0;
+            }
+            const float power = power_.to(wanted, std::exp(-32 / ((wanted > power_.now ? 0.02f : 0.07f) * rate))), kicking = std::exp(-1 / (0.42f * rate));
+            const float behind = std::clamp(from_.aft.load(), -1.0f, 1.0f), far = from_.metres.load(), goal = from_.level.load();
             const float size = index_ == 0 ? 1.0f : 0.6f, base = (index_ == 0 ? 58.0f : 96.0f + 5.0f * static_cast<float>(index_)) * (0.6f + 0.45f * power);
             const float plume = 0.5f + 0.5f * std::exp(-(behind - 0.62f) * (behind - 0.62f) * 5), front = std::max(-behind, 0.0f);
             roar_.tune(base, 0.7f, rate);
@@ -109,7 +119,12 @@ public:
                     if (phase_[k] > kTau) phase_[k] -= kTau;
                     tone += std::sin(phase_[k]) * strength[k] * (k < 3 ? 1.0f : 0.5f + 1.5f * front);
                 }
-                float y = size * (jet * surge * power * power + steep * steep * 0.9f * plume + hiss_.mid * 0.10f * plume + tone * 0.26f);
+                kick_ *= kicking;
+                thump_ += kTau * (26 + 44 * kick_ * kick_) / rate;
+                if (thump_ > kTau) thump_ -= kTau;
+                const float blast = kick_ * (1.5f * std::sin(thump_) + kick_ * kick_ * (tear_.mid * 3.4f + roar_.mid * 5.0f));
+                const float alive = std::min(power, 1.0f);
+                float y = size * (jet * surge * power * power + (steep * steep * 0.9f + hiss_.mid * 0.10f) * plume * alive * alive + tone * 0.26f * alive + blast);
                 air_.step(y);
                 y = air_.deep;
                 mono[done + i] = std::tanh(y * 0.8f) * level;
@@ -124,7 +139,9 @@ private:
     int index_;
     Noise noise_;
     Band roar_, body_, tear_, hiss_, air_, slow_;
-    Glide level_;
+    Glide level_, power_{0.9f};
+    float kick_ = 0, thump_ = 0;
+    bool cold_ = false;
     std::array<float, 6> phase_{};
 };
 

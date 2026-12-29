@@ -176,8 +176,10 @@ struct Book {
     bool major;
     std::uint32_t dice;
 
-    Book(const Work &w, int s)
-        : work(w), cue(w.cueOf(s)), page(w.pages[static_cast<std::size_t>(w.pageOf(s))]), key(static_cast<float>(w.settingOf(s).key)), section(s), major(w.text.texts[static_cast<std::size_t>(w.pageOf(s))].major), dice(static_cast<std::uint32_t>(s * 7919 + 17)) {}
+    Book(const Work &w, int s) : Book(w, s, w.cueOf(s)) {}
+
+    Book(const Work &w, int s, const Cue &c)
+        : work(w), cue(c), page(w.pages[static_cast<std::size_t>(w.pageOf(s))]), key(static_cast<float>(w.settingOf(s).key)), section(s), major(w.text.texts[static_cast<std::size_t>(w.pageOf(s))].major), dice(static_cast<std::uint32_t>(s * 7919 + 17)) {}
 
     float roll() {
         dice ^= dice << 13;
@@ -403,6 +405,33 @@ struct Book {
         return out;
     }
 
+    Line stabs(int part) const {
+        Line out;
+        for (int bar = 0; bar < kSectionBars; ++bar) {
+            const auto pitch = [&](int half) {
+                const Chord &c = at(bar * 2 + half);
+                return static_cast<float>(part < 0 ? c.bass + 12 : c.voices[static_cast<std::size_t>(part)]) + key;
+            };
+            if (bar % 4 == 3) {
+                out.push_back({static_cast<float>(bar * 4), 1.9f, pitch(0), 0.92f, 2, Stroke::None, Consonant::None});
+                out.push_back({static_cast<float>(bar * 4 + 2), 1.9f, pitch(1), 1.0f, 2, Stroke::None, Consonant::None});
+                continue;
+            }
+            for (const auto &[beat, length, level] : {std::array{0.0f, 1.1f, 1.0f}, {1.5f, 1.1f, 0.84f}, {3.0f, 0.8f, 0.92f}})
+                out.push_back({static_cast<float>(bar * 4) + beat, length, pitch(beat >= 2 ? 1 : 0), level, 2, Stroke::None, Consonant::None});
+        }
+        return out;
+    }
+
+    Line brass(int part) const {
+        if (cue.brass == 2) return fanfare(part);
+        if (part < 1) return stabs(part);
+        Line out = without(stabs(part), 16, 32);
+        for (const Event &e : fanfare(part))
+            if (e.start >= 16) out.push_back(e);
+        return out;
+    }
+
     Line ripple(int phase, float shift, float level) const {
         constexpr std::array<int, 8> wave{0, 1, 2, 3, 2, 3, 2, 1};
         Line out;
@@ -422,13 +451,14 @@ Line drums(Book &book, Track track) {
     Line out;
     const Cue &cue = book.cue;
     const auto seat = static_cast<std::size_t>(std::find(kCircle.begin(), kCircle.end(), track) - kCircle.begin());
-    constexpr std::array<std::array<const char *, 4>, 6> beats{{
+    constexpr std::array<std::array<const char *, 4>, 7> beats{{
         {"................", "................", "................", "................"},
         {"x...............", "........x.......", "................", "................"},
         {"x..x..x.x..x..xx", "....x..x....x..x", "..........x...x.", "......x.......x."},
         {"x..xx..xx..xx.xx", "..x...x...x..x.x", "......x...x..x..", "....x..x......xx"},
         {"x.....x...x.x...", "...x..x.x....xxx", "....x.xx..x.x...", "..x...x...x...xx"},
         {"x...............", "............x.xx", "........x.......", "....x.......x..."},
+        {"x..x..x.x..x..x.", "x.....x.....x.xx", "..x..x...x.x..x.", "x..x....x..x..xx"},
     }};
     const char *row = beats[static_cast<std::size_t>(cue.drums)][seat];
     const float cut = book.work.cutOf(book.section);
@@ -437,7 +467,7 @@ Line drums(Book &book, Track track) {
         const float build = 0.75f + 0.25f * static_cast<float>(bar) / (kSectionBars - 1);
         for (int k = 0; k < 16; ++k) {
             const float beat = static_cast<float>(bar * 4) + static_cast<float>(k) / 4;
-            float level = row[k] == 'x' ? build * (k == 0 ? 1.0f : 0.5f + 0.3f * book.roll()) : 0;
+            float level = row[k] == 'x' ? build * (k == 0 || (cue.drive && k % 6 == 0) ? 1.0f : 0.5f + 0.3f * book.roll()) : 0;
             if (gathers && beat >= cut - 4) level = static_cast<std::size_t>(std::lround((beat - cut + 4) * 4)) % 4 == seat ? 0.35f + 0.16f * (beat - cut + 4) : 0;
             else if (bar % 4 == 3 && cue.drums > 1 && k >= 12 && static_cast<std::size_t>(k % 4) == seat) level = std::max(level, 0.5f + 0.08f * static_cast<float>(k - 12));
             const float skin = seat == 0 ? 50.0f : seat == 1 ? 62.0f : seat == 2 ? 72.0f : 56.0f;
@@ -457,9 +487,18 @@ Line pulse(Book &book, Track track) {
         {0, 0, 2, 0, 3, 0, 2, 0, 0, 0, 1, 0, 3, 2, 1, 2},
         {0, 3, 2, 3, 1, 3, 2, 3, 0, 3, 2, 3, 1, 3, 2, 1},
     }};
+    const auto leaning = [&](int step) { return step == 0 || step == 3 || step == 6 || step == 8 || step == 11 || step == 14; };
     const auto &figure = figures[static_cast<std::size_t>((book.section * 5 + book.section / 2) % 4)];
     for (int bar = 0; bar < kSectionBars; ++bar) {
         const float build = 0.72f + 0.28f * static_cast<float>(bar) / (kSectionBars - 1);
+        if (track == Track::PulseCentre && cue.drive) {
+            for (int k = 0; k < 16; ++k) {
+                const Chord &c = book.at(bar * 2 + k / 8);
+                const float low = static_cast<float>(c.bass + 12) + book.key;
+                out.push_back({static_cast<float>(bar * 4) + static_cast<float>(k) / 4, 0.2f, k == 6 || k == 14 ? low + 12 : low, build * (leaning(k) ? 1.0f : 0.46f), 2, Stroke::None, Consonant::None});
+            }
+            continue;
+        }
         if (track == Track::PulseCentre) {
             for (int k = 0; k < 8; ++k) {
                 const Chord &c = book.at(bar * 2 + k / 4);
@@ -473,7 +512,7 @@ Line pulse(Book &book, Track track) {
             const int step = cue.pulse == 16 ? k : k * 2;
             const bool mine = cue.pulse == 16 ? (step / 2) % 2 == (right ? 1 : 0) : k % 2 == (right ? 1 : 0);
             const Chord &c = book.at(bar * 2 + step / 8);
-            const float accent = step % 8 == 0 ? 1.0f : step % 4 == 0 ? 0.8f : 0.58f;
+            const float accent = cue.drive ? (leaning(step) ? 1.0f : 0.5f) : step % 8 == 0 ? 1.0f : step % 4 == 0 ? 0.8f : 0.58f;
             float pitch = static_cast<float>(c.voices[static_cast<std::size_t>(figure[static_cast<std::size_t>(step)])]) + book.key + (cue.force > 0.9f && book.section % 4 == 1 ? 12.0f : 0.0f);
             if (!right && pitch < 56) pitch += 12;
             if (mine) out.push_back({static_cast<float>(bar * 4) + static_cast<float>(step) / 4, 0.22f * 16 / static_cast<float>(cue.pulse), pitch, accent * build, 2, Stroke::None, Consonant::None});
@@ -494,7 +533,7 @@ Line page(Book &book, Track track, int lane) {
     const float cut = book.work.cutOf(section);
     const Stroke bow = cue.strings == 3 ? Stroke::Tremolo : Stroke::None;
     const int vowel = cue.choir == 1 ? 0 : cue.choir == 2 ? 1 : 2;
-    const float soft = cue.strings == 1 ? 0.7f : cue.strings == 4 ? 0.62f : 0.85f;
+    const float soft = cue.drive ? 0.6f : cue.strings == 1 ? 0.7f : cue.strings == 4 ? 0.62f : 0.85f;
     const bool high = cue.strings != 0 && cue.strings != 4;
     switch (track) {
     case Track::ViolinsFront:
@@ -524,10 +563,10 @@ Line page(Book &book, Track track, int lane) {
     case Track::BassesBack: return cue.strings == 0 || cue.force < 0.28f ? Line{} : book.bass(cue.force > 0.8f ? 0 : 12, soft * 0.9f);
     case Track::HornOne:
         if (cue.lead & Horn) return book.tune(48, 74);
-        return cue.horns == 0 ? Line{} : book.call(false, 0, 0);
+        return cue.horns == 0 ? Line{} : cue.brass == 3 ? book.brass(2) : book.call(false, 0, 0);
     case Track::HornTwo:
         if (cue.lead & Horn) return cue.force > 0.7f ? book.tune(48, 74) : book.beneath(book.tune(48, 74), 0.75f);
-        return cue.horns == 0 ? Line{} : book.call(false, 0, 1);
+        return cue.horns == 0 ? Line{} : cue.brass == 3 ? book.brass(1) : book.call(false, 0, 1);
     case Track::HornThree:
         if (cue.horns == 0) return {};
         return cue.lead & Horn ? book.answer(50, 67, 0.85f) : book.call(true, 0, 0);
@@ -536,15 +575,15 @@ Line page(Book &book, Track track, int lane) {
         return cue.lead & Horn ? book.voice(0, 0, 0.7f) : book.call(true, 0, 1);
     case Track::TrumpetOne:
         if (cue.lead & Trumpet) return book.tune(58, 82);
-        return cue.brass == 2 ? book.fanfare(3) : cue.brass == 1 && full ? book.call(section % 4 == 1, 0, 0) : Line{};
+        return cue.brass >= 2 ? book.brass(3) : cue.brass == 1 && full ? book.call(section % 4 == 1, 0, 0) : Line{};
     case Track::TrumpetTwo:
         if (cue.lead & Trumpet) return book.beneath(book.tune(58, 82));
-        return cue.brass == 2 ? book.fanfare(2) : cue.brass == 1 && full ? book.call(section % 4 == 1, 0, 1) : Line{};
-    case Track::TrumpetThree: return cue.brass == 2 ? book.fanfare(cue.lead & Trumpet ? 2 : 1) : cue.brass == 1 && full ? book.voice(2, 0, 0.65f) : Line{};
-    case Track::TromboneOne: return cue.brass == 0 ? Line{} : cue.brass == 2 ? book.fanfare(1) : book.voice(1, 0, 0.78f);
-    case Track::TromboneTwo: return cue.brass == 0 ? Line{} : cue.brass == 2 ? book.fanfare(0) : book.voice(0, 0, 0.78f);
-    case Track::BassTrombone: return cue.brass == 0 ? Line{} : cue.brass == 2 ? book.fanfare(-1) : book.bass(12, 0.85f);
-    case Track::Tuba: return cue.brass == 0 && cue.horns < 2 ? Line{} : book.bass(cue.force > 0.8f ? 0 : 12, 0.85f);
+        return cue.brass >= 2 ? book.brass(2) : cue.brass == 1 && full ? book.call(section % 4 == 1, 0, 1) : Line{};
+    case Track::TrumpetThree: return cue.brass >= 2 ? book.brass(cue.lead & Trumpet ? 2 : 1) : cue.brass == 1 && full ? book.voice(2, 0, 0.65f) : Line{};
+    case Track::TromboneOne: return cue.brass == 0 ? Line{} : cue.brass >= 2 ? book.brass(1) : book.voice(1, 0, 0.78f);
+    case Track::TromboneTwo: return cue.brass == 0 ? Line{} : cue.brass >= 2 ? book.brass(0) : book.voice(0, 0, 0.78f);
+    case Track::BassTrombone: return cue.brass == 0 ? Line{} : cue.brass >= 2 ? book.brass(-1) : book.bass(12, 0.85f);
+    case Track::Tuba: return cue.brass == 0 && cue.horns < 2 ? Line{} : cue.brass == 3 ? book.stabs(-1) : book.bass(cue.force > 0.8f ? 0 : 12, 0.85f);
     case Track::Flutes: {
         if (cue.lead & Flute) return lane == 0 ? book.tune(72, 96) : cue.lead & First ? book.beneath(book.tune(72, 96), 0.6f) : Line{};
         if (cue.strings == 0 || cue.strings == 4 || cue.strings == 3) return {};
@@ -691,7 +730,9 @@ Line page(Book &book, Track track, int lane) {
         if (cue.force >= 0.55f)
             for (int bar = 0; bar < kSectionBars; ++bar) {
                 out.push_back({static_cast<float>(bar * 4), 2, drum(bar), 0.9f, 0, Stroke::None, Consonant::None});
-                if (cue.drums > 1 && bar % 2 == 1)
+                if (cue.drive)
+                    for (const auto &[beat, level] : {std::pair{1.5f, 0.66f}, {3.0f, 0.78f}}) out.push_back({static_cast<float>(bar * 4) + beat, 1, drum(bar), level, 0, Stroke::None, Consonant::None});
+                if (!cue.drive && cue.drums > 1 && bar % 2 == 1)
                     for (int k = 0; k < 4; ++k) out.push_back({static_cast<float>(bar * 4 + 3) + static_cast<float>(k) / 4, 0.5f, drum(bar), 0.4f + 0.12f * static_cast<float>(k), 0, Stroke::None, Consonant::None});
             }
         if (leading) {
@@ -887,11 +928,37 @@ public:
 
     std::vector<Event> written(int section, Track track, int lane) const override {
         if (section < 0 || section >= sections()) return {};
-        Book book(work_, section);
-        book.dice += static_cast<std::uint32_t>(track) * 104729u + static_cast<std::uint32_t>(lane) * 1299709u;
-        Line raw = page(book, track, lane), out;
+        const auto read = [&](const Cue &cue) {
+            Book book(work_, section, cue);
+            book.dice += static_cast<std::uint32_t>(track) * 104729u + static_cast<std::uint32_t>(lane) * 1299709u;
+            return page(book, track, lane);
+        };
+        const Cue &cue = work_.cueOf(section);
+        Line raw = read(cue), out;
+        if (cue.relay) {
+            Cue later = cue;
+            later.lead = cue.relay;
+            raw = without(raw, kSectionBeats / 2, 2 * kSectionBeats);
+            for (const Event &e : without(read(later), 0, kSectionBeats / 2)) raw.push_back(e);
+        }
+        if (cue.lift != 0) {
+            Line split;
+            for (Event e : raw) {
+                if (!struck(track) && e.start < kSectionBeats / 2 && e.start + e.length > kSectionBeats / 2) {
+                    Event rest = e;
+                    rest.start = kSectionBeats / 2;
+                    rest.length = e.start + e.length - rest.start;
+                    e.length = rest.start - e.start;
+                    split.push_back(e);
+                    e = rest;
+                }
+                if (e.start >= kSectionBeats / 2 && e.stroke != Stroke::Rise && e.stroke != Stroke::Taiko) e.pitch += cue.lift;
+                split.push_back(e);
+            }
+            raw = split;
+        }
         const bool hit = struck(track);
-        if (work_.arrives(section) && withdraws(track) && !(book.cue.lead & Trumpet && track <= Track::TrumpetTwo)) raw = without(raw, 8, 16);
+        if (work_.arrives(section) && withdraws(track) && !(cue.lead & Trumpet && track <= Track::TrumpetTwo)) raw = without(raw, 8, 16);
         const float cut = work_.cutOf(section), entry = entryOf(work_, section, track);
         for (const Hush &h : work_.text.hushes)
             if (h.section == section) raw = without(raw, h.from, h.to);

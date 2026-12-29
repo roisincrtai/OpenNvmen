@@ -71,6 +71,9 @@ public:
     std::uint32_t thunder(const std::vector<float> &points, std::uint32_t seed, float volume, std::uint32_t target);
     void setBinaural(bool on);
     bool binaural() const;
+    void setBusCompressor(const std::string &bus, float threshold, float ratio, float attack, float release, float makeup);
+    void setBusLimiter(const std::string &bus, float threshold);
+    void setSpeakers(float halfAngleDegrees);
     void addRoom(float x, float y, float z, float inner, float outer, float size, float decay, float wet, float halfX, float halfY, float halfZ,
                  float reflectivity);
     std::string space() const;

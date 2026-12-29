@@ -108,6 +108,40 @@ let lookback: [Key] = [
     Key(t: 0, eye: Point(-90, 44, -200), body: 0.1, lens: 0.86, roll: -0.08), Key(t: 0.4, eye: Point(40, 80, -520), body: 0.45, lens: 0.76), Key(t: 0.75, eye: Point(170, 60, -430), body: 0.4, lens: 0.74), Key(t: 1, eye: Point(210, 24, -150), body: 0.2, lens: 0.84, roll: 0.1),
 ]
 
+let ignitionLow: [Key] = [
+    Key(t: 0, eye: Point(46, -20, 176), look: Point(0, 0, 100), lens: 0.80, roll: -0.10), Key(t: 0.36, eye: Point(38, -14, 164), look: Point(0, 0, 104), lens: 0.78, roll: -0.05),
+    Key(t: 0.46, eye: Point(50, -18, 196), look: Point(0, 0, 112), lens: 0.86), Key(t: 1, eye: Point(150, 30, 420), look: Point(0, 0, 60), lens: 0.80, roll: 0.08),
+]
+
+let ignitionSide: [Key] = [
+    Key(t: 0, eye: Point(118, 34, 60), look: Point(0, 0, 84), lens: 0.74, roll: 0.06), Key(t: 0.38, eye: Point(88, 22, 118), look: Point(0, 0, 108), lens: 0.72),
+    Key(t: 0.5, eye: Point(94, 20, 140), look: Point(0, 0, 130), lens: 0.80, roll: -0.05), Key(t: 1, eye: Point(170, 60, 250), look: Point(0, 0, 70), lens: 0.84, roll: -0.12),
+]
+
+func spliced(_ cuts: [Cut], _ shot: Cut) -> [Cut] {
+    let from = shot.bar, to = shot.bar + shot.bars
+    var out: [Cut] = []
+    for cut in cuts {
+        let end = cut.bar + cut.bars
+        if end <= from + 0.01 || cut.bar >= to - 0.01 {
+            out.append(cut)
+            continue
+        }
+        if from - cut.bar > 0.8 { out.append(Cut(bar: cut.bar, bars: from - cut.bar, keys: cut.keys)) }
+        if end - to > 0.8 { out.append(Cut(bar: to, bars: end - to, keys: cut.keys)) }
+    }
+    out.append(shot)
+    out.sort { $0.bar < $1.bar }
+    for k in out.indices.dropLast() { out[k].bars = out[k + 1].bar - out[k].bar }
+    if let first = out.first, first.bar > 0 { out[0] = Cut(bar: 0, bars: first.bars + first.bar, keys: first.keys) }
+    return out
+}
+
+func filmed(_ place: Place, _ index: Int) -> [Cut] {
+    let s = Stage(place: place, side: index % 2 == 0 ? 1 : -1), turn = Double(Voyage.turns[index % 3 == 2 ? 2 : 1]) * 16
+    return spliced(film(place, index), s.move(turn - 0.62, 1.75, index % 2 == 0 ? ignitionLow : ignitionSide, index % 4 < 2 ? 1 : -1))
+}
+
 func orbit(from: Float, sweep: Float, near: Float, far: Float, low: Float, high: Float, lens: Float = 0.74) -> [Key] {
     (0...8).map { k in
         let t = Float(k) / 8, a = from + sweep * t, r = far + (near - far) * sin(t * .pi * 0.62) / sin(.pi * 0.62)

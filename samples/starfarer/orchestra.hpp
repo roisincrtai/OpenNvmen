@@ -14,6 +14,18 @@ struct Seat {
     float near = 7;
 };
 
+struct Hall {
+    float x = 0, y = 6, z = -4;
+    float inner = 60, outer = 900;
+    float size = 34, decay = 3.4f, wet = 0.6f;
+    float halfX = 17, halfY = 11, halfZ = 28;
+    float reflectivity = 0.62f, send = 0.42f;
+    float threshold = -20, ratio = 2, attack = 0.04f, release = 0.4f, makeup = 5;
+    float ceiling = 1.5f;
+};
+
+inline constexpr Hall kHall;
+
 class Orchestra {
 public:
     explicit Orchestra(int workers = 3, double startSeconds = 0);
@@ -22,6 +34,8 @@ public:
     int tracks() const;
     std::shared_ptr<nvmen::audio::Generator> player(int track) const;
     Seat seatOf(int track) const;
+    Seat seatAt(int track, double seconds) const;
+    static bool wanders(int track);
     const char *nameOf(int track) const;
 
     bool ready() const;

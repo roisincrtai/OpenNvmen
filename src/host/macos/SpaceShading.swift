@@ -356,32 +356,11 @@ enum SpaceShading {
         return albedo * radiance * (lit * shade / PI * 2.2) + K.haze.xyz * radiance * rim * 0.5 + albedo * lookAmbient(F_PASS S_PASS n);
     }
 
-    float4 crater(float3 x, float chance) {
-        float3 cell = floor(x);
-        float3 f = x - cell;
-        float present = cellHash(cell + float3(41.0, 3.0, 17.0));
-        if (present > chance) {
-            return float4(0.0);
-        }
-        float3 centre = float3(0.3) + float3(cellHash(cell), cellHash(cell + float3(7.0, 0.0, 0.0)), cellHash(cell + float3(0.0, 0.0, 13.0))) * 0.4;
-        float radius = 0.1 + 0.17 * cellHash(cell + float3(3.0, 5.0, 7.0));
-        float3 offset = f - centre;
-        float dist = length(offset) / radius;
-        if (dist > 1.5) {
-            return float4(0.0);
-        }
-        float height;
-        float slope;
-        if (dist < 1.0) {
-            height = (dist * dist - 1.0) * 0.6;
-            slope = 1.2 * dist;
-        } else {
-            float k = 1.0 - (dist - 1.0) / 0.5;
-            height = 0.22 * k * k;
-            slope = -0.88 * k;
-        }
-        float3 g = offset / max(length(offset), 0.0001) * (slope / radius);
-        return float4(g, height);
+    float strata(float3 x) {
+        float3 bent = x + float3(solidFbm(x * 0.7, 3), solidFbm(x * 0.7 + float3(11.0), 3), solidFbm(x * 0.7 + float3(23.0), 3)) * 0.8;
+        float broad = 1.0 - abs(valueNoise(bent * float3(0.8, 3.6, 0.8)));
+        float fine = 1.0 - abs(valueNoise(bent * float3(2.6, 11.0, 2.6) + float3(19.0)));
+        return broad * broad * 0.7 + fine * fine * 0.3;
     }
 
     float3 rocky(FRAME_ARGS DRAW_ARGS SPACE_ARGS LOOK_ARGS float3 local, float3 n, float3 p, float shade) {
@@ -389,14 +368,14 @@ enum SpaceShading {
         float3 albedo = blend3(K.primary.xyz, K.secondary.xyz, solidFbm(q * 0.8, 4) * 0.5 + 0.5);
         float mare = smoothstep(0.05, 0.3, solidFbm(q * 0.22 + float3(4.0, -2.0, 9.0), 3));
         albedo = blend3(albedo, K.accent.xyz, mare * 0.75);
-        float4 big = crater(q * 1.3, 0.55);
-        float4 mid = crater(q * 4.1 + float3(19.0), 0.6);
-        float4 small = crater(q * 12.0 + float3(-7.0), 0.5);
-        float3 g = big.xyz * 0.25 + mid.xyz * 0.12 + small.xyz * 0.05;
+        float layers = strata(q);
+        float step_ = 0.02;
+        float3 g = float3(strata(q + float3(step_, 0.0, 0.0)) - layers, strata(q + float3(0.0, step_, 0.0)) - layers,
+                          strata(q + float3(0.0, 0.0, step_)) - layers) / step_ * 0.16;
         float3 d = normalize(local);
         g = g - d * dot(g, d);
         float3 bumped = normalize(n - toWorldDirection(D_PASS g) * min(length(g), 2.0) * K.shape.y);
-        albedo *= 1.0 + big.w * 0.25 + mid.w * 0.2 + small.w * 0.15;
+        albedo *= 0.82 + 0.3 * layers;
         float3 l = lookLightDirection(F_PASS S_PASS p);
         float3 v = normalize(F.eye.xyz - p);
         float nl = max(dot(bumped, l), 0.0);
