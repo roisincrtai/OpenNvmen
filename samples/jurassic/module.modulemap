@@ -3,6 +3,7 @@ module JurassicCore {
     header "stride.hpp"
     header "valley.hpp"
     header "voices.hpp"
+    header "music.hpp"
     requires cplusplus
     export *
 }

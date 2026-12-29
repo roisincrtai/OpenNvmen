@@ -205,9 +205,10 @@ func arrange(_ time: Double) {
     }
 }
 
-let sound = Soundtrack(master: 0.8, voices: 72, delayLines: 24, maxDelay: 1.5)
-sound.engine.addRoom(0, 20, 0, 900, 900, 90, 1.7, 0.16, 60, 60, 80, 0.8)
-sound.engine.setBusReverbSend(std.string("effects"), 0.22)
+let sound = Soundtrack(master: 0.72, voices: 160, delayLines: 96, maxDelay: 1.5)
+sound.engine.addRoom(0, 20, 0, 900, 900, 90, 2.8, 0.28, 24, 18, 34, 0.68)
+sound.engine.setBusReverbSend(std.string("effects"), 0.12)
+sound.engine.setBusReverbSend(std.string("music"), 0.32)
 var output = Output.current()
 sound.engine.setBinaural(output.headphones)
 let rate = sound.rate
@@ -221,6 +222,18 @@ sound.variants("honk", count: 7, voices: 4) { jurassic.honk(rate, $0) }
 sound.variants("grunt", count: 5, voices: 2) { jurassic.grunt(rate, $0) }
 for (name, tonnes) in [("tread0", Float(2)), ("tread1", 38), ("tread2", 3.5), ("tread3", 0.09)] {
     sound.variants(name, count: 8, voices: name == "tread3" ? 8 : 4) { jurassic.tread(rate, tonnes, $0) }
+}
+
+var orchestra = jurassic.players(3, 0)
+var seated = false
+func seat() {
+    guard !seated, orchestra.ready() else { return }
+    seated = true
+    let at = sound.engine.now() + Int64(rate / 20)
+    for k in 0..<orchestra.tracks() {
+        let chair = orchestra.seatOf(k)
+        _ = sound.engine.seat(orchestra.player(k), std.string("music"), chair.level, chair.x, chair.y, chair.z, chair.near, 400, at)
+    }
 }
 
 var heard = -1.0
@@ -267,6 +280,8 @@ scene.update = { scene in
     let time = min(max(scene.time, 0), length - 0.001)
     arrange(time)
     voice(time)
+    seat()
+    orchestra.follow(time, !scene.paused)
     if !titled, time > 3.4, time < 6 {
         titled = true
         lettering.show("title", for: 8)
@@ -309,7 +324,7 @@ host.handle("valley") { arguments in
     }
     let eye = valley.eye(Float(min(scene.time, length - 0.001)))
     return success([("time", String(format: "%.2f", scene.time)), ("length", String(format: "%.2f", length)), ("shot", "\(eye.shot)"), ("shots", "\(valley.shots())"), ("animals", "\(bodies.count)"), ("ready", String(format: "%.2f", readiness)),
-                    ("drawn", "\(drawn)"), ("plants", "\(planted)"), ("steps", "\(steps)"), ("calls", "\(calls)")])
+                    ("drawn", "\(drawn)"), ("plants", "\(planted)"), ("steps", "\(steps)"), ("calls", "\(calls)"), ("players", "\(seated ? orchestra.tracks() : 0)"), ("song", String(format: "%.2f", orchestra.position())), ("late", "\(orchestra.late())")])
 }
 let viewer = Viewer(scene, host: host)
 host.run()

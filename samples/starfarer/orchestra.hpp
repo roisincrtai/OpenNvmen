@@ -6,6 +6,8 @@
 
 namespace starfarer {
 
+class Sheet;
+
 struct Seat {
     float x = 0, y = 0, z = 0;
     float level = 1;
@@ -15,6 +17,7 @@ struct Seat {
 class Orchestra {
 public:
     explicit Orchestra(int workers = 3, double startSeconds = 0);
+    Orchestra(std::shared_ptr<const Sheet> sheet, int workers, double startSeconds);
 
     int tracks() const;
     std::shared_ptr<nvmen::audio::Generator> player(int track) const;

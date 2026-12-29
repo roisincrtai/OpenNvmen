@@ -1,11 +1,16 @@
 #include "../check.hpp"
+#include "music.hpp"
 #include "valley.hpp"
 #include "voices.hpp"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cmath>
 #include <map>
 #include <string>
+#include <thread>
+#include <vector>
 
 using nvmen::testing::check;
 using namespace jurassic;
@@ -186,11 +191,75 @@ void sounds() {
     check(boom(kRate, 1, 3) == boom(kRate, 1, 3) && roar(kRate, 3) != roar(kRate, 4), "a voice is the same for the same seed and new for another");
 }
 
+void music() {
+    constexpr int kRate = 48000, kSpan = 13 * kRate;
+    const Valley valley(0.2f);
+    check(std::fabs(firstLight()->length() - valley.length()) < 0.001, "the music is as long as the film");
+    struct Stretch {
+        const char *name;
+        double at;
+        std::array<double, starfarer::kTracks> power{}, peak{};
+    };
+    std::array<Stretch, 4> all{{{"dawn", 1, {}, {}}, {"giants", 30, {}, {}}, {"chase", 129, {}, {}}, {"finale", 183, {}, {}}}};
+    std::array<double, starfarer::kTracks> roar{};
+    std::atomic<int> next{0};
+    std::vector<std::thread> hands;
+    for (int h = 0; h < 4; ++h)
+        hands.emplace_back([&] {
+            for (int job; (job = next++) < starfarer::kTracks * 5;) {
+                const auto t = static_cast<std::size_t>(job / 5);
+                const int k = job % 5;
+                const auto orchestra = players(0, k < 4 ? all[static_cast<std::size_t>(k)].at : 118.8);
+                std::vector<float> sound(static_cast<std::size_t>(k < 4 ? kSpan : 2 * kRate));
+                starfarer::Orchestra(orchestra).perform(static_cast<int>(t), sound.data(), static_cast<int>(sound.size()));
+                double power = 0, peak = 0;
+                for (const float v : sound) {
+                    power += static_cast<double>(v) * v / static_cast<double>(sound.size());
+                    peak = std::isfinite(v) ? std::max(peak, std::fabs(static_cast<double>(v))) : 1e9;
+                }
+                if (k < 4) {
+                    all[static_cast<std::size_t>(k)].power[t] = power;
+                    all[static_cast<std::size_t>(k)].peak[t] = peak;
+                } else roar[t] = power;
+            }
+        });
+    for (auto &hand : hands) hand.join();
+    const auto sum = [](const auto &x) {
+        double s = 0;
+        for (const double v : x) s += v;
+        return s;
+    };
+    int heard = 0;
+    double most = 0;
+    for (std::size_t t = 0; t < starfarer::kTracks; ++t) {
+        bool any = false;
+        for (const Stretch &s : all) {
+            any = any || s.power[t] > 1e-7;
+            most = std::max(most, s.peak[t]);
+        }
+        heard += any ? 1 : 0;
+    }
+    check(heard >= 50, "most of the orchestra plays in these four stretches: " + std::to_string(heard) + " of 60 tracks");
+    int written = 0;
+    for (int t = 0; t < starfarer::kTracks; ++t) {
+        std::size_t notes = 0;
+        for (int section = 0; section < firstLight()->sections(); ++section)
+            for (int lane = 0; lane < starfarer::lanesOf(static_cast<starfarer::Track>(t)); ++lane) notes += firstLight()->written(section, static_cast<starfarer::Track>(t), lane).size();
+        written += notes > 0 ? 1 : 0;
+    }
+    check(written == starfarer::kTracks, "every one of the sixty tracks has notes: " + std::to_string(written));
+    check(most < 1, "no track clips: " + std::to_string(most));
+    check(sum(all[0].power) * 5 < sum(all[1].power), "the giants' theme rises out of a quiet dawn");
+    check(sum(roar) * 20 < sum(all[2].power), "the orchestra holds its breath for the roar and breaks loose for the chase");
+    check(sum(all[3].power) > sum(all[1].power), "the finale is the greatest of all");
+}
+
 }
 
 int main() {
     animals();
     story();
     sounds();
+    music();
     return nvmen::testing::finish("jurassic valley");
 }

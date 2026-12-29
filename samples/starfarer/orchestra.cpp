@@ -1,6 +1,6 @@
 #include "orchestra.hpp"
 
-#include "longlight.hpp"
+#include "sheet.hpp"
 
 #include "../resonance/instruments.hpp"
 
@@ -29,6 +29,7 @@ namespace {
 using resonance::Dice;
 using resonance::Filter;
 using resonance::kTurn;
+using resonance::Samples;
 using resonance::Voice;
 using resonance::Vowel;
 using resonance::Wander;
@@ -41,7 +42,6 @@ constexpr int kControl = 16;
 constexpr float kControlStep = kStep * kControl;
 constexpr Frames kRing = 32768;
 constexpr Frames kAhead = 19456;
-constexpr double kBeats = 1.0 / (kBeat * kRate);
 
 float smooth(float x) {
     const float t = std::clamp(x, 0.0f, 1.0f);
@@ -62,7 +62,10 @@ struct Timed {
 
 class Part {
 public:
-    Part(Track track, int lane) : track_(track), lane_(lane) {}
+    Part(const Sheet &sheet, Track track, int lane) : sheet_(&sheet), track_(track), lane_(lane), beats_(1.0 / (sheet.beat() * kRate)) {}
+
+    double beats() const { return beats_; }
+    double beat() const { return sheet_->beat(); }
 
     const Timed *at(double beats) {
         load(beats);
@@ -79,15 +82,15 @@ public:
 
 private:
     void load(double beats) {
-        const int section = std::clamp(static_cast<int>(std::floor(beats / kSectionBeats)), 0, kSections - 1);
+        const int section = std::clamp(static_cast<int>(std::floor(beats / kSectionBeats)), 0, sheet_->sections() - 1);
         if (section == section_) return;
         section_ = section;
         events_.clear();
         hint_ = 0;
-        for (int s = std::max(section - 1, 0); s <= std::min(section + 1, kSections - 1); ++s) {
+        for (int s = std::max(section - 1, 0); s <= std::min(section + 1, sheet_->sections() - 1); ++s) {
             const double from = static_cast<double>(s) * kSectionBeats;
             std::int64_t k = 0;
-            std::vector<Event> page = written(s, track_, lane_);
+            std::vector<Event> page = sheet_->written(s, track_, lane_);
             std::stable_sort(page.begin(), page.end(), [](const Event &a, const Event &b) { return a.start < b.start; });
             for (const Event &e : page) events_.push_back({from + e.start, from + e.start + e.length, e.pitch, e.level, e.vowel, e.stroke, e.consonant, s * 4096ll + k++});
         }
@@ -95,8 +98,10 @@ private:
             if (events_[k].pitch == events_[k + 1].pitch && events_[k].end > events_[k + 1].start - 0.05) events_[k].end = events_[k + 1].start - 0.10;
     }
 
+    const Sheet *sheet_;
     Track track_;
     int lane_;
+    double beats_;
     int section_ = -1;
     std::size_t hint_ = 0;
     std::vector<Timed> events_;
@@ -186,7 +191,7 @@ struct Phrase {
     }
 
     bool step(Part &part, const Moment &moment, int i) {
-        const double beats = moment.beats + (i - late * kRate) * kBeats;
+        const double beats = moment.beats + (i - late * kRate) * part.beats();
         note = moment.resting ? nullptr : part.at(beats);
         float goal = note && beats < note->end ? note->level : 0.0f;
         fresh = note && note->id != id;
@@ -195,7 +200,7 @@ struct Phrase {
             joined = level > 0.02f;
             if (!joined || bounce > 0) pitch = note->pitch + scoop;
             age = 0;
-            seconds = static_cast<float>((note->end - note->start) * kBeat);
+            seconds = static_cast<float>((note->end - note->start) * part.beat());
         }
         age += kControlStep;
         if (bounce > 0 && age > 0.012f) goal *= std::exp(-(age - 0.012f) / bounce);
@@ -580,7 +585,7 @@ public:
 
     void render(Part &part, const Moment &moment, float *out) {
         for (int i = 0; i < kChunk; i += kControl) {
-            const double beats = moment.beats + i * kBeats;
+            const double beats = moment.beats + i * part.beats();
             const Timed *e = moment.resting ? nullptr : part.at(beats);
             const bool sounding = e && beats < e->end;
             if (sounding && e->id != id_) {
@@ -928,9 +933,9 @@ constexpr std::array<Balance, kTracks> kBalance{{
 
 class Desk {
 public:
-    explicit Desk(Track track) : track_(track), seed_(static_cast<std::uint32_t>(track) * 9973u + 71u) {
+    Desk(std::shared_ptr<const Sheet> sheet, Track track) : sheet_(std::move(sheet)), beats_(1.0 / (sheet_->beat() * kRate)), track_(track), seed_(static_cast<std::uint32_t>(track) * 9973u + 71u) {
         const int lanes = lanesOf(track);
-        for (int k = 0; k < lanes; ++k) parts_.emplace_back(track, k);
+        for (int k = 0; k < lanes; ++k) parts_.emplace_back(*sheet_, track, k);
         const auto bows = [&](int count, const BowStyle &style, const Body &body) {
             for (int k = 0; k < count; ++k) bows_.push_back({0, Bow(style, body, fresh())});
         };
@@ -1008,7 +1013,7 @@ public:
         expected_ = resting ? song : song + kChunk;
         resting_ = resting;
         const double seconds = static_cast<double>(song) / kRate;
-        const Moment moment{static_cast<double>(song) * kBeats, forceAt(seconds), resting || song < 0 || song >= static_cast<Frames>(kLengthSeconds * kRate)};
+        const Moment moment{static_cast<double>(song) * beats_, sheet_->forceAt(seconds), resting || song < 0 || song >= static_cast<Frames>(sheet_->length() * kRate)};
         for (auto &[lane, player] : bows_) player.render(parts_[lane], moment, out);
         for (auto &[lane, player] : singers_) player.render(parts_[lane], moment, out);
         for (auto &[lane, player] : blowers_) player.render(parts_[lane], moment, out);
@@ -1042,17 +1047,17 @@ private:
     bool prepare(Frames until) {
         for (;;) {
             if (until - 1 <= cursor_) return false;
-            const double beats = static_cast<double>(cursor_ + 1) * kBeats;
+            const double beats = static_cast<double>(cursor_ + 1) * beats_;
             const Timed *due = nullptr;
             Frames at = until;
             for (const Timed &e : parts_[0].events(beats)) {
-                const Frames start = static_cast<Frames>(std::llround(e.start / kBeats));
+                const Frames start = static_cast<Frames>(std::llround(e.start / beats_));
                 if (start < cursor_ + 1 || (start == cursor_ + 1 && e.id <= last_)) continue;
                 due = &e;
                 at = start;
                 break;
             }
-            const Frames edge = static_cast<Frames>((std::floor(beats / kSectionBeats) + 1) * kSectionBeats / kBeats);
+            const Frames edge = static_cast<Frames>((std::floor(beats / kSectionBeats) + 1) * kSectionBeats / beats_);
             if (!due || at >= until) {
                 if (due || until <= edge) return false;
                 cursor_ = edge;
@@ -1069,10 +1074,10 @@ private:
     Blow blow(const Timed &e, Frames at) {
         Blow b;
         b.start = at;
-        const float force = forceAt(static_cast<double>(at) / kRate), hard = std::clamp(e.level * (0.45f + 0.55f * force), 0.05f, 1.0f);
+        const float force = sheet_->forceAt(static_cast<double>(at) / kRate), hard = std::clamp(e.level * (0.45f + 0.55f * force), 0.05f, 1.0f);
         const std::uint32_t seed = fresh();
         const int pitch = static_cast<int>(std::lround(e.pitch));
-        const float seconds = static_cast<float>((e.end - e.start) * kBeat);
+        const float seconds = static_cast<float>((e.end - e.start) * sheet_->beat());
         b.gain = e.level * airOf(force).level;
         switch (track_) {
         case Track::Piano: b.samples = hammered(e.pitch, hard, seed); break;
@@ -1116,6 +1121,8 @@ private:
         std::erase_if(blows_, [](const Blow &b) { return b.next >= b.samples.size(); });
     }
 
+    std::shared_ptr<const Sheet> sheet_;
+    double beats_;
     Track track_;
     std::uint32_t seed_;
     std::vector<Part> parts_;
@@ -1141,7 +1148,7 @@ struct Turn {
 std::int64_t ticks() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 struct Lane {
-    explicit Lane(Track track) : desk(track), ring(static_cast<std::size_t>(kRing), 0.0f) {}
+    Lane(const std::shared_ptr<const Sheet> &sheet, Track track) : desk(sheet, track), ring(static_cast<std::size_t>(kRing), 0.0f) {}
 
     Desk desk;
     std::vector<float> ring;
@@ -1161,8 +1168,8 @@ struct Orchestra::State {
     std::atomic<bool> dismissed{false};
     int workers = 0;
 
-    State() {
-        for (int k = 0; k < kTracks; ++k) lanes.push_back(std::make_unique<Lane>(static_cast<Track>(k)));
+    explicit State(const std::shared_ptr<const Sheet> &sheet) {
+        for (int k = 0; k < kTracks; ++k) lanes.push_back(std::make_unique<Lane>(sheet, static_cast<Track>(k)));
     }
 
     Turn turnAt(Frames chunk) const {
@@ -1291,7 +1298,7 @@ private:
 
 }
 
-Orchestra::Orchestra(int workers, double startSeconds) : state_(std::make_shared<State>()), life_(state_.get(), [state = state_](void *) { state->dismissed = true; }) {
+Orchestra::Orchestra(std::shared_ptr<const Sheet> sheet, int workers, double startSeconds) : state_(std::make_shared<State>(sheet)), life_(state_.get(), [state = state_](void *) { state->dismissed = true; }) {
     state_->plan.front().song = static_cast<Frames>(std::llround(startSeconds * kRate));
     state_->workers = std::clamp(workers, 0, 8);
     state_->begun = ticks();
