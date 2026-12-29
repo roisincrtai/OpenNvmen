@@ -29,7 +29,6 @@ namespace {
 using resonance::Dice;
 using resonance::Filter;
 using resonance::kTurn;
-using resonance::Saw;
 using resonance::Voice;
 using resonance::Vowel;
 using resonance::Wander;
@@ -57,6 +56,7 @@ struct Timed {
     float pitch = 60, level = 0;
     int vowel = 2;
     Stroke stroke = Stroke::None;
+    Consonant consonant = Consonant::None;
     std::int64_t id = -1;
 };
 
@@ -89,7 +89,7 @@ private:
             std::int64_t k = 0;
             std::vector<Event> page = written(s, track_, lane_);
             std::stable_sort(page.begin(), page.end(), [](const Event &a, const Event &b) { return a.start < b.start; });
-            for (const Event &e : page) events_.push_back({from + e.start, from + e.start + e.length, e.pitch, e.level, e.vowel, e.stroke, s * 4096ll + k++});
+            for (const Event &e : page) events_.push_back({from + e.start, from + e.start + e.length, e.pitch, e.level, e.vowel, e.stroke, e.consonant, s * 4096ll + k++});
         }
         for (std::size_t k = 0; k + 1 < events_.size(); ++k)
             if (events_[k].pitch == events_[k + 1].pitch && events_[k].end > events_[k + 1].start - 0.05) events_[k].end = events_[k + 1].start - 0.10;
@@ -115,246 +115,468 @@ struct Air {
 
 Air airOf(float force) { return {0.20f + 0.80f * std::pow(force, 1.2f), force}; }
 
-struct BowStyle {
-    float rise = 0.14f, fall = 0.2f, slide = 0.03f;
-    float dark = 800, open = 4200;
-    float vibrato = 0.18f, spread = 0.08f, rosin = 0.05f;
-    float wander = 0.05f;
+struct Grain {
+    std::uint32_t state;
+    explicit Grain(std::uint32_t seed) : state(seed | 1u) {}
+    float white() {
+        state = state * 1664525u + 1013904223u;
+        return static_cast<float>(static_cast<std::int32_t>(state)) * 4.6566129e-10f;
+    }
 };
+
+float wave(float turns) {
+    const float t = turns - std::floor(turns + 0.5f), y = 8 * t - 16 * t * std::fabs(t);
+    return 0.225f * (y * std::fabs(y) - y) + y;
+}
+
+float sawtooth(float phase, float step) {
+    float y = 2 * phase - 1;
+    if (phase < step) {
+        const float t = phase / step;
+        y -= t + t - t * t - 1;
+    } else if (phase > 1 - step) {
+        const float t = (phase - 1) / step;
+        y -= t * t + t + t + 1;
+    }
+    return y;
+}
+
+struct Bank {
+    static constexpr std::size_t kModes = 8;
+    alignas(16) std::array<float, kModes> a1{}, a2{}, a3{}, gain{}, one{}, two{};
+
+    void tune(std::size_t mode, float hertz, float q, float level) {
+        const float g = std::tan(0.5f * kTurn * std::clamp(hertz, 20.0f, 0.45f * kRate) * kStep), k = 1 / std::max(q, 0.1f);
+        a1[mode] = 1 / (1 + g * (g + k));
+        a2[mode] = g * a1[mode];
+        a3[mode] = g * a2[mode];
+        gain[mode] = level * k;
+    }
+
+    float step(float x) {
+        std::array<float, kModes> y;
+        for (std::size_t m = 0; m < kModes; ++m) {
+            const float v = x - two[m], band = a1[m] * one[m] + a2[m] * v, low = two[m] + a2[m] * one[m] + a3[m] * v;
+            one[m] = 2 * band - one[m];
+            two[m] = 2 * low - two[m];
+            y[m] = band * gain[m];
+        }
+        return ((y[0] + y[1]) + (y[2] + y[3])) + ((y[4] + y[5]) + (y[6] + y[7]));
+    }
+};
+
+struct Resonance {
+    float hertz, q, level;
+};
+
+using Body = std::array<Resonance, 8>;
+
+struct Phrase {
+    float late = 0, up = 0.1f, down = 0.1f, slip = 0.1f, stop = 0.1f, scoop = 0, bounce = 0;
+    float level = 0, before = 0, pitch = 60, age = 10, seconds = 1;
+    const Timed *note = nullptr;
+    bool fresh = false, joined = false;
+    std::int64_t id = -1;
+
+    void pace(float rise, float fall, float slide) {
+        up = ease(rise);
+        down = ease(fall);
+        slip = ease(slide);
+        stop = ease(std::min(fall, 0.2f));
+    }
+
+    bool step(Part &part, const Moment &moment, int i) {
+        const double beats = moment.beats + (i - late * kRate) * kBeats;
+        note = moment.resting ? nullptr : part.at(beats);
+        float goal = note && beats < note->end ? note->level : 0.0f;
+        fresh = note && note->id != id;
+        if (fresh) {
+            id = note->id;
+            joined = level > 0.02f;
+            if (!joined || bounce > 0) pitch = note->pitch + scoop;
+            age = 0;
+            seconds = static_cast<float>((note->end - note->start) * kBeat);
+        }
+        age += kControlStep;
+        if (bounce > 0 && age > 0.012f) goal *= std::exp(-(age - 0.012f) / bounce);
+        if (note) pitch += (note->pitch - pitch) * slip;
+        before = level;
+        level += (goal - level) * (goal > level ? up : moment.resting ? stop : down);
+        if (level < 1e-4f && goal < 1e-4f) {
+            level = 0;
+            return false;
+        }
+        return true;
+    }
+
+    float swell(float amount) const { return seconds > 0.7f ? 1 + amount * (std::sin(0.5f * kTurn * std::clamp(age / seconds, 0.0f, 1.0f)) - 0.4f) : 1.0f; }
+};
+
+struct BowStyle {
+    float rise = 0.12f, fall = 0.2f, slide = 0.03f;
+    float dark = 900, open = 4200;
+    float vibrato = 0.18f, spread = 0.08f, rosin = 0.10f;
+    float bounce = 0, swell = 0.16f, dry = 0.30f;
+};
+
+constexpr Body kViolin{{{278, 7, 0.55f}, {458, 11, 0.62f}, {548, 11, 0.62f}, {870, 4, 0.40f}, {1210, 3, 0.26f}, {2050, 2.2f, 0.34f}, {2750, 1.8f, 0.52f}, {4300, 2, 0.20f}}};
+constexpr Body kViola{{{222, 7, 0.60f}, {365, 10, 0.62f}, {440, 10, 0.55f}, {720, 4, 0.42f}, {1050, 3, 0.34f}, {1700, 2.2f, 0.30f}, {2300, 1.8f, 0.38f}, {3600, 2, 0.13f}}};
+constexpr Body kCello{{{98, 6, 0.60f}, {182, 9, 0.62f}, {224, 9, 0.52f}, {400, 4, 0.44f}, {680, 3, 0.34f}, {1080, 2.4f, 0.28f}, {1900, 1.8f, 0.30f}, {2900, 2, 0.11f}}};
+constexpr Body kContrabass{{{62, 5, 0.70f}, {104, 7, 0.62f}, {165, 7, 0.50f}, {290, 4, 0.40f}, {510, 3, 0.30f}, {820, 2.4f, 0.20f}, {1350, 2, 0.13f}, {2200, 2, 0.05f}}};
+constexpr Body kNoBody{{{100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}};
 
 class Bow {
 public:
-    Bow(const BowStyle &style, std::uint32_t seed) : style_(style), dice_(seed), saw_(dice_.unit()), drift_(dice_.next(), 2.0f), arm_(dice_.next(), 9.0f) {
-        late_ = style.spread > 0.04f ? dice_.range(-0.02f, 0.05f) : 0.0f;
+    Bow(const BowStyle &style, const Body &body, std::uint32_t seed) : style_(style), dice_(seed), grain_(dice_.next()), drift_(dice_.next(), 1.7f), arm_(dice_.next(), 7.0f) {
+        const bool alone = style.spread == 0;
+        line_.late = alone ? 0.0f : style.bounce > 0 ? dice_.range(-0.004f, 0.012f) : dice_.range(-0.02f, 0.045f);
+        line_.pace(style.rise * dice_.range(0.8f, 1.25f), style.fall, style.slide * dice_.range(0.8f, 1.4f));
+        line_.bounce = style.bounce;
         detune_ = dice_.gauss() * style.spread;
-        rate_ = dice_.range(5.1f, 6.3f);
-        depth_ = style.vibrato * dice_.range(0.7f, 1.25f);
-        phase_ = dice_.unit() * kTurn;
+        rate_ = dice_.range(5.0f, 6.4f);
+        depth_ = style.vibrato * dice_.range(0.7f, 1.3f);
+        sway_ = dice_.unit();
+        phase_ = dice_.unit();
+        place_ = dice_.range(0.085f, 0.155f);
         shake_ = dice_.unit();
-        shakeRate_ = dice_.range(10.5f, 13.0f);
-        up_ = ease(style.rise);
-        down_ = ease(style.fall);
-        stop_ = ease(std::min(style.fall, 0.2f));
-        slip_ = ease(style.slide);
+        shakeRate_ = dice_.range(10.5f, 13.5f);
+        change_ = dice_.range(0.6f, 2.8f);
+        const float size = alone ? 1.0f : 1 + 0.03f * dice_.gauss();
+        for (std::size_t k = 0; k < body.size(); ++k) body_.tune(k, body[k].hertz * size * (1 + 0.012f * dice_.gauss()), body[k].q, body[k].level * dice_.range(0.8f, 1.2f));
     }
 
     void render(Part &part, const Moment &moment, float *out) {
         for (int i = 0; i < kChunk; i += kControl) {
-            const double beats = moment.beats + (i - late_ * kRate) * kBeats;
-            const Timed *e = moment.resting ? nullptr : part.at(beats);
-            const float goal = e && beats < e->end ? e->level : 0.0f;
-            if (e && e->id != id_) {
-                id_ = e->id;
-                if (level_ < 0.02f) pitch_ = e->pitch;
-                age_ = 0;
-            }
-            age_ += kControlStep;
-            if (e) pitch_ += (e->pitch - pitch_) * slip_;
-            const float before = level_;
-            level_ += (goal - level_) * (goal > level_ ? up_ : moment.resting ? stop_ : down_);
-            if (level_ < 1e-4f && goal == 0.0f) {
-                level_ = 0;
-                continue;
-            }
+            if (!line_.step(part, moment, i)) continue;
             const Air air = airOf(moment.force);
-            phase_ += kTurn * rate_ * kControlStep;
-            if (phase_ > kTurn) phase_ -= kTurn;
+            if (line_.fresh) {
+                if (line_.joined) turn_ = line_.seconds < 0.45f ? 0.30f : 0.22f;
+                scratch_ = line_.joined ? 0.5f : 1.0f;
+                change_ = dice_.range(1.5f, 3.2f);
+            }
+            change_ -= kControlStep;
+            if (change_ < 0 && style_.bounce == 0) {
+                change_ = dice_.range(1.5f, 3.2f);
+                turn_ = 0.42f;
+                scratch_ = 0.6f;
+            }
+            turn_ *= kTurnFall;
+            scratch_ *= kScratchFall;
+            sway_ += rate_ * (1 + 0.06f * drift_.step()) * kControlStep;
+            sway_ -= std::floor(sway_);
             float shake = 1;
-            if (e && e->stroke == Stroke::Tremolo) {
+            if (line_.note && line_.note->stroke == Stroke::Tremolo) {
                 shake_ += shakeRate_ * kControlStep;
                 shake_ -= std::floor(shake_);
-                shake = 0.35f + 0.9f * std::pow(std::sin(shake_ * 0.5f * kTurn), 2.0f);
+                const float y = std::sin(shake_ * 0.5f * kTurn);
+                shake = 0.35f + 0.9f * y * y;
             }
             tremble_ += (shake - tremble_) * 0.25f;
-            const float next = pitched(pitch_ + detune_ + depth_ * smooth((age_ - 0.12f) / 0.5f) * std::sin(phase_) + style_.wander * drift_.step()) * kStep;
-            if (hertz_ <= 0) hertz_ = next;
-            string_.tune(style_.dark + style_.open * level_ * (0.35f + 0.65f * air.bright), 0.7f);
-            const float slope = (next - hertz_) / kControl, gain = level_ * air.level * tremble_ * (1 + 0.12f * arm_.step());
-            const float from = before == 0 ? 0 : gain_, grow = (gain - from) / kControl;
+            const float press = line_.level * (0.35f + 0.65f * air.bright), wide = depth_ * (0.75f + 0.5f * air.bright) * smooth((line_.age - 0.10f) / 0.45f);
+            const float next = pitched(line_.pitch + detune_ + wide * wave(sway_) + 0.045f * drift_.step() - 0.12f * scratch_ * press) * kStep;
+            if (step_ <= 0) step_ = next;
+            string_.tune(style_.dark + style_.open * press * (1 + 0.12f * wave(sway_ + 0.2f)), 0.65f);
+            const float slope = (next - step_) / kControl, gain = line_.level * air.level * tremble_ * (1 - turn_) * line_.swell(style_.swell) * (1 + 0.10f * arm_.step());
+            const float from = line_.before == 0 ? 0 : gain_, grow = (gain - from) / kControl, hiss = style_.rosin * (0.5f + 0.5f * press) + 0.55f * style_.rosin * 4 * scratch_, edge = 0.55f + 0.3f * press;
             float g = from;
             for (int k = 0; k < kControl; ++k) {
-                hertz_ += slope;
+                step_ += slope;
                 g += grow;
-                string_.step(saw_.step(hertz_ * kRate) + dice_.white() * style_.rosin);
-                out[i + k] += string_.low * g;
+                phase_ += step_;
+                phase_ -= phase_ >= 1 ? 1.0f : 0.0f;
+                const float other = phase_ + place_ - (phase_ + place_ >= 1 ? 1.0f : 0.0f);
+                string_.step(sawtooth(phase_, step_) - edge * sawtooth(other, step_) + grain_.white() * hiss * (phase_ < place_ ? 1.6f : 0.5f));
+                out[i + k] += (string_.low * style_.dry + body_.step(string_.low)) * g;
             }
-            hertz_ = next;
+            step_ = next;
             gain_ = gain;
         }
     }
 
 private:
+    static constexpr float kTurnFall = 0.99345f, kScratchFall = 0.98895f;
     BowStyle style_;
     Dice dice_;
-    Saw saw_;
+    Grain grain_;
     Wander drift_, arm_;
     Filter string_;
-    float late_, detune_, rate_, depth_, phase_, shake_, shakeRate_, up_, down_, stop_, slip_;
-    float tremble_ = 1, pitch_ = 60, level_ = 0, age_ = 0, hertz_ = 0, gain_ = 0;
-    std::int64_t id_ = -1;
+    Bank body_;
+    Phrase line_;
+    float detune_, rate_, depth_, sway_, phase_, place_, shake_, shakeRate_, change_;
+    float tremble_ = 1, turn_ = 0, scratch_ = 0, step_ = 0, gain_ = 0;
+};
+
+struct SingerStyle {
+    Voice voice = Voice::Soprano;
+    float tract = 1, vibrato = 0.25f, spread = 0.075f, breath = 0.06f;
+    bool solo = false;
 };
 
 class Singer {
 public:
-    Singer(Voice voice, bool solo, std::uint32_t seed) : voice_(voice), solo_(solo), dice_(seed), saw_(dice_.unit()), drift_(dice_.next(), 2.3f), swell_(dice_.next(), 0.6f) {
-        late_ = solo ? 0.0f : dice_.range(-0.02f, 0.075f);
-        detune_ = solo ? 0.0f : dice_.gauss() * 0.075f;
-        tract_ = solo ? 1.0f : dice_.range(0.95f, 1.05f);
+    Singer(const SingerStyle &style, std::uint32_t seed) : style_(style), dice_(seed), grain_(dice_.next()), drift_(dice_.next(), 2.3f), swell_(dice_.next(), 0.6f), rough_(dice_.next(), 21.0f) {
+        line_.late = style.solo ? 0.0f : dice_.range(-0.02f, 0.06f);
+        line_.pace(style.solo ? 0.09f : dice_.range(0.09f, 0.18f), dice_.range(0.2f, 0.32f), style.solo ? 0.065f : dice_.range(0.035f, 0.055f));
+        line_.scoop = -0.6f;
+        detune_ = dice_.gauss() * style.spread;
+        tract_ = style.tract * (style.solo ? 1.0f : dice_.range(0.95f, 1.05f));
         rate_ = dice_.range(4.8f, 5.9f);
-        widest_ = solo ? 0.42f : dice_.range(0.16f, 0.34f);
-        up_ = ease(solo ? 0.10f : dice_.range(0.11f, 0.2f));
-        down_ = ease(dice_.range(0.2f, 0.32f));
-        slip_ = ease(solo ? 0.06f : 0.045f);
-        phase_ = dice_.unit() * kTurn;
-        breath_.tune(3000, 0.7f);
+        widest_ = style.vibrato * dice_.range(0.7f, 1.3f);
+        sway_ = dice_.unit();
+        phase_ = dice_.unit();
+        air_.tune(2600, 0.7f);
+        burst_.tune(dice_.range(3800.0f, 5600.0f), 1.1f);
+        shape(1, pitched(60));
     }
 
     void render(Part &part, const Moment &moment, float *out) {
         for (int i = 0; i < kChunk; i += kControl) {
-            const double beats = moment.beats + (i - late_ * kRate) * kBeats;
-            const Timed *e = moment.resting ? nullptr : part.at(beats);
-            const float goal = e && beats < e->end ? e->level : 0.0f;
-            if (e && e->id != id_) {
-                id_ = e->id;
-                vowel_ = e->vowel;
-                if (level_ < 0.02f) pitch_ = e->pitch - 0.7f;
-                age_ = 0;
-            }
-            age_ += kControlStep;
-            if (e) pitch_ += (e->pitch - pitch_) * slip_;
-            const float before = level_;
-            level_ += (goal - level_) * (goal > level_ ? up_ : down_);
-            if (level_ < 1e-4f && goal == 0.0f) {
-                level_ = 0;
-                continue;
-            }
+            if (!line_.step(part, moment, i)) continue;
             const Air air = airOf(moment.force);
-            phase_ += kTurn * rate_ * kControlStep;
-            if (phase_ > kTurn) phase_ -= kTurn;
-            const float sway = std::sin(phase_) * smooth((age_ - 0.25f) / 0.8f);
-            const float next = pitched(pitch_ + detune_ + widest_ * sway + 0.06f * drift_.step());
-            if (hertz_ <= 0) hertz_ = next;
-            if (++turn_ % 3 == 0 || first_) {
-                const resonance::Formants &goalShape = resonance::formants(voice_, static_cast<Vowel>(std::clamp(vowel_, 0, 2)));
-                const float soft = first_ ? 1.0f : 1.0f - std::exp(-3 * kControlStep / 0.12f);
-                for (std::size_t k = 0; k < mouth_.size(); ++k) {
-                    centre_[k] += (goalShape.hertz[k] * tract_ - centre_[k]) * soft;
-                    width_[k] += (goalShape.width[k] * 1.25f - width_[k]) * soft;
-                    gains_[k] += (std::pow(10.0f, goalShape.level[k] * 0.86f / 20) - gains_[k]) * soft;
-                    const float place = k == 0 ? std::max(centre_[0], next) : k == 1 ? std::max(centre_[1], next * 1.6f) : centre_[k];
-                    mouth_[k].tune(place, place / std::max(width_[k], 0.12f * next));
+            if (line_.fresh) {
+                vowel_ = line_.note->vowel;
+                switch (line_.note->consonant) {
+                case Consonant::Hum: closed_ = line_.joined ? 0.7f : 1.0f; break;
+                case Consonant::Tongue: dip_ = 0.55f; break;
+                case Consonant::Bite:
+                    dip_ = 0.95f;
+                    bite_ = 1;
+                    break;
+                default: break;
                 }
-                throat_.tune(900 + 2700 * level_ * (0.5f + 0.5f * air.bright), 0.6f);
-                first_ = false;
             }
-            const float slope = (next - hertz_) / kControl, gain = level_ * air.level * (1 + 0.16f * swell_.step()) * (1 + (solo_ ? 0.10f : 0.04f) * sway);
-            const float from = before == 0 ? 0 : gain_, grow = (gain - from) / kControl;
+            if (line_.age > 0.05f) closed_ *= 0.9925f;
+            dip_ *= 0.9890f;
+            bite_ *= 0.9860f;
+            sway_ += rate_ * kControlStep;
+            sway_ -= std::floor(sway_);
+            const float sway = wave(sway_) * smooth((line_.age - 0.25f) / 0.8f);
+            const float next = pitched(line_.pitch + detune_ + widest_ * sway + 0.055f * drift_.step() + 0.02f * rough_.step()) * kStep;
+            if (step_ <= 0) step_ = next;
+            if (++count_ % 3 == 0) shape(1 - std::exp(-3 * kControlStep / 0.10f), next * kRate);
+            throat_.tune(850 + 3000 * line_.level * (0.45f + 0.55f * air.bright), 0.6f);
+            const float slope = (next - step_) / kControl;
+            const float gain = line_.level * air.level * (1 - dip_) * (1 - 0.3f * closed_) * line_.swell(style_.solo ? 0.24f : 0.16f) * (1 + 0.12f * swell_.step()) * (1 + (style_.solo ? 0.10f : 0.04f) * sway);
+            const float from = line_.before == 0 ? 0 : gain_, grow = (gain - from) / kControl, breath = style_.breath * (1.3f - 0.6f * air.bright), spit = bite_ * 0.16f * line_.level * air.level;
             float g = from;
             for (int k = 0; k < kControl; ++k) {
-                hertz_ += slope;
+                step_ += slope;
                 g += grow;
-                throat_.step(saw_.step(hertz_));
-                breath_.step(dice_.white());
-                const float x = throat_.low + breath_.high * 0.05f;
-                float y = 0;
-                for (std::size_t m = 0; m < mouth_.size(); ++m) {
-                    mouth_[m].step(x);
-                    y += mouth_[m].peak * gains_[m];
-                }
-                out[i + k] += y * g;
+                phase_ += step_;
+                phase_ -= phase_ >= 1 ? 1.0f : 0.0f;
+                const float white = grain_.white();
+                throat_.step(sawtooth(phase_, step_));
+                air_.step(white * (phase_ < 0.55f ? 1.0f : 0.35f));
+                burst_.step(white);
+                const float x = throat_.low + air_.high * breath;
+                out[i + k] += (mouth_.step(x) + x * 0.02f) * g + burst_.band * spit;
             }
-            hertz_ = next;
+            step_ = next;
             gain_ = gain;
         }
     }
 
 private:
-    Voice voice_;
-    bool solo_;
+    void shape(float soft, float hertz) {
+        const resonance::Formants &goal = resonance::formants(style_.voice, static_cast<Vowel>(std::clamp(vowel_, 0, 2)));
+        for (std::size_t k = 0; k < 5; ++k) {
+            centre_[k] += (goal.hertz[k] * tract_ - centre_[k]) * soft;
+            width_[k] += (goal.width[k] * 1.65f - width_[k]) * soft;
+            gains_[k] += (std::pow(10.0f, goal.level[k] * (k < 2 ? 0.84f : 0.68f) / 20) - gains_[k]) * soft;
+            const float place = k == 0 ? std::max(centre_[0], hertz) : k == 1 ? std::max(centre_[1], hertz * 1.6f) : centre_[k];
+            mouth_.tune(k, place, place / std::max(width_[k], 0.12f * hertz), gains_[k] * (k == 0 ? 1 - 0.5f * closed_ : 1 - 0.93f * closed_));
+        }
+        mouth_.tune(5, 260 * tract_, 2.5f, 0.45f * closed_);
+    }
+
+    SingerStyle style_;
     Dice dice_;
-    Saw saw_;
-    Wander drift_, swell_;
-    std::array<Filter, 5> mouth_;
+    Grain grain_;
+    Wander drift_, swell_, rough_;
+    Bank mouth_;
+    Filter throat_, air_, burst_;
+    Phrase line_;
     std::array<float, 5> centre_{}, width_{}, gains_{};
-    Filter throat_, breath_;
-    float late_, detune_, tract_, rate_, widest_, up_, down_, slip_, phase_;
-    float pitch_ = 60, level_ = 0, age_ = 0, hertz_ = 0, gain_ = 0;
-    int vowel_ = 2, turn_ = 0;
-    bool first_ = true;
-    std::int64_t id_ = -1;
+    float detune_, tract_, rate_, widest_, sway_, phase_;
+    float step_ = 0, gain_ = 0, closed_ = 0, dip_ = 0, bite_ = 0;
+    int vowel_ = 2, count_ = 0;
 };
+
+struct BrassStyle {
+    float edge = 0.8f, radiate = 700, dry = 0.5f, rise = 0.03f;
+    Body bell{};
+};
+
+constexpr BrassStyle kHorn{0.90f, 620, 0.42f, 0.040f, {{{345, 1.6f, 0.62f}, {620, 2.0f, 0.42f}, {1150, 2.2f, 0.24f}, {2100, 2.2f, 0.10f}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}}};
+constexpr BrassStyle kTrumpet{1.06f, 2200, 0.45f, 0.022f, {{{1180, 1.5f, 0.62f}, {2250, 2.0f, 0.42f}, {3400, 2.2f, 0.20f}, {560, 1.4f, 0.22f}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}}};
+constexpr BrassStyle kTrombone{1.04f, 1100, 0.45f, 0.028f, {{{520, 1.5f, 0.60f}, {1080, 1.9f, 0.40f}, {1900, 2.1f, 0.22f}, {260, 1.3f, 0.28f}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}}};
+constexpr BrassStyle kTuba{0.84f, 420, 0.45f, 0.040f, {{{225, 1.4f, 0.66f}, {410, 1.8f, 0.40f}, {800, 2.0f, 0.20f}, {110, 1.2f, 0.35f}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}}};
 
 class Blower {
 public:
-    Blower(float brightness, std::uint32_t seed) : bright_(brightness), dice_(seed), saw_(dice_.unit()), drift_(dice_.next(), 1.7f), lip_(dice_.next(), 31.0f) {
-        late_ = dice_.range(-0.012f, 0.03f);
+    Blower(const BrassStyle &style, std::uint32_t seed) : style_(style), dice_(seed), grain_(dice_.next()), drift_(dice_.next(), 1.7f), lip_(dice_.next(), 31.0f) {
+        line_.late = dice_.range(-0.010f, 0.022f);
+        line_.pace(style.rise * dice_.range(0.85f, 1.2f), 0.10f, 0.012f);
         detune_ = dice_.gauss() * 0.05f;
         rate_ = dice_.range(4.4f, 5.4f);
-        phase_ = dice_.unit() * kTurn;
-        up_ = ease(0.034f);
-        down_ = ease(0.11f);
-        body_.tune(480, 1.1f);
-        bell_.tune(1250, 1.4f);
+        sway_ = dice_.unit();
+        phase_ = dice_.unit();
+        for (std::size_t k = 0; k < style.bell.size(); ++k) bell_.tune(k, style.bell[k].hertz * dice_.range(0.97f, 1.03f), style.bell[k].q, style.bell[k].level);
+        round_ = 1 - std::exp(-kTurn * style.radiate * kStep);
     }
 
     void render(Part &part, const Moment &moment, float *out) {
         for (int i = 0; i < kChunk; i += kControl) {
-            const double beats = moment.beats + (i - late_ * kRate) * kBeats;
-            const Timed *e = moment.resting ? nullptr : part.at(beats);
-            const float goal = e && beats < e->end ? e->level : 0.0f;
-            if (e && e->id != id_) {
-                id_ = e->id;
-                pitch_ = e->pitch;
-                age_ = 0;
-                bite_ = 1;
-                level_ *= 0.6f;
-            }
-            age_ += kControlStep;
-            bite_ *= std::exp(-kControlStep / 0.09f);
-            const float before = level_;
-            level_ += (goal - level_) * (goal > level_ ? up_ : down_);
-            if (level_ < 1e-4f && goal == 0.0f) {
-                level_ = 0;
-                continue;
-            }
+            if (!line_.step(part, moment, i)) continue;
             const Air air = airOf(moment.force);
-            phase_ += kTurn * rate_ * kControlStep;
-            if (phase_ > kTurn) phase_ -= kTurn;
-            const float bend = detune_ - 0.4f * std::exp(-age_ / 0.028f) + 0.07f * smooth((age_ - 0.4f) / 0.7f) * std::sin(phase_) + 0.05f * drift_.step() + 0.03f * lip_.step() * (0.3f + bite_);
-            const float next = pitched(pitch_ + bend), bright = bright_ * (0.35f + 0.65f * air.bright);
-            if (hertz_ <= 0) hertz_ = next;
-            bore_.tune((230 + 3300 * bright * std::pow(level_, 1.7f)) * (1 + 0.7f * bite_), 0.75f);
-            const float slope = (next - hertz_) / kControl, gain = level_ * air.level, drive = 1.2f + 1.8f * level_ * bright;
-            const float from = before == 0 ? 0 : gain_, grow = (gain - from) / kControl;
+            if (line_.fresh) {
+                bite_ = line_.joined && line_.seconds > 0.6f ? 0.35f : 1.0f;
+                dip_ = line_.joined ? 0.4f : 0.0f;
+            }
+            bite_ *= 0.99630f;
+            dip_ *= 0.98350f;
+            sway_ += rate_ * kControlStep;
+            sway_ -= std::floor(sway_);
+            const float bend = detune_ - 0.35f * std::exp(-line_.age / 0.022f) * bite_ + 0.07f * smooth((line_.age - 0.4f) / 0.7f) * wave(sway_) + 0.04f * drift_.step() + 0.02f * lip_.step() * (0.3f + bite_);
+            const float next = pitched(line_.pitch + bend) * kStep;
+            if (step_ <= 0) step_ = next;
+            const float effort = line_.level * line_.swell(0.18f) * (0.30f + 0.70f * air.bright);
+            const float steep = std::min(style_.edge * std::pow(std::min(effort, 1.0f), 0.55f) * (1 + 0.20f * bite_), 0.98f), slope = (next - step_) / kControl, gain = line_.level * air.level * (1 - dip_) * line_.swell(0.18f);
+            const float from = line_.before == 0 ? 0 : gain_, grow = (gain - from) / kControl, steeper = (steep - steep_) / kControl;
             float g = from;
             for (int k = 0; k < kControl; ++k) {
-                hertz_ += slope;
+                step_ += slope;
+                steep_ += steeper;
                 g += grow;
-                bore_.step(saw_.step(hertz_) + dice_.white() * 0.05f * bite_);
-                const float x = std::tanh(bore_.low * drive);
-                body_.step(x);
-                bell_.step(x);
-                out[i + k] += (x * 0.55f + body_.peak * 0.7f + bell_.peak * 0.5f) * g;
+                phase_ += step_;
+                phase_ -= phase_ >= 1 ? 1.0f : 0.0f;
+                const float turn = steep_ * 0.15915494f;
+                float y = wave(phase_ + turn * wave(phase_));
+                y = wave(phase_ + turn * y);
+                y = wave(phase_ + turn * y);
+                y = wave(phase_ + turn * y);
+                y += grain_.white() * (0.012f + 0.05f * bite_);
+                slow_ += (y - slow_) * round_;
+                const float x = y * 0.16f + (y - slow_) * 2.0f;
+                out[i + k] += (x * style_.dry + bell_.step(x)) * g;
             }
-            hertz_ = next;
+            step_ = next;
             gain_ = gain;
         }
     }
 
 private:
-    float bright_;
+    BrassStyle style_;
     Dice dice_;
-    Saw saw_;
+    Grain grain_;
     Wander drift_, lip_;
-    Filter bore_, body_, bell_;
-    float late_, detune_, rate_, phase_, up_, down_;
-    float pitch_ = 60, level_ = 0, age_ = 10, bite_ = 0, hertz_ = 0, gain_ = 0;
-    std::int64_t id_ = -1;
+    Bank bell_;
+    Phrase line_;
+    float detune_, rate_, sway_, phase_, round_;
+    float bite_ = 0, dip_ = 0, step_ = 0, steep_ = 0, gain_ = 0, slow_ = 0;
+};
+
+enum class Pipe { Flute, Oboe, Clarinet, Bassoon };
+
+constexpr Body kFluteBore{{{800, 0.9f, 0.45f}, {1700, 1.2f, 0.25f}, {3200, 1.4f, 0.12f}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}};
+constexpr Body kOboeBore{{{620, 1.6f, 0.45f}, {1080, 2.6f, 0.95f}, {2850, 3.0f, 0.55f}, {4300, 2.5f, 0.12f}, {330, 1.4f, 0.25f}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}};
+constexpr Body kClarinetBore{{{420, 1.0f, 0.45f}, {1450, 1.3f, 0.34f}, {2300, 1.8f, 0.18f}, {3500, 2.0f, 0.08f}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}};
+constexpr Body kBassoonBore{{{260, 1.4f, 0.45f}, {480, 2.4f, 0.95f}, {1180, 2.4f, 0.34f}, {2200, 2.2f, 0.10f}, {140, 1.3f, 0.30f}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}};
+
+class Reed {
+public:
+    Reed(Pipe pipe, std::uint32_t seed) : pipe_(pipe), dice_(seed), grain_(dice_.next()), drift_(dice_.next(), 1.9f), breath_(dice_.next(), 4.0f) {
+        line_.late = dice_.range(-0.012f, 0.025f);
+        line_.pace(pipe == Pipe::Flute ? 0.045f : pipe == Pipe::Clarinet ? 0.050f : 0.030f, pipe == Pipe::Clarinet ? 0.09f : 0.07f, 0.007f);
+        detune_ = dice_.gauss() * 0.05f;
+        rate_ = dice_.range(4.7f, 5.6f);
+        sway_ = dice_.unit();
+        phase_ = dice_.unit();
+        const Body &bore = pipe == Pipe::Flute ? kFluteBore : pipe == Pipe::Oboe ? kOboeBore : pipe == Pipe::Clarinet ? kClarinetBore : kBassoonBore;
+        for (std::size_t k = 0; k < bore.size(); ++k) bore_.tune(k, bore[k].hertz * dice_.range(0.97f, 1.03f), bore[k].q, bore[k].level);
+    }
+
+    void render(Part &part, const Moment &moment, float *out) {
+        for (int i = 0; i < kChunk; i += kControl) {
+            if (!line_.step(part, moment, i)) continue;
+            const Air air = airOf(moment.force);
+            if (line_.fresh) {
+                chiff_ = line_.joined ? 0.35f : 1.0f;
+                dip_ = line_.joined ? 0.35f : 0.0f;
+            }
+            chiff_ *= 0.9905f;
+            dip_ *= 0.9780f;
+            sway_ += rate_ * kControlStep;
+            sway_ -= std::floor(sway_);
+            const float sway = wave(sway_) * smooth((line_.age - 0.18f) / 0.6f), bend = pipe_ == Pipe::Clarinet ? 0.01f : pipe_ == Pipe::Flute ? 0.07f : pipe_ == Pipe::Oboe ? 0.13f : 0.08f;
+            if (line_.note && line_.note->stroke == Stroke::Trill) {
+                trill_ += 11.5f * kControlStep;
+                trill_ -= std::floor(trill_);
+                flutter_ += ((trill_ < 0.5f ? 0.0f : 2.0f) - flutter_) * 0.2f;
+            } else flutter_ *= 0.8f;
+            const float next = pitched(line_.pitch + flutter_ + detune_ + bend * sway + 0.035f * drift_.step() - 0.15f * chiff_) * kStep;
+            if (step_ <= 0) step_ = next;
+            const float effort = std::min(line_.level * line_.swell(0.22f) * (0.4f + 0.6f * air.bright) * (1 + 0.10f * breath_.step()), 1.0f);
+            const float gain = line_.level * air.level * (1 - dip_) * line_.swell(0.22f) * (1 + (pipe_ == Pipe::Flute ? 0.16f : pipe_ == Pipe::Clarinet ? 0.01f : 0.07f) * sway);
+            const float slope = (next - step_) / kControl, from = line_.before == 0 ? 0 : gain_, grow = (gain - from) / kControl, hertz = next * kRate;
+            jet_.tune(hertz * (pipe_ == Pipe::Flute ? 2.0f : 3.0f), 1.4f);
+            float g = from;
+            const auto blow = [&](const auto &sound) {
+                for (int k = 0; k < kControl; ++k) {
+                    step_ += slope;
+                    g += grow;
+                    phase_ += step_;
+                    phase_ -= phase_ >= 1 ? 1.0f : 0.0f;
+                    jet_.step(grain_.white());
+                    const float x = sound(phase_);
+                    out[i + k] += (bore_.step(x) + x * 0.12f) * g;
+                }
+            };
+            switch (pipe_) {
+            case Pipe::Flute: {
+                const float second = 0.10f + 0.42f * effort + 0.2f * chiff_, third = 0.03f + 0.20f * effort + 0.25f * chiff_, hiss = 0.10f + 0.10f * effort + 0.9f * chiff_;
+                blow([&](float p) {
+                    const float jet = wave(p);
+                    return jet + second * wave(2 * p + 0.12f) + third * wave(3 * p + 0.3f) + 0.05f * effort * wave(4 * p) + jet_.band * hiss * (1 + 0.7f * jet);
+                });
+                break;
+            }
+            case Pipe::Clarinet: {
+                const float push = 1.1f + 3.0f * effort, lean = 0.05f + 0.22f * effort * smooth((hertz - 220) / 500), hiss = 0.03f + 0.25f * chiff_;
+                blow([&](float p) {
+                    const float bore = wave(p), y = bore * push + lean, reed = y / std::sqrt(1 + y * y);
+                    return reed * 0.9f + jet_.band * hiss * (1 - 0.6f * bore);
+                });
+                break;
+            }
+            default: {
+                const float beat = (pipe_ == Pipe::Oboe ? 5.0f : 7.0f) + (pipe_ == Pipe::Oboe ? 15.0f : 18.0f) * effort, rest = 1 / std::sqrt(kTurn * beat), hiss = 0.03f + 0.3f * chiff_, loud = 1.1f + 0.05f * beat;
+                blow([&](float p) {
+                    const float shut = std::exp(beat * (wave(p + 0.25f) - 1));
+                    return (shut - rest) * loud + jet_.band * hiss * (0.3f + shut);
+                });
+            }
+            }
+            step_ = next;
+            gain_ = gain;
+        }
+    }
+
+private:
+    Pipe pipe_;
+    Dice dice_;
+    Grain grain_;
+    Wander drift_, breath_;
+    Filter jet_;
+    Bank bore_;
+    Phrase line_;
+    float detune_, rate_, sway_, phase_;
+    float trill_ = 0, flutter_ = 0, chiff_ = 0, dip_ = 0, step_ = 0, gain_ = 0;
 };
 
 class Pipes {
 public:
-    explicit Pipes(std::uint32_t seed) : dice_(seed) {}
+    Pipes(bool pedal, std::uint32_t seed) : pedal_(pedal), dice_(seed) {}
 
     void render(Part &part, const Moment &moment, float *out) {
         for (int i = 0; i < kChunk; i += kControl) {
@@ -413,11 +635,11 @@ private:
         constexpr std::array<float, 7> ratios{0.5f, 1, 2, 3, 4, 6, 8};
         const float full = std::clamp(level, 0.0f, 1.0f);
         const std::array<float, 7> amps{0.35f, 1.0f, 0.62f, 0.26f * full, 0.42f * full, 0.2f * full, 0.24f * full * full};
-        const float base = pitched(pitch);
+        const float base = pitched(pitch) * (pedal_ ? 0.5f : 1.0f);
         for (std::size_t k = 0; k < slot.partials.size(); ++k) {
             Partial &p = slot.partials[k];
             const float f = base * ratios[k % 7] * (k < 7 ? 1.0f : 1.0018f) * (1 + 0.0006f * dice_.gauss());
-            p.amp = f < 9000 && f > 24 ? amps[k % 7] * (k < 7 ? 0.6f : 0.4f) : 0.0f;
+            p.amp = f < 9000 && f > 22 ? amps[k % 7] * (k < 7 ? 0.6f : 0.4f) : 0.0f;
             const float w = kTurn * f * kStep, phase = dice_.unit() * kTurn;
             p.c = std::cos(w);
             p.s = std::sin(w);
@@ -429,6 +651,7 @@ private:
         slot.goal = level;
     }
 
+    bool pedal_;
     Dice dice_;
     std::array<Slot, 2> slots_;
     std::size_t now_ = 0;
@@ -514,6 +737,118 @@ Samples kettled(float pitch, float force, std::uint32_t seed) {
     return out;
 }
 
+Samples tubed(float pitch, float force, std::uint32_t seed) {
+    Dice dice(seed);
+    const float f = pitched(pitch);
+    Samples out(static_cast<std::size_t>(6.0f * kRate), 0.0f);
+    constexpr std::array<std::array<float, 3>, 8> modes{{{1.0f, 0.10f, 1.6f}, {2.0f, 1.0f, 2.4f}, {3.01f, 0.75f, 1.9f}, {4.17f, 0.55f, 1.3f}, {5.43f, 0.36f, 0.9f}, {6.79f, 0.22f, 0.6f}, {8.21f, 0.14f, 0.4f}, {9.76f, 0.08f, 0.25f}}};
+    for (const auto &m : modes) {
+        const float level = m[1] * (m[0] > 4 ? 0.4f + 0.6f * force : 1.0f);
+        ring(out, f * m[0], level * 0.6f, m[2] * 0.75f, dice.unit() * kTurn);
+        ring(out, f * m[0] * dice.range(1.0004f, 1.0012f), level * 0.4f, m[2] * 0.75f, dice.unit() * kTurn);
+    }
+    resonance::fadeEnds(out, 0.0015f, 0.6f);
+    return out;
+}
+
+Samples tined(float pitch, float force, std::uint32_t seed) {
+    Dice dice(seed);
+    const float f = pitched(pitch), longest = std::clamp(2.6f - (pitch - 72) * 0.04f, 0.8f, 2.6f);
+    Samples out(static_cast<std::size_t>(longest * kRate), 0.0f);
+    ring(out, f, 0.8f, longest * 0.30f, 0);
+    ring(out, f * 1.0009f, 0.25f, longest * 0.34f, dice.unit() * kTurn);
+    ring(out, f * 2.0f, 0.10f, longest * 0.16f, dice.unit());
+    ring(out, f * 3.93f, 0.16f * (0.4f + force), longest * 0.08f, dice.unit());
+    ring(out, f * 6.7f, 0.07f * (0.3f + force), 0.05f, dice.unit());
+    Filter felt;
+    felt.tune(1100, 1.2f);
+    float a = 0.16f * (0.4f + force);
+    for (std::size_t i = 0; i < static_cast<std::size_t>(0.05f * kRate); ++i) {
+        felt.step(dice.white());
+        out[i] += felt.band * a;
+        a *= 0.9975f;
+    }
+    resonance::fadeEnds(out, 0.0012f, 0.2f);
+    return out;
+}
+
+Samples boomed(float force, std::uint32_t seed) {
+    Dice dice(seed);
+    Samples out(static_cast<std::size_t>(2.6f * kRate), 0.0f);
+    float phase = 0;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const float t = static_cast<float>(i) * kStep;
+        phase += (43 + 22 * force * std::exp(-t / 0.045f)) * kStep;
+        phase -= std::floor(phase);
+        out[i] = wave(phase) * std::exp(-t / 0.62f);
+    }
+    ring(out, dice.range(76.0f, 82.0f), 0.42f, 0.34f, 0.3f);
+    ring(out, dice.range(112.0f, 121.0f), 0.24f, 0.24f, 0.7f);
+    ring(out, dice.range(158.0f, 170.0f), 0.13f, 0.16f, 1.1f);
+    Filter felt;
+    felt.tune(150 + 500 * force, 0.7f);
+    float a = 1.1f * force;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(0.3f * kRate); ++i) {
+        felt.step(dice.white());
+        out[i] += felt.low * a;
+        a *= 0.99935f;
+    }
+    resonance::fadeEnds(out, 0.002f, 0.4f);
+    return out;
+}
+
+Samples crashed(float force, std::uint32_t seed) {
+    Dice dice(seed);
+    Samples out(static_cast<std::size_t>(5.5f * kRate), 0.0f);
+    for (int k = 0; k < 64; ++k) {
+        const float u = (static_cast<float>(k) + dice.unit()) / 64, f = 320 * std::pow(30.0f, std::pow(u, 0.8f));
+        ring(out, f, 0.075f * dice.range(0.4f, 1.2f), (1.7f - 1.35f * u) * dice.range(0.7f, 1.2f), dice.unit() * kTurn);
+    }
+    Grain grain(dice.next());
+    Filter wash, sizzle;
+    wash.tune(4200, 0.6f);
+    sizzle.tune(7200, 0.7f);
+    float a = 0, b = 1;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const float x = grain.white();
+        wash.step(x);
+        sizzle.step(x);
+        a += ((i < 1200 ? 1.0f : 0.0f) - a) * (i < 1200 ? 0.004f : 0.0000165f);
+        b *= 0.99990f;
+        out[i] = out[i] * std::min(static_cast<float>(i) / 500, 1.0f) + wash.band * a * 0.55f + sizzle.high * b * 0.35f * force;
+    }
+    resonance::fadeEnds(out, 0.001f, 1.0f);
+    return out;
+}
+
+Samples rolled(float seconds, std::uint32_t seed) {
+    Dice dice(seed);
+    Samples out(static_cast<std::size_t>((seconds + 1.6f) * kRate), 0.0f);
+    std::array<Bank, 3> plate;
+    for (std::size_t p = 0; p < plate.size(); ++p)
+        for (std::size_t m = 0; m < Bank::kModes; ++m) {
+            const float u = (static_cast<float>(p * Bank::kModes + m) + dice.unit()) / 24;
+            plate[p].tune(m, 420 * std::pow(20.0f, u), 30 + 40 * dice.unit(), 0.9f * (1.1f - 0.6f * u));
+        }
+    Grain grain(dice.next());
+    Filter open, thin;
+    thin.tune(6500, 0.7f);
+    float beat = 0;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const float t = static_cast<float>(i) * kStep, u = std::min(t / seconds, 1.0f), fall = t > seconds ? std::exp(-(t - seconds) / 0.28f) : 1.0f, env = (0.06f + 0.94f * u * u * u) * std::min(t / 0.4f, 1.0f) * fall;
+        if (i % 32 == 0) {
+            open.tune(900 + 9500 * u * u, 0.6f);
+            beat += (13 + 5 * u) * 32 * kStep;
+        }
+        const float x = grain.white() * (0.75f + 0.25f * wave(beat));
+        open.step(x);
+        thin.step(x);
+        out[i] = ((plate[0].step(open.low) + plate[1].step(open.low) + plate[2].step(open.low)) * 0.8f + thin.high * 0.22f * u * u) * env;
+    }
+    resonance::fadeEnds(out, 0.01f, 0.3f);
+    return out;
+}
+
 struct Blow {
     Frames start = 0;
     float gain = 1;
@@ -529,94 +864,141 @@ struct Balance {
 };
 
 constexpr std::array<Balance, kTracks> kBalance{{
-    {"Violins", {-6.5f, 0.2f, -4.5f, 0.63f, 7}, 0.087f},
-    {"Second violins", {-3.6f, 0.2f, -7.5f, 0.44f, 7}, 0.107f},
-    {"Violas", {3.2f, 0.2f, -7.5f, 0.31f, 7}, 0.105f},
-    {"Cellos", {6.5f, 0, -4.6f, 0.38f, 7}, 0.113f},
-    {"Basses", {9.5f, 0, -6.5f, 0.55f, 7}, 0.158f},
-    {"Horns", {-7.5f, 1, -12, 1.22f, 7}, 0.081f},
-    {"Trumpets and trombones", {8, 1, -12.5f, 1.10f, 7}, 0.076f},
-    {"Sopranos", {-11, 3.4f, 2.5f, 1.53f, 7}, 0.171f},
-    {"Altos", {11, 3.4f, 2.5f, 1.14f, 7}, 0.266f},
-    {"Tenors and basses", {1.5f, 3.6f, 9, 0.72f, 7}, 0.333f},
-    {"Solo soprano", {-1.2f, 0.8f, -4.2f, 0.7f, 7}, 1.0f},
-    {"Solo cello", {2.4f, 0.1f, -3.2f, 0.4f, 7}, 0.55f},
-    {"Piano", {-8.5f, 0.2f, -2, 0.55f, 7}, 0.6f},
-    {"Harp", {9.5f, 0.4f, -1.5f, 0.20f, 7}, 0.448f},
-    {"Great drums left", {-6, 1, -15, 1.57f, 7}, 0.316f},
-    {"Great drums right", {6, 1, -15, 1.50f, 7}, 0.353f},
-    {"Timpani", {0.5f, 1.2f, -14, 2.19f, 7}, 0.139f},
-    {"Side drums", {3.8f, 1.2f, -13.5f, 0.83f, 7}, 0.667f},
-    {"Bells", {-4, 5, -6, 0.27f, 7}, 0.706f},
-    {"Organ left", {-13, 7, -20, 1.35f, 7}, 0.158f},
-    {"Organ right", {13, 7, -20, 1.10f, 7}, 0.222f},
-    {"Running strings left", {-8.5f, 0, -6.5f, 0.49f, 7}, 0.667f},
-    {"Running strings right", {8, 0, -7.5f, 0.48f, 7}, 0.800f},
-    {"The deep", {0, -1, -9, 0.39f, 7}, 0.143f},
-    {"Gongs and great brass", {0, 2, -17, 1.39f, 7}, 0.634f},
+    {"First violins, front desks", {-4.2f, 0.2f, -4.6f, 1.00f, 7}, 0.092f},
+    {"First violins, middle desks", {-6.6f, 0.2f, -5.2f, 1.05f, 7}, 0.091f},
+    {"First violins, back desks", {-8.6f, 0.2f, -6.8f, 1.03f, 7}, 0.131f},
+    {"Second violins, front desks", {-2.6f, 0.2f, -7.2f, 0.61f, 7}, 0.101f},
+    {"Second violins, back desks", {-5, 0.2f, -8.6f, 0.73f, 7}, 0.129f},
+    {"Violas, front desks", {2.2f, 0.2f, -7, 0.41f, 7}, 0.127f},
+    {"Violas, back desks", {4.4f, 0.2f, -8.4f, 0.46f, 7}, 0.118f},
+    {"Cellos, front desks", {5.2f, 0, -4.6f, 0.43f, 7}, 0.156f},
+    {"Cellos, back desks", {7.6f, 0, -5.8f, 0.41f, 7}, 0.156f},
+    {"Basses, front desks", {9.6f, 0, -7.2f, 0.55f, 7}, 0.206f},
+    {"Basses, back desks", {11, 0, -9, 0.41f, 7}, 0.220f},
+    {"First horn", {-9.4f, 1, -10.4f, 0.55f, 7}, 0.153f},
+    {"Second horn", {-8, 1, -11.8f, 0.55f, 7}, 0.149f},
+    {"Third horn", {-6.6f, 1, -13, 0.62f, 7}, 0.159f},
+    {"Fourth horn", {-5, 1, -14, 0.46f, 7}, 0.164f},
+    {"First trumpet", {3.6f, 1.2f, -13, 0.77f, 7}, 0.200f},
+    {"Second trumpet", {5.2f, 1.2f, -12.6f, 0.89f, 7}, 0.244f},
+    {"Third trumpet", {6.6f, 1.2f, -12, 0.61f, 7}, 0.513f},
+    {"First trombone", {8, 1.2f, -12.4f, 1.03f, 7}, 0.205f},
+    {"Second trombone", {9.4f, 1.2f, -11.6f, 0.75f, 7}, 0.252f},
+    {"Bass trombone", {10.6f, 1.2f, -10.8f, 0.96f, 7}, 0.324f},
+    {"Tuba", {11.8f, 1, -10, 0.46f, 7}, 0.464f},
+    {"Flutes", {-2, 0.6f, -10, 0.50f, 7}, 0.208f},
+    {"Oboe and cor anglais", {0.2f, 0.6f, -9.8f, 0.43f, 7}, 0.452f},
+    {"Clarinets", {-1.2f, 0.8f, -11.4f, 0.19f, 7}, 0.593f},
+    {"Bassoons", {1.8f, 0.8f, -11.2f, 0.38f, 7}, 0.289f},
+    {"Sopranos left", {-12, 3.4f, -1, 0.77f, 7}, 0.132f},
+    {"Sopranos right", {12, 3.4f, -1, 0.86f, 7}, 0.150f},
+    {"Altos left", {-12, 3.2f, 3.4f, 0.50f, 7}, 0.189f},
+    {"Altos right", {12, 3.2f, 3.4f, 0.53f, 7}, 0.205f},
+    {"Tenors left", {-8, 3.4f, 8, 0.53f, 7}, 0.275f},
+    {"Tenors right", {8, 3.4f, 8, 0.55f, 7}, 0.244f},
+    {"Bass voices left", {-3, 3.2f, 10, 0.62f, 7}, 0.403f},
+    {"Bass voices right", {3, 3.2f, 10, 0.53f, 7}, 0.344f},
+    {"Far choir", {0, 9, -26, 0.91f, 7}, 0.156f},
+    {"Solo soprano", {-1.8f, 1.2f, -4.4f, 0.45f, 7}, 1.396f},
+    {"Solo violin", {-3, 0.3f, -3.2f, 0.56f, 7}, 1.305f},
+    {"Solo cello", {2.4f, 0.1f, -3.2f, 0.57f, 7}, 0.859f},
+    {"Piano", {-8.5f, 0.2f, -2, 0.65f, 7}, 0.972f},
+    {"Harp", {9.5f, 0.4f, -1.5f, 0.45f, 7}, 0.197f},
+    {"Celesta", {-10, 0.6f, -0.5f, 0.19f, 7}, 0.408f},
+    {"Tubular bells", {-12, 3, -12, 0.61f, 7}, 0.320f},
+    {"Organ left", {-13, 7, -20, 1.19f, 7}, 0.219f},
+    {"Organ right", {13, 7, -20, 1.19f, 7}, 0.232f},
+    {"Organ pedal", {0, 6, -24, 1.03f, 7}, 0.303f},
+    {"Timpani", {0.5f, 1.2f, -14, 1.19f, 7}, 0.162f},
+    {"War drum front left", {-6, 1, -15, 1.03f, 7}, 0.437f},
+    {"War drum front right", {6.5f, 1, -15, 1.10f, 7}, 0.539f},
+    {"War drum rear left", {-10, 1, 7, 0.71f, 7}, 0.580f},
+    {"War drum rear right", {10, 1, 7, 0.75f, 7}, 0.502f},
+    {"Bass drum", {-1.8f, 1, -16, 1.09f, 7}, 0.521f},
+    {"Side drum", {3, 1.2f, -14.8f, 0.62f, 7}, 0.449f},
+    {"Cymbals", {1.6f, 2, -15.6f, 1.33f, 7}, 0.445f},
+    {"Tamtam", {-3.6f, 1.6f, -16.5f, 0.73f, 7}, 1.040f},
+    {"Running strings left", {-8.5f, 0, -6.2f, 1.23f, 7}, 0.137f},
+    {"Running strings centre", {0, 0, -5.6f, 0.77f, 7}, 0.141f},
+    {"Running strings right", {8.2f, 0, -6.8f, 0.84f, 7}, 0.271f},
+    {"The deep", {0, -1, -9, 0.45f, 7}, 0.097f},
+    {"Great brass", {0, 2, -17, 0.62f, 7}, 0.862f},
+    {"The rising", {0, 6, -12, 0.73f, 7}, 0.975f},
 }};
-
-bool struck(Track t) {
-    switch (t) {
-    case Track::Piano:
-    case Track::Harp:
-    case Track::DrumsLeft:
-    case Track::DrumsRight:
-    case Track::Timpani:
-    case Track::High:
-    case Track::Bells:
-    case Track::PulseLeft:
-    case Track::PulseRight:
-    case Track::Metal: return true;
-    default: return false;
-    }
-}
 
 class Desk {
 public:
     explicit Desk(Track track) : track_(track), seed_(static_cast<std::uint32_t>(track) * 9973u + 71u) {
         const int lanes = lanesOf(track);
         for (int k = 0; k < lanes; ++k) parts_.emplace_back(track, k);
-        const auto seats = [&](std::initializer_list<int> counts, const auto &make) {
+        const auto bows = [&](int count, const BowStyle &style, const Body &body) {
+            for (int k = 0; k < count; ++k) bows_.push_back({0, Bow(style, body, fresh())});
+        };
+        const auto voices = [&](int count, const SingerStyle &style) {
+            for (int k = 0; k < count; ++k) singers_.push_back({0, Singer(style, fresh())});
+        };
+        const auto brass = [&](int count, const BrassStyle &style) {
+            for (int k = 0; k < count; ++k) blowers_.push_back({0, Blower(style, fresh())});
+        };
+        const auto winds = [&](std::initializer_list<int> counts, Pipe pipe) {
             std::size_t lane = 0;
             for (int count : counts) {
-                for (int k = 0; k < count; ++k) make(lane);
+                for (int k = 0; k < count; ++k) reeds_.push_back({lane, Reed(pipe, fresh())});
                 ++lane;
             }
         };
-        const auto bows = [&](std::initializer_list<int> counts, const BowStyle &style) {
-            seats(counts, [&](std::size_t lane) { bows_.push_back({lane, Bow(style, fresh())}); });
-        };
-        const auto voices = [&](std::initializer_list<int> counts, std::initializer_list<Voice> kinds) {
-            seats(counts, [&](std::size_t lane) { singers_.push_back({lane, Singer(*(kinds.begin() + static_cast<std::ptrdiff_t>(lane)), false, fresh())}); });
-        };
-        const auto winds = [&](std::initializer_list<int> counts, float bright) {
-            seats(counts, [&](std::size_t lane) { blowers_.push_back({lane, Blower(bright, fresh())}); });
-        };
+        const BowStyle violins{0.11f, 0.20f, 0.030f, 1000, 5600, 0.20f, 0.08f, 0.10f}, violas{0.13f, 0.22f, 0.030f, 800, 4000, 0.17f, 0.08f, 0.10f}, cellos{0.13f, 0.22f, 0.036f, 600, 3300, 0.17f, 0.07f, 0.10f}, basses{0.15f, 0.26f, 0.040f, 380, 1900, 0.08f, 0.06f, 0.10f};
+        const BowStyle leaping{0.004f, 0.040f, 0.004f, 1300, 4600, 0, 0.07f, 0.16f, 0.105f, 0, 0.35f}, leapingLow{0.005f, 0.050f, 0.004f, 700, 2900, 0, 0.06f, 0.16f, 0.130f, 0, 0.35f};
         switch (track) {
-        case Track::Violins: bows({7, 4}, {0.13f, 0.2f, 0.03f, 1100, 5200, 0.19f, 0.08f, 0.05f, 0.05f}); break;
-        case Track::SecondViolins: bows({5, 3}, {0.14f, 0.2f, 0.03f, 950, 4400, 0.17f, 0.08f, 0.05f, 0.05f}); break;
-        case Track::Violas: bows({4, 3}, {0.15f, 0.22f, 0.03f, 750, 3400, 0.15f, 0.08f, 0.05f, 0.05f}); break;
-        case Track::Cellos: bows({5, 3}, {0.14f, 0.22f, 0.035f, 600, 2800, 0.16f, 0.07f, 0.05f, 0.05f}); break;
-        case Track::Basses: bows({4}, {0.16f, 0.26f, 0.04f, 380, 1500, 0.07f, 0.06f, 0.05f, 0.04f}); break;
-        case Track::SoloCello: bows({1}, {0.09f, 0.16f, 0.045f, 800, 3600, 0.30f, 0.0f, 0.07f, 0.03f}); break;
-        case Track::Deep: bows({6}, {0.7f, 0.9f, 0.12f, 130, 300, 0.0f, 0.06f, 0.0f, 0.05f}); break;
-        case Track::Horns: winds({4, 2, 2}, 0.75f); break;
-        case Track::Brass: winds({3, 3, 3}, 1.0f); break;
-        case Track::Sopranos: voices({6, 4}, {Voice::Soprano, Voice::Soprano}); break;
-        case Track::Altos: voices({4, 4}, {Voice::Alto, Voice::Alto}); break;
-        case Track::Men: voices({4, 4, 3}, {Voice::Tenor, Voice::Bass, Voice::Bass}); break;
-        case Track::SoloVoice: singers_.push_back({0, Singer(Voice::Soprano, true, fresh())}); break;
+        case Track::ViolinsFront:
+        case Track::ViolinsMiddle:
+        case Track::ViolinsBack:
+        case Track::SecondsFront:
+        case Track::SecondsBack: bows(6, violins, kViolin); break;
+        case Track::ViolasFront: bows(6, violas, kViola); break;
+        case Track::ViolasBack: bows(5, violas, kViola); break;
+        case Track::CellosFront: bows(5, cellos, kCello); break;
+        case Track::CellosBack: bows(5, cellos, kCello); break;
+        case Track::BassesFront: bows(4, basses, kContrabass); break;
+        case Track::BassesBack: bows(4, basses, kContrabass); break;
+        case Track::SoloViolin: bows(1, {0.08f, 0.17f, 0.040f, 1000, 4600, 0.30f, 0, 0.11f, 0, 0.30f}, kViolin); break;
+        case Track::SoloCello: bows(1, {0.09f, 0.18f, 0.048f, 700, 3400, 0.30f, 0, 0.11f, 0, 0.30f}, kCello); break;
+        case Track::PulseLeft: bows(6, leaping, kViolin); break;
+        case Track::PulseCentre: bows(5, leapingLow, kCello); break;
+        case Track::PulseRight: bows(6, leaping, kViola); break;
+        case Track::Deep: bows(5, {0.7f, 0.9f, 0.12f, 130, 320, 0, 0.06f, 0, 0, 0, 1}, kNoBody); break;
+        case Track::HornOne:
+        case Track::HornTwo:
+        case Track::HornThree:
+        case Track::HornFour: brass(2, kHorn); break;
+        case Track::TrumpetOne:
+        case Track::TrumpetTwo: brass(2, kTrumpet); break;
+        case Track::TrumpetThree: brass(1, kTrumpet); break;
+        case Track::TromboneOne:
+        case Track::TromboneTwo:
+        case Track::BassTrombone: brass(2, kTrombone); break;
+        case Track::Tuba: brass(1, kTuba); break;
+        case Track::Flutes: winds({2, 1}, Pipe::Flute); break;
+        case Track::Oboe: winds({1}, Pipe::Oboe); break;
+        case Track::Clarinets: winds({1, 1}, Pipe::Clarinet); break;
+        case Track::Bassoons: winds({1, 1}, Pipe::Bassoon); break;
+        case Track::SopranosLeft:
+        case Track::SopranosRight: voices(9, {Voice::Soprano, 1, 0.25f}); break;
+        case Track::AltosLeft:
+        case Track::AltosRight: voices(8, {Voice::Alto, 1, 0.24f}); break;
+        case Track::TenorsLeft:
+        case Track::TenorsRight: voices(8, {Voice::Tenor, 1, 0.24f}); break;
+        case Track::BassVoicesLeft:
+        case Track::BassVoicesRight: voices(8, {Voice::Bass, 1, 0.20f}); break;
+        case Track::FarChoir: voices(12, {Voice::Soprano, 1.13f, 0.07f, 0.06f, 0.10f}); break;
+        case Track::SoloVoice: voices(1, {Voice::Soprano, 1, 0.40f, 0, 0.07f, true}); break;
         case Track::OrganLeft:
         case Track::OrganRight:
-            for (int k = 0; k < lanes; ++k) pipes_.push_back({static_cast<std::size_t>(k), Pipes(fresh())});
+        case Track::OrganPedal:
+            for (int k = 0; k < lanes; ++k) pipes_.push_back({static_cast<std::size_t>(k), Pipes(track == Track::OrganPedal, fresh())});
             break;
         default: break;
         }
-        wooden_ = !bows_.empty() && track != Track::Deep;
-        const bool low = track == Track::Cellos || track == Track::Basses || track == Track::SoloCello;
-        const std::array<float, 4> places = low ? std::array<float, 4>{110, 230, 520, 1600} : std::array<float, 4>{280, 460, 1150, 2900};
-        for (std::size_t k = 0; k < wood_.size(); ++k) wood_[k].tune(places[k], 2.0f);
     }
 
     void render(Frames song, bool resting, float *out) {
@@ -631,18 +1013,7 @@ public:
         for (auto &[lane, player] : singers_) player.render(parts_[lane], moment, out);
         for (auto &[lane, player] : blowers_) player.render(parts_[lane], moment, out);
         for (auto &[lane, player] : pipes_) player.render(parts_[lane], moment, out);
-        if (wooden_) {
-            constexpr std::array<float, 4> gains{0.5f, 0.5f, 0.4f, 0.45f};
-            for (int i = 0; i < kChunk; ++i) {
-                const float x = out[i] + 1e-12f;
-                float y = x * 0.6f;
-                for (std::size_t k = 0; k < wood_.size(); ++k) {
-                    wood_[k].step(x);
-                    y += wood_[k].peak * gains[k];
-                }
-                out[i] = y;
-            }
-        }
+        for (auto &[lane, player] : reeds_) player.render(parts_[lane], moment, out);
         if (struck(track_)) {
             if (jumped) {
                 cursor_ = song - 1;
@@ -707,17 +1078,19 @@ private:
         case Track::Piano: b.samples = hammered(e.pitch, hard, seed); break;
         case Track::Harp: b.samples = plucked(e.pitch, hard, seed); break;
         case Track::Timpani: b.samples = kettled(e.pitch, hard, seed); break;
-        case Track::Bells: b.samples = resonance::bell(resonance::hertz(pitch), std::max(seconds * 1.4f, 1.2f), seed); break;
-        case Track::PulseLeft:
-        case Track::PulseRight: b.samples = resonance::bowed(pitch, seconds, seed); break;
+        case Track::Celesta: b.samples = tined(e.pitch, hard, seed); break;
+        case Track::TubularBells: b.samples = tubed(e.pitch, hard, seed); break;
         default:
             switch (e.stroke) {
             case Stroke::Taiko: b.samples = resonance::taiko(e.pitch, hard, seed); break;
             case Stroke::Colossus: b.samples = resonance::colossus(seed); break;
+            case Stroke::BassDrum: b.samples = boomed(hard, seed); break;
             case Stroke::Snare: b.samples = resonance::snare(seed); break;
             case Stroke::Shime: b.samples = resonance::shime(seed); break;
-            case Stroke::Rise: b.samples = resonance::rise(seconds, seed); break;
+            case Stroke::Roll: b.samples = rolled(seconds, seed); break;
+            case Stroke::Crash: b.samples = crashed(hard, seed); break;
             case Stroke::Tamtam: b.samples = resonance::tamtam(7, seed); break;
+            case Stroke::Rise: b.samples = resonance::rise(seconds, seed); break;
             case Stroke::Braam: b.samples = resonance::braam(pitch, seconds, seed); break;
             default: break;
             }
@@ -750,8 +1123,7 @@ private:
     std::vector<std::pair<std::size_t, Singer>> singers_;
     std::vector<std::pair<std::size_t, Blower>> blowers_;
     std::vector<std::pair<std::size_t, Pipes>> pipes_;
-    std::array<Filter, 4> wood_;
-    bool wooden_ = false;
+    std::vector<std::pair<std::size_t, Reed>> reeds_;
     std::vector<Blow> blows_;
     Frames cursor_ = -1, expected_ = 0;
     std::int64_t last_ = -1;

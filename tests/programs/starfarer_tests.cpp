@@ -30,9 +30,9 @@ int main(int argc, char **argv) {
     bool playing = false;
     for (const auto deadline = std::chrono::steady_clock::now() + 60s; !playing && std::chrono::steady_clock::now() < deadline; std::this_thread::sleep_for(100ms)) {
         const std::string now = ask({"voyage"});
-        playing = number(now, "players").value_or(0) == 25 && number(now, "song").value_or(0) > 0.2;
+        playing = number(now, "players").value_or(0) == 60 && number(now, "song").value_or(0) > 0.2;
     }
-    check(playing, "twenty-five players sit down and begin");
+    check(playing, "sixty players sit down and begin");
     const std::string opening = ask({"voyage"});
     check(std::abs(number(opening, "song").value_or(-9) - number(opening, "time").value_or(9)) < 0.15, "the music keeps time with the picture");
     check(number(opening, "rocks").value_or(0) > 40000, "the belts have their thousands of rocks");

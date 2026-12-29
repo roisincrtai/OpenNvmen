@@ -41,7 +41,7 @@ Open Nvmen（聖靈引擎）是一款通用的開源 2D/3D 遊戲引擎，用 C+
 
 - **鏡頭**像拍電影一樣運動：從遠處的一個光點開始，飛越船身，貼著雲層和光環掠過，環繞飛船，落在後方，再回頭望去。
 - **飛船**在 Metal 上使用光線追蹤：拋光的船板映出船身自己、行星、恆星和星系。`nvmen rays off` 可以關閉光線追蹤作對比。
-- **音樂**《The Long Light》由 25 條音軌的管弦樂團演奏。每件樂器都在演奏的同時即時合成，並在您周圍的空間裡有自己的位置。
+- **音樂**《The Long Light》由 60 條音軌的管弦樂團演奏。每件樂器都在演奏的同時即時合成，並在您周圍的空間裡有自己的位置。
 - **音效**根據運動計算：引擎、岩石和雷聲隨速度、距離和方向變化，掠過時音高隨之滑動。真實的太空是寂靜的，而這是一部電影。
 
 | | |
@@ -121,7 +121,7 @@ ctest --preset default
 | **palace**（`samples/palace`，Palace.app）：光線追蹤的古羅馬中庭，有帶凹槽的科林斯柱、屋頂開口下水波蕩漾的雨水池、濕壁畫牆面、大理石地面、火光搖曳的青銅火盆，拱門外是柏樹。攝影機行走時，太陽劃過天空。用 `light mode` 可在光柵化、混合模式和路徑追蹤之間切換；圖片為混合模式<br>*聲音*：雨水池的水聲、花園裡的鳥鳴、劈啪作響的火盆、微風和一段平靜的主題音樂 | <img src="doc/screenshots/light-palace-hybrid-metal.png" width="400"> | <img src="doc/screenshots/light-palace-hybrid-opengl.png" width="400"> |
 | **pharaoh**（`samples/pharaoh`，Pharaoh.app）：光線追蹤的古埃及神廟。室外，午後的斜陽中立著帶浮雕飾帶的塔門、巨像和方尖碑，還有搖曳的棕櫚和行走的人物。隨後攝影機上行進入多柱廳，裡面有紙莎草柱、星空天花板、蓮花池和鍍金王座，由油燈和屋頂縫隙射入的光柱照亮。圖片為光柵化模式下的神廟外景<br>*聲音*：沙漠的風、油燈、蓮花池，以及一段弗里吉亞屬調式的主題音樂 | <img src="doc/screenshots/pharaoh-metal.png" width="400"> | <img src="doc/screenshots/pharaoh-opengl.png" width="400"> |
 | **resonance**（`samples/resonance`，Resonance.app）：以十一分鐘組曲呈現的空間音訊，專為耳機製作。聽者站在一座被水淹沒的圓形神廟廢墟中，四面都向天空敞開，周圍是八面巨鼓、懸掛的火焰燈、一圈火焰和樓廊上的合唱團；其間十四次離開神廟：走到北極光下，掠過黃昏的大海，穿過翠綠的清晨，沿著晨光溫暖的山脊，飛越沙漠，順著烽火山谷而下，掠過正午的海和月下的海，穿過秋日傍晚，經過初陽下的赤褐群峰，穿越海上風暴，進入黎明，掠過清晨的海，最後在日出的霞光中越過平靜的水面。風暴中，一個星系在神廟殘破的穹頂後方從天空墜落。開場文字和樂章標題由餘燼聚成，隨後又被吹散。八個樂章分別是 Fire（火）、Drums（鼓）、Beacons（烽火）、Oath（誓言）、Bells（鐘）、Storm（風暴）、Dawn（黎明）和 Grace（恩典），每個樂章都會推向高潮，並在下一樂章開始前結束。全曲只有兩段下雨，終段則歸於平靜：風暴已過，曙光泛起，合唱團把作品唱到終點。拖曳滑鼠轉頭時，聲音也隨之轉動。開場以羅馬大寫體顯示引擎的名字，提示戴上耳機，然後倒數計時。每次從頭執行都會錄製成 MP4，存入「下載」資料夾，採用視窗自身的像素尺寸並帶有聲音；`--record off` 可關閉錄製<br>*聲音*：全部為合成：鼓、鐘、合唱、法國號、弦樂、火、水、風和雷，透過延遲、都卜勒、頭部相關濾波和廳堂殘響置於空間之中 | <img src="doc/screenshots/resonance-temple.jpg" width="400"> | *尚未檢查* |
-| **starfarer**（`samples/starfarer`，Starfarer.app）：一艘星際飛船一個多小時的航程，途經 72 個地點，從地球到仙女座星系再返回，由運動的鏡頭拍攝；詳見上文。可用 `voyage` 和 `rays` 命令控制<br>*聲音：* 即時合成的 25 軌管弦樂團，以及根據速度、距離和方向計算的引擎、岩石和雷聲 | <img src="doc/screenshots/starfarer-andromeda.jpg" width="400"> | <img src="doc/screenshots/starfarer-opengl.jpg" width="400"> |
+| **starfarer**（`samples/starfarer`，Starfarer.app）：一艘星際飛船一個多小時的航程，途經 72 個地點，從地球到仙女座星系再返回，由運動的鏡頭拍攝；詳見上文。可用 `voyage` 和 `rays` 命令控制<br>*聲音：* 即時合成的 60 軌管弦樂團，以及根據速度、距離和方向計算的引擎、岩石和雷聲 | <img src="doc/screenshots/starfarer-andromeda.jpg" width="400"> | <img src="doc/screenshots/starfarer-opengl.jpg" width="400"> |
 | **soundscape**（`samples/soundscape`，Soundscape.app）：空間音訊。一個合成的持續音帶著都卜勒效應環繞聽者，經過牆後時被遮擋；在殘響區中，風鈴每四秒響一次，襯著計算生成的風聲和音樂匯流排上計算生成的主題音樂；音量表顯示每條匯流排。它回應 `audio` 和 `scene` 指令，其測試會檢查每條匯流排的音量表 | <img src="doc/screenshots/soundscape-metal.png" width="400"> | <img src="doc/screenshots/soundscape-opengl.png" width="400"> |
 | **hello**（`samples/hello`，Hello.app）：最小的程式，一幅由兩個三角形組成的 2D 畫面<br>*聲音*：一段平靜的主題音樂和一聲鈴響 | <img src="doc/screenshots/hello-metal.png" width="400"> | <img src="doc/screenshots/hello-opengl.png" width="400"> |
 

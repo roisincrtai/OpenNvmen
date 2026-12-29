@@ -404,7 +404,7 @@ func arrange(_ time: Double) {
     rig.verticalFov = view.lens
 }
 
-let sound = Soundtrack(master: 0.72, voices: 112, delayLines: 56, maxDelay: 1.5)
+let sound = Soundtrack(master: 0.72, voices: 160, delayLines: 96, maxDelay: 1.5)
 sound.engine.addRoom(0, 6, -4, 60, 900, 34, 3.4, 0.34, 17, 11, 28, 0.62)
 sound.engine.setBusReverbSend(std.string("music"), 0.32)
 var output = Output.current()

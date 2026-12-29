@@ -55,12 +55,6 @@ void shape(const nvmen::render::MeshData &mesh, const std::string &name) {
 
 using namespace starfarer;
 
-bool struck(Track track) {
-    for (Track t : {Track::Piano, Track::Harp, Track::DrumsLeft, Track::DrumsRight, Track::Timpani, Track::High, Track::Bells, Track::PulseLeft, Track::PulseRight, Track::Metal})
-        if (t == track) return true;
-    return false;
-}
-
 void pages() {
     int notes = 0, outside = 0, crossed = 0, wild = 0;
     std::array<int, kTracks> heard{};
@@ -82,6 +76,19 @@ void pages() {
     check(wild == 0, "every note has a playable pitch, level and length", wild);
     check(crossed == 0, "a sustained lane never plays two notes at once", crossed);
     check(*std::min_element(heard.begin(), heard.end()) > 0, "every track has something to play", *std::min_element(heard.begin(), heard.end()));
+    int silences = 0, broken = 0;
+    for (int s = 0; s + 1 < kSections; ++s) {
+        float last = 0;
+        for (int t = 0; t < kTracks; ++t)
+            for (int lane = 0; lane < lanesOf(static_cast<Track>(t)); ++lane)
+                for (const Event &e : written(s, static_cast<Track>(t), lane)) last = std::max(last, struck(static_cast<Track>(t)) ? e.start : e.start + e.length);
+        if (last > kSectionBeats - 1) continue;
+        ++silences;
+        broken += forceAt((s + 1.1) * kSection) < 0.75 || forceAt((s + 1.1) * kSection) < forceAt((s + 0.3) * kSection) + 0.1;
+    }
+    check(silences >= 10, "the orchestra holds its breath before its great arrivals", silences);
+    check(broken == 0, "each held breath is answered at full strength", broken);
+    check(kTracks == 60, "sixty tracks play", kTracks);
 }
 
 std::vector<int> chosen(int track) {
@@ -129,7 +136,7 @@ void seeking() {
     };
     int section = -1;
     for (int s = 2; s < kSections && section < 0; ++s)
-        if (strikesFirst(s, Track::DrumsLeft) && strikesFirst(s, Track::Timpani)) section = s;
+        if (strikesFirst(s, Track::DrumFrontLeft) && strikesFirst(s, Track::Timpani)) section = s;
     check(section > 0, "drums and timpani begin a section together", section);
     if (section < 0) return;
     Orchestra orchestra(0);
@@ -139,7 +146,7 @@ void seeking() {
     std::array<std::vector<float>, 2> after;
     for (std::size_t k = 0; k < 2; ++k) {
         after[k].resize(kRate);
-        orchestra.perform(static_cast<int>(k == 0 ? Track::DrumsLeft : Track::Timpani), after[k].data(), kRate);
+        orchestra.perform(static_cast<int>(k == 0 ? Track::DrumFrontLeft : Track::Timpani), after[k].data(), kRate);
     }
     std::array<int, 2> onset{};
     for (std::size_t k = 0; k < 2; ++k)
@@ -203,8 +210,8 @@ void hall() {
     for (std::size_t k = 0; k < 2; ++k) {
         MixerSettings settings;
         settings.sampleRate = kRate;
-        settings.maxVoices = 96;
-        settings.delayLines = 48;
+        settings.maxVoices = 160;
+        settings.delayLines = 96;
         Mixer mixer(settings);
         ReverbZone zone;
         zone.inner = 200;

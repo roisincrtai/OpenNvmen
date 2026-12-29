@@ -229,7 +229,15 @@ build/unsigned/nvmen --session sound scene
 
 ## The Starfarer example's orchestra
 
-`samples/starfarer` plays The Long Light, an hour of music for 25 tracks, and synthesizes all of it while it plays. `longlight.cpp` writes the score a section at a time from its themes, chords and scenes. In `orchestra.cpp` three worker threads turn those notes into sound about 0.4 s ahead: strings, singers, horns, brass and organ are modelled player by player, and each struck or plucked note is made up to a second before it is due. Every track has a ring that its `Generator` empties on the audio thread without a lock or an allocation. `Orchestra::seatOf` gives each track's seat around the listener, and `Orchestra::follow` keeps the music at the voyage's time, through pauses and leaps. `nvmen.sample.starfarer.sound` checks the written pages, two sections of every track, the return to the beat after a leap, the pause, and that the hall gives the two ears different sound.
+`samples/starfarer` plays The Long Light, an hour of music for 60 tracks and about 170 players and singers, and synthesizes all of it while it plays. `longlight.cpp` writes the score a section at a time from twenty themes and their chords: counter melodies with suspensions, horn calls that answer each other, runs into the climaxes, drums that travel around the listener, and a held breath before the greatest arrivals. In `orchestra.cpp` three worker threads turn those notes into sound about 0.4 s ahead, player by player:
+
+- A bowed string has a bow position, bow changes, rosin noise and the resonances of its own wooden body.
+- A singer has five formants, breath, and consonants made with the lips, the tongue or the teeth.
+- A brass tone steepens inside the tube as it grows louder, so it brightens as real brass does.
+- A flute has an edge tone with breath in it; an oboe and a bassoon have a reed that closes for a part of each cycle; a clarinet has a reed that bends the bore's odd harmonics.
+- Struck and plucked notes are made from their modes up to a second before they are due.
+
+Every track has a ring that its `Generator` empties on the audio thread without a lock or an allocation. `Orchestra::seatOf` gives each track's seat around the listener, and `Orchestra::follow` keeps the music at the voyage's time, through pauses and leaps. Each track needs a voice and a delay line. `nvmen.sample.starfarer.sound` checks the written pages, two sections of every track, the return to the beat after a leap, the pause, and that the hall gives the two ears different sound.
 
 ## The storm example
 
