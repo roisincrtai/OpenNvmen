@@ -132,7 +132,7 @@ void frond(MeshData &m, const Frond &f, Dice &dice) {
 MeshData fern(std::uint32_t seed, int level) {
     MeshData m;
     Dice dice(seed);
-    const int fronds = level == 0 ? 10 : level == 1 ? 8 : 6, pairs = level == 0 ? 13 : level == 1 ? 5 : 2;
+    const int fronds = level == 0 ? 12 : level == 1 ? 8 : 6, pairs = level == 0 ? 27 : level == 1 ? 8 : 3;
     const float dry = dice.unit() * 0.5f;
     for (int k = 0; k < fronds; ++k) {
         Frond f;
@@ -142,7 +142,7 @@ MeshData fern(std::uint32_t seed, int level) {
         f.droop = f.rise * dice.range(0.68f, 0.95f);
         f.width = 0.2f;
         f.pairs = pairs;
-        f.slim = level == 0 ? 0.46f : 0.62f;
+        f.slim = level == 0 ? 0.4f : 0.6f;
         f.near = lerp(Vec3{0.022f, 0.045f, 0.012f}, Vec3{0.06f, 0.055f, 0.02f}, dry * 0.4f);
         f.far = lerp(Vec3{0.075f, 0.13f, 0.03f}, Vec3{0.17f, 0.13f, 0.045f}, dry);
         frond(m, f, dice);
