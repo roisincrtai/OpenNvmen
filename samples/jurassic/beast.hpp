@@ -81,5 +81,7 @@ struct SkinRecipe {
 };
 
 nvmen::render::SurfaceMaps hide(const SkinRecipe &recipe);
+nvmen::render::SurfaceMaps keratin(std::uint32_t seed);
+nvmen::render::SurfaceMaps maps(const nvmen::render::HeightMap &height, const std::vector<float> &tone, const std::vector<float> &groove, float gloss, float metres);
 
 }

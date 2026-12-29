@@ -364,6 +364,9 @@ public:
                 v.normal = normalize(across * (std::cos(angle) / std::max(flat, 0.05f)) + up * std::sin(angle));
                 v.albedo = lerp(colour, end, t);
                 v.roughness = roughness;
+                v.uv = {static_cast<float>(k) / kRound * 0.5f, length(tip - root) * t * 2};
+                const Vec3 round = normalize(up * std::cos(angle) - across * std::sin(angle));
+                v.tangent = {round.x, round.y, round.z, dot(cross(v.normal, round), ahead) < 0 ? -1.0f : 1.0f};
                 hard(v, bone);
             }
         }
@@ -396,6 +399,8 @@ public:
                 if (front && pupil < 1) colour = {0.003f, 0.003f, 0.003f};
                 v.albedo = colour;
                 v.roughness = 0.05f;
+                const Vec3 level = std::fabs(n.y) < 0.95f ? normalize(cross(Vec3{0, 1, 0}, n)) : side;
+                v.tangent = {level.x, level.y, level.z, 1};
                 hard(v, bone);
             }
         }
@@ -409,7 +414,7 @@ public:
     }
 
     void plate(int bone, Vec3 root, Vec3 out, float tall, float wide, float thick, Vec3 colour, Vec3 rim) {
-        constexpr int kAcross = 14, kUp = 16;
+        constexpr int kAcross = 20, kUp = 28;
         const Vec3 up = normalize(out), along = normalize(Vec3{0, 0, 1} - up * up.z), side = cross(up, along);
         for (int face = 0; face < 2; ++face) {
             const auto base = static_cast<std::uint32_t>(beast_.hard.mesh.vertexCount());
@@ -421,14 +426,17 @@ public:
                     const float s = 2 * static_cast<float>(i) / kAcross - 1;
                     const Vec3 flat = root + up * (tall * t) + along * (s * reach - 0.12f * tall * t);
                     const float ridge = noise_.solidFbm(flat * 9, {4, 1, 2, 0.5f});
-                    const float bulge = thick * std::sqrt(std::max(1 - s * s, 0.0f)) * (1 - 0.8f * t) * (1 + 0.3f * ridge);
+                    const float bulge = thick * std::min(1.0f, 2.2f * std::sqrt(std::max(1 - s * s, 0.0f))) * 0.62f * (1 - 0.8f * t) * (1 + 0.25f * ridge);
                     Vertex v;
                     v.position = flat + side * (turn * bulge);
-                    v.normal = normalize(side * turn + along * (s * 0.5f + 0.3f * noise_.solid(flat * 22)) + up * (0.3f * noise_.solid(flat * 25, 3)));
+                    v.normal = normalize(side * turn + along * (0.12f * s + 0.75f * s * std::pow(std::fabs(s), 7.0f) + 0.1f * noise_.solid(flat * 9)) + up * (0.1f + 0.1f * noise_.solid(flat * 8, 3)));
                     const float edge = std::max(std::fabs(s), smooth(0.7f, 1.0f, t));
-                    const float vein = std::fabs(noise_.solidFbm(Vec3{flat.x * 4, flat.y * 7, flat.z * 11}, {5, 1.2f, 2.1f, 0.55f}));
-                    v.albedo = lerp(colour, rim, smooth(0.45f, 1.0f, edge)) * (0.55f + 0.9f * smooth(0.0f, 0.25f, vein));
-                    v.roughness = 0.62f;
+                    const float stain = noise_.solidFbm(flat * 3, {4, 1.2f, 2.1f, 0.5f});
+                    v.albedo = lerp(colour, rim, smooth(0.45f, 1.0f, edge)) * ((0.62f + 0.5f * smooth(0.0f, 0.5f, t)) * (1 + 0.4f * stain));
+                    v.roughness = 0.68f;
+                    v.uv = {(s * 0.5f * (0.55f * wide + 0.45f * reach) + 0.31f * wide) * 2, tall * t * 2};
+                    const Vec3 flow = normalize(along - v.normal * dot(along, v.normal));
+                    v.tangent = {flow.x, flow.y, flow.z, dot(cross(v.normal, flow), up) < 0 ? -1.0f : 1.0f};
                     hard(v, bone);
                 }
             }
@@ -850,6 +858,54 @@ Beast beast(Kind kind, std::uint32_t seed, float detail) {
     }
 }
 
+nvmen::render::SurfaceMaps maps(const nvmen::render::HeightMap &height, const std::vector<float> &tone, const std::vector<float> &groove, float gloss, float metres) {
+    const std::size_t cells = tone.size();
+    std::vector<std::uint8_t> albedo(cells * 4), orm(cells * 4);
+    for (std::size_t k = 0; k < cells; ++k) {
+        const float c = std::clamp(tone[k] * (0.5f + 0.5f * groove[k]) * 0.86f, 0.0f, 1.0f);
+        const std::uint8_t shown = byte(nvmen::render::encodeSrgb(c));
+        albedo[k * 4] = albedo[k * 4 + 1] = albedo[k * 4 + 2] = shown;
+        albedo[k * 4 + 3] = 255;
+        orm[k * 4] = byte(0.35f + 0.65f * groove[k]);
+        orm[k * 4 + 1] = byte(1 - gloss * groove[k]);
+        orm[k * 4 + 2] = 0;
+        orm[k * 4 + 3] = 255;
+    }
+    nvmen::render::SurfaceMaps out;
+    out.albedo = nvmen::render::makeTexture(height.width, height.height, nvmen::render::Encoding::Srgb, albedo);
+    out.normal = nvmen::render::normalsFromHeight(height, 1.0f);
+    out.orm = nvmen::render::makeTexture(height.width, height.height, nvmen::render::Encoding::Linear, orm);
+    out.metresPerTile = metres;
+    return out;
+}
+
+nvmen::render::SurfaceMaps keratin(std::uint32_t seed) {
+    constexpr int kSize = 512;
+    constexpr float kMetres = 0.5f;
+    const auto cells = static_cast<std::size_t>(kSize) * kSize;
+    nvmen::render::HeightMap height;
+    height.width = height.height = kSize;
+    height.texelMetres = kMetres / kSize;
+    height.values.assign(cells, 0);
+    std::vector<float> tone(cells), groove(cells);
+    nvmen::JobSystem::engine().parallelFor(0, kSize, 16, [&](std::size_t first, std::size_t last) {
+        for (std::size_t row = first; row < last; ++row) {
+            for (int x = 0; x < kSize; ++x) {
+                const float u = static_cast<float>(x) / kSize, v = static_cast<float>(row) / kSize;
+                const float bend = 0.05f * nvmen::render::periodicFbm(u * 4, v * 4, 4, 4, 3, seed);
+                const float vessel = std::fabs(nvmen::render::periodicFbm((u + bend) * 11, v * 2, 11, 2, 3, seed + 3));
+                const float fibre = nvmen::render::periodicFbm((u + 0.4f * bend) * 70, v * 5, 70, 5, 3, seed + 7), pits = nvmen::render::periodicFbm(u * 48, v * 48, 48, 48, 2, seed + 9);
+                const float quiet = smooth(0.0f, 0.03f, std::min(u, 1 - u)), cut = (1 - smooth(0.0f, 0.075f, vessel)) * quiet;
+                const std::size_t k = row * kSize + static_cast<std::size_t>(x);
+                height.values[k] = quiet * (0.0011f * fibre + 0.0004f * pits) - 0.0032f * cut;
+                tone[k] = 1 + quiet * (0.28f * fibre + 0.16f * nvmen::render::periodicFbm(u * 7, v * 3, 7, 3, 4, seed + 13));
+                groove[k] = 1 - 0.8f * cut;
+            }
+        }
+    });
+    return maps(height, tone, groove, 0.3f, kMetres);
+}
+
 nvmen::render::SurfaceMaps hide(const SkinRecipe &recipe) {
     const int size = recipe.size, n = recipe.scales;
     const auto cells = static_cast<std::size_t>(size) * static_cast<std::size_t>(size);
@@ -893,23 +949,7 @@ nvmen::render::SurfaceMaps hide(const SkinRecipe &recipe) {
             }
         }
     });
-    std::vector<std::uint8_t> albedo(cells * 4), orm(cells * 4);
-    for (std::size_t k = 0; k < cells; ++k) {
-        const float c = std::clamp(tone[k] * (0.5f + 0.5f * groove[k]) * 0.86f, 0.0f, 1.0f);
-        const std::uint8_t shown = byte(nvmen::render::encodeSrgb(c));
-        albedo[k * 4] = albedo[k * 4 + 1] = albedo[k * 4 + 2] = shown;
-        albedo[k * 4 + 3] = 255;
-        orm[k * 4] = byte(0.35f + 0.65f * groove[k]);
-        orm[k * 4 + 1] = byte(1 - recipe.gloss * groove[k]);
-        orm[k * 4 + 2] = 0;
-        orm[k * 4 + 3] = 255;
-    }
-    nvmen::render::SurfaceMaps maps;
-    maps.albedo = nvmen::render::makeTexture(size, size, nvmen::render::Encoding::Srgb, albedo);
-    maps.normal = nvmen::render::normalsFromHeight(height, 1.0f);
-    maps.orm = nvmen::render::makeTexture(size, size, nvmen::render::Encoding::Linear, orm);
-    maps.metresPerTile = recipe.metres;
-    return maps;
+    return maps(height, tone, groove, recipe.gloss, recipe.metres);
 }
 
 }

@@ -1,5 +1,6 @@
 #include "valley.hpp"
 
+#include "jobs.hpp"
 #include "noise.hpp"
 
 #include <algorithm>
@@ -12,9 +13,17 @@ namespace {
 using nvmen::cross;
 using nvmen::dot;
 using nvmen::lerp;
+using nvmen::length;
 using nvmen::normalize;
 using nvmen::render::MeshData;
 using nvmen::render::Vertex;
+
+constexpr float kBarkTile = 1.2f;
+
+float smooth(float a, float b, float x) {
+    const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+    return t * t * (3 - 2 * t);
+}
 
 class Dice {
 public:
@@ -50,7 +59,10 @@ void leaf(MeshData &m, Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 normal, Vec3 near, V
 void stem(MeshData &m, const std::vector<Vec3> &line, const std::vector<float> &radii, int round, Vec3 colour, Vec3 end, float rough, const nvmen::procedural::Noise *bark = nullptr) {
     const auto base = static_cast<std::uint32_t>(m.vertexCount());
     Vec3 side{1, 0, 0};
+    float gone = 0;
+    const float turns = std::max(1.0f, std::round(2 * nvmen::kPi * *std::max_element(radii.begin(), radii.end()) * 0.75f / kBarkTile));
     for (std::size_t i = 0; i < line.size(); ++i) {
+        if (i > 0) gone += length(line[i] - line[i - 1]);
         const Vec3 ahead = normalize(line[std::min(i + 1, line.size() - 1)] - line[i > 0 ? i - 1 : 0]);
         side = normalize(side - ahead * dot(side, ahead));
         const Vec3 up = cross(ahead, side);
@@ -61,7 +73,11 @@ void stem(MeshData &m, const std::vector<Vec3> &line, const std::vector<float> &
             float rough1 = 0;
             if (bark) rough1 = bark->solidFbm({out.x * 2.4f, line[i].y * 1.6f, out.z * 2.4f}, {3, 1.2f, 2.1f, 0.5f});
             const Vec3 shade = lerp(colour, end, t) * (1 + 0.7f * rough1);
-            m.add(point(line[i] + out * (radii[i] * (1 + 0.16f * rough1)), out, nvmen::max(shade, Vec3{0.008f, 0.007f, 0.006f}), rough));
+            Vertex v = point(line[i] + out * (radii[i] * (1 + 0.16f * rough1)), out, nvmen::max(shade, Vec3{0.008f, 0.007f, 0.006f}), rough);
+            const Vec3 round1 = up * std::cos(a) - side * std::sin(a);
+            v.uv = {turns * static_cast<float>(k) / static_cast<float>(round), gone / kBarkTile};
+            v.tangent = {round1.x, round1.y, round1.z, dot(cross(v.normal, round1), ahead) < 0 ? -1.0f : 1.0f};
+            m.add(v);
         }
     }
     for (std::size_t i = 0; i + 1 < line.size(); ++i) {
@@ -134,7 +150,7 @@ MeshData fern(std::uint32_t seed, int level) {
     return m;
 }
 
-MeshData treeFern(std::uint32_t seed, int level) {
+MeshData treeFern(std::uint32_t seed, int level, MeshData &wood) {
     MeshData m;
     Dice dice(seed);
     const nvmen::procedural::Noise bark(seed);
@@ -147,7 +163,7 @@ MeshData treeFern(std::uint32_t seed, int level) {
         line.push_back({bend * t * t, tall * t - 0.2f, 0.4f * bend * std::sin(t * 2)});
         radii.push_back(0.17f + 0.13f * std::pow(1 - t, 3.0f) + (k % 2 == 0 ? 0.018f : 0));
     }
-    stem(m, line, radii, level == 0 ? 11 : 6, {0.05f, 0.034f, 0.022f}, {0.075f, 0.05f, 0.028f}, 0.95f, &bark);
+    stem(level == 0 ? wood : m, line, radii, level == 0 ? 11 : 6, {0.05f, 0.034f, 0.022f}, {0.075f, 0.05f, 0.028f}, 0.95f, &bark);
     const int fronds = level == 0 ? 19 : level == 1 ? 14 : 10;
     for (int k = 0; k < fronds; ++k) {
         Frond f;
@@ -167,7 +183,7 @@ MeshData treeFern(std::uint32_t seed, int level) {
     return m;
 }
 
-MeshData cycad(std::uint32_t seed, int level) {
+MeshData cycad(std::uint32_t seed, int level, MeshData &wood) {
     MeshData m;
     Dice dice(seed);
     const nvmen::procedural::Noise bark(seed + 5);
@@ -179,7 +195,7 @@ MeshData cycad(std::uint32_t seed, int level) {
         line.push_back({0, tall * t - 0.12f, 0});
         radii.push_back(0.24f + 0.07f * std::sin(t * nvmen::kPi) + (k % 2 == 0 ? 0.03f : 0));
     }
-    stem(m, line, radii, level == 0 ? 13 : 7, {0.06f, 0.045f, 0.03f}, {0.085f, 0.06f, 0.035f}, 0.95f, &bark);
+    stem(level == 0 ? wood : m, line, radii, level == 0 ? 13 : 7, {0.06f, 0.045f, 0.03f}, {0.085f, 0.06f, 0.035f}, 0.95f, &bark);
     const int fronds = level == 0 ? 24 : level == 1 ? 16 : 10;
     for (int k = 0; k < fronds; ++k) {
         Frond f;
@@ -222,7 +238,7 @@ MeshData horsetail(std::uint32_t seed, int level) {
     return m;
 }
 
-MeshData conifer(std::uint32_t seed, int level, bool young) {
+MeshData conifer(std::uint32_t seed, int level, bool young, MeshData &wood) {
     MeshData m;
     Dice dice(seed);
     const nvmen::procedural::Noise bark(seed + 9);
@@ -237,7 +253,7 @@ MeshData conifer(std::uint32_t seed, int level, bool young) {
         line.push_back(trunk(t));
         radii.push_back(girth * (0.94f - 0.86f * t) + girth * 0.9f * std::exp(-t * tall / (young ? 0.3f : 1.1f)));
     }
-    stem(m, line, radii, level == 0 ? 15 : level == 1 ? 8 : 5, {0.085f, 0.06f, 0.044f}, {0.11f, 0.075f, 0.05f}, 0.95f, &bark);
+    stem(level == 0 ? wood : m, line, radii, level == 0 ? 15 : level == 1 ? 8 : 5, {0.085f, 0.06f, 0.044f}, {0.11f, 0.075f, 0.05f}, 0.95f, &bark);
     const float gap = young ? 0.55f : 1.15f;
     const int whorls = std::max(3, static_cast<int>(tall * (1 - bare) / (gap * (level == 0 ? 1.0f : level == 1 ? 1.5f : 2.6f))));
     for (int w = 0; w < whorls; ++w) {
@@ -259,7 +275,7 @@ MeshData conifer(std::uint32_t seed, int level, bool young) {
                 limb.push_back(along(q));
                 thick.push_back(girth * 0.17f * (1 - 0.8f * q) + 0.008f);
             }
-            if (level < 2) stem(m, limb, thick, level == 0 ? 5 : 3, {0.075f, 0.054f, 0.04f}, {0.06f, 0.055f, 0.03f}, 0.95f);
+            if (level < 2) stem(level == 0 ? wood : m, limb, thick, level == 0 ? 5 : 3, {0.075f, 0.054f, 0.04f}, {0.06f, 0.055f, 0.03f}, 0.95f);
             const int tufts = level == 0 ? 15 : level == 1 ? 6 : 3;
             for (int k = 0; k < tufts; ++k) {
                 const float q = (young ? 0.15f : 0.34f) + (young ? 0.85f : 0.66f) * (static_cast<float>(k) + dice.unit()) / static_cast<float>(tufts);
@@ -311,7 +327,7 @@ MeshData boulder(std::uint32_t seed, int level) {
     return m;
 }
 
-MeshData fallen(std::uint32_t seed, int level) {
+MeshData fallen(std::uint32_t seed, int level, MeshData &wood) {
     MeshData m;
     Dice dice(seed);
     const nvmen::procedural::Noise bark(seed + 2);
@@ -323,29 +339,80 @@ MeshData fallen(std::uint32_t seed, int level) {
         line.push_back({0.3f * std::sin(t * 3), 0.24f, 9 * (t - 0.5f)});
         radii.push_back((0.36f - 0.16f * t) * (k == 0 || k == parts ? 0.3f : 1));
     }
-    stem(m, line, radii, level == 0 ? 15 : 7, {0.07f, 0.058f, 0.038f}, {0.055f, 0.06f, 0.028f}, 0.96f, &bark);
+    stem(level == 0 ? wood : m, line, radii, level == 0 ? 15 : 7, {0.07f, 0.058f, 0.038f}, {0.055f, 0.06f, 0.028f}, 0.96f, &bark);
     for (int k = 0; k < 6; ++k) {
         const float t = dice.range(0.2f, 0.95f), a = dice.range(-0.4f, 3.5f);
         const Vec3 root{0.3f * std::sin(t * 3), 0.3f, 9 * (t - 0.5f)};
-        stem(m, {root, root + Vec3{std::cos(a) * 0.5f, std::sin(a) * 0.5f, 0.15f}, root + Vec3{std::cos(a) * 0.9f, std::sin(a) * 1.0f, 0.4f}}, {0.07f, 0.05f, 0.012f}, 5, {0.06f, 0.05f, 0.035f}, {0.08f, 0.066f, 0.045f}, 0.95f);
+        stem(level == 0 ? wood : m, {root, root + Vec3{std::cos(a) * 0.5f, std::sin(a) * 0.5f, 0.15f}, root + Vec3{std::cos(a) * 0.9f, std::sin(a) * 1.0f, 0.4f}}, {0.07f, 0.05f, 0.012f}, 5, {0.06f, 0.05f, 0.035f}, {0.08f, 0.066f, 0.045f}, 0.95f);
     }
     return m;
+}
+
+MeshData grown(Plant kind, std::uint32_t seed, int level, MeshData &wood) {
+    switch (kind) {
+    case Plant::Conifer: return conifer(seed, level, false, wood);
+    case Plant::Sapling: return conifer(seed, level, true, wood);
+    case Plant::TreeFern: return treeFern(seed, level, wood);
+    case Plant::Cycad: return cycad(seed, level, wood);
+    case Plant::Fern: return fern(seed, level);
+    case Plant::Horsetail: return horsetail(seed, level);
+    case Plant::Boulder: return boulder(seed, level);
+    case Plant::Log: return fallen(seed, level, wood);
+    }
+    return {};
 }
 
 }
 
 MeshData plant(Plant kind, std::uint32_t seed, int level) {
-    switch (kind) {
-    case Plant::Conifer: return conifer(seed, level, false);
-    case Plant::Sapling: return conifer(seed, level, true);
-    case Plant::TreeFern: return treeFern(seed, level);
-    case Plant::Cycad: return cycad(seed, level);
-    case Plant::Fern: return fern(seed, level);
-    case Plant::Horsetail: return horsetail(seed, level);
-    case Plant::Boulder: return boulder(seed, level);
-    case Plant::Log: return fallen(seed, level);
-    }
-    return {};
+    MeshData wood;
+    return grown(kind, seed, level, wood);
+}
+
+MeshData wood(Plant kind, std::uint32_t seed) {
+    MeshData out;
+    grown(kind, seed, 0, out);
+    return out;
+}
+
+nvmen::render::SurfaceMaps bark(std::uint32_t seed) {
+    constexpr int kSize = 1024, kAcross = 9, kAlong = 3;
+    const auto cells = static_cast<std::size_t>(kSize) * kSize;
+    nvmen::render::HeightMap height;
+    height.width = height.height = kSize;
+    height.texelMetres = kBarkTile / kSize;
+    height.values.assign(cells, 0);
+    std::vector<float> tone(cells), groove(cells);
+    const auto unit = [&](int x, int y, std::uint32_t salt) { return nvmen::procedural::unit(nvmen::procedural::hash(((x % kAcross) + kAcross) % kAcross, ((y % kAlong) + kAlong) % kAlong, seed + salt)); };
+    nvmen::JobSystem::engine().parallelFor(0, kSize, 16, [&](std::size_t first, std::size_t last) {
+        for (std::size_t row = first; row < last; ++row) {
+            for (int x = 0; x < kSize; ++x) {
+                const float u = static_cast<float>(x) / kSize, v = static_cast<float>(row) / kSize;
+                const float px = u * kAcross + 0.75f * nvmen::render::periodicFbm(u * 5, v * 7, 5, 7, 5, seed + 21), py = v * kAlong + 0.5f * nvmen::render::periodicFbm(u * 9, v * 4, 9, 4, 4, seed + 23);
+                const int cx = static_cast<int>(std::floor(px)), cy = static_cast<int>(std::floor(py));
+                float nearest = 9, second = 9, own = 0;
+                for (int j = -2; j <= 2; ++j) {
+                    for (int i = -2; i <= 2; ++i) {
+                        const float dx = static_cast<float>(cx + i) + 0.5f + 0.7f * (unit(cx + i, cy + j, 1) - 0.5f) - px, dy = static_cast<float>(cy + j) + 0.5f + 0.9f * (unit(cx + i, cy + j, 2) - 0.5f) - py;
+                        const float d = std::sqrt(dx * dx + dy * dy);
+                        if (d < nearest) {
+                            second = nearest;
+                            nearest = d;
+                            own = unit(cx + i, cy + j, 7);
+                        } else if (d < second) {
+                            second = d;
+                        }
+                    }
+                }
+                const std::size_t k = row * kSize + static_cast<std::size_t>(x);
+                const float plate = smooth(0.0f, 0.34f, second - nearest), flake = nvmen::render::periodicFbm(u * 26, v * 9, 26, 9, 5, seed + 29), grain = nvmen::render::periodicFbm(u * 120, v * 40, 120, 40, 3, seed + 31);
+                height.values[k] = 0.017f * plate * (0.7f + 0.5f * own) + 0.0065f * flake + 0.0016f * grain;
+                tone[k] = 0.86f + 0.34f * own + 0.42f * flake + 0.2f * grain;
+                groove[k] = 0.12f + 0.88f * plate;
+            }
+        }
+    });
+    return maps(height, tone, groove, 0.08f, kBarkTile);
 }
 
 }

@@ -16,6 +16,8 @@ inline constexpr int kPlants = 8;
 inline constexpr int kLevels = 3;
 
 nvmen::render::MeshData plant(Plant kind, std::uint32_t seed, int level);
+nvmen::render::MeshData wood(Plant kind, std::uint32_t seed);
+nvmen::render::SurfaceMaps bark(std::uint32_t seed);
 
 struct Growth {
     Plant kind = Plant::Fern;

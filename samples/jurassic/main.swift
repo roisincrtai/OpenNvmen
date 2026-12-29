@@ -113,6 +113,7 @@ for g in valley.growth() {
     t.scale = v3(g.size, g.size, g.size)
     growths[Int(g.kind.rawValue) * 8 + Int(g.variant), default: []].append(t)
 }
+let bark = textures(jurassic.bark(41))
 var planted = 0
 for stand in stands {
     for v in 0..<stand.variants {
@@ -123,6 +124,11 @@ for stand in stands {
         let made = scene.instances(levels: levels, transforms: transforms, sway: stand.sway, cellSize: stand.cell)
         if stand.kind == .Fern || stand.kind == .Horsetail { made[1...].forEach { $0.castsShadow = false } }
         made[2].castsShadow = stand.kind == .Conifer
+        let wood = jurassic.wood(stand.kind, UInt32(10 * kind + v + 1))
+        if wood.vertexCount() > 0 {
+            let share = wood.bounds.upper.y / levels[0].data.bounds.upper.y
+            scene.instances(levels: [(data: wood, until: stand.until[0])], transforms: transforms, sway: stand.sway * share * share, cellSize: stand.cell)[0].textures = bark
+        }
     }
 }
 
@@ -136,11 +142,13 @@ func hide(_ metres: Float, _ scales: Int32, _ relief: Float, _ gloss: Float, _ s
     return textures(jurassic.hide(recipe))
 }
 
+let keratin = textures(jurassic.keratin(23))
 let hides = [hide(0.42, 54, 0.0021, 0.34, 3), hide(0.75, 40, 0.005, 0.22, 5), hide(0.42, 40, 0.003, 0.26, 7), hide(0.22, 34, 0.0014, 0.38, 9)]
 var bodies: [(soft: Mesh, hard: Mesh, level: Int32)] = []
 for k in 0..<valley.actors() {
     let soft = scene.add(MeshData()), hard = scene.add(MeshData())
     soft.textures = hides[Int(valley.kindOf(k).rawValue)]
+    hard.textures = keratin
     bodies.append((soft, hard, -1))
 }
 
