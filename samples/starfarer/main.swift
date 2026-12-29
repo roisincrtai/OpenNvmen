@@ -435,6 +435,7 @@ func arrange(_ time: Double) {
 let sound = Soundtrack(master: 0.72, voices: 160, delayLines: 96, maxDelay: 1.5)
 let hall = starfarer.Hall()
 sound.engine.addRoom(hall.x, hall.y, hall.z, hall.inner, hall.outer, hall.size, hall.decay, hall.wet, hall.halfX, hall.halfY, hall.halfZ, hall.reflectivity)
+sound.engine.shapeRoom(hall.damping, hall.preDelay, hall.diffusion, hall.drift, hall.lowCut)
 sound.engine.setBusReverbSend(std.string("music"), hall.send)
 sound.engine.setBusCompressor(std.string("music"), hall.threshold, hall.ratio, hall.attack, hall.release, hall.makeup)
 sound.engine.setBusLimiter(std.string("master"), hall.ceiling)

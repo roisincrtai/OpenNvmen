@@ -76,6 +76,7 @@ public:
     void setSpeakers(float halfAngleDegrees);
     void addRoom(float x, float y, float z, float inner, float outer, float size, float decay, float wet, float halfX, float halfY, float halfZ,
                  float reflectivity);
+    void shapeRoom(float damping, float preDelay, float diffusion, float drift, float lowCut);
     std::string space() const;
 
     float meter(const std::string &bus) const;

@@ -1,4 +1,4 @@
-add_library(jurassic_core STATIC beast.cpp stride.cpp flora.cpp valley.cpp voices.cpp music.cpp ../starfarer/arranger.cpp ../starfarer/orchestra.cpp ../resonance/instruments.cpp)
+add_library(jurassic_core STATIC beast.cpp stride.cpp flora.cpp valley.cpp voices.cpp music.cpp ../starfarer/arranger.cpp ../starfarer/ensemble.cpp ../starfarer/orchestra.cpp ../resonance/instruments.cpp)
 target_include_directories(jurassic_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(jurassic_core PUBLIC nvmen_audio nvmen_render nvmen_procedural)
 target_compile_features(jurassic_core PUBLIC cxx_std_20)

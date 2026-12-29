@@ -1,4 +1,4 @@
-add_library(starfarer_core STATIC craft.cpp score.cpp longlight.cpp arranger.cpp orchestra.cpp motion.cpp ../resonance/instruments.cpp)
+add_library(starfarer_core STATIC craft.cpp score.cpp longlight.cpp arranger.cpp ensemble.cpp orchestra.cpp motion.cpp ../resonance/instruments.cpp)
 target_include_directories(starfarer_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(starfarer_core PUBLIC nvmen_audio nvmen_render nvmen_effects)
 target_compile_features(starfarer_core PUBLIC cxx_std_20)

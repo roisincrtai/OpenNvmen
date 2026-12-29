@@ -1,5 +1,6 @@
 #include "orchestra.hpp"
 
+#include "ensemble.hpp"
 #include "sheet.hpp"
 
 #include "../resonance/instruments.hpp"
@@ -12,6 +13,7 @@
 #include <cstdint>
 #include <cstring>
 #include <deque>
+#include <limits>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -40,8 +42,10 @@ constexpr float kStep = 1.0f / static_cast<float>(kRate);
 constexpr int kChunk = 512;
 constexpr int kControl = 16;
 constexpr float kControlStep = kStep * kControl;
-constexpr Frames kRing = 32768;
-constexpr Frames kAhead = 19456;
+constexpr Frames kRing = 131072;
+constexpr Frames kAhead = 57344;
+constexpr Frames kReply = 19456;
+constexpr Frames kKept = std::numeric_limits<Frames>::max();
 
 float smooth(float x) {
     const float t = std::clamp(x, 0.0f, 1.0f);
@@ -386,8 +390,8 @@ private:
         const resonance::Formants &goal = resonance::formants(style_.voice, static_cast<Vowel>(std::clamp(vowel_, 0, 2)));
         for (std::size_t k = 0; k < 5; ++k) {
             centre_[k] += (goal.hertz[k] * tract_ - centre_[k]) * soft;
-            width_[k] += (goal.width[k] * 1.65f - width_[k]) * soft;
-            gains_[k] += (std::pow(10.0f, goal.level[k] * (k < 2 ? 0.84f : 0.68f) / 20) - gains_[k]) * soft;
+            width_[k] += (goal.width[k] * 1.25f - width_[k]) * soft;
+            gains_[k] += (std::pow(10.0f, goal.level[k] * 0.86f / 20) - gains_[k]) * soft;
             const float place = k == 0 ? std::max(centre_[0], hertz) : k == 1 ? std::max(centre_[1], hertz * 1.6f) : centre_[k];
             mouth_.tune(k, place, place / std::max(width_[k], 0.12f * hertz), gains_[k] * (k == 0 ? 1 - 0.5f * closed_ : 1 - 0.93f * closed_));
         }
@@ -408,26 +412,26 @@ private:
 };
 
 struct BrassStyle {
-    float edge = 0.8f, radiate = 700, dry = 0.5f, rise = 0.03f;
-    Body bell{};
+    float open = 3300, drive = 1.8f, rise = 0.034f;
+    float body = 480, bell = 1250;
 };
 
-constexpr BrassStyle kHorn{0.90f, 620, 0.42f, 0.040f, {{{345, 1.6f, 0.62f}, {620, 2.0f, 0.42f}, {1150, 2.2f, 0.24f}, {2100, 2.2f, 0.10f}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}}};
-constexpr BrassStyle kTrumpet{1.06f, 2200, 0.45f, 0.022f, {{{1180, 1.5f, 0.62f}, {2250, 2.0f, 0.42f}, {3400, 2.2f, 0.20f}, {560, 1.4f, 0.22f}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}}};
-constexpr BrassStyle kTrombone{1.04f, 1100, 0.45f, 0.028f, {{{520, 1.5f, 0.60f}, {1080, 1.9f, 0.40f}, {1900, 2.1f, 0.22f}, {260, 1.3f, 0.28f}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}}};
-constexpr BrassStyle kTuba{0.84f, 420, 0.45f, 0.040f, {{{225, 1.4f, 0.66f}, {410, 1.8f, 0.40f}, {800, 2.0f, 0.20f}, {110, 1.2f, 0.35f}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}, {100, 1, 0}}}};
+constexpr BrassStyle kHorn{3300, 1.8f, 0.034f, 480, 1250};
+constexpr BrassStyle kTrumpet{6200, 2.2f, 0.022f, 1150, 2500};
+constexpr BrassStyle kTrombone{4000, 2.4f, 0.028f, 520, 1500};
+constexpr BrassStyle kTuba{1900, 1.6f, 0.040f, 230, 620};
 
 class Blower {
 public:
     Blower(const BrassStyle &style, std::uint32_t seed) : style_(style), dice_(seed), grain_(dice_.next()), drift_(dice_.next(), 1.7f), lip_(dice_.next(), 31.0f) {
-        line_.late = dice_.range(-0.010f, 0.022f);
-        line_.pace(style.rise * dice_.range(0.85f, 1.2f), 0.10f, 0.012f);
+        line_.late = dice_.range(-0.012f, 0.030f);
+        line_.pace(style.rise * dice_.range(0.85f, 1.2f), 0.11f, 0.010f);
         detune_ = dice_.gauss() * 0.05f;
         rate_ = dice_.range(4.4f, 5.4f);
         sway_ = dice_.unit();
         phase_ = dice_.unit();
-        for (std::size_t k = 0; k < style.bell.size(); ++k) bell_.tune(k, style.bell[k].hertz * dice_.range(0.97f, 1.03f), style.bell[k].q, style.bell[k].level);
-        round_ = 1 - std::exp(-kTurn * style.radiate * kStep);
+        body_.tune(style.body * dice_.range(0.97f, 1.03f), 1.1f);
+        bell_.tune(style.bell * dice_.range(0.97f, 1.03f), 1.4f);
     }
 
     void render(Part &part, const Moment &moment, float *out) {
@@ -435,35 +439,31 @@ public:
             if (!line_.step(part, moment, i)) continue;
             const Air air = airOf(moment.force);
             if (line_.fresh) {
-                bite_ = line_.joined && line_.seconds > 0.6f ? 0.35f : 1.0f;
-                dip_ = line_.joined ? 0.4f : 0.0f;
+                bite_ = line_.joined && line_.seconds > 0.6f ? 0.6f : 1.0f;
+                dip_ = line_.joined ? 0.45f : 0.0f;
             }
             bite_ *= 0.99630f;
             dip_ *= 0.98350f;
             sway_ += rate_ * kControlStep;
             sway_ -= std::floor(sway_);
-            const float bend = detune_ - 0.35f * std::exp(-line_.age / 0.022f) * bite_ + 0.07f * smooth((line_.age - 0.4f) / 0.7f) * wave(sway_) + 0.04f * drift_.step() + 0.02f * lip_.step() * (0.3f + bite_);
+            const float bend = detune_ - 0.45f * std::exp(-line_.age / 0.028f) * bite_ + 0.07f * smooth((line_.age - 0.4f) / 0.7f) * wave(sway_) + 0.05f * drift_.step() + 0.03f * lip_.step() * (0.3f + bite_);
             const float next = pitched(line_.pitch + bend) * kStep;
             if (step_ <= 0) step_ = next;
-            const float effort = line_.level * line_.swell(0.18f) * (0.30f + 0.70f * air.bright);
-            const float steep = std::min(style_.edge * std::pow(std::min(effort, 1.0f), 0.55f) * (1 + 0.20f * bite_), 0.98f), slope = (next - step_) / kControl, gain = line_.level * air.level * (1 - dip_) * line_.swell(0.18f);
-            const float from = line_.before == 0 ? 0 : gain_, grow = (gain - from) / kControl, steeper = (steep - steep_) / kControl;
+            const float effort = std::min(line_.level * line_.swell(0.18f) * (0.45f + 0.55f * air.bright), 1.0f);
+            bore_.tune((230.0f + style_.open * std::pow(effort, 1.7f)) * (1.0f + 0.7f * bite_), 0.75f);
+            const float push = 1.2f + style_.drive * effort, slope = (next - step_) / kControl, gain = line_.level * air.level * (1 - dip_) * line_.swell(0.18f);
+            const float from = line_.before == 0 ? 0 : gain_, grow = (gain - from) / kControl;
             float g = from;
             for (int k = 0; k < kControl; ++k) {
                 step_ += slope;
-                steep_ += steeper;
                 g += grow;
                 phase_ += step_;
                 phase_ -= phase_ >= 1 ? 1.0f : 0.0f;
-                const float turn = steep_ * 0.15915494f;
-                float y = wave(phase_ + turn * wave(phase_));
-                y = wave(phase_ + turn * y);
-                y = wave(phase_ + turn * y);
-                y = wave(phase_ + turn * y);
-                y += grain_.white() * (0.012f + 0.05f * bite_);
-                slow_ += (y - slow_) * round_;
-                const float x = y * 0.16f + (y - slow_) * 2.0f;
-                out[i + k] += (x * style_.dry + bell_.step(x)) * g;
+                bore_.step(sawtooth(phase_, step_) + grain_.white() * 0.05f * bite_);
+                const float x = std::tanh(bore_.low * push);
+                body_.step(x);
+                bell_.step(x);
+                out[i + k] += (x * 0.55f + body_.peak * 0.7f + bell_.peak * 0.5f) * g;
             }
             step_ = next;
             gain_ = gain;
@@ -475,10 +475,110 @@ private:
     Dice dice_;
     Grain grain_;
     Wander drift_, lip_;
-    Bank bell_;
+    Filter bore_, body_, bell_;
     Phrase line_;
-    float detune_, rate_, sway_, phase_, round_;
-    float bite_ = 0, dip_ = 0, step_ = 0, steep_ = 0, gain_ = 0, slow_ = 0;
+    float detune_, rate_, sway_, phase_;
+    float bite_ = 0, dip_ = 0, step_ = 0, gain_ = 0;
+};
+
+constexpr float kStringMass = 2.2f, kBrassMass = 2, kChoirMass = 1;
+
+struct MassStyle {
+    Family family = Family::Violin;
+    float level = 1;
+    float rise = 0.34f, quick = 0.09f, fall = 0.42f;
+    float open = 1.9f, swell = 0.22f;
+    float bounce = 0;
+};
+
+class Mass {
+public:
+    Mass(const MassStyle &style, std::uint32_t seed) : style_(style), dice_(seed), breath_(dice_.next(), 0.37f), lean_(dice_.next(), 0.8f), shiver_(dice_.next(), 13.0f), flutter_(dice_.next(), 11.0f) {
+        late_ = style.bounce > 0 ? dice_.range(0.0f, 0.010f) : dice_.range(0.0f, 0.035f);
+        detune_ = dice_.gauss() * 0.03f;
+    }
+
+    void render(Part &part, const Moment &moment, float *out) {
+        for (int i = 0; i < kChunk; i += kControl) {
+            const double beats = moment.beats + (i - late_ * kRate) * part.beats();
+            const Timed *note = moment.resting ? nullptr : part.at(beats);
+            const bool sounding = note && beats < note->end;
+            if (note && sounding && note->id != id_) begin(*note, part, moment);
+            const Air air = airOf(moment.force);
+            const float breath = breath_.step(), lean = lean_.step(), shiver = shiver_.step(), flutter = flutter_.step();
+            for (Tone &tone : tones_) {
+                const bool held = sounding && tone.id == note->id;
+                tone.age += kControlStep;
+                float goal = held ? tone.strength : 0;
+                if (held && style_.bounce > 0) goal *= std::exp(-std::max(tone.age - 0.03f, 0.0f) / style_.bounce);
+                const float u = std::clamp(tone.age / std::max(tone.seconds, 0.1f), 0.0f, 1.0f), arch = tone.seconds > 1.2f ? style_.swell * (std::sin(0.5f * kTurn * u) - 0.55f) : 0;
+                tone.level += (goal - tone.level) * (goal > tone.level ? tone.up : moment.resting ? tone.stop : tone.down);
+                const float press = std::clamp(tone.level * (1 + arch) * (0.25f + 0.85f * air.bright), 0.0f, 1.2f);
+                const float layer = std::clamp(style_.open * press, 0.0f, 1.999f), blend = layer - std::floor(layer);
+                const float gain = tone.level * air.level * (1 + arch) * (1 + 0.10f * breath) * style_.level;
+                const float near = gain * (tone.trembling ? 0.55f + 0.75f * shiver : 1 + 0.14f * lean), far = gain * (tone.trembling ? 0.55f + 0.75f * flutter : 1 - 0.14f * lean);
+                const std::size_t low = layer >= 1 ? 1 : 0;
+                const double pace = tone.pace * (1 + 0.0009 * static_cast<double>(lean));
+                const float stepNear = (near - tone.near) / kControl, stepFar = (far - tone.far) / kControl;
+                for (int k = 0; k < kControl; ++k) {
+                    tone.near += stepNear;
+                    tone.far += stepFar;
+                    tone.first += pace;
+                    tone.second += pace * 1.00031;
+                    out[i + k] += tone.colour->read(low, blend, tone.first) * tone.near + tone.colour->read(low, blend, tone.second) * tone.far;
+                }
+            }
+            std::erase_if(tones_, [&](const Tone &tone) { return tone.level < 1e-4f && tone.age > 0.05f; });
+        }
+    }
+
+    bool foresee(Part &part, double beats, double until) {
+        for (const Timed &e : part.events(beats)) {
+            if (e.end < beats) continue;
+            if (e.start > until) break;
+            if (e.id <= seen_) continue;
+            seen_ = e.id;
+            Colour::of(style_.family, e.pitch, e.vowel);
+            return true;
+        }
+        return false;
+    }
+
+    void forget() { seen_ = -1; }
+
+private:
+    struct Tone {
+        std::shared_ptr<const Colour> colour;
+        std::int64_t id = -1;
+        double first = 0, second = 0, pace = 1;
+        float strength = 1, level = 0, age = 0, seconds = 1, up = 0.1f, down = 0.1f, stop = 0.1f, near = 0, far = 0;
+        bool trembling = false;
+    };
+
+    void begin(const Timed &note, Part &part, const Moment &moment) {
+        id_ = note.id;
+        Tone tone;
+        tone.colour = Colour::of(style_.family, note.pitch, note.vowel);
+        tone.id = note.id;
+        tone.first = Colour::kFrames * static_cast<double>(dice_.unit());
+        tone.second = tone.first + Colour::kFrames * static_cast<double>(dice_.range(0.3f, 0.7f));
+        tone.pace = std::exp2(static_cast<double>(note.pitch + detune_ - tone.colour->pitch()) / 12);
+        tone.strength = note.level;
+        tone.seconds = static_cast<float>((note.end - note.start) * part.beat());
+        tone.trembling = note.stroke == Stroke::Tremolo;
+        const float urge = std::clamp(1.3f * note.level * moment.force + (tone.seconds < 0.9f ? 0.5f : 0.0f), 0.0f, 1.0f), rise = style_.rise + (style_.quick - style_.rise) * urge;
+        tone.up = ease(std::min(rise, 0.45f * tone.seconds) / 2);
+        tone.down = ease(std::min(style_.fall, 0.5f * tone.seconds + 0.06f) / 2);
+        tone.stop = ease(0.12f);
+        tones_.push_back(std::move(tone));
+    }
+
+    MassStyle style_;
+    Dice dice_;
+    Wander breath_, lean_, shiver_, flutter_;
+    std::vector<Tone> tones_;
+    std::int64_t id_ = -1, seen_ = -1;
+    float late_ = 0, detune_ = 0;
 };
 
 enum class Pipe { Flute, Oboe, Clarinet, Bassoon };
@@ -869,66 +969,66 @@ struct Balance {
 };
 
 constexpr std::array<Balance, kTracks> kBalance{{
-    {"First violins, front desks", {-7, 0.3f, -5, 0.98f, 7}, 0.092f},
-    {"First violins, middle desks", {-10, 0.4f, -3, 1.04f, 7}, 0.091f},
-    {"First violins, back desks", {-12, 0.6f, -7, 1.04f, 7}, 0.131f},
-    {"Second violins, front desks", {7, 0.3f, -5, 0.55f, 7}, 0.101f},
-    {"Second violins, back desks", {11, 0.5f, -6, 0.74f, 7}, 0.129f},
-    {"Violas, front desks", {6, 0.2f, -5, 0.31f, 7}, 0.127f},
-    {"Violas, back desks", {11, 0.3f, -4, 0.40f, 7}, 0.118f},
-    {"Cellos, front desks", {-6, 0, -5, 0.36f, 7}, 0.156f},
-    {"Cellos, back desks", {-10, 0, -4, 0.35f, 7}, 0.156f},
-    {"Basses, front desks", {-12, 0, -10, 0.64f, 7}, 0.206f},
-    {"Basses, back desks", {12, 0, -10, 0.41f, 7}, 0.220f},
-    {"First horn", {-14, 2, -3, 0.71f, 7}, 0.153f},
-    {"Second horn", {-14, 2, -7, 0.75f, 7}, 0.149f},
-    {"Third horn", {14, 2, -7, 0.84f, 7}, 0.159f},
-    {"Fourth horn", {14, 2, -3, 0.56f, 7}, 0.164f},
-    {"First trumpet", {-9, 3, -8, 1.03f, 7}, 0.200f},
-    {"Second trumpet", {9, 3, -8, 1.17f, 7}, 0.244f},
-    {"Third trumpet", {3, 3, -13, 0.88f, 7}, 0.513f},
-    {"First trombone", {-12, 2, -6, 1.27f, 7}, 0.205f},
-    {"Second trombone", {12, 2, -6, 0.91f, 7}, 0.252f},
-    {"Bass trombone", {13, 1.5f, -8, 1.31f, 7}, 0.324f},
-    {"Tuba", {-13, 1, -8, 0.59f, 7}, 0.464f},
-    {"Flutes", {-6, 1, -6, 0.31f, 7}, 0.208f},
-    {"Oboe and cor anglais", {6, 1, -6, 0.28f, 7}, 0.452f},
-    {"Clarinets", {-8, 1, -6, 0.14f, 7}, 0.593f},
-    {"Bassoons", {8, 1, -6, 0.23f, 7}, 0.289f},
-    {"Sopranos left", {-13, 4, -3, 0.69f, 7}, 0.132f},
-    {"Sopranos right", {13, 4, -3, 0.77f, 7}, 0.150f},
-    {"Altos left", {-13, 4, 4, 0.39f, 7}, 0.189f},
-    {"Altos right", {13, 4, 4, 0.41f, 7}, 0.205f},
-    {"Tenors left", {-12, 4, 7, 0.45f, 7}, 0.275f},
-    {"Tenors right", {12, 4, 7, 0.47f, 7}, 0.244f},
-    {"Bass voices left", {-10, 4, 10, 0.67f, 7}, 0.403f},
-    {"Bass voices right", {10, 4, 10, 0.57f, 7}, 0.344f},
-    {"Far choir", {0, 9, -26, 0.73f, 7}, 0.156f},
-    {"Solo soprano", {-1.8f, 1.2f, -4.4f, 0.43f, 7}, 1.396f},
-    {"Solo violin", {-3, 0.3f, -3.2f, 0.72f, 7}, 0.815f},
-    {"Solo cello", {4.2f, 0.1f, -2.6f, 0.54f, 7}, 0.859f},
-    {"Piano", {-8.5f, 0.2f, -2, 0.72f, 7}, 0.972f},
-    {"Harp", {9.5f, 0.4f, -1.5f, 0.76f, 7}, 0.197f},
-    {"Celesta", {-10, 0.6f, -0.5f, 0.32f, 7}, 0.408f},
-    {"Tubular bells", {-12, 3, -12, 0.91f, 7}, 0.320f},
-    {"Organ left", {-13, 7, -20, 1.19f, 7}, 0.219f},
-    {"Organ right", {13, 7, -20, 1.19f, 7}, 0.232f},
-    {"Organ pedal", {0, 6, -24, 1.03f, 7}, 0.303f},
-    {"Timpani", {0.5f, 1.2f, -14, 2.02f, 7}, 0.162f},
-    {"War drum front left", {-12, 1, -6, 1.80f, 7}, 0.437f},
-    {"War drum front right", {12, 1, -6, 1.89f, 7}, 0.539f},
-    {"War drum rear left", {-12, 1, 7, 1.70f, 7}, 0.580f},
-    {"War drum rear right", {12, 1, 7, 1.79f, 7}, 0.502f},
-    {"Bass drum", {-1.8f, 1, -16, 1.74f, 7}, 0.521f},
-    {"Side drum", {9, 1.5f, -7, 0.90f, 7}, 0.449f},
-    {"Cymbals", {-9, 3, -7, 1.39f, 7}, 0.445f},
-    {"Tamtam", {10, 2, -8, 0.67f, 7}, 1.040f},
-    {"Running strings left", {-13, 0.5f, -2, 3.08f, 7}, 0.137f},
-    {"Running strings centre", {0, 0, -7, 1.54f, 7}, 0.141f},
-    {"Running strings right", {13, 0.5f, -2, 2.08f, 7}, 0.271f},
-    {"The deep", {0, -1, -9, 0.45f, 7}, 0.097f},
-    {"Great brass", {0, 2, -15, 0.82f, 7}, 0.862f},
-    {"The rising", {0, 6, -12, 0.73f, 7}, 0.975f},
+    {"First violins, front desks", {-7, 0.3f, -5, 0.400f, 7}, 0.0920f},
+    {"First violins, middle desks", {-10, 0.4f, -3, 0.514f, 7}, 0.0910f},
+    {"First violins, back desks", {-12, 0.6f, -7, 0.412f, 7}, 0.1310f},
+    {"Second violins, front desks", {7, 0.3f, -5, 0.316f, 7}, 0.1010f},
+    {"Second violins, back desks", {11, 0.5f, -6, 0.370f, 7}, 0.1290f},
+    {"Violas, front desks", {6, 0.2f, -5, 0.413f, 7}, 0.0847f},
+    {"Violas, back desks", {11, 0.3f, -4, 0.420f, 7}, 0.1180f},
+    {"Cellos, front desks", {-6, 0, -5, 0.513f, 7}, 0.1040f},
+    {"Cellos, back desks", {-10, 0, -4, 0.466f, 7}, 0.1560f},
+    {"Basses, front desks", {-12, 0, -10, 0.746f, 7}, 0.2060f},
+    {"Basses, back desks", {12, 0, -10, 0.735f, 7}, 0.2200f},
+    {"First horn", {-14, 2, -3, 0.428f, 7}, 0.1055f},
+    {"Second horn", {-14, 2, -7, 0.476f, 7}, 0.1028f},
+    {"Third horn", {14, 2, -7, 0.546f, 7}, 0.1097f},
+    {"Fourth horn", {14, 2, -3, 0.569f, 7}, 0.1131f},
+    {"First trumpet", {-9, 3, -8, 0.374f, 7}, 0.1333f},
+    {"Second trumpet", {9, 3, -8, 0.340f, 7}, 0.1627f},
+    {"Third trumpet", {3, 3, -13, 0.413f, 7}, 0.2280f},
+    {"First trombone", {-12, 2, -6, 0.576f, 7}, 0.0943f},
+    {"Second trombone", {12, 2, -6, 0.570f, 7}, 0.1159f},
+    {"Bass trombone", {13, 1.5f, -8, 0.694f, 7}, 0.1490f},
+    {"Tuba", {-13, 1, -8, 0.591f, 7}, 0.2133f},
+    {"Flutes", {-6, 1, -6, 0.351f, 7}, 0.0616f},
+    {"Oboe and cor anglais", {6, 1, -6, 0.310f, 7}, 0.2009f},
+    {"Clarinets", {-8, 1, -6, 0.341f, 7}, 0.1171f},
+    {"Bassoons", {8, 1, -6, 0.487f, 7}, 0.1284f},
+    {"Sopranos left", {-13, 4, -3, 0.516f, 7}, 0.1320f},
+    {"Sopranos right", {13, 4, -3, 0.421f, 7}, 0.1500f},
+    {"Altos left", {-13, 4, 4, 0.621f, 7}, 0.1890f},
+    {"Altos right", {13, 4, 4, 0.549f, 7}, 0.2050f},
+    {"Tenors left", {-12, 4, 7, 0.461f, 7}, 0.2750f},
+    {"Tenors right", {12, 4, 7, 0.516f, 7}, 0.2440f},
+    {"Bass voices left", {-10, 4, 10, 0.772f, 7}, 0.4030f},
+    {"Bass voices right", {10, 4, 10, 0.900f, 7}, 0.3440f},
+    {"Far choir", {24, 7, -9, 1.298f, 7}, 0.1560f},
+    {"Solo soprano", {-5.0f, 1.2f, -2.6f, 0.603f, 7}, 0.9307f},
+    {"Solo violin", {-3, 0.3f, -3.2f, 0.490f, 7}, 0.5433f},
+    {"Solo cello", {4.2f, 0.1f, -2.6f, 0.576f, 7}, 0.8590f},
+    {"Piano", {-8.5f, 0.2f, -2, 0.827f, 7}, 0.9720f},
+    {"Harp", {9.5f, 0.4f, -1.5f, 0.589f, 7}, 0.1970f},
+    {"Celesta", {-10, 0.6f, -0.5f, 0.836f, 7}, 0.4080f},
+    {"Tubular bells", {-12, 3, -12, 1.068f, 7}, 0.3200f},
+    {"Organ left", {-13, 7, -20, 0.540f, 7}, 0.2190f},
+    {"Organ right", {13, 7, -20, 0.538f, 7}, 0.2320f},
+    {"Organ pedal", {0, 6, -24, 1.552f, 7}, 0.3030f},
+    {"Timpani", {0.5f, 1.2f, -14, 2.270f, 7}, 0.1620f},
+    {"War drum front left", {-12, 1, -6, 2.073f, 7}, 0.6555f},
+    {"War drum front right", {12, 1, -6, 1.652f, 7}, 0.8085f},
+    {"War drum rear left", {-12, 1, 7, 2.187f, 7}, 0.5800f},
+    {"War drum rear right", {12, 1, 7, 2.273f, 7}, 0.5020f},
+    {"Bass drum", {-1.8f, 1, -16, 3.030f, 7}, 0.8141f},
+    {"Side drum", {9, 1.5f, -7, 0.619f, 7}, 0.4490f},
+    {"Cymbals", {-9, 3, -7, 0.901f, 7}, 0.4450f},
+    {"Tamtam", {10, 2, -8, 0.638f, 7}, 1.0400f},
+    {"Running strings left", {-13, 0.5f, -2, 1.843f, 7}, 0.1370f},
+    {"Running strings centre", {0, 0, -7, 1.265f, 7}, 0.1410f},
+    {"Running strings right", {13, 0.5f, -2, 1.578f, 7}, 0.2710f},
+    {"The deep", {0, -1, -9, 1.248f, 7}, 0.0970f},
+    {"Great brass", {0, 2, -15, 1.395f, 7}, 0.8620f},
+    {"The rising", {0, 6, -12, 0.682f, 7}, 0.9750f},
 }};
 
 class Desk {
@@ -940,6 +1040,7 @@ public:
         const auto bows = [&](int count, const BowStyle &style, const Body &body) {
             for (int k = 0; k < count; ++k) bows_.push_back({0, Bow(style, body, fresh())});
         };
+        const auto mass = [&](const MassStyle &style) { masses_.push_back({0, Mass(style, fresh())}); };
         const auto voices = [&](int count, const SingerStyle &style) {
             for (int k = 0; k < count; ++k) singers_.push_back({0, Singer(style, fresh())});
         };
@@ -960,13 +1061,25 @@ public:
         case Track::ViolinsMiddle:
         case Track::ViolinsBack:
         case Track::SecondsFront:
-        case Track::SecondsBack: bows(6, violins, kViolin); break;
-        case Track::ViolasFront: bows(6, violas, kViola); break;
-        case Track::ViolasBack: bows(5, violas, kViola); break;
-        case Track::CellosFront: bows(5, cellos, kCello); break;
-        case Track::CellosBack: bows(5, cellos, kCello); break;
-        case Track::BassesFront: bows(4, basses, kContrabass); break;
-        case Track::BassesBack: bows(4, basses, kContrabass); break;
+        case Track::SecondsBack:
+            bows(5, violins, kViolin);
+            mass({.family = Family::Violin, .level = kStringMass});
+            break;
+        case Track::ViolasFront:
+        case Track::ViolasBack:
+            bows(4, violas, kViola);
+            mass({.family = Family::Viola, .level = kStringMass});
+            break;
+        case Track::CellosFront:
+        case Track::CellosBack:
+            bows(4, cellos, kCello);
+            mass({.family = Family::Cello, .level = kStringMass});
+            break;
+        case Track::BassesFront:
+        case Track::BassesBack:
+            bows(3, basses, kContrabass);
+            mass({.family = Family::Contrabass, .level = kStringMass});
+            break;
         case Track::SoloViolin: bows(1, {0.08f, 0.17f, 0.040f, 1000, 4600, 0.30f, 0, 0.11f, 0, 0.30f}, kViolin); break;
         case Track::SoloCello: bows(1, {0.09f, 0.18f, 0.048f, 700, 3400, 0.30f, 0, 0.11f, 0, 0.30f}, kCello); break;
         case Track::PulseLeft: bows(6, leaping, kViolin); break;
@@ -976,27 +1089,51 @@ public:
         case Track::HornOne:
         case Track::HornTwo:
         case Track::HornThree:
-        case Track::HornFour: brass(2, kHorn); break;
+        case Track::HornFour:
+            brass(3, kHorn);
+            mass({.family = Family::Horn, .level = 1.8f * kBrassMass, .rise = 0.14f, .quick = 0.05f, .fall = 0.26f});
+            break;
         case Track::TrumpetOne:
         case Track::TrumpetTwo: brass(2, kTrumpet); break;
         case Track::TrumpetThree: brass(1, kTrumpet); break;
         case Track::TromboneOne:
         case Track::TromboneTwo:
-        case Track::BassTrombone: brass(2, kTrombone); break;
-        case Track::Tuba: brass(1, kTuba); break;
+        case Track::BassTrombone:
+            brass(2, kTrombone);
+            mass({.family = Family::Trombone, .level = kBrassMass, .rise = 0.12f, .quick = 0.05f, .fall = 0.26f});
+            break;
+        case Track::Tuba:
+            brass(2, kTuba);
+            mass({.family = Family::Tuba, .level = 0.6f * kBrassMass, .rise = 0.12f, .quick = 0.05f, .fall = 0.26f});
+            break;
         case Track::Flutes: winds({2, 1}, Pipe::Flute); break;
         case Track::Oboe: winds({1}, Pipe::Oboe); break;
         case Track::Clarinets: winds({1, 1}, Pipe::Clarinet); break;
         case Track::Bassoons: winds({1, 1}, Pipe::Bassoon); break;
         case Track::SopranosLeft:
-        case Track::SopranosRight: voices(9, {Voice::Soprano, 1, 0.25f}); break;
+        case Track::SopranosRight:
+            voices(8, {Voice::Soprano, 1, 0.25f});
+            mass({.family = Family::Soprano, .level = 3 * kChoirMass, .rise = 0.30f, .quick = 0.12f, .fall = 0.36f});
+            break;
         case Track::AltosLeft:
-        case Track::AltosRight: voices(8, {Voice::Alto, 1, 0.24f}); break;
+        case Track::AltosRight:
+            voices(7, {Voice::Alto, 1, 0.24f});
+            mass({.family = Family::Alto, .level = 1.4f * kChoirMass, .rise = 0.30f, .quick = 0.12f, .fall = 0.36f});
+            break;
         case Track::TenorsLeft:
-        case Track::TenorsRight: voices(8, {Voice::Tenor, 1, 0.24f}); break;
+        case Track::TenorsRight:
+            voices(7, {Voice::Tenor, 1, 0.24f});
+            mass({.family = Family::Tenor, .level = 1.3f * kChoirMass, .rise = 0.30f, .quick = 0.12f, .fall = 0.36f});
+            break;
         case Track::BassVoicesLeft:
-        case Track::BassVoicesRight: voices(8, {Voice::Bass, 1, 0.20f}); break;
-        case Track::FarChoir: voices(12, {Voice::Soprano, 1.13f, 0.07f, 0.06f, 0.10f}); break;
+        case Track::BassVoicesRight:
+            voices(7, {Voice::Bass, 1, 0.20f});
+            mass({.family = Family::BassVoice, .level = 0.7f * kChoirMass, .rise = 0.30f, .quick = 0.12f, .fall = 0.36f});
+            break;
+        case Track::FarChoir:
+            voices(6, {Voice::Soprano, 1.13f, 0.07f, 0.06f, 0.10f});
+            mass({.family = Family::Distant, .level = 1, .rise = 0.60f, .quick = 0.30f, .fall = 0.80f});
+            break;
         case Track::SoloVoice: voices(1, {Voice::Soprano, 1, 0.40f, 0, 0.07f, true}); break;
         case Track::OrganLeft:
         case Track::OrganRight:
@@ -1009,12 +1146,16 @@ public:
 
     void render(Frames song, bool resting, float *out) {
         std::fill(out, out + kChunk, 0.0f);
-        if (song != expected_ || (resting && !resting_)) release();
+        if (song != expected_ || (resting && !resting_)) {
+            release();
+            for (auto &[lane, player] : masses_) player.forget();
+        }
         const bool jumped = song != expected_ || (!resting && resting_);
         expected_ = resting ? song : song + kChunk;
         resting_ = resting;
         const double seconds = static_cast<double>(song) / kRate;
         const Moment moment{static_cast<double>(song) * beats_, sheet_->forceAt(seconds), resting || song < 0 || song >= static_cast<Frames>(sheet_->length() * kRate)};
+        for (auto &[lane, player] : masses_) player.render(parts_[lane], moment, out);
         for (auto &[lane, player] : bows_) player.render(parts_[lane], moment, out);
         for (auto &[lane, player] : singers_) player.render(parts_[lane], moment, out);
         for (auto &[lane, player] : blowers_) player.render(parts_[lane], moment, out);
@@ -1038,7 +1179,13 @@ public:
             }
     }
 
-    bool prepareAhead(Frames song) { return struck(track_) && !resting_ && song == expected_ && prepare(song + kRate); }
+    bool prepareAhead(Frames song) {
+        if (resting_ || song != expected_) return false;
+        const double from = static_cast<double>(song) * beats_, until = from + 3 * kRate * beats_;
+        for (auto &[lane, player] : masses_)
+            if (player.foresee(parts_[lane], from, until)) return true;
+        return struck(track_) && prepare(song + kRate);
+    }
 
 private:
     float soft_ = 0, first_ = 0, second_ = 0;
@@ -1135,6 +1282,7 @@ private:
     Track track_;
     std::uint32_t seed_;
     std::vector<Part> parts_;
+    std::vector<std::pair<std::size_t, Mass>> masses_;
     std::vector<std::pair<std::size_t, Bow>> bows_;
     std::vector<std::pair<std::size_t, Singer>> singers_;
     std::vector<std::pair<std::size_t, Blower>> blowers_;
@@ -1161,7 +1309,7 @@ struct Lane {
 
     Desk desk;
     std::vector<float> ring;
-    std::atomic<Frames> wrote{0}, read{0};
+    std::atomic<Frames> wrote{0}, read{0}, renewed{kKept};
     std::atomic<bool> busy{false};
 };
 
@@ -1192,11 +1340,13 @@ struct Orchestra::State {
 
     void add(Frames song, bool resting, bool relative) {
         Turn t;
-        t.chunk = claimed;
+        t.chunk = std::min(claimed, (lanes[0]->read.load(std::memory_order_relaxed) + kReply) / kChunk + 1);
         t.resting = resting;
-        t.song = relative ? song + claimed * kChunk - lanes[0]->read.load(std::memory_order_relaxed) : song;
-        if (plan.back().chunk == t.chunk) plan.back() = t;
-        else plan.push_back(t);
+        t.song = relative ? song + t.chunk * kChunk - lanes[0]->read.load(std::memory_order_relaxed) : song;
+        std::erase_if(plan, [&](const Turn &old) { return old.chunk >= t.chunk; });
+        plan.push_back(t);
+        claimed = t.chunk;
+        for (auto &lane : lanes) lane->renewed.store(t.chunk * kChunk, std::memory_order_release);
         Frames oldest = claimed;
         for (const auto &lane : lanes) oldest = std::min(oldest, std::min(lane->wrote.load(), lane->read.load()) / kChunk);
         while (plan.size() > 1 && plan[1].chunk <= oldest) plan.erase(plan.begin());
@@ -1210,6 +1360,9 @@ struct Orchestra::State {
             for (Frames i = std::max(wrote, read); i < from; ++i) lane.ring[static_cast<std::size_t>(i % kRing)] = 0;
             wrote = from;
         }
+        const Frames renewed = lane.renewed.exchange(kKept, std::memory_order_acq_rel);
+        const bool again = renewed < wrote;
+        if (again) wrote = std::max(renewed, (read + 4 * kChunk) / kChunk * kChunk);
         const Frames chunk = wrote / kChunk;
         Turn turn;
         {
@@ -1219,7 +1372,11 @@ struct Orchestra::State {
         }
         std::array<float, kChunk> made;
         lane.desk.render(turn.at(wrote), turn.resting, made.data());
-        for (int i = 0; i < kChunk; ++i) lane.ring[static_cast<std::size_t>((wrote + i) % kRing)] = made[static_cast<std::size_t>(i)];
+        for (int i = 0; i < kChunk; ++i) {
+            float &kept = lane.ring[static_cast<std::size_t>((wrote + i) % kRing)];
+            const float fresh = again ? static_cast<float>(i + 1) / kChunk : 1.0f;
+            kept += (made[static_cast<std::size_t>(i)] - kept) * fresh;
+        }
         lane.wrote.store(wrote + kChunk, std::memory_order_release);
         return true;
     }
@@ -1228,7 +1385,7 @@ struct Orchestra::State {
         Lane *neediest = nullptr;
         Frames least = kAhead;
         for (auto &lane : lanes) {
-            const Frames fill = lane->wrote.load(std::memory_order_relaxed) - lane->read.load(std::memory_order_relaxed);
+            const Frames fill = std::min(lane->wrote.load(std::memory_order_relaxed), lane->renewed.load(std::memory_order_relaxed)) - lane->read.load(std::memory_order_relaxed);
             if (fill < least && !lane->busy.load(std::memory_order_relaxed)) {
                 least = fill;
                 neediest = lane.get();
@@ -1314,7 +1471,7 @@ Orchestra::Orchestra(std::shared_ptr<const Sheet> sheet, int workers, double sta
     for (int k = 0; k < state_->workers; ++k)
         std::thread([state = state_, k] {
 #if defined(__APPLE__)
-            pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+            pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
             fesetenv(FE_DFL_DISABLE_DENORMS_ENV);
 #endif
             while (!state->dismissed.load(std::memory_order_relaxed)) {

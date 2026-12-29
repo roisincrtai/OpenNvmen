@@ -14,6 +14,7 @@
 #include <span>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -244,75 +245,82 @@ std::vector<float> atTheEars(const std::vector<float> &speakers, float halfAngle
     return out;
 }
 
-void hall() {
+std::array<std::shared_ptr<Told>, kTracks> performed(double from, int frames) {
+    std::array<std::shared_ptr<Told>, kTracks> tracks;
+    std::atomic<int> next{0};
+    std::vector<std::thread> hands;
+    Orchestra orchestra(0, from);
+    for (int h = 0; h < 4; ++h)
+        hands.emplace_back([&] {
+            for (int t; (t = next++) < kTracks;) {
+                auto told = std::make_shared<Told>();
+                told->sound.resize(static_cast<std::size_t>(frames));
+                orchestra.perform(t, told->sound.data(), frames);
+                tracks[static_cast<std::size_t>(t)] = told;
+            }
+        });
+    for (auto &hand : hands) hand.join();
+    return tracks;
+}
+
+std::vector<float> mixed(const std::array<std::shared_ptr<Told>, kTracks> &tracks, double from, int frames, float speakers) {
     using namespace nvmen::audio;
+    const Orchestra names(0);
+    MixerSettings settings;
+    settings.sampleRate = kRate;
+    settings.maxVoices = 160;
+    settings.delayLines = 96;
+    Mixer mixer(settings);
+    ReverbZone zone;
+    zone.centre = {kHall.x, kHall.y, kHall.z};
+    zone.inner = kHall.inner;
+    zone.outer = kHall.outer;
+    zone.settings = {kHall.size, kHall.decay, kHall.damping, kHall.preDelay, kHall.wet, kHall.diffusion, kHall.drift, kHall.lowCut};
+    zone.room = {kHall.halfX, kHall.halfY, kHall.halfZ};
+    zone.reflectivity = kHall.reflectivity;
+    mixer.setZones(std::span<const ReverbZone>(&zone, 1));
+    mixer.setBusReverbSend(Bus::Music, kHall.send);
+    mixer.setSpeakers(speakers);
+    CompressorSettings even, ceiling;
+    even.enabled = ceiling.enabled = ceiling.limiter = true;
+    even.threshold = kHall.threshold;
+    even.ratio = kHall.ratio;
+    even.knee = 8;
+    even.attack = kHall.attack;
+    even.release = kHall.release;
+    even.makeup = kHall.makeup;
+    ceiling.threshold = kHall.ceiling;
+    ceiling.attack = 0.0015f;
+    ceiling.release = 0.12f;
+    mixer.setBusCompressor(Bus::Music, even);
+    mixer.setBusCompressor(Bus::Master, ceiling);
+    for (int t = 0; t < kTracks; ++t) {
+        const Seat seat = names.seatAt(t, from);
+        PlayOptions options;
+        options.bus = Bus::Music;
+        options.volume = seat.level;
+        options.emitter.enabled = true;
+        options.emitter.delay = true;
+        options.emitter.position = {seat.x, seat.y, seat.z};
+        options.emitter.minDistance = seat.near;
+        options.emitter.maxDistance = 400;
+        tracks[static_cast<std::size_t>(t)]->at = 0;
+        mixer.play(std::shared_ptr<Generator>(tracks[static_cast<std::size_t>(t)]), options);
+    }
+    std::vector<float> out(static_cast<std::size_t>(frames) * 2);
+    for (int i = 0; i < frames; i += 256) mixer.render(out.data() + 2 * i, 256, 2);
+    return out;
+}
+
+void hall() {
     constexpr float kLaptop = 13 * 3.14159265f / 180;
     std::array<double, 2> loud{};
+    int great = 1;
+    while (great < kSections - 1 && forceAt((great + 0.1) * kSection) < 0.9) ++great;
     for (std::size_t k = 0; k < 2; ++k) {
-        const int section = k == 0 ? 0 : 9, frames = kRate * 8 / 256 * 256;
-        std::array<std::shared_ptr<Told>, kTracks> tracks;
-        std::atomic<int> next{0};
-        std::vector<std::thread> hands;
-        Orchestra orchestra(0, section * kSection);
-        for (int h = 0; h < 4; ++h)
-            hands.emplace_back([&] {
-                for (int t; (t = next++) < kTracks;) {
-                    auto told = std::make_shared<Told>();
-                    told->sound.resize(static_cast<std::size_t>(frames));
-                    orchestra.perform(t, told->sound.data(), frames);
-                    tracks[static_cast<std::size_t>(t)] = told;
-                }
-            });
-        for (auto &hand : hands) hand.join();
-        const auto mixed = [&](float speakers) {
-            MixerSettings settings;
-            settings.sampleRate = kRate;
-            settings.maxVoices = 160;
-            settings.delayLines = 96;
-            Mixer mixer(settings);
-            ReverbZone zone;
-            zone.centre = {kHall.x, kHall.y, kHall.z};
-            zone.inner = kHall.inner;
-            zone.outer = kHall.outer;
-            zone.settings.size = kHall.size;
-            zone.settings.decay = kHall.decay;
-            zone.settings.wet = kHall.wet;
-            zone.room = {kHall.halfX, kHall.halfY, kHall.halfZ};
-            zone.reflectivity = kHall.reflectivity;
-            mixer.setZones(std::span<const ReverbZone>(&zone, 1));
-            mixer.setBusReverbSend(Bus::Music, kHall.send);
-            mixer.setSpeakers(speakers);
-            CompressorSettings even, ceiling;
-            even.enabled = ceiling.enabled = ceiling.limiter = true;
-            even.threshold = kHall.threshold;
-            even.ratio = kHall.ratio;
-            even.knee = 8;
-            even.attack = kHall.attack;
-            even.release = kHall.release;
-            even.makeup = kHall.makeup;
-            ceiling.threshold = kHall.ceiling;
-            ceiling.attack = 0.0015f;
-            ceiling.release = 0.12f;
-            mixer.setBusCompressor(Bus::Music, even);
-            mixer.setBusCompressor(Bus::Master, ceiling);
-            for (int t = 0; t < kTracks; ++t) {
-                const Seat seat = orchestra.seatAt(t, section * kSection);
-                PlayOptions options;
-                options.bus = Bus::Music;
-                options.volume = seat.level;
-                options.emitter.enabled = true;
-                options.emitter.delay = true;
-                options.emitter.position = {seat.x, seat.y, seat.z};
-                options.emitter.minDistance = seat.near;
-                options.emitter.maxDistance = 400;
-                tracks[static_cast<std::size_t>(t)]->at = 0;
-                mixer.play(std::shared_ptr<Generator>(tracks[static_cast<std::size_t>(t)]), options);
-            }
-            std::vector<float> out(static_cast<std::size_t>(frames) * 2);
-            for (int i = 0; i < frames; i += 256) mixer.render(out.data() + 2 * i, 256, 2);
-            return out;
-        };
-        const std::vector<float> plain = mixed(0), wide = mixed(kLaptop);
+        const int section = k == 0 ? 0 : great, frames = kRate * 8 / 256 * 256;
+        const auto tracks = performed(section * kSection, frames);
+        const std::vector<float> plain = mixed(tracks, section * kSection, frames, 0), wide = mixed(tracks, section * kSection, frames, kLaptop);
         const std::string where = " in section " + std::to_string(section);
         const double before = alikeAbove(atTheEars(plain, kLaptop), 300), after = alikeAbove(atTheEars(wide, kLaptop), 300);
         check(alikeAbove(plain, 200) < 0.4, "the two sides of the hall play different music" + where, alikeAbove(plain, 200));
@@ -431,9 +439,91 @@ void report(int first, int last) {
     }
 }
 
+void balance() {
+    std::array<std::array<double, 2>, kTracks> found{};
+    std::atomic<int> next{0};
+    std::vector<std::thread> hands;
+    for (int h = 0; h < 4; ++h)
+        hands.emplace_back([&] {
+            for (int t; (t = next++) < kTracks;) {
+                const std::vector<int> best = chosen(t);
+                if (best.back() < 0) continue;
+                Orchestra orchestra(0, best.back() * kSection);
+                std::vector<float> sound(static_cast<std::size_t>(kSection * kRate));
+                orchestra.perform(t, sound.data(), static_cast<int>(sound.size()));
+                std::vector<double> windows;
+                for (std::size_t i = 0; i + kRate / 2 <= sound.size(); i += kRate / 2) windows.push_back(level(sound, i, i + kRate / 2));
+                std::sort(windows.begin(), windows.end());
+                const Seat seat = orchestra.seatOf(t);
+                const double away = std::sqrt(static_cast<double>(seat.x * seat.x + seat.y * seat.y + seat.z * seat.z)), gain = seat.level * std::min(seat.near / std::max(away, 0.1), 1.0);
+                found[static_cast<std::size_t>(t)] = {windows[windows.size() * 8 / 10] * gain, peak(sound) * gain};
+            }
+        });
+    for (auto &hand : hands) hand.join();
+    const Orchestra names(0);
+    for (int t = 0; t < kTracks; ++t) std::printf("track %2d %.5f peak %.4f %s\n", t, found[static_cast<std::size_t>(t)][0], found[static_cast<std::size_t>(t)][1], names.nameOf(t));
+}
+
+void middle(int section) {
+    const int frames = kRate * 8 / 256 * 256;
+    const auto tracks = performed(section * kSection, frames);
+    const Orchestra names(0);
+    double whole = 0;
+    std::vector<std::tuple<double, double, int>> all;
+    for (int t = 0; t < kTracks; ++t) {
+        std::array<std::shared_ptr<Told>, kTracks> alone;
+        for (auto &told : alone) {
+            told = std::make_shared<Told>();
+            told->sound.assign(static_cast<std::size_t>(frames), 0.0f);
+        }
+        alone[static_cast<std::size_t>(t)] = tracks[static_cast<std::size_t>(t)];
+        const std::vector<float> sound = mixed(alone, section * kSection, frames, 0);
+        std::array<nvmen::audio::Biquad, 2> high;
+        for (auto &h : high) h.set(nvmen::audio::BiquadCoefficients::highPass(kRate, 200, 0.7071));
+        double both = 0, energy = 0;
+        for (std::size_t i = 0; i < sound.size(); i += 2) {
+            const double l = high[0].process(sound[i]), r = high[1].process(sound[i + 1]);
+            both += l * r;
+            energy += 0.5 * (l * l + r * r);
+        }
+        whole += energy;
+        all.emplace_back(both, energy, t);
+    }
+    std::sort(all.rbegin(), all.rend());
+    for (std::size_t k = 0; k < 10; ++k) std::printf("%6.3f of likeness, %5.3f of energy: %s\n", std::get<0>(all[k]) / whole, std::get<1>(all[k]) / whole, names.nameOf(std::get<2>(all[k])));
+}
+
+void recorded(double from, double seconds, const char *file) {
+    const int frames = static_cast<int>(seconds * kRate) / 256 * 256;
+    const std::vector<float> sound = mixed(performed(from, frames), from, frames, 0);
+    std::FILE *out = std::fopen(file, "wb");
+    if (!out) return;
+    const auto word = [&](std::uint32_t v, int bytes) {
+        for (int k = 0; k < bytes; ++k) std::fputc(static_cast<int>(v >> (8 * k) & 255), out);
+    };
+    const auto size = static_cast<std::uint32_t>(sound.size() * 2);
+    std::fputs("RIFF", out);
+    word(36 + size, 4);
+    std::fputs("WAVEfmt ", out);
+    word(16, 4);
+    word(1, 2);
+    word(2, 2);
+    word(kRate, 4);
+    word(kRate * 4, 4);
+    word(4, 2);
+    word(16, 2);
+    std::fputs("data", out);
+    word(size, 4);
+    for (float v : sound) word(static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(std::clamp(v * 0.72f, -1.0f, 1.0f) * 32767))), 2);
+    std::fclose(out);
+}
+
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && std::string(argv[1]) == "balance") return balance(), 0;
+    if (argc == 3 && std::string(argv[1]) == "middle") return middle(std::atoi(argv[2])), 0;
+    if (argc == 5 && std::string(argv[1]) == "record") return recorded(std::atof(argv[2]), std::atof(argv[3]), argv[4]), 0;
     if (argc == 3 && std::string(argv[1]) == "bright") return bright(std::atoi(argv[2])), 0;
     if (argc == 2 && std::string(argv[1]) == "hall") {
         hall();

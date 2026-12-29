@@ -691,6 +691,18 @@ void Engine::setSpeakers(float halfAngleDegrees) {
 
 bool Engine::binaural() const { return state_->mixer && state_->mixer->rendering() == Rendering::Binaural; }
 
+void Engine::shapeRoom(float damping, float preDelay, float diffusion, float drift, float lowCut) {
+    State &s = *state_;
+    if (!s.mixer || s.zones.empty()) return;
+    ReverbSettings &settings = s.zones.back().settings;
+    settings.damping = damping;
+    settings.preDelay = preDelay;
+    settings.diffusion = diffusion;
+    settings.drift = drift;
+    settings.lowCut = lowCut;
+    s.mixer->setZones(s.zones);
+}
+
 void Engine::addRoom(float x, float y, float z, float inner, float outer, float size, float decay, float wet, float halfX, float halfY, float halfZ,
                      float reflectivity) {
     State &s = *state_;

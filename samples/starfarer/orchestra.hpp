@@ -17,10 +17,11 @@ struct Seat {
 struct Hall {
     float x = 0, y = 6, z = -4;
     float inner = 60, outer = 900;
-    float size = 34, decay = 3.4f, wet = 0.6f;
-    float halfX = 17, halfY = 11, halfZ = 28;
-    float reflectivity = 0.62f, send = 0.42f;
-    float threshold = -18, ratio = 1.8f, attack = 0.05f, release = 0.5f, makeup = 3;
+    float size = 2.7f, decay = 5.6f, wet = 0.6f;
+    float damping = 0.16f, preDelay = 0.04f, diffusion = 0.72f, drift = 0.0007f, lowCut = 210;
+    float halfX = 27, halfY = 18, halfZ = 27;
+    float reflectivity = 0.36f, send = 0.5f;
+    float threshold = -12, ratio = 2, attack = 0.03f, release = 0.25f, makeup = 3;
     float ceiling = 1.5f;
 };
 
