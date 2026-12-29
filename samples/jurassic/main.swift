@@ -151,7 +151,7 @@ scene.features.append(bloom)
 let lettering = Caption()
 scene.features.append(lettering)
 let cast: [(at: Double, until: Double, name: String, about: String)] = [
-    (18.5, 27, "BRACHIOSAURUS", "22 metres long, 38 tonnes. It walked with its head above the trees."),
+    (18.5, 27, "BRACHIOSAURUS", "22 metres long, 38 tonnes. It browsed where nothing else could reach."),
     (59.5, 69, "STEGOSAURUS", "Seventeen plates along its back, four spikes on its tail."),
     (83, 92, "DRYOSAURUS", "A quick browser that lived in herds and trusted its legs."),
     (105.5, 114, "ALLOSAURUS", "Eight and a half metres. The hunter of the Morrison plains."),
@@ -320,6 +320,8 @@ host.handle("valley") { arguments in
     if arguments.count == 2, arguments[0] == "at", let to = Double(arguments[1]) {
         scene.time = min(max(to, 0), length - 0.01)
         arrange(scene.time)
+        lettering.hideAll()
+        card = -1
     } else if !arguments.isEmpty {
         return failure("usage: valley [at SECONDS]")
     }

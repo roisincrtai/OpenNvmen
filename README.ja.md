@@ -55,11 +55,18 @@ Open Nvmen（聖霊エンジン）は、2Dおよび3Dゲーム向けの汎用オ
 
 ## Jurassic：1億5千万年前の夜明け
 
-**Jurassic**（`samples/jurassic`、新規：動作するが、画面の見た目はまだ誰も評価していない）は、3分半の自然映像です。実際に同じ時代、同じ土地に生きていた4種の恐竜、ブラキオサウルス、ステゴサウルス、ドリオサウルス、アロサウルスが、針葉樹、木生シダ、ソテツ類、トクサの茂る川辺の平原を行き交います。ダウンロードしたモデルや録音は一切使っていません。
+**Jurassic**（`samples/jurassic`、新規：画像は1枚ずつ確認済みだが、動いている様子はまだ誰も見ていない）は、3分半の自然映像です。実際に同じ時代、同じ土地に生きていた4種の恐竜、ブラキオサウルス、ステゴサウルス、ドリオサウルス、アロサウルスが、針葉樹、木生シダ、ソテツ類、トクサの茂る川辺の平原を行き交います。ダウンロードしたモデルや録音は一切使っていません。
 
 - **動物**はすべてコードから作られます。骨、筋肉、うろこのある皮膚、歯、骨板まで計算し、歩くときは一歩ごとに足を地面に着けます。大きさは化石に基づいています。
 - **鳴き声**も計算で作ります。キリギリスの仲間の声は、化石の翅から知られているものです。鳥の声はありません。当時、鳥はまだほとんどいませんでした。
 - **音楽**『First Light』はこの映像のために書かれ、Starfarerと同じ60トラックのオーケストラがその場で演奏します。狩る者が吠える瞬間、音楽は静まります。
+
+| | |
+|---|---|
+| <img src="doc/screenshots/jurassic-dawn.jpg" width="400" alt="夜明けの川にかかる霧"> | <img src="doc/screenshots/jurassic-brachiosaurus.jpg" width="400" alt="下から見上げたブラキオサウルス"> |
+| <img src="doc/screenshots/jurassic-stegosaurus.jpg" width="400" alt="ステゴサウルスと骨板"> | <img src="doc/screenshots/jurassic-herd.jpg" width="400" alt="水辺のドリオサウルス"> |
+| <img src="doc/screenshots/jurassic-eye.jpg" width="400" alt="アロサウルスの目"> | <img src="doc/screenshots/jurassic-roar.jpg" width="400" alt="吠える狩人"> |
+| <img src="doc/screenshots/jurassic-flight.jpg" width="400" alt="川沿いに逃げる群れ"> | <img src="doc/screenshots/jurassic-morning.jpg" width="400" alt="朝へ歩む巨獣たち"> |
 
 裏付けとなるテスト：`nvmen.sample.jurassic.valley`は、動物の大きさ、着いた足が滑らないこと、動物どうしがすり抜けないこと、カメラの経路、鳴き声、音楽を確認し、合格しています。画面を確認する`nvmen.sample.jurassic.metal`と`.opengl`はまだ実行していません。再生するには、エンジンをビルドして`build/unsigned/Jurassic.app`を開いてください。
 
@@ -132,7 +139,7 @@ ctest --preset default
 | **pharaoh**（`samples/pharaoh`、Pharaoh.app）：ライトトレーシングで描くエジプトの神殿。屋外では、午後遅くの光の中に、浮き彫りの帯装飾が施された塔門、巨像、オベリスク、揺れるヤシの木、歩く人々が見える。続いてカメラは上昇して多柱室へ入る。パピルス柱、星の天井、蓮池、金箔の玉座があり、ランプと、屋根の隙間から差し込む陽光に照らされている。画像はラスターモードの神殿の外観<br>*サウンド*：砂漠の風、オイルランプ、蓮池、フリジアン・ドミナント旋法のテーマ曲 | <img src="doc/screenshots/pharaoh-metal.png" width="400"> | <img src="doc/screenshots/pharaoh-opengl.png" width="400"> |
 | **resonance**（`samples/resonance`、Resonance.app）：11分間の組曲として仕立てた、ヘッドホン向けの空間オーディオ。リスナーは、四方が空に開けた、水に浸かった円形神殿の廃墟に立つ。周囲には8つの巨大な太鼓、吊り下げられた炎のランプ、炎の輪、回廊の合唱隊がある。そこから14回、外へ出ていく。オーロラの下、夕暮れの海の上、緑の朝、夜明けの光に染まる暖かな尾根沿い、砂漠の上、烽火の並ぶ谷、真昼の海と月明かりの海の上、秋の夕べ、朝日を受けた赤褐色の峰々、海の嵐、夜明けの中、朝の海の上、そして最後に、日の出の輝きに包まれた静かな水面。嵐の中では、神殿の壊れたドームの向こうで銀河が空から落ちてくる。冒頭の言葉と楽章のタイトルは、火の粉から集まって形になり、また吹き散らされる。8つの楽章、Fire（炎）、Drums（太鼓）、Beacons（烽火）、Oath（誓い）、Bells（鐘）、Storm（嵐）、Dawn（夜明け）、Grace（恩寵）は、それぞれクライマックスへと高まり、次が始まる前に終わる。雨が降るのは2つの場面だけで、最後の場面は穏やかだ。嵐は去り、夜明けが輝き、合唱が曲を終わりまで歌い上げる。ドラッグで頭の向きを変えると、音も一緒に回る。冒頭ではエンジンの名前をローマン体の大文字で示し、ヘッドホンの着用を促し、カウントダウンする。最初から再生するたびに、ウィンドウの実ピクセル数で音声付きのMP4として「ダウンロード」フォルダに録画する。`--record off`で無効にできる<br>*サウンド*：太鼓、鐘、合唱、ホルン、弦楽器、炎、水、風、雷鳴のすべてを合成し、遅延、ドップラー効果、頭部伝達フィルタリング、ホールの響きで空間に配置する | <img src="doc/screenshots/resonance-temple.jpg" width="400"> | *未確認* |
 | **starfarer**（`samples/starfarer`、Starfarer.app）：宇宙船が72の場所をめぐる1時間あまりの旅。地球からアンドロメダ銀河まで行って戻る道のりを、動くカメラで撮影します。詳しくは上で説明しています。`voyage`と`rays`のコマンドに応答します<br>*音：* その場で合成される60トラックのオーケストラと、速度、距離、方向から計算されるエンジン、岩、雷鳴 | <img src="doc/screenshots/starfarer-andromeda.jpg" width="400"> | <img src="doc/screenshots/starfarer-opengl.jpg" width="400"> |
-| **jurassic**（`samples/jurassic`、Jurassic.app、新規：画面はまだ実機で確認していない）：夜明けの川辺の平原を行く4種16頭の恐竜を、15のショットで撮った映像。詳しくは上記。`valley`コマンドに応答する<br>*サウンド：*その場で合成する60トラックの音楽、計算で作る動物の声、体重に応じた足音、キリギリスの仲間、川の音 | *スクリーンショットは準備中* | *スクリーンショットは準備中* |
+| **jurassic**（`samples/jurassic`、Jurassic.app、新規：動いている様子は未確認）：夜明けの川辺の平原を行く4種16頭の恐竜を、15のショットで撮った映像。詳しくは上記。`valley`コマンドに応答する<br>*サウンド：*その場で合成する60トラックの音楽、計算で作る動物の声、体重に応じた足音、キリギリスの仲間、川の音 | <img src="doc/screenshots/jurassic-herd.jpg" width="400"> | *スクリーンショットは準備中* |
 | **soundscape**（`samples/soundscape`、Soundscape.app）：空間オーディオ。合成したドローン音がドップラー効果を伴ってリスナーの周りを回り、壁の後ろを通るときに遮蔽される。計算された風の環境音と、音楽バスで流れる計算されたテーマ曲の上で、チャイムが4秒ごとに鳴る。全体がリバーブゾーンの中にあり、メーターが各バスを表示する。`audio`と`scene`に応答し、テストは全バスのメーターをチェックする | <img src="doc/screenshots/soundscape-metal.png" width="400"> | <img src="doc/screenshots/soundscape-opengl.png" width="400"> |
 | **hello**（`samples/hello`、Hello.app）：最小のプログラム。2つの三角形からなる2D画像<br>*サウンド*：穏やかなテーマ曲とチャイム | <img src="doc/screenshots/hello-metal.png" width="400"> | <img src="doc/screenshots/hello-opengl.png" width="400"> |
 
