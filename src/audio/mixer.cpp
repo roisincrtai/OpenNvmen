@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <thread>
 
 namespace nvmen::audio {
 
@@ -298,10 +299,17 @@ std::size_t Mixer::held() const {
 
 bool Mixer::playing(VoiceId voice) const {
     if (voice == 0) return false;
-    if (voice > handled_.load(std::memory_order_acquire)) return true;
-    for (std::size_t i = 0; i < voices_.size(); ++i)
-        if (published_[i].load(std::memory_order_relaxed) == voice) return true;
-    return false;
+    while (true) {
+        const std::uint64_t edition = edition_.load();
+        if (edition % 2 != 0) {
+            std::this_thread::yield();
+            continue;
+        }
+        bool found = voice > handled_.load();
+        for (std::size_t i = 0; !found && i < waiting_.size(); ++i) found = waiting_[i].load() == voice;
+        for (std::size_t i = 0; !found && i < voices_.size(); ++i) found = published_[i].load() == voice;
+        if (edition_.load() == edition) return found;
+    }
 }
 
 MixerStatus Mixer::status() const {
@@ -401,7 +409,7 @@ Mixer::Voice *Mixer::claim(const Command &command) {
 }
 
 void Mixer::startVoice(const Command &c) {
-    handled_.store(std::max(handled_.load(std::memory_order_relaxed), c.voice), std::memory_order_release);
+    reached_ = std::max(reached_, c.voice);
     Voice *slot = claim(c);
     if (slot == nullptr) {
         rejected_.fetch_add(1);
@@ -1114,6 +1122,16 @@ void Mixer::publish(int frames, double seconds) {
             bus.squares[c] = 0.0f;
         }
     }
+    edition_.fetch_add(1);
+    VoiceId settled = reached_;
+    std::size_t waiting = 0;
+    for (const Command &p : pending_) {
+        if (p.kind != Kind::Play) continue;
+        if (waiting < waiting_.size()) waiting_[waiting++].store(p.voice);
+        else settled = std::min(settled, p.voice - 1);
+        reached_ = std::max(reached_, p.voice);
+    }
+    while (waiting < waiting_.size()) waiting_[waiting++].store(0);
     int playing = 0, fading = 0;
     for (std::size_t i = 0; i < voices_.size(); ++i) {
         const Voice &v = voices_[i];
@@ -1137,8 +1155,10 @@ void Mixer::publish(int frames, double seconds) {
             out.arrivedAt.store(v.arrivedAt);
             out.reflections.store(v.taps);
         }
-        published_[i].store(v.state == VoiceState::Free ? 0 : v.id, std::memory_order_relaxed);
+        published_[i].store(v.state == VoiceState::Free ? 0 : v.id);
     }
+    handled_.store(std::max(handled_.load(), settled));
+    edition_.fetch_add(1);
     voicesActive_.store(playing);
     voicesFading_.store(fading);
     int decks = 0;

@@ -299,6 +299,9 @@ private:
     std::vector<std::shared_ptr<MusicStream>> streams_;
     VoiceId nextVoice_ = 1;
     std::atomic<VoiceId> handled_{0};
+    VoiceId reached_ = 0;
+    std::array<std::atomic<VoiceId>, 64> waiting_{};
+    std::atomic<std::uint64_t> edition_{0};
 
     std::vector<Command> pending_;
     std::vector<Voice> voices_;

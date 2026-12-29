@@ -11,6 +11,8 @@
 #include <cmath>
 #include <optional>
 #include <string>
+#include <atomic>
+#include <thread>
 #include <vector>
 
 using namespace nvmen;
@@ -469,13 +471,53 @@ public:
         }
         pulled_ += frames;
     }
-    long pulled() const { return pulled_; }
+    long pulled() const { return pulled_.load(); }
 
 private:
     float frequency_;
     float phase_ = 0;
-    long pulled_ = 0;
+    std::atomic<long> pulled_{0};
 };
+
+void keptGenerators() {
+    Mixer mixer;
+    PlayOptions later;
+    later.at = 1000;
+    auto waiting = std::make_shared<Tone>(440.0f), first = std::make_shared<Tone>(440.0f);
+    const VoiceId held = mixer.play(waiting, later);
+    mixer.play(first);
+    std::vector<float> out(512 * 2);
+    mixer.render(out.data(), 256, 2);
+    mixer.update();
+    check(mixer.playing(held) && waiting.use_count() == 2, "a generator that waits for its moment is kept");
+    for (int k = 0; k < 6; ++k) mixer.render(out.data(), 256, 2);
+    mixer.update();
+    check(waiting->pulled() > 0 && waiting.use_count() == 2, "and plays when it comes");
+
+    std::atomic<bool> done{false};
+    std::thread sounding([&] {
+        std::vector<float> heard(64 * 2);
+        while (!done.load()) mixer.render(heard.data(), 64, 2);
+    });
+    int dropped = 0;
+    for (int k = 0; k < 4000; ++k) {
+        auto tone = std::make_shared<Tone>(440.0f);
+        PlayOptions options;
+        options.at = k % 2 == 0 ? 0 : mixer.now() + 90;
+        const VoiceId voice = mixer.play(tone, options);
+        for (int wait = 0; wait < 100000 && tone->pulled() == 0; ++wait) {
+            mixer.update();
+            if (tone.use_count() == 1 && tone->pulled() == 0) {
+                ++dropped;
+                break;
+            }
+        }
+        mixer.stop(voice, 0);
+    }
+    done = true;
+    sounding.join();
+    check(dropped == 0, "no generator is let go before it has begun, with another thread rendering: " + std::to_string(dropped) + " of 4000");
+}
 
 void generators() {
     Mixer mixer(settings());
@@ -503,6 +545,7 @@ void generators() {
 
 int main() {
     generators();
+    keptGenerators();
     delays();
     doppler();
     curves();

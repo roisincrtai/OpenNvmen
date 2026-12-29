@@ -548,7 +548,7 @@ float forceAt(double seconds) {
 
 const char *movementOf(int place) {
     struct Movement { int from; const char *name; };
-    constexpr std::array<Movement, 9> movements{{{0, "I. Leaving Home"}, {8, "II. The Great Lamps"}, {15, "III. Cold and Far"}, {21, "IV. Neighbour Suns"}, {35, "V. The Rose Cathedral"}, {48, "VI. What the Stars Leave Behind"},
+    constexpr std::array<Movement, 9> movements{{{0, "I. Leaving Home"}, {7, "II. The Great Lamps"}, {14, "III. Cold and Far"}, {20, "IV. Neighbour Suns"}, {34, "V. The Rose Cathedral"}, {48, "VI. What the Stars Leave Behind"},
                                                  {57, "VII. The Heart of Darkness"}, {60, "VIII. Islands of Light"}, {70, "IX. A New Morning"}}};
     const char *name = movements[0].name;
     for (const Movement &m : movements)
