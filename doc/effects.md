@@ -41,6 +41,10 @@ A step (`step(state, function:, bytes:, reads:, items:)`) sees the frame constan
 
 `target(name, format:, scale:)` keeps an offscreen picture by name (`r32Float` or `rgba16Float`, the picture's size times `scale`). `draw(pipeline, into:, clear:, ...)` draws into it in the `offscreen` slot, with no depth. Any draw can read up to four targets through `textures:`, at texture 7 onwards (Metal, vertex and fragment) or `featureTexture0` to `featureTexture3` (OpenGL). The `minimum` blend keeps the smaller value, for nearest depth splats.
 
+## Caption
+
+`Caption` (Swift, `NvmenEffects`) sets plain, solid text over the picture. `add(id, text:, font:, colour:, centre:)` prepares a line, `show(id, for: seconds)` fades it in and out, `hideAll()` takes everything away. Letters are drawn at the exact size of the window, so they stay sharp, and a soft shade behind them keeps them readable over bright skies. For words made of glowing dust, see `Lettering`.
+
 ## Lettering
 
 `Lettering` (Swift, `NvmenEffects`) builds words, symbols and pictures out of glowing dust. `add(id, text:, font:, colour:, centre:)` or `add(id, size:, centre:) { size in ... }`, whose closure draws with AppKit, samples the drawing into points, one every `spacing` pixels of a 1406-pixel-high window; sizes and places are in window heights, from the middle of the picture. `show(id, for:)` gathers the points out of a turning cloud of embers into the drawing, and `hide(id)`, or the end of the time given, blows them away on a gust. `Style` sets how long each takes, the wind, the turning and the brightness. The points sit in one GPU buffer and their motion is a closed form of the time since `show`, so nothing is simulated. Set `exposure` to the scene's own, so the words keep their brightness while the scene fades.

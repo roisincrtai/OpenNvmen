@@ -4,7 +4,7 @@ target_link_libraries(starfarer_core PUBLIC nvmen_audio nvmen_render nvmen_effec
 target_compile_features(starfarer_core PUBLIC cxx_std_20)
 target_compile_options(starfarer_core PRIVATE -Wall -Wextra -Wpedantic -O3)
 
-add_executable(nvmen_starfarer MACOSX_BUNDLE main.swift Voyage.swift ../common/Viewer.swift)
+add_executable(nvmen_starfarer MACOSX_BUNDLE main.swift Voyage.swift Places.swift ../common/Viewer.swift)
 set_target_properties(nvmen_starfarer PROPERTIES OUTPUT_NAME Starfarer
     MACOSX_BUNDLE_BUNDLE_NAME "Starfarer"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.opennvmen.samples.starfarer"

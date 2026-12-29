@@ -27,7 +27,7 @@ func textures(_ maps: nvmen.render.SurfaceMaps) -> SurfaceTextures {
 }
 
 let craft = starfarer.craft()
-var hullTextures = SurfaceTextures(), ringTextures = SurfaceTextures(), rockTextures = SurfaceTextures()
+var hullTextures = SurfaceTextures(), ringTextures = SurfaceTextures(), rockTextures = SurfaceTextures(), iceTextures = SurfaceTextures()
 var shapes: [[nvmen.render.MeshData]] = Array(repeating: [], count: 7)
 let making = DispatchGroup(), guarding = NSLock()
 func make(_ work: @escaping () -> Void) { DispatchQueue.global(qos: .userInitiated).async(group: making, execute: work) }
@@ -47,8 +47,12 @@ make {
     guarding.withLock { ringTextures = made }
 }
 make {
-    let made = textures(starfarer.regolith(1024, 3))
+    let made = textures(starfarer.regolith(1024, 3, false))
     guarding.withLock { rockTextures = made }
+}
+make {
+    let made = textures(starfarer.regolith(1024, 8, true))
+    guarding.withLock { iceTextures = made }
 }
 for k in 0..<shapes.count {
     make {
@@ -79,7 +83,8 @@ scene.camera.nearPlane = 1
 scene.camera.farPlane = 120000
 
 let sunlight = simd_normalize(Point(0.74, 0.43, -0.52))
-scene.environment.sun = Sun(azimuth: atan2(sunlight.x, sunlight.z), elevation: asin(sunlight.y))
+func shine(from way: Point) { scene.environment.sun = Sun(azimuth: atan2(way.x, way.z), elevation: asin(min(max(way.y, -1), 1))) }
+shine(from: sunlight)
 
 var hullLook = Material()
 hullLook.surface.emissiveIntensity = 5
@@ -98,28 +103,45 @@ let ship = [hull, ring, scene.add(craft.frame), scene.add(craft.fittings), scene
 struct Rock {
     var place: Point
     var size: Float
+    var belt: Int
     var turn: nvmen.Quat
     var shape: Int
 }
 
 let sections = Double(starfarer.kSectionBars) * starfarer.kBar
-let beltFrom = voyage.starts[1] + 5600, beltTo = voyage.starts[5] + 900
+struct Belt {
+    var place: Int
+    var from: Float
+    var to: Float
+    var begins: Double
+    var ends: Double
+    var count: Int
+    var flat: Float
+    var ice: Bool
+    var salt: Int
+}
 
-func belt() -> [Rock] {
+let belts: [Belt] = places.indices.filter { places[$0].field != nil }.enumerated().map { k, place in
+    let plan = places[place].field!, first = Double(place * 2) * sections
+    return Belt(place: place, from: voyage.starts[place * 2] - 5000, to: voyage.end(place) + 2600, begins: first, ends: first + sections * 2 - 0.01, count: plan.count, flat: plan.flat, ice: plan.ice, salt: k * 40000)
+}
+
+func belt(_ b: Belt) -> [Rock] {
+    let beltFrom = b.from, beltTo = b.to
     var rocks: [Rock] = []
     var cells: [Int64: [SIMD4<Float>]] = [:]
     var eyes: [Point] = []
-    for time in stride(from: sections * 1.6, to: sections * 5.4, by: 0.05) {
+    for time in stride(from: b.begins, to: b.ends, by: 0.05) {
         let eye = voyage.view(time).eye
         if let last = eyes.last, simd_length(last - eye) < 8 { continue }
         eyes.append(eye)
         let key = Int64(floor(-eye.z / 400))
         cells[key, default: []].append(SIMD4(eye, 0))
     }
-    for k in 0..<15000 {
+    for k in b.salt..<b.salt + b.count {
         let along = beltFrom + (beltTo - beltFrom) * chance(k, 1), middle = Voyage.route(along)
         let angle = 2 * Float.pi * chance(k, 2), away = 70 + 5200 * pow(chance(k, 3), 2.1)
-        let flat: Float = 0.42
+        let flat = b.flat
         let place = middle + Point(cos(angle) * away, sin(angle) * away * flat, 0)
         let pick = chance(k, 4)
         var size = 3 + 26 * pow(chance(k, 5), 4)
@@ -143,26 +165,31 @@ func belt() -> [Rock] {
         }
         guard clear else { continue }
         let axis = simd_normalize(Point(chance(k, 8) - 0.5, chance(k, 9) - 0.5, chance(k, 10) - 0.5) + Point(0.001, 0, 0))
-        rocks.append(Rock(place: place, size: size, turn: nvmen.Quat.axisAngle(v3(axis), chance(k, 11) * 6.283), shape: Int(chance(k, 12) * 6.999)))
+        rocks.append(Rock(place: place, size: size, belt: b.place, turn: nvmen.Quat.axisAngle(v3(axis), chance(k, 11) * 6.283), shape: Int(chance(k, 12) * 6.999)))
     }
     return rocks
 }
 
-let rocks = belt()
+var fields: [[Rock]] = Array(repeating: [], count: belts.count)
+DispatchQueue.concurrentPerform(iterations: belts.count) { k in
+    let made = belt(belts[k])
+    guarding.withLock { fields[k] = made }
+}
+let rocks = fields.flatMap { $0 }
+var layers: [(place: Int, mesh: Mesh)] = []
 var tumbling: [(rock: Rock, mesh: Mesh, axis: nvmen.Vec3, rate: Float)] = []
 var stoneLook = Material()
 stoneLook.surface.normalScale = 1.3
 
-func dress(_ mesh: Mesh) {
-    mesh.textures = rockTextures
-}
-
-do {
+for (rocks, belt) in zip(fields, belts) {
+    var dressed = 0
+    func dress(_ mesh: Mesh) { mesh.textures = belt.ice ? iceTextures : rockTextures }
     var groups: [[[Transform]]] = Array(repeating: Array(repeating: [], count: 3), count: shapes.count)
     for (k, rock) in rocks.enumerated() {
         var gap = Float.infinity
         for step in -2...2 { gap = min(gap, simd_length(rock.place - Voyage.route(-rock.place.z + Float(step) * 60))) }
-        if gap < 330 + rock.size, rock.size > 9, tumbling.count < 90 {
+        if gap < 330 + rock.size, rock.size > 9, dressed < 70 {
+            dressed += 1
             let axis = simd_normalize(Point(chance(k, 21) - 0.5, chance(k, 22) - 0.5, chance(k, 23) - 0.5) + Point(0.001, 0, 0))
             let mesh = scene.add(shapes[rock.shape][rock.size > 60 ? 0 : 1], material: stoneLook)
             dress(mesh)
@@ -176,7 +203,10 @@ do {
             let untils: [Float] = k == 0 ? [160, 700, 9000] : k == 1 ? [500, 2600, 26000] : [2600, 9000, 60000]
             let first = k == 0 ? 1 : 0
             let levels = (0..<3).map { (data: shapes[shape][min(first + $0, 3)], until: untils[$0]) }
-            for mesh in scene.instances(levels: levels, transforms: list, material: stoneLook, cellSize: k == 2 ? 4000 : 900) { dress(mesh) }
+            for mesh in scene.instances(levels: levels, transforms: list, material: stoneLook, cellSize: k == 2 ? 4000 : 900) {
+                dress(mesh)
+                layers.append((belt.place, mesh))
+            }
         }
     }
 }
@@ -190,21 +220,20 @@ space.moteBox = 320
 space.moteSize = 0.045
 let drives = Thrusters()
 let bloom = Bloom(threshold: 1.5, strength: 0.42, radius: 3)
-let lettering = Lettering()
+let lettering = Caption()
 scene.features.append(space)
 scene.features.append(drives)
 scene.features.append(bloom)
 scene.features.append(lettering)
 
 do {
-    var style = Lettering.Style()
-    style.forming = 2.6
-    style.leaving = 2.2
-    style.swirl = 0.5
-    style.wind = SIMD2(0.24, 0.05)
-    style.brightness = 1.4
-    let font = NSFont.systemFont(ofSize: 118, weight: .ultraLight)
-    lettering.add("title", text: "STARFARER", font: font, colour: NSColor(srgbRed: 1, green: 0.93, blue: 0.84, alpha: 1), centre: SIMD2(0, 0.7), tracking: 64, spacing: 1.4, style: style)
+    let warm = NSColor(srgbRed: 1, green: 0.965, blue: 0.92, alpha: 1), cool = NSColor(srgbRed: 0.86, green: 0.92, blue: 1, alpha: 1)
+    let title = NSFont.systemFont(ofSize: 118, weight: .ultraLight), names = NSFont.systemFont(ofSize: 58, weight: .light), kinds = NSFont.systemFont(ofSize: 26, weight: .regular)
+    lettering.add("title", text: "STARFARER", font: title, colour: warm, centre: SIMD2(0, 0.31), tracking: 64)
+    for (k, place) in places.enumerated() {
+        lettering.add("name\(k)", text: place.name, font: names, colour: warm, centre: SIMD2(0, -0.345), tracking: 20)
+        lettering.add("kind\(k)", text: place.kin, font: kinds, colour: cool, centre: SIMD2(0, -0.4), tracking: 4)
+    }
 }
 
 struct Strike {
@@ -213,10 +242,12 @@ struct Strike {
     var power: Float
 }
 
-let strikes: [Strike] = (0..<15).map { k in
-    let time = sections * 5 + 1.2 + (sections - 1.5) * (Double(k) + 0.7 * Double(chance(k, 41))) / 15
-    let side: Float = chance(k, 42) < 0.5 ? -1 : 1
-    return Strike(time: time, offset: Point(side * (900 + 1700 * chance(k, 43)), -500 + 1500 * chance(k, 44), -(700 + 2600 * chance(k, 45))), power: 0.8 + 1.6 * chance(k, 46))
+let strikes: [Strike] = acts.indices.filter { acts[$0].storm > 0 }.flatMap { section in
+    (0..<15).map { n in
+        let k = section * 100 + n, time = sections * Double(section) + 1.2 + (sections - 1.5) * (Double(n) + 0.7 * Double(chance(k, 41))) / 15
+        let side: Float = chance(k, 42) < 0.5 ? -1 : 1
+        return Strike(time: time, offset: Point(side * (900 + 1700 * chance(k, 43)), -500 + 1500 * chance(k, 44), -(700 + 2600 * chance(k, 45))), power: 0.8 + 1.6 * chance(k, 46))
+    }
 }
 
 func flash(_ time: Double) -> SIMD4<Float> {
@@ -260,7 +291,16 @@ func arrange(_ time: Double) {
     space.outer = act.outer
     space.dust = act.dust
     space.stars = act.stars
-    space.disc = act.storm > 0 ? 0.35 : 1
+    space.disc = act.storm > 0 ? 0.35 : act.disc
+    space.seed = act.seed
+    space.bandStrength = act.band
+    space.steps = act.empty ? 4 : 54
+    let sunward = act.sunward ?? sunlight
+    space.light = sunward
+    space.lightColour = act.sunColour
+    shine(from: sunward)
+    let spot = voyage.index_(time), within = voyage.within(time)
+    space.bodies = places[spot].bodies.map { $0.seen(from: frame.place, within, t) }.sorted { simd_length($0.position - view.eye) - $0.radius > simd_length($1.position - view.eye) - $1.radius }
     space.clearing = act.storm > 0 ? 3200 : 0
     let velocity = frame.forward * act.speed
     if case .stand = cuts[view.cut].shot { space.travel = Point(0, 0, 0) } else { space.travel = velocity * 0.011 }
@@ -272,6 +312,7 @@ func arrange(_ time: Double) {
         NebulaStar(position: frame.place + Point(-9000, -2000, 2500), radius: 1900, colour: SIMD3(1.0, 0.6, 0.7) * 1.6),
         NebulaStar(position: frame.place + Point(8200, -2600, 6000), radius: 2000, colour: SIMD3(0.6, 0.85, 1.0) * 1.4),
     ]
+    if let lamps = act.lamps { for k in space.glowing.indices { space.glowing[k].colour = lamps[k % lamps.count] } }
     scene.environment.atmosphere.tint = v3(act.fill)
     scene.environment.atmosphere.sunIntensity = act.sun
     scene.environment.atmosphere.brightness = (0.18 + 0.16 * min(lift, 1)) * 7 / act.sun
@@ -294,15 +335,23 @@ func arrange(_ time: Double) {
         lights.append(.point(v3(frame.place + toward * 420), colour: v3(0.66, 0.76, 1), intensity: 260000 * min(lift, 1.5), range: 2400, shadows: false))
     }
     scene.lights = lights
+    for layer in layers { layer.mesh.visible = layer.place == spot }
     for (k, item) in tumbling.enumerated() {
         let far = simd_length(item.rock.place - view.eye)
-        item.mesh.visible = far < 9000
+        item.mesh.visible = item.rock.belt == spot && far < 9000
         guard item.mesh.visible else { continue }
         tumbling[k].mesh.transform = placed(item.rock.place, nvmen.Quat.axisAngle(item.axis, t * item.rate) * item.rock.turn, item.rock.size)
     }
     let rise = eased(t / 3.2), left = Float(voyage.length - time)
-    dark = rise * eased((left + 0.4) / 5)
+    let since = Float(time - Double(spot) * sections * 2), until = Float(Double(spot + 1) * sections * 2 - time)
+    let seam = (spot == 0 ? 1 : eased(since / 0.7)) * (spot == places.count - 1 ? 1 : eased(until / 0.55))
+    dark = rise * eased((left + 0.4) / 5) * seam
+    if until < 2.4, spot < places.count - 1 {
+        space.travel += velocity * (0.16 * eased(1 - until / 2.4))
+        space.moteBrightness *= 1 + 3 * eased(1 - until / 2.4)
+    }
     scene.environment.tone.exposure = act.exposure * max(dark, 0.0001)
+    lettering.exposure = act.exposure * max(dark, 0.0001)
     rig.position = v3(view.eye)
     rig.target = v3(view.target)
     rig.up = v3(view.up)
@@ -310,8 +359,6 @@ func arrange(_ time: Double) {
 }
 
 let sound = Soundtrack(master: 0.8)
-let seats: [Point] = [Point(0, -0.6, -4), Point(-2.2, -0.2, -3.6), Point(-3.4, 0, -2.6), Point(-3.0, 0.4, -3.0), Point(3.0, 0.3, -3.2), Point(-2.6, 1.2, 3.2), Point(2.6, 1.0, 3.4), Point(0, -0.4, -4.4), Point(3.4, 0.8, -2.4)]
-let loudness: [Float] = [0.5, 0.42, 0.55, 0.6, 0.62, 0.62, 0.5, 0.85, 0.5]
 let stock = NSLock()
 var made: [[starfarer.Samples?]] = Array(repeating: Array(repeating: nil, count: Int(starfarer.kParts)), count: Int(starfarer.kSections))
 var stored: Set<Int> = []
@@ -319,9 +366,12 @@ var sung = -1
 var heard: [String: Int] = [:]
 var passes: [(time: Double, key: String)] = []
 let composing = OperationQueue()
-composing.qualityOfService = .userInitiated
-composing.maxConcurrentOperationCount = max(ProcessInfo.processInfo.activeProcessorCount - 4, 2)
-for section in 0..<Int(starfarer.kSections) {
+composing.qualityOfService = .utility
+composing.maxConcurrentOperationCount = max(ProcessInfo.processInfo.activeProcessorCount / 3, 2)
+var asked: Set<Int> = []
+func compose(_ section: Int) {
+    guard section >= 0, section < Int(starfarer.kSections), !asked.contains(section) else { return }
+    asked.insert(section)
     for part in 0..<Int(starfarer.kParts) {
         composing.addOperation {
             let samples = starfarer.stem(Int32(section), Int32(part))
@@ -329,6 +379,21 @@ for section in 0..<Int(starfarer.kSections) {
         }
     }
 }
+for section in 0..<3 { compose(section) }
+
+func forget(before section: Int) {
+    for old in stored where old < section - 1 || old > section + 3 {
+        stored.remove(old)
+        asked.remove(old)
+        for part in 0..<Int(starfarer.kParts) { sound.engine.forget(std.string("stem\(old).\(part)")) }
+    }
+}
+
+let silence: starfarer.Samples = {
+    var one = starfarer.Samples()
+    one.push_back(0)
+    return one
+}()
 
 func ready(_ section: Int) -> Bool { stock.withLock { made[section].allSatisfy { $0 != nil } } }
 
@@ -338,6 +403,7 @@ func keep(_ section: Int) {
         guard let samples = stock.withLock({ made[section][part] }), samples.size() > 0 else { continue }
         sound.store("stem\(section).\(part)", samples, voices: 1)
     }
+    stock.withLock { for part in 0..<Int(starfarer.kParts) { made[section][part] = made[section][part].map { $0.size() > 0 ? silence : starfarer.Samples() } } }
     stored.insert(section)
 }
 
@@ -350,9 +416,10 @@ sound.emit("reactor", at: v3(0, -2, -20), volume: 0, loop: true, near: 7, far: 2
 let whooshes: [(time: Double, rock: Point)] = {
     var out: [(Double, Point)] = []
     let close = rocks.filter { rock in simd_length(rock.place - Voyage.route(-rock.place.z)) < 360 + rock.size * 1.4 }.sorted { $0.place.z > $1.place.z }
-    for rock in close {
+    for rock in close.sorted(by: { ($0.belt, -$0.place.z) < ($1.belt, -$1.place.z) }) {
         var best = (gap: Float.infinity, time: 0.0)
-        for time in stride(from: sections * 1.6, to: sections * 5.3, by: 0.1) {
+        guard let belt = belts.first(where: { $0.place == rock.belt }) else { continue }
+        for time in stride(from: belt.begins, to: belt.ends, by: 0.1) {
             guard abs(voyage.travelled(time) + rock.place.z) < 900 else { continue }
             let gap = simd_length(voyage.view(time).eye - rock.place)
             if gap < best.gap { best = (gap, time) }
@@ -372,7 +439,11 @@ func inside(_ p: Point) -> Point {
 var before = -1.0
 func play(_ time: Double) {
     let section = voyage.act(time), jumped = time < before || time > before + 0.6, into = time - Double(section) * sections
-    for k in 0..<Int(starfarer.kSections) { keep(k) }
+    for k in section..<min(section + 3, Int(starfarer.kSections)) {
+        compose(k)
+        keep(k)
+    }
+    forget(before: section)
     func crossed(_ moment: Double) -> Bool { !jumped && before < moment && moment <= time }
     if jumped {
         sung = into < 0.6 ? -1 : section
@@ -382,7 +453,8 @@ func play(_ time: Double) {
     if sung != section, stored.contains(section), time < voyage.length {
         sung = section
         for part in 0..<Int(starfarer.kParts) where (stock.withLock { made[section][part]?.size() ?? 0 }) > 0 {
-            sound.emit("stem\(section).\(part)", at: v3(seats[part]), volume: loudness[part], near: 4.5, far: 200, bus: "music", key: "live\(section).\(part)")
+            let seat = starfarer.seatOf(Int32(part))
+            sound.emit("stem\(section).\(part)", at: v3(seat.x, seat.y, seat.z), volume: seat.level, near: 4.5, far: 200, bus: "music", key: "live\(section).\(part)")
         }
     }
     let here = inside(voyage.frame(time).place - voyage.frame(time).forward * -60), dying = Float(clamped(Float((voyage.length - time) / 4)))
@@ -414,6 +486,7 @@ func play(_ time: Double) {
 }
 
 var titled = false
+var named = -1
 var begun = false
 scene.paused = true
 let opening = Date()
@@ -428,11 +501,20 @@ scene.update = { scene in
     if scene.time > voyage.length + ending { scene.time = 0 }
     let time = min(scene.time, voyage.length - 0.001)
     arrange(time)
-    if !titled, scene.time > 15.6, scene.time < 18 {
+    if !titled, scene.time > 17, scene.time < 20 {
         titled = true
         lettering.show("title", for: 5.2)
     }
     if scene.time < 5 { titled = false }
+    let spot = voyage.index_(time), since = scene.time - Double(spot) * sections * 2
+    if spot != named, since > (spot == 0 ? 5.0 : 1.3), scene.time < voyage.length {
+        lettering.hideAll()
+        named = spot
+        if since < 12 {
+            lettering.show("name\(spot)", for: 7)
+            lettering.show("kind\(spot)", for: 7)
+        }
+    }
     play(scene.time)
 }
 scene.cameraRig = { _ in rig }
@@ -446,7 +528,7 @@ host.handle("voyage") { arguments in
     } else if !arguments.isEmpty {
         return failure("usage: voyage [bar N]")
     }
-    return success([("act", "\"\(acts[voyage.act(min(scene.time, voyage.length - 0.001))].name)\""), ("bar", String(format: "%.2f", scene.time / voyage.bar)), ("cut", "\(showing.cut)"),
+    return success([("place", "\"\(places[voyage.index_(min(scene.time, voyage.length - 0.001))].name)\""), ("bar", String(format: "%.2f", scene.time / voyage.bar)), ("cut", "\(showing.cut)"),
                     ("length", String(format: "%.2f", voyage.length)), ("rocks", "\(rocks.count)"), ("tumbling", "\(tumbling.count)"), ("whooshes", "\(whooshes.count)"),
                     ("composed", "\(stored.count)")])
 }

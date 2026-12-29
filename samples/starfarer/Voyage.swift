@@ -40,9 +40,16 @@ struct Act {
     var exposure: Float
     var stars: Float
     var storm: Float = 0
+    var seed: Float = 3.7
+    var sunward: Point? = nil
+    var sunColour = Point(1.0, 0.9, 0.78)
+    var disc: Float = 1
+    var band: Float = 1
+    var lamps: [Point]? = nil
+    var empty = false
 }
 
-let acts: [Act] = [
+let liked: [Act] = [
     Act(name: "First light", speed: 300, coverage: 0.10, floor: -2100, thickness: 1500, density: 1 / 1500, glow: 0.62, inner: Point(0.92, 0.28, 0.26), outer: Point(0.16, 0.34, 0.62), dust: Point(0.55, 0.36, 0.25),
         fill: Point(0.42, 0.45, 0.8), sun: 7, exposure: 1.0, stars: 1.1),
     Act(name: "The rose sea", speed: 420, coverage: 0.26, floor: -900, thickness: 1500, density: 1 / 1300, glow: 0.72, inner: Point(1.0, 0.22, 0.34), outer: Point(0.2, 0.42, 0.75), dust: Point(0.6, 0.36, 0.26),
@@ -61,6 +68,8 @@ let acts: [Act] = [
         fill: Point(0.62, 0.55, 0.62), sun: 8, exposure: 1.0, stars: 1.3),
 ]
 
+let acts: [Act] = places.flatMap { [$0.first, $0.second ?? $0.first] }
+
 struct Voyage {
     let bar: Double
     let sectionBars: Double
@@ -69,7 +78,13 @@ struct Voyage {
     init(bar: Double, sectionBars: Double) {
         self.bar = bar
         self.sectionBars = sectionBars
-        for act in acts { starts.append(starts.last! + act.speed * Float(bar * sectionBars)) }
+        let leg = Float(bar * sectionBars)
+        var before: [Float] = [0]
+        for act in liked { before.append(before.last! + act.speed * leg) }
+        starts = places.flatMap { place -> [Float] in
+            let first = place.origin.map { before[$0] } ?? 0
+            return [first, first + place.first.speed * leg]
+        }
     }
 
     var length: Double { bar * sectionBars * Double(acts.count) }
@@ -80,6 +95,8 @@ struct Voyage {
         let k = act(time)
         return starts[k] + acts[k].speed * Float(time - Double(k) * bar * sectionBars)
     }
+
+    func end(_ place: Int) -> Float { starts[place * 2 + 1] + acts[place * 2 + 1].speed * Float(bar * sectionBars) }
 
     static func route(_ s: Float) -> Point {
         Point(1500 * sin(s / 7900) + 420 * sin(s / 2900 + 1.1), 420 * sin(s / 5200 + 0.6) + 130 * sin(s / 1900), -s)
@@ -97,6 +114,7 @@ struct Voyage {
 }
 
 enum Shot {
+    case toward(body: Int, back: (Float, Float), side: (Float, Float), rise: (Float, Float), lens: Float)
     case ride(from: Point, to: Point, look: Point, lookTo: Point, lens: Float)
     case stand(ahead: Double, aside: Float, above: Float, lens: Float)
 }
@@ -107,7 +125,7 @@ struct Cut {
     var shot: Shot
 }
 
-let cuts: [Cut] = [
+let original: [Cut] = [
     Cut(bar: 0, bars: 4.5, shot: .stand(ahead: 3.6, aside: 74, above: -34, lens: 0.72)),
     Cut(bar: 4.5, bars: 3.5, shot: .ride(from: Point(150, 74, 430), to: Point(96, 44, 250), look: Point(0, 0, -120), lookTo: Point(0, 0, -60), lens: 0.66)),
     Cut(bar: 8, bars: 3, shot: .ride(from: Point(-290, 34, -70), to: Point(-230, 20, 110), look: Point(0, 0, 6), lookTo: Point(0, 0, 0), lens: 0.64)),
@@ -141,6 +159,9 @@ struct View {
 }
 
 extension Voyage {
+    func index_(_ time: Double) -> Int { min(max(Int(time / (bar * sectionBars * 2)), 0), places.count - 1) }
+    func within(_ time: Double) -> Float { clamped(Float(time / (bar * sectionBars * 2) - Double(index_(time)))) }
+
     func cut(_ time: Double) -> Int {
         let b = time / bar
         return cuts.lastIndex { $0.bar <= b } ?? 0
@@ -152,6 +173,14 @@ extension Voyage {
         let t = Float(time)
         func world(_ p: Point) -> Point { ship.place + ship.right * p.x + ship.up * p.y - ship.forward * p.z }
         switch c.shot {
+        case let .toward(body, back, side, rise, lens):
+            let place = index_(time), aim = simd_normalize(places[place].bodies[body].offset(within(time)))
+            let level = abs(aim.y) > 0.97 ? Point(1, 0, 0) : Point(0, 1, 0)
+            let across = simd_normalize(simd_cross(aim, level)), above = simd_cross(across, aim)
+            let sway = across * (sin(t * 0.61) * 0.9) + above * (sin(t * 0.47 + 1) * 0.9)
+            let far = back.0 + (back.1 - back.0) * e
+            let eye = ship.place - aim * far + across * (side.0 + (side.1 - side.0) * e) + above * (rise.0 + (rise.1 - rise.0) * e) + sway
+            return View(eye: eye, target: eye + aim * far, up: above, lens: lens, cut: index)
         case let .ride(from, to, look, lookTo, lens):
             let near = min(simd_length(from), simd_length(to))
             let sway = Point(sin(t * 0.83) + 0.5 * sin(t * 1.91 + 1), sin(t * 0.71 + 2) + 0.5 * sin(t * 1.63), sin(t * 0.52 + 4)) * min(near * 0.006, 1.6)

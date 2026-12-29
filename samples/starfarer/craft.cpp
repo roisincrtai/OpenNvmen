@@ -680,12 +680,44 @@ nvmen::render::MeshData asteroid(std::uint32_t seed, int subdivisions, float cra
         v.occlusion = 1 - 0.35f * dust[k];
         mesh.add(v);
     }
-    for (const auto &f : faces) mesh.triangle(f[0], f[1], f[2]);
-    nvmen::render::projectSurface(mesh, nvmen::render::Projection::Box, 1.6f);
+    std::vector<Vec3> ways(points.size());
+    for (std::size_t k = 0; k < points.size(); ++k) ways[k] = nvmen::normalize(Vec3{points[k].x / stretch.x, points[k].y / stretch.y, points[k].z / stretch.z});
+    std::vector<std::array<std::int64_t, 6>> twins(points.size(), {-1, -1, -1, -1, -1, -1});
+    std::vector<int> sides(points.size(), -1);
+    for (const auto &f : faces) {
+        const Vec3 way = ways[f[0]] + ways[f[1]] + ways[f[2]];
+        const float ax = std::fabs(way.x), ay = std::fabs(way.y), az = std::fabs(way.z);
+        const int side = ax >= ay && ax >= az ? (way.x >= 0 ? 0 : 1) : ay >= az ? (way.y >= 0 ? 2 : 3) : (way.z >= 0 ? 4 : 5);
+        std::array<std::uint32_t, 3> corner{};
+        for (std::size_t j = 0; j < 3; ++j) {
+            std::int64_t &twin = twins[f[j]][static_cast<std::size_t>(side)];
+            if (twin < 0) {
+                if (sides[f[j]] < 0) {
+                    twin = f[j];
+                    sides[f[j]] = side;
+                } else {
+                    twin = static_cast<std::int64_t>(mesh.vertexCount());
+                    mesh.add(mesh.vertex(f[j]));
+                    sides.push_back(side);
+                }
+            }
+            corner[j] = static_cast<std::uint32_t>(twin);
+        }
+        mesh.triangle(corner[0], corner[1], corner[2]);
+    }
+    mesh.surface.assign(mesh.vertexCount() * nvmen::render::kSurfaceFloats, 0.0f);
+    for (std::size_t k = 0; k < mesh.vertexCount(); ++k) {
+        const Vec3 p = mesh.vertex(k).position;
+        const int side = sides[k];
+        float *e = mesh.surface.data() + k * nvmen::render::kSurfaceFloats;
+        e[0] = 1.6f * (side < 2 ? (side == 0 ? -p.z : p.z) : side < 4 ? p.x : (side == 4 ? p.x : -p.x));
+        e[1] = 1.6f * (side < 2 || side > 3 ? -p.y : (side == 2 ? p.z : -p.z));
+    }
+    nvmen::render::computeTangents(mesh);
     return mesh;
 }
 
-nvmen::render::SurfaceMaps regolith(int size, std::uint32_t seed) {
+nvmen::render::SurfaceMaps regolith(int size, std::uint32_t seed, bool ice) {
     const auto cells = static_cast<std::size_t>(size) * static_cast<std::size_t>(size);
     nvmen::render::HeightMap height;
     height.width = height.height = size;
@@ -722,14 +754,15 @@ nvmen::render::SurfaceMaps regolith(int size, std::uint32_t seed) {
             const float u = static_cast<float>(x) / static_cast<float>(size), v = static_cast<float>(y) / static_cast<float>(size);
             const float vein = smooth(0.35f, 0.7f, nvmen::render::periodicFbm(u * 7, v * 7, 7, 7, 5, seed + 21));
             const float speck = smooth(0.45f, 0.8f, nvmen::render::periodicFbm(u * 160, v * 160, 160, 160, 2, seed + 23));
-            const Vec3 c = (mix(Vec3{0.15f, 0.14f, 0.13f}, Vec3{0.25f, 0.21f, 0.17f}, vein) + Vec3{0.12f, 0.12f, 0.12f} * speck) * (0.35f + 0.65f * hollow[k]);
+            const Vec3 stone = mix(Vec3{0.15f, 0.14f, 0.13f}, Vec3{0.25f, 0.21f, 0.17f}, vein), frost = mix(Vec3{0.44f, 0.50f, 0.56f}, Vec3{0.68f, 0.68f, 0.66f}, vein);
+            const Vec3 c = ((ice ? frost : stone) + Vec3{0.12f, 0.12f, 0.12f} * speck) * (0.35f + 0.65f * hollow[k]);
             albedo[k * 4] = byte(nvmen::render::encodeSrgb(c.x));
             albedo[k * 4 + 1] = byte(nvmen::render::encodeSrgb(c.y));
             albedo[k * 4 + 2] = byte(nvmen::render::encodeSrgb(c.z));
             albedo[k * 4 + 3] = 255;
             orm[k * 4] = byte(0.3f + 0.7f * hollow[k]);
-            orm[k * 4 + 1] = byte(0.93f - 0.4f * speck);
-            orm[k * 4 + 2] = byte(0.35f * speck);
+            orm[k * 4 + 1] = byte((ice ? 0.62f : 0.93f) - 0.4f * speck);
+            orm[k * 4 + 2] = byte(ice ? 0.0f : 0.35f * speck);
             orm[k * 4 + 3] = 255;
         }
     }

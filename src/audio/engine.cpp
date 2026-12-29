@@ -298,6 +298,14 @@ bool Engine::store(const std::string &name, const std::vector<float> &samples, i
     return true;
 }
 
+void Engine::forget(const std::string &name) {
+    State &s = *state_;
+    auto found = s.sounds.find(name);
+    if (found == s.sounds.end()) return;
+    if (s.mixer) s.mixer->forget(found->second);
+    s.sounds.erase(found);
+}
+
 std::uint32_t Engine::loop(const std::string &name, const std::string &bus, float volume, float fadeIn) {
     State &s = *state_;
     auto found = s.sounds.find(name);

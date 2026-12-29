@@ -673,7 +673,7 @@ enum EffectsShading {
     static let encounterRows = 1040
 
     static func metalEncounter(_ parts: String...) -> String {
-        ([metalPrelude, "#define ENC_ARGS constant float4 *P,\n#define ENC_PASS P,\n#define ENC(i) P[i]", EffectsShading.common] + parts).joined(separator: "\n")
+        ([metalPrelude, "#define FRAME_PASS F,\n#define ENC_ARGS constant float4 *P,\n#define ENC_PASS P,\n#define ENC(i) P[i]", EffectsShading.common] + parts).joined(separator: "\n")
     }
 
     static func glslEncounter(_ parts: String...) -> String {
@@ -683,6 +683,8 @@ enum EffectsShading {
         #define ENC_ARGS
         #define ENC_PASS
         layout(std140) uniform FeatureBlock0 { vec4 v[\(encounterRows)]; } FXE;
+        #define FRAME_PASS
+        #define atan2 atan
         #define ENC(i) FXE.v[i]
         #define thread_float4 inout vec4
         #define FX_DEPTH_NDC(d) ((d) * 2.0 - 1.0)

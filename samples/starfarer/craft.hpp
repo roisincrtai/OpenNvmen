@@ -41,6 +41,6 @@ struct PlateRecipe {
 nvmen::render::SurfaceMaps plates(const PlateRecipe &recipe);
 
 nvmen::render::MeshData asteroid(std::uint32_t seed, int subdivisions, float craters);
-nvmen::render::SurfaceMaps regolith(int size, std::uint32_t seed);
+nvmen::render::SurfaceMaps regolith(int size, std::uint32_t seed, bool ice);
 
 }

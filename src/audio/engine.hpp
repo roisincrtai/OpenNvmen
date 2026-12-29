@@ -35,6 +35,7 @@ public:
     bool loadMusic(const std::string &name, const std::string &path, bool loop);
     bool synthesize(const std::string &name, const Tones &tones, int maxVoices);
     bool store(const std::string &name, const std::vector<float> &samples, int maxVoices);
+    void forget(const std::string &name);
     std::uint32_t loop(const std::string &name, const std::string &bus, float volume, float fadeIn);
     std::uint32_t emit(const std::string &name, const std::string &bus, float volume, float x, float y, float z, bool loop, float near, float far);
     std::uint32_t generate(std::shared_ptr<Generator> source, const std::string &bus, float volume, float x, float y, float z, float near,
