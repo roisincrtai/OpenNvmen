@@ -1,0 +1,8 @@
+module JurassicCore {
+    header "beast.hpp"
+    header "stride.hpp"
+    header "valley.hpp"
+    header "voices.hpp"
+    requires cplusplus
+    export *
+}

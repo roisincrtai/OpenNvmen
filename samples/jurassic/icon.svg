@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22304A"/><stop offset="0.45" stop-color="#B4603C"/><stop offset="0.72" stop-color="#FFC268"/><stop offset="1" stop-color="#FFE3A4"/></linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFFDF2"/><stop offset="0.36" stop-color="#FFEDB8"/><stop offset="0.4" stop-color="#FFD98A" stop-opacity="0.7"/><stop offset="1" stop-color="#FFB55A" stop-opacity="0"/></radialGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A5573F"/><stop offset="1" stop-color="#D98A55"/></linearGradient>
+    <linearGradient id="beast" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2C2A2C"/><stop offset="1" stop-color="#120F12"/></linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F3A22"/><stop offset="1" stop-color="#0C120B"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <circle cx="664" cy="540" r="330" fill="url(#sun)"/>
+  <path d="M0 640 L120 560 L230 616 L360 520 L470 606 L640 640 L780 590 L900 636 L1024 580 L1024 860 L0 860 Z" fill="url(#hill)" opacity="0.75"/>
+  <path d="M0 748 C200 716 380 742 560 730 C740 718 880 742 1024 722 L1024 1024 L0 1024 Z" fill="url(#ground)"/>
+  <path fill="url(#beast)" d="M300 196 C318 168 352 156 384 164 C398 150 420 152 430 170 C446 184 448 204 440 220 C452 300 470 380 520 452 C556 500 640 500 716 526 C800 556 880 622 1000 640 C900 660 816 640 760 632 C764 690 758 740 766 796 L700 796 C700 744 690 704 674 666 C630 680 572 682 526 670 C530 720 524 760 530 800 L462 800 C464 744 452 696 436 640 C400 560 398 470 392 390 C388 320 384 270 372 236 C350 244 316 244 288 236 C274 232 272 216 282 208 Z"/>
+  <path fill="#1E1C1E" d="M560 664 C566 712 562 752 568 794 L610 794 C610 750 616 706 624 668 Z M400 620 C392 690 402 746 398 794 L440 794 C446 742 452 700 460 650 Z"/>
+  <circle cx="388" cy="190" r="7" fill="#FFC268"/>
+  <g fill="none" stroke="#0B100A" stroke-width="16" stroke-linecap="round"><path d="M96 1024 C100 940 90 880 60 820"/><path d="M96 1024 C110 930 150 880 220 846"/><path d="M96 1024 C98 920 120 850 160 790"/><path d="M940 1024 C936 930 950 870 990 810"/><path d="M940 1024 C920 930 880 880 810 850"/><path d="M940 1024 C936 910 910 840 880 790"/></g>
+</svg>

@@ -4,6 +4,7 @@
 #include "waves.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 using namespace nvmen;
@@ -141,6 +142,17 @@ void shadows() {
     check(sunVisibility(wall, Vec3{30, 0.5f, 32}, Vec3{1, -0.2f, 0}) == 0, "nothing is lit by a sun below the horizon");
     auto all = sunVisibility(wall, sun);
     check(all.size() == wall.heights.size(), "visibility is given for every node");
+    bool same = true;
+    for (int r = 0; r < wall.rows; r += 5)
+        for (int c = 0; c < wall.columns; c += 3) same = same && all[static_cast<std::size_t>(r * wall.columns + c)] == sunVisibility(wall, wall.position(c, r) + Vec3{0, 0.5f, 0}, sun);
+    check(same, "the visibility of the whole field is that of each of its points");
+    Heightfield wide(701, 701, 2.5f, {0, 0});
+    for (int r = 0; r < wide.rows; ++r)
+        for (int c = 0; c < wide.columns; ++c) wide.set(c, r, 20 * std::sin(static_cast<float>(c) * 0.05f) * std::cos(static_cast<float>(r) * 0.04f));
+    const auto from = std::chrono::steady_clock::now();
+    sunVisibility(wide, sun);
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count();
+    check(took < 5, "half a million nodes are lit within seconds: " + std::to_string(took));
     auto open = occlusion(wall, 16);
     check(open[static_cast<std::size_t>(32 * 64 + 39)] < open[static_cast<std::size_t>(32 * 64 + 10)], "a foot of a wall is more occluded than open ground");
     check(open[static_cast<std::size_t>(32 * 64 + 42)] > 0.95f, "the top of a wall is open");

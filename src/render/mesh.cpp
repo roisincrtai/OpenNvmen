@@ -383,6 +383,7 @@ MeshData water(const procedural::Heightfield *floor, float level, Vec2 centre, V
     columns = std::max(columns, 1);
     rows = std::max(rows, 1);
     Vec2 origin = centre - size * 0.5f;
+    const float top = floor ? floor->bounds().upper.y : 0;
     for (int r = 0; r <= rows; ++r)
         for (int c = 0; c <= columns; ++c) {
             Vertex v;
@@ -393,7 +394,7 @@ MeshData water(const procedural::Heightfield *floor, float level, Vec2 centre, V
             if (floor) {
                 Vec2 xz{v.position.x, v.position.z};
                 v.depth = level - floor->sample(xz);
-                v.sunlight = procedural::sunVisibility(*floor, v.position + Vec3{0, 0.3f, 0}, towardSun);
+                v.sunlight = procedural::sunVisibility(*floor, v.position + Vec3{0, 0.3f, 0}, towardSun, 0.06f, top);
             } else {
                 v.depth = 1000;
             }

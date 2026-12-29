@@ -58,6 +58,7 @@ struct TerrainRecipe {
 
 Heightfield generate(const TerrainRecipe &recipe);
 float sunVisibility(const Heightfield &field, Vec3 point, Vec3 towardSun, float softness = 0.06f);
+float sunVisibility(const Heightfield &field, Vec3 point, Vec3 towardSun, float softness, float top);
 std::vector<float> sunVisibility(const Heightfield &field, Vec3 towardSun, float softness = 0.06f);
 std::vector<float> occlusion(const Heightfield &field, float radius);
 

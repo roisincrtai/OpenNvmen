@@ -1,5 +1,7 @@
 #include "terrain.hpp"
 
+#include "jobs.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -113,15 +115,15 @@ Heightfield generate(const TerrainRecipe &recipe) {
     return field;
 }
 
-float sunVisibility(const Heightfield &field, Vec3 point, Vec3 towardSun, float softness) {
+float sunVisibility(const Heightfield &field, Vec3 point, Vec3 towardSun, float softness) { return sunVisibility(field, point, towardSun, softness, field.bounds().upper.y); }
+
+float sunVisibility(const Heightfield &field, Vec3 point, Vec3 towardSun, float softness, float top) {
     Vec3 dir = normalize(towardSun);
     float flat = std::sqrt(dir.x * dir.x + dir.z * dir.z);
     if (dir.y <= 0) return 0;
     if (flat < 1e-4f) return 1;
     float rise = dir.y / flat;
     Vec2 step{dir.x / flat, dir.z / flat};
-    Bounds3 b = field.bounds();
-    float top = b.upper.y;
     float result = 1;
     float t = field.spacing * 0.75f;
     Vec2 start{point.x, point.z};
@@ -142,13 +144,15 @@ float sunVisibility(const Heightfield &field, Vec3 point, Vec3 towardSun, float 
 
 std::vector<float> sunVisibility(const Heightfield &field, Vec3 towardSun, float softness) {
     std::vector<float> out(field.heights.size(), 1.0f);
-    for (int row = 0; row < field.rows; ++row)
-        for (int column = 0; column < field.columns; ++column) {
-            Vec3 p = field.position(column, row);
-            p.y += 0.5f;
-            out[static_cast<std::size_t>(row) * static_cast<std::size_t>(field.columns) + static_cast<std::size_t>(column)] =
-                sunVisibility(field, p, towardSun, softness);
-        }
+    const float top = field.bounds().upper.y;
+    JobSystem::engine().parallelFor(0, static_cast<std::size_t>(std::max(field.rows, 0)), 8, [&](std::size_t first, std::size_t last) {
+        for (std::size_t row = first; row < last; ++row)
+            for (int column = 0; column < field.columns; ++column) {
+                Vec3 p = field.position(column, static_cast<int>(row));
+                p.y += 0.5f;
+                out[row * static_cast<std::size_t>(field.columns) + static_cast<std::size_t>(column)] = sunVisibility(field, p, towardSun, softness, top);
+            }
+    });
     return out;
 }
 
