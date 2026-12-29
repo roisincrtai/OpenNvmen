@@ -350,10 +350,14 @@ private:
         case Track::Cymbals:
             if (leading) out.push_back({cut - 6, 6, 60, 0.42f, 0, Stroke::Roll, Consonant::None});
             if (arriving) out.push_back({0, 8, 60, 0.50f, 0, Stroke::Crash, Consonant::None});
+            if (stage >= Vow && stage <= Glory) out.push_back({12, 4, 60, full ? 0.34f : 0.24f + 0.03f * static_cast<float>(stage), 0, Stroke::Roll, Consonant::None});
+            if (full) out.push_back({16, 6, 60, 0.34f, 0, Stroke::Crash, Consonant::None});
+            if (!leading && (full || stage == Climb)) out.push_back({28, 4, 60, 0.28f, 0, Stroke::Roll, Consonant::None});
             return out;
         case Track::Tamtam:
             if (full) out.push_back({0, 8, 60, arriving ? 0.74f : 0.44f, 0, Stroke::Tamtam, Consonant::None});
-            if (stage == Vow) out.push_back({0, 8, 60, 0.26f, 0, Stroke::Tamtam, Consonant::None});
+            if (full) out.push_back({16, 8, 60, 0.40f, 0, Stroke::Tamtam, Consonant::None});
+            if (stage == Vow || stage == Climb) out.push_back({0, 8, 60, 0.28f, 0, Stroke::Tamtam, Consonant::None});
             return out;
         case Track::PulseLeft:
         case Track::PulseCentre:
