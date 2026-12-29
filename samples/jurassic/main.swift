@@ -42,8 +42,8 @@ scene.environment.tone.exposure = 1.1
 var ground = Material()
 ground.shading = .Terrain
 ground.detail = 1
-ground.palette.grass = v3(0.050, 0.055, 0.022)
-ground.palette.meadow = v3(0.085, 0.070, 0.035)
+ground.palette.grass = v3(0.044, 0.066, 0.020)
+ground.palette.meadow = v3(0.066, 0.072, 0.028)
 ground.palette.rock = v3(0.20, 0.155, 0.12)
 ground.palette.sand = v3(0.25, 0.195, 0.135)
 ground.palette.snowLine = 1e6
@@ -85,7 +85,7 @@ scene.water.shoreFoam = 0.08
 scene.water.foam = 0
 scene.water.scatter = v3(0.012, 0.016, 0.009)
 scene.water.subsurface = v3(0.010, 0.014, 0.007)
-scene.water.absorption = v3(0.75, 0.42, 0.55)
+scene.water.absorption = v3(0.72, 0.52, 0.60)
 var water = Material()
 water.shading = .Water
 let river = withUnsafePointer(to: land) { nvmen.render.water($0, 0, v2(0, 0), v2(260, 1500), 130, 600, v3(0, 1, 0)) }
@@ -102,7 +102,7 @@ struct Stand {
 let stands = [
     Stand(kind: .Conifer, variants: 4, until: [90, 300, 1500], sway: 0.35, cell: 48), Stand(kind: .Sapling, variants: 3, until: [45, 150, 650], sway: 0.16, cell: 32),
     Stand(kind: .TreeFern, variants: 4, until: [34, 110, 520], sway: 0.14, cell: 24), Stand(kind: .Cycad, variants: 3, until: [28, 90, 320], sway: 0.05, cell: 24),
-    Stand(kind: .Fern, variants: 4, until: [20, 52, 170], sway: 0.07, cell: 12), Stand(kind: .Horsetail, variants: 3, until: [22, 60, 170], sway: 0.09, cell: 12),
+    Stand(kind: .Fern, variants: 4, until: [20, 52, 210], sway: 0.07, cell: 12), Stand(kind: .Horsetail, variants: 3, until: [22, 60, 170], sway: 0.09, cell: 12),
     Stand(kind: .Boulder, variants: 3, until: [30, 90, 420], sway: 0, cell: 32), Stand(kind: .Log, variants: 2, until: [40, 120, 400], sway: 0, cell: 32),
 ]
 var growths: [Int: [Transform]] = [:]
@@ -136,7 +136,7 @@ func hide(_ metres: Float, _ scales: Int32, _ relief: Float, _ gloss: Float, _ s
     return textures(jurassic.hide(recipe))
 }
 
-let hides = [hide(0.42, 30, 0.0035, 0.34, 3), hide(0.75, 26, 0.007, 0.22, 5), hide(0.42, 24, 0.0045, 0.26, 7), hide(0.22, 34, 0.0014, 0.38, 9)]
+let hides = [hide(0.42, 54, 0.0021, 0.34, 3), hide(0.75, 40, 0.005, 0.22, 5), hide(0.42, 40, 0.003, 0.26, 7), hide(0.22, 34, 0.0014, 0.38, 9)]
 var bodies: [(soft: Mesh, hard: Mesh, level: Int32)] = []
 for k in 0..<valley.actors() {
     let soft = scene.add(MeshData()), hard = scene.add(MeshData())
@@ -186,8 +186,8 @@ func arrange(_ time: Double) {
     scene.environment.shadows.normalOffset = 0.10 + high * 0.02
     scene.environment.shadows.bias = 0.0004
     let day = ramp(0, 206, t)
-    scene.environment.sun = Sun(azimuth: 0.62 - 0.12 * day, elevation: 0.045 + 0.24 * day)
-    scene.environment.tone.exposure = (1.35 - 0.3 * day) * ramp(0, 3.5, t) * (1 - ramp(200.5, 205.6, t))
+    scene.environment.sun = Sun(azimuth: 0.62 - 0.12 * day, elevation: 0.10 + 0.27 * day)
+    scene.environment.tone.exposure = (2.5 - 0.75 * day) * ramp(0, 3.5, t) * (1 - ramp(200.5, 205.6, t))
     scene.environment.fog.density = 0.0016 - 0.0008 * day
     drawn = 0
     for k in bodies.indices {
@@ -319,6 +319,7 @@ sound.attach(to: host)
 host.handle("valley") { arguments in
     if arguments.count == 2, arguments[0] == "at", let to = Double(arguments[1]) {
         scene.time = min(max(to, 0), length - 0.01)
+        arrange(scene.time)
     } else if !arguments.isEmpty {
         return failure("usage: valley [at SECONDS]")
     }
