@@ -29,6 +29,7 @@ int main(int argc, char **argv) {
     if (!pid) return 1;
     bool playing = false;
     for (const auto deadline = std::chrono::steady_clock::now() + 60s; !playing && std::chrono::steady_clock::now() < deadline; std::this_thread::sleep_for(100ms)) {
+        ask({"front"});
         const std::string now = ask({"voyage"});
         playing = number(now, "players").value_or(0) == 60 && number(now, "song").value_or(0) > 0.2;
     }
@@ -45,6 +46,7 @@ int main(int argc, char **argv) {
     };
     for (const Stop &stop : {Stop{"9", "EARTH", 20}, Stop{"71", "MARS", 5}, Stop{"82", "THE ASTEROID BELT", 5}, Stop{"172", "SATURN", 5}, Stop{"562", "THE ORION NEBULA", 10}, Stop{"963", "SAGITTARIUS A*", 5}, Stop{"1015", "THE ANDROMEDA GALAXY", 8},
                              Stop{"1160", "HOMEWARD", 3}}) {
+        ask({"front"});
         ask({"voyage", "bar", stop.bar});
         std::this_thread::sleep_for(900ms);
         const std::string status = ask({"voyage"}), at = std::string("bar ") + stop.bar + ", " + stop.place;

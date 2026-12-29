@@ -450,6 +450,9 @@ public final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return resize(arguments)
         case "fullscreen":
             return fullscreen(arguments)
+        case "front":
+            window?.orderFrontRegardless()
+            return success([("drawing", drawing ? "true" : "false")])
         case "overlay":
             if arguments == ["on"] || arguments == ["off"] {
                 overlay = arguments[0] == "on"

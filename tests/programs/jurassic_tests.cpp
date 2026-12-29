@@ -28,7 +28,10 @@ int main(int argc, char **argv) {
     check(pid.has_value(), "the program starts");
     if (!pid) return 1;
     bool playing = false;
-    for (const auto deadline = std::chrono::steady_clock::now() + 40s; !playing && std::chrono::steady_clock::now() < deadline; std::this_thread::sleep_for(100ms)) playing = number(ask({"valley"}), "time").value_or(0) > 0.2;
+    for (const auto deadline = std::chrono::steady_clock::now() + 40s; !playing && std::chrono::steady_clock::now() < deadline; std::this_thread::sleep_for(100ms)) {
+        ask({"front"});
+        playing = number(ask({"valley"}), "time").value_or(0) > 0.2;
+    }
     check(playing, "the film begins");
     const std::string opening = ask({"valley"});
     check(number(opening, "ready").value_or(99) < 15, "it is ready within seconds: " + std::to_string(number(opening, "ready").value_or(-1)));
@@ -39,6 +42,7 @@ int main(int argc, char **argv) {
         int shot;
     };
     for (const Stop &stop : {Stop{"12", 0}, Stop{"24", 1}, Stop{"40", 2}, Stop{"65", 4}, Stop{"100", 7}, Stop{"111", 8}, Stop{"126", 10}, Stop{"147", 12}, Stop{"180", 14}}) {
+        ask({"front"});
         ask({"valley", "at", stop.time});
         std::this_thread::sleep_for(700ms);
         const std::string status = ask({"valley"}), at = std::string("second ") + stop.time;
@@ -53,6 +57,7 @@ int main(int argc, char **argv) {
         check(moved > 0.6, at + ": the picture moves, change " + std::to_string(moved));
         keepPicture(nvmen, session, std::string("jurassic-") + stop.time, graphics);
     }
+    ask({"front"});
     ask({"valley", "at", "116.5"});
     std::this_thread::sleep_for(2500ms);
     const std::string after = ask({"valley"});

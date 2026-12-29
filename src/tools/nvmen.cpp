@@ -21,6 +21,7 @@ constexpr const char *kUsage =
     "  screenshot PATH          save the drawn picture as a PNG file\n"
     "  resize WIDTH HEIGHT      resize the window, in points\n"
     "  fullscreen [on|off]      enter or leave full screen\n"
+    "  front                    put the window before the others; a covered window does not draw\n"
     "  quit                     end the program\n"
     "Exit status: 0 answered ok, 1 answered with an error, 2 no program, 3 no answer.\n";
 
