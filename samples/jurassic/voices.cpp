@@ -117,7 +117,7 @@ Samples roar(int rate, std::uint32_t seed) {
     Lowpass air, tame;
     float phase = 0, sub = 0, flutter = 0;
     for (std::size_t i = 0; i < out.size(); ++i) {
-        const float t = static_cast<float>(i) / fs, u = t / seconds, open = std::pow(std::sin(3.14159265f * std::min(u * 1.12f, 1.0f)), 0.6f);
+        const float t = static_cast<float>(i) / fs, u = t / seconds, open = std::pow(std::max(std::sin(3.14159265f * std::min(u * 1.12f, 1.0f)), 0.0f), 0.6f);
         const float strain = bump(t, 0.35f, 1.3f, 1.4f);
         const float f = base * (0.72f + 0.75f * strain) * (1 + 0.09f * jitter.step(dice, 0.02f, fs) + 0.05f * wander.step(dice, 0.2f, fs));
         phase += f / fs;

@@ -56,7 +56,7 @@ const std::vector<Shot> &film() {
         {95, Frame::Head, 14, false, {{0, {-1.9f, 0.25f, 1.15f}, {0, 0.05f, 0.3f}, 0.42f, 0}, {1, {-1.05f, 0.14f, 0.72f}, {0, 0.07f, 0.28f}, 0.38f, 0.03f}}},
         {104, Frame::Body, 14, false, {{0, {-5.4f, 0.7f, 8.4f}, {0, 1.9f, 1.8f}, 0.7f, 0}, {0.5f, {-4.8f, 0.8f, 6.2f}, {0, 2.0f, 1.8f}, 0.76f, -0.02f}, {1, {-3.6f, 1.0f, 5.4f}, {0, 2.2f, 2.0f}, 0.8f, -0.04f}}},
         {117, Frame::Body, 14, true, {{0, {2.4f, 1.6f, 7.2f}, {}, 0.62f, 0.02f}, {1, {1.3f, 2.0f, 5.4f}, {}, 0.66f, 0.05f}}},
-        {122.6f, Frame::Body, 9, false, {{0, {6.4f, 1.0f, 5.6f}, {0, 0.9f, -0.6f}, 0.8f, 0}, {1, {5.2f, 1.2f, -2.8f}, {0, 0.9f, 0.6f}, 0.86f, 0.05f}}},
+        {122.6f, Frame::Body, 6, false, {{0, {6.4f, 1.0f, 5.6f}, {0, 0.9f, -0.6f}, 0.8f, 0}, {1, {5.2f, 1.2f, -2.8f}, {0, 0.9f, 0.6f}, 0.86f, 0.05f}}},
         {130, Frame::Body, 14, false, {{0, {3.4f, 0.9f, 9.6f}, {0, 1.8f, 1}, 0.78f, 0.03f}, {1, {5.8f, 1.1f, 3.0f}, {0, 1.8f, 1.2f}, 0.84f, -0.03f}}},
         {138, Frame::Body, 5, false, {{0, {8.2f, 1.2f, -8.0f}, {-3.0f, 1.5f, -1.2f}, 0.76f, 0}, {0.5f, {5.0f, 1.3f, -11.6f}, {-4.0f, 1.7f, -1.4f}, 0.74f, 0.02f}, {1, {0.6f, 1.7f, -13.0f}, {-4.2f, 1.6f, -1.6f}, 0.76f, 0.03f}}},
         {157, Frame::Body, 15, false, {{0, {4.6f, 1.2f, -5.6f}, {0, 1.9f, 1.2f}, 0.74f, 0}, {1, {3.0f, 1.9f, -9.5f}, {0, 1.7f, 2}, 0.7f, 0}}},
@@ -212,9 +212,9 @@ void Valley::cast(float detail) {
         std::vector<Beat> beats = {{0, 0.0f, 0.2f, 0.5f}, {40 + n, 0, -0.3f}, {52 + n, 0.7f}, {60 + n, 0.0f, 0.3f, 0.7f}, {80 + early * 4, 0, 0.35f, drinks ? 1.35f : 0.2f, 0, drinks ? 1.0f : 0.0f},
                                   {92 + early * 6, 0, 0.3f, drinks ? 1.4f : -0.05f, 0.1f, drinks ? 1.0f : 0.0f}, {startled, 0, -0.5f, 0.1f}, {startled + 1.2f, 0, -1.0f, -0.12f}, {bolt, 0, -1.0f, -0.12f, 0, 0.3f}, {bolt + 1.3f, fast, -0.2f, 0.1f, 0.15f, 0, 0.3f, 1},
                                   {bolt + 13, fast, 0, 0.1f, 0.1f, 0, 0.2f, 1}, {bolt + 20, 2.2f}, {kLength, 1.6f}};
-        add(runner, lane(-20.5f - 2.6f * static_cast<float>(k % 4) - 0.5f * n, 150, 850, 1.4f, n), 8 + 5.4f * static_cast<float>(k / 2) + 2.1f * static_cast<float>(k % 2), 0.9f + 0.03f * n, beats);
+        add(runner, lane(-20.5f - 1.6f * static_cast<float>((k % 4) * 2 + k / 4), 150, 850, 1.4f, 0.08f * n), 8 + 5.4f * static_cast<float>(k / 2) + 2.1f * static_cast<float>(k % 2), 0.9f + 0.03f * n, beats);
     }
-    const std::vector<Vec2> chase = {beside(-168, 96), beside(-136, 118), beside(-108, 136), beside(-82, 154), beside(-60, 176), beside(-45, 206), beside(-41, 246), beside(-48, 296), beside(-72, 336), beside(-112, 362), beside(-170, 372)};
+    const std::vector<Vec2> chase = {beside(-168, 110), beside(-136, 132), beside(-108, 150), beside(-82, 164), beside(-60, 182), beside(-45, 206), beside(-41, 246), beside(-48, 296), beside(-72, 336), beside(-112, 362), beside(-170, 372)};
     add(hunter, chase, 38, 1, {{0, 0}, {95, 0, 0.1f, 0.05f, 0.06f, 0.4f}, {100, 0, -0.12f, 0.1f, 0.12f, 0.55f}, {104, 1.2f, 0, 0.12f, 0.08f, 0.6f}, {114, 1.5f, 0.05f, 0.12f, 0.08f, 0.55f}, {116.8f, 0.25f, 0, 0, 0.1f, 0.2f}, {118.0f, 0, 0, -0.14f, 1.0f, 0},
                                {120.6f, 0, 0.05f, -0.02f, 0.95f, 0.05f}, {122.0f, 2.5f, 0, 0.05f, 0.3f, 0.2f, 0, 0.6f}, {124.0f, 8.4f, 0, 0.1f, 0.35f, 0.1f, 0, 1}, {136.0f, 8.4f, 0, 0.08f, 0.4f, 0.1f, 0, 1}, {144, 1.6f, 0.2f, 0, 0.35f}, {kLength, 1.4f, 0}});
     const std::vector<Vec2> meeting = {beside(-190, 128), beside(-165, 132), beside(-140, 137), beside(-125, 140), beside(-115, 141), beside(-110.5f, 136), beside(-113, 129), beside(-124, 126), beside(-145, 124), beside(-190, 118)};
