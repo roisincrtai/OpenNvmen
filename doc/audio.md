@@ -237,6 +237,8 @@ build/unsigned/nvmen --session sound scene
 - A flute has an edge tone with breath in it; an oboe and a bassoon have a reed that closes for a part of each cycle; a clarinet has a reed that bends the bore's odd harmonics.
 - Struck and plucked notes are made from their modes up to a second before they are due.
 
+The orchestra plays any `Sheet`: a number of eight-bar sections, the length of a beat, the notes of each track in each section, and the force at each moment. `arranged(Composition)` makes one from a tempo, themes with their chords, scenes (which players lead, how strong the drums, the choir and the organ are) and the order of the scenes; `hushes` silence everyone for a few beats. `samples/jurassic/music.cpp` writes First Light that way, in eight sections that last exactly as long as its film.
+
 Every track has a ring that its `Generator` empties on the audio thread without a lock or an allocation. `Orchestra::seatOf` gives each track's seat around the listener, and `Orchestra::follow` keeps the music at the voyage's time, through pauses and leaps. Each track needs a voice and a delay line. `nvmen.sample.starfarer.sound` checks the written pages, two sections of every track, the return to the beat after a leap, the pause, and that the hall gives the two ears different sound.
 
 ## The storm example

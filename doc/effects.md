@@ -73,6 +73,18 @@ An aurora is costly to draw. `NightSky.auroraScale` below 1 draws it into a smal
 
 `Atmosphere.tint` colours the sun, the sky and the light they give; a pale blue makes moonlight.
 
+## Deep space
+
+`DeepSpace` (Swift, `NvmenEffects`) draws the sky of space, with everything in it computed:
+
+- `stars` sets the brightness of the stars; `band` and `bandStrength` place the band of the Milky Way.
+- `light`, `lightColour` and `disc` are the sun that lights the scene, its colour and the brightness of its disc.
+- `bodies` holds up to five `HeavenlyBody` values: `star`, `giant`, `moon`, `ocean`, `galaxy`, `cluster` and `hole`, each with a place, radius, two colours, axis, turn and rings (`ring` is the inner and outer radius).
+- The nebula is a volume marched in `steps` steps at `resolution` times the picture's size, then blended over it. `density`, `scale`, `coverage`, `floor` and `thickness` shape it; `inner`, `outer` and `dust` colour it; up to six `glowing` stars light it from inside; `clearing` opens a space around the camera and `flash` (a place and a strength) lights it like lightning.
+- `motes` specks of dust drift past the camera in a box of `moteBox` metres. Add the camera's motion to `travel` and they stream by.
+
+`Thrusters` draws engine plumes (`plumes`) and signal lights (`beacons`).
+
 ## Particle systems
 
 `Emitter` particles are closed-form and cost nothing to keep, but they cannot react to anything. A `System` keeps every particle in GPU state and steps it each frame, so particles can be born and die at any time, feel force fields, hit the scene and each other, and spawn other particles. The Swift feature is `ParticleSystems([system, ...])`; a program changes a system's emitter (`systems[i].source.origin`) as it likes and calls `burst(i, count)` for one-off bursts.
