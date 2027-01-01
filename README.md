@@ -220,6 +220,7 @@ submodules/nxmpeg   the multimedia framework that audio decodes with
 | [core.md](doc/core.md) | memory, jobs, containers, names, numbers, logging, reflection, serialization, files and time |
 | [scene.md](doc/scene.md) | entities, components, transforms, cameras, lights, prefabs, streaming and the scene format |
 | [render.md](doc/render.md) | real-time shading, textures, lights, the light grid and shadows |
+| [text.md](doc/text.md) | vector fonts: reading outlines, letters at any size, lines of text |
 | [assets.md](doc/assets.md) | the glTF 2.0 reader and mesh preparation |
 | [animation.md](doc/animation.md) | clips, poses, blending, state machines, inverse kinematics and skinning |
 | [physics.md](doc/physics.md) | rigid bodies, collision, joints, queries, triggers, the character, ragdolls and vehicles |

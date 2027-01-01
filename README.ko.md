@@ -220,6 +220,7 @@ submodules/nxmpeg   오디오 디코딩에 쓰는 멀티미디어 프레임워�
 | [core.md](doc/core.md) | 메모리, 잡, 컨테이너, 이름, 수치, 로깅, 리플렉션, 직렬화, 파일, 시간 |
 | [scene.md](doc/scene.md) | 엔티티, 컴포넌트, 트랜스폼, 카메라, 라이트, 프리팹, 스트리밍, 씬 포맷 |
 | [render.md](doc/render.md) | 실시간 셰이딩, 텍스처, 라이트, 라이트 그리드, 그림자 |
+| [text.md](doc/text.md) | 벡터 글꼴: 윤곽선 읽기, 모든 크기의 글자, 텍스트 줄 |
 | [assets.md](doc/assets.md) | glTF 2.0 리더와 메시 전처리 |
 | [animation.md](doc/animation.md) | 클립, 포즈, 블렌딩, 상태 머신, 역운동학, 스키닝 |
 | [physics.md](doc/physics.md) | 강체, 충돌, 조인트, 쿼리, 트리거, 캐릭터, 래그돌, 차량 |

@@ -220,6 +220,7 @@ submodules/nxmpeg   音频解码所用的多媒体框架
 | [core.md](doc/core.md) | 内存、作业、容器、名称、数值、日志、反射、序列化、文件和时间 |
 | [scene.md](doc/scene.md) | 实体、组件、变换、摄像机、光源、预制体、流式加载和场景格式 |
 | [render.md](doc/render.md) | 实时着色、纹理、光源、光源网格和阴影 |
+| [text.md](doc/text.md) | 矢量字体：读取轮廓、任意大小的文字、文本行 |
 | [assets.md](doc/assets.md) | glTF 2.0 读取器和网格预处理 |
 | [animation.md](doc/animation.md) | 动画片段、姿势、混合、状态机、反向动力学和蒙皮 |
 | [physics.md](doc/physics.md) | 刚体、碰撞、关节、查询、触发器、角色、布娃娃和载具 |

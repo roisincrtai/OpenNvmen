@@ -50,6 +50,7 @@ The interfaces are described in [core.md](core.md).
 - **render graph:** each frame is a graph of passes with declared inputs and outputs, so memory is reused and passes are reordered and culled automatically.
 - **materials:** physically based metal/roughness shading, plus unlit, toon, glass, skin, hair, cloth and terrain materials; material graphs for artists.
 - **lighting:** clustered forward and deferred paths, shadow maps with filtering, image-based light, light maps, real-time global light.
+- **text:** vector fonts. The engine reads TrueType and OpenType outlines and font collections itself, and draws every letter from its curves at the exact size asked for, so text stays sharp when a window grows; letters are never scaled pictures. The module stands on its own and needs no other module; see [text.md](text.md).
 - **ray tracing:** the engine's own bounding volume hierarchy; hybrid mode traces shadows, reflections and transparency over the rasterized picture; path-traced mode traces the whole picture with a denoiser.
 - **2D:** sprites, sprite sheets, tile maps, 2D light and shadow, vector shapes and text, sharing the device, render graph and post-processing with 3D.
   Built so far: a sprite atlas painted from computed drawings, sprite batches, autotiled tile layers, 2D particles and a 2D camera with look-ahead, smoothing and shake (render/sprites); a canvas stage that runs a game in fixed 1/120 s steps and draws its layers with alpha or additive blending on Metal and OpenGL from ring-buffered vertex memory (host Canvas).

@@ -1,0 +1,7 @@
+add_library(nvmen_text STATIC outline.cpp postscript.cpp font.cpp lettering.cpp)
+target_include_directories(nvmen_text PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_features(nvmen_text PUBLIC cxx_std_20)
+target_compile_options(nvmen_text PRIVATE -Wall -Wextra -Wpedantic)
+if(NOT CMAKE_BUILD_TYPE)
+    target_compile_options(nvmen_text PRIVATE -O2)
+endif()
